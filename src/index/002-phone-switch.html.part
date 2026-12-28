@@ -39,7 +39,7 @@
             && !/[?&](onboarding|intake|onboarding_view)=/.test(location.search) && !/^\/(intake|onboarding\/)|\/(ai_)?onboarding_form\/?$/i.test(location.pathname);   // the form rewrites its address to the last two, and a reload starts there
         var yes = !late && allowed && (function () {
             try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
-        })();
+        })(), knew = yes;      // stays true when its first file does not come and this opening is the old page after all
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
            choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
            live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */
@@ -72,7 +72,7 @@
         // Kept for the next opening. True: this page would have been the new one, had this browser known (400 opens it again then).
         window.svPhoneNewListed = function (on) {
             try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) { return false; }
-            return on && !cur && !yes && !late && !mine && allowed && !!mq && mq.matches;
+            return on && !cur && !knew && !late && !mine && allowed && !!mq && mq.matches;
         };
         /* The phone's own text size: an iPhone tells it only through the size of its system letters, 17px as it comes. The
            screens take it up to a third bigger (025); smaller stays as drawn, under 16px an iPhone zooms into every box. */

@@ -5,6 +5,7 @@
  * has said who is signed in. Then:
  *   - nobody touched it: it opens again by itself, once, on the same address, and is the new one;
  *   - somebody did: it waits until they come back to it, and never with typed words in it;
+ *   - the new page's first file is missing (404): it opens again once at most and stays the old page, for the team and a client;
  *   - a computer, ?phone=old and a person the switch does not name keep the page as it was, without a second opening;
  *   - "all" names every client whose link was checked, also one who came after the switch was written.
  * Strips: Safari paints the room behind the clock and behind its address bar in the colour of the frontmost fixed, full width,
@@ -31,9 +32,9 @@ const is = page => page.evaluate(() => document.documentElement.classList.contai
 async function until(read, wanted = Boolean, ms = 9000) { for (const end = Date.now() + ms; ;) { const v = await read(); if (wanted(v) || Date.now() > end) return v; await sleep(80); } }
 
 /* A browser that has never been here, with the switch as it is. held: the answer who is signed in waits for go(). */
-async function first(value, { wide = 390, high = 844, query = '', held = false } = {}) {
+async function first(value, { wide = 390, high = 844, query = '', held = false, before } = {}) {
   const S = await createEnv(ENGINE), t = { S, loads: 0, go: null, seen: 0 };
-  await places(S.ctx);
+  await places(S.ctx); await before?.(S.ctx);
   await S.ctx.route('**/rest/v1/syncview_runtime_flags**', flag(value));
   const gate = new Promise(done => { t.go = done; });
   await S.ctx.route('**/functions/v1/key-verify', async route => {
@@ -83,6 +84,24 @@ async function stays() {
     ok(t.loads === 1 && !await is(t.page), `${name}: the page as it was, opened once (${t.loads})`);
     await t.close();
   }
+}
+
+// The file is asked for by the page that opens again. Without it that is the old page, and it must not begin all over.
+const missing = where => where.route('**/js/sv-phone-start-*.js', route => route.fulfill({ status: 404, body: 'not here' }));
+const MARK = 'sv-phone-again';
+async function lost(browser, origin) {
+  const t = await first({ all: true }, { before: missing }); await sleep(9000);
+  ok(t.loads === 2 && !await is(t.page), `its first file is missing: opened again once, then the page as it was (${t.loads})`);
+  // Each of the two locks holds alone: without the mark of this tab an opening that knew already still does not begin again.
+  await t.page.evaluate(k => sessionStorage.removeItem(k), MARK); await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(5000);
+  ok(t.loads === 3 && !await t.page.evaluate(k => sessionStorage.getItem(k), MARK), `an opening that knew it already asks for nothing more (${t.loads})`);
+  await t.close();
+  const c = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 844, context: { isMobile: true, hasTouch: true } }); let loads = 0;
+  await missing(c.page); await c.page.route('**/rest/v1/syncview_runtime_flags**', flag({ all: true }));
+  c.page.on('domcontentloaded', () => { loads++; });
+  await c.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' }); await sleep(9000);
+  ok(loads === 2 && !await is(c.page), `the same on a client's link (${loads})`);
+  await c.ctx.close();
 }
 
 async function clients(browser, origin) {
@@ -145,7 +164,7 @@ async function none() {
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port, browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  await Promise.all([untouched(), touched()]); await stays();
+  await Promise.all([untouched(), touched()]); await stays(); await lost(browser, origin);
   await clients(browser, origin);
   await Promise.all([strips('light'), strips('dark')]); await none();
   await browser.close();

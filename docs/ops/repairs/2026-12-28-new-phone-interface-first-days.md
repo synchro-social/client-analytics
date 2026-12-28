@@ -11,6 +11,7 @@
 **The very first opening showed the page as it was**
 
 - The browser learned only after the start that the switch names this person. It now opens again by itself, once, while nobody has touched the page, else when the person comes back to it. Never over typed words, an open window or a save on its way (`_svpReopen`, 400; `svWouldLoseWork`, 350).
+- Found in the review before the merge: with the new page's first file missing (404, as for a moment after a release) it would have opened again without end. An opening that knew already never begins again (`knew`, 002), and it happens once in a tab at most (`sv-phone-again`, 400). Each holds alone.
 - `{ "all": true }` names every client whose link was checked, also one who comes later (188). Before, a client had to be on the list by name.
 
 **What the owner asked for after trying it**
