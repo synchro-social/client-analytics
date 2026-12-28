@@ -818,6 +818,15 @@ Why: the owner wants every onboarding email to come from house@. Agreements, inv
 Tested: the fallback, with the owner's own test addresses. A fresh address got one email from house@ (run 735969), the same address again was skipped because of house@ (735970), and an address emailed from hello@ on 7 Dec was skipped because of hello@ (735971). The two automatic ones use the same login but can't be started by hand, so their first real send is still to be seen.
 Undo: restore the "before" versions in n8n's workflow history, and publish the first two.
 
+## 2026-12-28, the new price and the 12 week minimum in two emails (owner's yes, 28 Dec 16:06 UTC)
+
+- Sales, Niche Booking Emails (`WnBHfv8AZQtvKE7D`): before `895528db-fa20-49fb-b99c-872a2db57f70`, after `206ae53f-9907-4db7-ba81-fb1dd99c1dbf` (published 28 Dec, about 16:07 UTC). "Send Email", the message field only: "Plans start at $2,997 every 4 weeks" goes out as $3,497, in all three niches.
+- Experts page: after booking (`uoy85AtPwqjLR3A5`): before `83a16833-848d-44fb-91ff-e224e49e259f`, after `0399e746-b80a-4bc9-9c2b-b6c21f8ee505` (published at the same time). "Send Email", the message field only: the answer to "Am I locked in?" now says at least 12 weeks, paid every four weeks.
+Why: the starting package for paid ads is $3,497, and the 12 week minimum is on purpose.
+Note: the old sentences still stand in "Render Email" and "Write Message" and are swapped when the email goes out. Whoever rewrites those steps puts the new sentences there and removes the swap.
+Tested: the first one with a real send to the owner's own test address (run 736318, doctor set); email 5 arrived with $3,497. The other two niches hold the same sentence and were checked in the text only. The second one by running its message code outside n8n with the new field; no real send, because that email goes out hours after a booking.
+Undo: restore the "before" versions in n8n's workflow history and publish.
+
 ## 2026-12-28, "send again" option on the by-hand onboarding email (owner's yes, 28 Dec 16:03 UTC)
 
 - Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, run by hand): before `63583b99-7a3d-415a-8338-14c4fb7ad33d`, after `83b32904-c70e-45e9-82df-976b9b2224bb`.
