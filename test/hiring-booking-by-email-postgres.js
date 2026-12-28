@@ -94,6 +94,21 @@ try {
   add('555', 'five@example.invalid', 'client-success-content-manager', 'invited');
   eq(q(book('555', 'b6', 'different@example.invalid')), 'interview_booked', 'the contact id still matches when the email differs');
 
+  const job = (contact, state, authorized = false) => q(`insert into public.hiring_invite_jobs (application_id, recipient_email, subject, body, interview_event_url, state, requested_by, claimed_at, send_authorized_at)
+    select id, email, 's', 'b', 'https://app.iclosed.io/e/synchrosocial/client-success-content-manager-interview', ${lit(state)}, 'fixture', ${state === 'queued' ? 'null' : 'now()'}, ${authorized ? 'now()' : 'null'}
+      from public.hiring_applications where source_contact_id = ${lit(contact)}`);
+  const jobState = contact => q(`select j.state from public.hiring_invite_jobs j join public.hiring_applications a on a.id = j.application_id where a.source_contact_id = ${lit(contact)}`);
+  add('web:q', 'q@example.invalid', 'client-success-content-manager', 'reviewing');
+  job('web:q', 'queued');
+  q(book('777', 'b8', 'q@example.invalid'));
+  eq(jobState('web:q'), 'failed', 'a queued invite is cancelled when the applicant books');
+  add('web:s', 's@example.invalid', 'client-success-content-manager', 'reviewing');
+  job('web:s', 'dispatching', true);
+  q(book('888', 'b9', 's@example.invalid'));
+  eq(jobState('web:s'), 'dispatching', 'an invite already on its way is left to report its result');
+  q(`update public.hiring_applications set status = 'invited' where source_contact_id = 'web:s'`);
+  eq(q(`select status from public.hiring_applications where source_contact_id = 'web:s'`), 'interview_booked', 'a late "sent" never moves a booked applicant back to invited');
+
   for (const role of ['public_probe', 'anon', 'authenticated']) {
     ok(!psql(DB, book('666', 'b7', 'x@example.invalid'), true, role).err.includes('application_not_found'), `${role} cannot execute v2`);
   }

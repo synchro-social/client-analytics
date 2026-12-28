@@ -47,7 +47,6 @@ begin
        and h.status not in ('rejected', 'withdrawn')
      order by (h.source_contact_id = v_contact_id) desc,
               (h.status = 'invited') desc,
-              (h.status <> 'interview_booked') desc,
               h.submitted_at desc
      limit 1
      for update;
@@ -81,11 +80,38 @@ begin
         and e.event_type = 'interview_booked'
         and e.metadata ->> 'booking_id' = v_booking_id
    );
+  -- An invite that has not gone to the mail provider yet must not reach someone already booked.
+  update public.hiring_invite_jobs as j
+     set state = 'failed', failure_code = 'already_booked', claim_token = null
+   where j.application_id = v_application.id
+     and j.state in ('queued', 'dispatching')
+     and (j.send_authorized_at is null or j.send_authorized_at < j.claimed_at);
   return query select v_application.id, v_application.status, v_application.state_version;
 end;
 $$;
 
 revoke all on function public.hiring_record_interview_booking_v2(text, text, text, timestamptz, text) from public, anon, authenticated, service_role;
 grant execute on function public.hiring_record_interview_booking_v2(text, text, text, timestamptz, text) to service_role;
+
+-- An invite already on its way when the booking lands records "sent" afterwards:
+-- that must not move a booked applicant back to "invited".
+create or replace function public.hiring_keep_interview_booked()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if old.status = 'interview_booked' and new.status = 'invited' then
+    new.status := old.status;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.hiring_keep_interview_booked() from public, anon, authenticated, service_role;
+
+drop trigger if exists hiring_applications_keep_booked on public.hiring_applications;
+create trigger hiring_applications_keep_booked
+before update of status on public.hiring_applications
+for each row execute function public.hiring_keep_interview_booked();
 
 commit;
