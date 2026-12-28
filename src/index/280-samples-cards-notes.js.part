@@ -89,7 +89,12 @@ import { svTweakKeep } from './199-ask-tweak.js';
         if (sxrState.loading) { body.innerHTML = _sxrLoaderHtml(); return; }
         if (sxrState.error) { body.innerHTML = `<div class="cal-empty cal-error">Couldn't load sample reviews — <button class="cal-link" onclick="loadSxrCards({skipCache:true})">try again</button>.</div>`; return; }
         if (sxrState.view === 'review' || sxrState.view === 'smmreview') {
+            /* The box someone is typing in keeps its focus and caret here too (28 Dec 2026): another sample's answer that met a
+               dropped line redrew the page, and the next letters went nowhere. The text is not put back from the old box, as
+               the Sheet does: every letter is already in drafts, which can also have changed (an answer refused or sent). */
+            const typing = preserveScroll ? _svCaptureFocus(body) : null;
             body.innerHTML = (typeof renderSxrReview === 'function') ? renderSxrReview() : `<div class="cal-empty">Review queue — coming in Surface 4.</div>`;
+            if (preserveScroll) { _svRestoreFocus(typing); _calRestoreScroll(body, scrollSnap); }
         } else {
             body.innerHTML = renderSxrOrganizer();
             if (typeof _sxrWireStrip === 'function') _sxrWireStrip();   // drag-reorder wiring

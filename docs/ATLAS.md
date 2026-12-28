@@ -657,6 +657,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a **First review** badge;
   - **Open in Sheet**.
   - Samples with no video or thumbnail are listed in a notice instead.
+  - A redraw of the review (another answer met a dropped connection, for one) leaves the box someone is typing in as it was: its words, focus and caret (since 28 Dec 2026). The client's review page does the same.
 - **Kasper (Samples):** per part:
   - **Approve**, which goes to Client Approval;
   - **Comment** (team only);
