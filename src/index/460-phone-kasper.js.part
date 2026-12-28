@@ -545,8 +545,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (!v || !_svpK.now && !S.error) return;
         const L = _svpKSplit(), ready = !!S.lastLoaded || !!S.error, n = L.mine.length, all = n + L.trials.length;
         /* Who comes here comes to review: the first post is open at once (Sidney, 28 Dec 2026), and Back is the list. Not when
-           something was open here before a reload, or one post is asked for: those come below. */
-        const first = _svpK.first && (n || ready);
+           something was open here before a reload, or one post is asked for: those come below.
+           The list kept from last time is not enough to open on: it can hold posts answered since, and trial cards this
+           opening cannot tell from plain ones yet, and he landed on "not waiting for you any more" (28 Dec 2026). The first
+           one opens on the list read now, or on the kept one when that read fails or there is no internet. */
+        const readNow = S.readHere || !!S.error || navigator.onLine === false || !!_svpRvWant || !!S.wantCard;
+        const first = _svpK.first && readNow && (n || ready), hold = _svpK.first && !readNow && !!(n || ready);
         if (first) { _svpK.first = false; if (n && !_svpK.rv && !_svpRvWant && !S.wantCard && !window.svpStep.size()) _svpKReview(undefined, undefined, undefined, true); }
         svpOne('.svp-kskel', v).classList.toggle('is-stage', !!_svpK.first);
         // The samples come a moment after the posts: no number before both are counted.
@@ -580,9 +584,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             svpAll('.svp-krow', box).forEach(r => { const it = by.get(r.dataset.id); if (it) svpPicIn(r.firstElementChild, it.post, 60); });
         }
         const go = svpOne('.svp-kgo', v);
-        go.hidden = !n; go.firstElementChild.textContent = n === 1 ? 'Review it' : 'Start reviewing';
-        svpOne('.svp-kskel', v).hidden = ready || !!all;
-        box.hidden = !ready && !all;
+        go.hidden = hold || !n; go.firstElementChild.textContent = n === 1 ? 'Review it' : 'Start reviewing';
+        svpOne('.svp-kskel', v).hidden = !hold && (ready || !!all);
+        box.hidden = hold || !ready && !all;
         if (!_svpK.rv) svpToastAt(n ? 158 : 92);
         svpHead(svpKName());
         _svpK.rv?.paint(); _svpK.notes?.();
