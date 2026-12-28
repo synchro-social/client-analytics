@@ -713,11 +713,35 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     const TRV_PARTS = [['video', 'Video'], ['thumbnail', 'Thumbnail'], ['caption', 'Caption']];
     const _trvPart = p => (TRV_PARTS.some(x => x[0] === p) ? p : 'video');
     // The parts a change on a version can be about, above the change box ('' with the switch off).
-    function svTrialReviewPartPickHtml(m, mode, letter, picked) {
+    function svTrialReviewPartPickHtml(m, mode, letter, picked, forHtml) {
         if (!svTrialReviewFieldsOn(m)) return '';
         const v = (letter && m.trial.versions.find(x => x.letter === letter)) || _trvCurOf(m, mode), p = _trvPart(picked);
-        return '<div class="trv-parts" role="group" aria-label="Which part of ' + _trvW(m) + _calEscAttr(v.letter) + ' should change?"><span class="lbl">' + _trvW(m) + _calEsc(v.letter) + '</span>'
+        return '<div class="trv-parts" role="group" aria-label="Which part of ' + _trvW(m) + _calEscAttr(v.letter) + ' should change?">' + (forHtml || '<span class="lbl">' + _trvW(m) + _calEsc(v.letter) + '</span>')
             + TRV_PARTS.map(([k, w]) => '<button type="button" class="trv-pt" data-trv-part="' + k + '" aria-pressed="' + (k === p) + '">' + w + '</button>').join('') + '</div>';
+    }
+    /* ONE CHANGE FOR ALL VERSIONS (Kasper, 28 Dec 2026: he gave the same feedback on every version). Who gets a change asked
+       on `letter`'s part when he picks All versions: every live version with a video, also one that is still with the team
+       or already has a change, but not one he approved on that part, nor one the client dropped. A shared thumbnail or
+       caption is changed once, where it belongs. null: there is no second one to send it to.
+         letters  the versions the change goes on
+         one      what the change is about without it, as the button says: "Version B"
+         says     who gets it, and who does not */
+    const _trvList = l => (l.length > 1 ? 'Versions ' : 'Version ') + (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' : '') + l[l.length - 1];
+    function svTrialReviewAllOf(m, mode, comp, letter) {
+        const here = mode === 'kasper' && m && m.trial && !m.trial.winner ? svTrialReviewPartOf(m, mode, comp, letter) : null;
+        if (!here) return null;
+        const of = v => _trvPartOwner(m, v, here.part), live = m.trial.versions.filter(v => _trvLive(v) && _trvText(v.frame_url));
+        const passed = v => v.client_pass_at && v.status === 'waiting', ok = v => _trvPartState(m, of(v), here.part, _trvStage(mode)) === 'ok';
+        const gets = live.filter(v => of(v).letter === here.of || (!passed(v) && !ok(v)));
+        const letters = [...new Set(gets.map(v => of(v).letter))].sort();
+        if (letters.length < 2) return null;
+        const stay = live.filter(v => !gets.includes(v) && !passed(v)).map(v => v.letter);
+        return { letters, one: _trvList(here.shared.length ? here.shared : [here.letter]), says: 'Goes to ' + _trvList(gets.map(v => v.letter)) + (stay.length ? '. ' + _trvList(stay) + (stay.length > 1 ? ' stay approved' : ' stays approved') : '') };
+    }
+    // The choice itself, in the row of the box that says which version the change is about.
+    function svTrialReviewAllPickHtml(all, on) {
+        const b = (k, w) => '<button type="button" class="trv-pt" data-trv-for="' + k + '" aria-pressed="' + ((k === 'all') === !!on) + '">' + w + '</button>';
+        return '<span class="trv-for" role="group" aria-label="Which versions is this for?">' + b('one', all.one) + b('all', 'All versions') + '</span>';
     }
     // The card's part a version's change goes on as today's change request: the thumbnail's is the graphic part.
     function svTrialReviewPartComp(part) { return part === 'thumbnail' ? 'graphic' : part === 'caption' ? 'caption' : 'video'; }
@@ -1217,8 +1241,15 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 
     /* The team asks for a change on a version (part by part rules). Both halves go out with the press, each in its own line
        and each kept until it has landed: the answer on the version, and its words for the team, under the version's name,
-       on `comp`, the part of the card whose work item the change is for. */
+       on `comp`, the part of the card whose work item the change is for. For all versions (`all`, svTrialReviewAllOf) it is
+       one answer on each, and the words under each one's name: that is how every page finds a version's own change. */
     function svTrialReviewAsk(m, mode, comp, o) {
+        if (o.all) {
+            const part = _trvPart(o.part), at = Date.now();
+            svTrialAnswer(m.trial.slug, m.id, _trvStage(mode), _trvCard(m.trial.slug, m.id), { kind: 'change', letters: o.all.letters, part, note: o.text, needs_client: o.needsClient === true });
+            o.all.letters.forEach(l => svTrialNoteSend(m.trial.slug, m.id, _trvStage(mode), { id: _calMintCommentId(), at, comp, body: _trvW(m) + l + (part !== 'video' ? ', ' + part : '') + ': ' + o.text }));
+            return;
+        }
         const body = svTrialReviewChangeText(m, mode, o.text, o.frame, o.letter, null, o.part, o.needsClient);
         svTrialNoteSend(m.trial.slug, m.id, _trvStage(mode), { id: _calMintCommentId(), comp, body });
     }
@@ -1430,6 +1461,9 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 .trv-pt{border:1px solid var(--hair);border-radius:7px;background:var(--deck);color:var(--text-primary);font:inherit;font-size:.76rem;font-weight:600;padding:4px 11px;cursor:pointer}
 .trv-pt:hover{background:var(--fill-hover)}
 .trv-pt[aria-pressed="true"]{border-color:var(--text-primary);box-shadow:0 0 0 1px var(--text-primary)}
+.trv-for{display:inline-flex;flex-wrap:wrap;gap:6px}
+.trv-for+.trv-pt{margin-left:10px}
+@media (max-width:600px){.trv-for{flex:1 0 100%}.trv-for+.trv-pt{margin-left:0}}
 /* Below 861px the player fills the page, so arrows beside it would sit off the screen: the letters or a swipe do it. */
 @media (max-width:860px){.trv-side{display:none}}
 @media (max-width:600px){.trv-swipe{display:block;order:3}.trv-under{padding-top:6px}.dfin:has(.trv-all) .finish{width:100%;white-space:nowrap;height:44px}.trv-dots{gap:0}.dfin:has(.trv-all) .trv-all{width:100%;justify-content:center;white-space:nowrap}}
@@ -1463,5 +1497,5 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 export {
   _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook,
   svTrialReviewShow, svTrialReviewNear, svTrialReviewOneView, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles,
-  svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
+  svTrialReviewAllOf, svTrialReviewAllPickHtml, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };

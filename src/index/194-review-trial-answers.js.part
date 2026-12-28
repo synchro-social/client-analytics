@@ -187,13 +187,13 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         return Object.keys(out).length ? out : null;
     }
     /* One press, on the card as it is drawn. what: { kind: 'approve' | 'approve_all' | 'change' | 'drop', letter, part, note,
-       needs_client, alfred, skip_alfred, hold }. `hold` (ms) keeps it here that long before it is sent, for an Undo.
+       needs_client, alfred, skip_alfred, hold }. A change may be for several versions: `letters` in place of `letter`. `hold` (ms) keeps it here that long before it is sent, for an Undo.
        Returns the entry, or null when nothing of it waits on this reviewer any more. The page draws it. */
     function svTrialAnswer(slug, pid, stage, card, what) {
         if (!_trvaKept(card)) return null;
         _trvaLoad();
         const expected = {}, saw = {}, stood = {};
-        const letters = what.kind === 'approve_all' ? card.versions.filter(v => !TRVA_LIFE.includes(v.status)).map(v => v.letter) : [what.letter];
+        const letters = what.kind === 'approve_all' ? card.versions.filter(v => !TRVA_LIFE.includes(v.status)).map(v => v.letter) : what.letters || [what.letter];
         for (const l of letters) {
             const v = _trvaRow(card, l);
             const takes = !v ? null : what.kind === 'drop' ? {} : what.kind === 'change' ? { [what.part || 'video']: _trvaRev(v, what.part || 'video') } : _trvaTakes(card, v, stage, what.part);
@@ -208,6 +208,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         ['needs_client', 'alfred', 'skip_alfred'].forEach(k => { if (what[k] === true) job[k] = true; });
         // A version with a change asked on one part: the approval is for the rest of it, and is called that.
         if (/^approve/.test(job.kind) && !job.part) job.rest = Object.keys(expected).filter(l => { const v = _trvaRow(card, l), words = _trvaWords(v); return TRVA_PARTS.some(p => words[p] === TRVA_TWEAKS && !_trvaFollows(card, v, p)); });
+        if (job.kind === 'change' && Object.keys(expected).length > 1) job.many = true;
         if (what.hold) { job.until = now + what.hold; job.held = true; }
         // "Approve all" is for what is on screen: a version dropped a moment ago leaves the server's card first.
         if (job.kind === 'approve_all') _trvaRelease(slug, pid);
@@ -239,7 +240,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     function svTrialNoteSend(slug, pid, stage, note) {
         _trvaLoad();
         return _trvaAdd({ id: note.id, slug, pid: String(pid), stage, kind: 'note', comp: note.comp, note: note.body,
-            expected: {}, saw: {}, steps: [], owner: _writeUiPrincipalKey(), at: Date.now(), tries: 0, looks: 0 });
+            expected: {}, saw: {}, steps: [], owner: _writeUiPrincipalKey(), at: note.at || Date.now(), tries: 0, looks: 0 });
     }
     // The notes a card is still waiting for, as its conversation shows them.
     function svTrialNotes(pid) {
@@ -255,7 +256,8 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
     }
     /* The requests of an entry. It is one, also when it is sent again (the same id, so the server knows it). Only once the
        server says that something moved, an approval goes part by part: what is still as it was on screen is approved, and
-       a part which came to wait meanwhile is not. */
+       a part which came to wait meanwhile is not. A change for several versions is one request per version, each with its
+       own id: they land, wait and are refused one by one. */
     function _trvaSteps(job, parts, whole) {
         if (job.kind === 'drop') return [{ id: job.id, body: { action: 'version_drop', letter: job.letter } }];
         const base = { action: 'answer', stage: job.stage }, extra = job.skip_alfred ? { skip_alfred: true } : {};
@@ -264,7 +266,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         const id = s => job.id + '-' + s.letter + s.part[0];
         const one = s => ({ expected_revision: { part: s.part, rev: s.rev }, expected: { [s.letter]: { [s.part]: s.rev } } });
         if (job.kind === 'undo') return each.map(s => ({ id: id(s), body: Object.assign({ action: 'version_status_set', letter: s.letter, part: s.part, status: TRVA_WAIT[job.stage] }, { expected_revision: { part: s.part, rev: s.rev } }) }));
-        if (job.kind === 'change') return each.map(s => ({ id: job.id, body: Object.assign({}, base, { kind: 'change', letter: s.letter, part: s.part, note: job.note || '' }, one(s), job.needs_client ? { needs_client: true } : {}) }));
+        if (job.kind === 'change') return each.map(s => ({ id: job.many ? id(s) : job.id, body: Object.assign({}, base, { kind: 'change', letter: s.letter, part: s.part, note: job.note || '' }, one(s), job.needs_client ? { needs_client: true } : {}) }));
         if (!whole) return each.map(s => ({ id: id(s), body: Object.assign({}, base, { kind: 'approve', letter: s.letter, part: s.part }, one(s), extra) }));
         // `expected` names every part that was on screen; on one version the first one's rev is sent the older way too.
         const seen = !each.length ? {} : job.letter ? Object.assign(one(each[0]), { expected: parts }) : { expected: parts };
@@ -378,15 +380,20 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
                 _trvaKeep(job);
                 json = await _trvaLimit(svTrialCall(Object.assign({ client: job.slug, post_id: job.pid, request_id: step.id }, step.body)), TRVA_ANSWER_MS);
                 job.steps.shift(); job.check = false;
+                if (job.many) { _trvaLanded(job, step.body.letter); job.looks = 0; }
                 name.took(job.slug, job.pid, json);
                 // The word it really gave each part, for an Undo later on.
                 if (/^approve/.test(job.kind)) for (const l of Object.keys(job.expected)) { const v = _trvaRow(json, l); if (v && v.part_words && job.stood) for (const p of Object.keys(job.stood[l] || {})) job.stood[l][p] = v.part_words[p]; }
                 if (job.steps.length) _trvaKeep(job);
             }
+            // Some versions of a change for several were refused: the card is read again, and he is told once, by name.
+            if (job.no) await _trvaLimit(name.read(job.slug, job.pid), TRVA_ANSWER_MS).catch(() => {});
         } catch (err) { return _trvaMissed(job, err); }
-        _trvaDone(job, json);
+        if (job.no) _trvaBack(job, Object.keys(job.expected), job.no); else _trvaDone(job, json);
         return true;
     }
+    // One version of a change for several is through: what is left of the entry is about the others.
+    function _trvaLanded(job, letter) { delete job.expected[letter]; job.some = true; }
     async function _trvaSendNote(job) {
         job.resumed = false;
         try {
@@ -445,6 +452,13 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         if (TRVA_MOVED.includes(code) && job.looks < TRVA_LOOKS) { job.looks++; job.split = job.check = true; _trvaKeep(job); return true; }
         // A real refusal. The card is read again, so the page shows where it stands and not what was pressed.
         const why = svTrialErrorText(err);
+        // One version of several said no: the others still go, and he hears about it once, at the end.
+        if (job.many && job.steps.length) {
+            (job.out = job.out || []).push(job.steps.shift().body.letter);
+            job.no = why; job.check = false; job.looks = 0;
+            _trvaKeep(job);
+            return true;
+        }
         _trvaPage.read(job.slug, job.pid).catch(() => {}).then(() => { if (_trva.has(job.id)) { _trvaBack(job, Object.keys(job.expected), why); _trvaRun(job.slug + '|' + job.pid); } });
         return false;
     }
@@ -477,26 +491,28 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         if (!_trvaKept(card)) { _trvaBack(job, Object.keys(job.expected), 'The card has changed meanwhile.'); return false; }
         const left = {}, moved = [];
         for (const letter of Object.keys(job.expected)) {
+            if ((job.out || []).includes(letter)) continue;   // refused already
             const parts = Object.keys(job.expected[letter]), states = (parts.length ? parts : ['']).map(p => _trvaState(job, card, letter, p));
             if (states.includes('moved')) moved.push(letter);
             else if (states.includes('same')) left[letter] = Object.fromEntries(parts.filter((p, i) => states[i] === 'same').map(p => [p, job.expected[letter][p]]));
+            else if (job.many) _trvaLanded(job, letter);
         }
-        if (moved.length) _trvaBack(job, moved, job.kind === 'change' ? 'It has changed since you asked. Your words stay in its conversation; look at it again.' : 'It has changed since you opened it. Please look at it again.');
-        if (!Object.keys(left).length) { if (_trva.has(job.id)) _trvaDone(job, card); return false; }
+        if (moved.length) _trvaBack(job, moved, job.kind === 'change' ? (moved.length > 1 ? 'They have changed since you asked. Your words stay in the conversation; look at them again.' : 'It has changed since you asked. Your words stay in its conversation; look at it again.') : 'It has changed since you opened it. Please look at it again.');
+        if (!Object.keys(left).length && !(job.no && _trva.has(job.id))) { if (_trva.has(job.id)) _trvaDone(job, card); return false; }
         job.steps = _trvaSteps(job, left, !job.split || Object.values(left).some(p => !Object.keys(p).length));
         job.check = false;
         return true;
     }
     // Takes an entry back for some of its versions, and says so.
     function _trvaBack(job, letters, why) {
-        const names = _trvaName(job, letters), was = { approve: ' was not approved', approve_all: letters.length > 1 ? ' were not approved' : ' was not approved', change: ' was not marked as changed', drop: ' was not dropped', undo: ': the approval was not taken back' };
+        const names = _trvaName(job, letters), was = { approve: ' was not approved', approve_all: letters.length > 1 ? ' were not approved' : ' was not approved', change: letters.length > 1 ? ' were not marked as changed' : ' was not marked as changed', drop: ' was not dropped', undo: ': the approval was not taken back' };
         letters.forEach(l => { delete job.expected[l]; });
         if (Object.keys(job.expected).length) _trvaKeep(job);
         else {
             _trvaDrop(job);
             // An Undo of something that never happened has nothing left to do.
             [..._trva.values()].filter(j => j.of === job.id).forEach(_trvaDrop);
-            try { _trvaPage.ended(job, false, null); } catch (e) {}
+            try { _trvaPage.ended(job, job.some === true, null); } catch (e) {}
         }
         _trvaChanged(job);
         if (_trvaMine(job)) showToast(names + was[job.kind] + '. ' + why, { duration: 12000 });
