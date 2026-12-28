@@ -249,10 +249,13 @@ async function defaultSizeCases(engineName, browser, origin) {
 async function laptopCases(engineName, browser, origin) {
   const was = CARDS.map(c => ({ ...c }));
   CARDS.forEach((c, i) => Object.assign(c, { youtube_title: i % 3 ? '' : 'A test title', video_status: 'Tweaks Needed', platforms: 'instagram,tiktok,facebook,youtube,linkedin',
-    video_deliverable_id: 'v' + i, graphic_deliverable_id: 'g' + i, asset_url: 'https://f.io/madeup' + i, thumbnail_url: i % 4 === 1 ? '' : i % 4 === 2 ? 'https://example.invalid/thumb-wide-' + i + '.png' : c.thumbnail_url }));
+    video_deliverable_id: 'v' + i, graphic_deliverable_id: 'g' + i, asset_url: i === 5 ? '' : 'https://f.io/madeup' + i, thumbnail_url: i % 4 === 1 ? '' : i % 4 === 2 ? 'https://example.invalid/thumb-wide-' + i + '.png' : c.thumbnail_url }));
   const { ctx, page, errors } = await staffPage(browser, origin, { flag: { all: true }, zoom: 'm', viewport: { width: 1440, height: 900 }, reduced: true });
-  await page.evaluate(() => { calState.settings = { ...calState.settings, enabled_platforms: ['instagram', 'tiktok', 'facebook', 'youtube', 'linkedin'] }; _calRenderBody(); });
-  await settle(page);
+  const networks = async n => {
+    await page.evaluate(n => { calState.settings = { ...calState.settings, enabled_platforms: CAL_PLATFORMS.map(p => p.key).slice(0, n) }; _calRenderBody(); }, n);
+    await settle(page);
+  };
+  await networks(5);
   const look = () => page.evaluate(() => {
     document.querySelectorAll('#calStrip .cal-thumb-play').forEach(b => { b.hidden = false; });   // its own switch is not part of this
     const view = document.getElementById('calView'), out = [];
@@ -283,6 +286,15 @@ async function laptopCases(engineName, browser, origin) {
       expect(r.pageH <= r.inner && r.cardBottom <= r.inner && r.pills === 3, `${L}: whole cards show, down to the last status (${r.cardBottom} of ${r.inner}, page ${r.pageH})`);
       expect(r.shot >= 118 && r.shot < 178 && r.rows === rows, `${L}: the picture gave up height (${r.shot}) and the captions show ${rows} lines (${r.rows})`);
       expect(!r.over.length, `${L}: no button or warning on the picture lies on another (${r.over.slice(0, 3).join(' | ')})`);
+      // Safari's letters are wider than Chromium's: the same picture with room between the letters, so every engine sees it.
+      const wide = await page.addStyleTag({ content: '#calStrip .cal-smm-warn-overlay { letter-spacing: 0.8px; }' });
+      const spaced = await look();
+      expect(!spaced.over.length, `${L}: nor when the letters are wider (${spaced.over.slice(0, 3).join(' | ')})`);
+      await networks(8);
+      const all = await look(), icons = await page.evaluate(() => document.querySelector('#calStrip .cal-card-platforms').children.length);
+      expect(icons === 8 && all.shot === r.shot && !all.over.length, `${L}: nor with all eight networks (${icons}, ${all.over.slice(0, 3).join(' | ')})`);
+      await wide.evaluate(e => e.remove());
+      await networks(5);
       await page.evaluate(() => { document.getElementById('calStrip').scrollLeft = 0; });
       await realWheel(page, 'card', 0, 240);
       const after = await page.evaluate(() => [document.getElementById('calStrip').scrollLeft, scrollY]);
