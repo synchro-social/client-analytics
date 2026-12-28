@@ -201,7 +201,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await page.evaluate((p) => svpOpen(p), pid); await sleep(800);
   const down = async (to, end) => { if (!end) await touch('touchstart', 200, 150); for (let i = 1; i <= 8; i++) { await touch('touchmove', 200, 150 + (to - 150) * i / 8); await sleep(16); } await sleep(120); await touch('touchmove', 200, to); };
   await down(230);
-  const hung = await page.evaluate(() => [new DOMMatrix(getComputedStyle(document.querySelector('#svp .svp-media')).transform).m42 > 40, +getComputedStyle(document.querySelector('#svp .svp-bgd')).opacity < 1, document.querySelector('#svp .svp-pan').scrollTop > 100].join());
+  const hung = await page.evaluate(() => [new DOMMatrix(getComputedStyle(document.querySelector('#svp .svp-media')).transform).m42 > 40, +getComputedStyle(document.querySelector('#svp .svp-bgd')).opacity < 1, document.querySelector('#svp .svp-pan').scrollTop < 1].join());      // its panel is down, as it opens (28 December 2026)
   await touch('touchend', 200, 230); await sleep(700);
   ok(hung === 'true,true,true' && await layers() === 1 && await page.evaluate(() => getComputedStyle(document.querySelector('#svp .svp-media')).transform === 'none'), `the picture of an opened post follows the finger down, and let go early it stands again (${hung})`);
   await down(420); await touch('touchend', 200, 420); await sleep(700);
@@ -878,7 +878,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(open6 === 1 && await layers6() === 0 && tab6 === 'sheet', `a second tap beside a sheet that just closed opens nothing (${[open6, tab6]})`);
     // The same however late the box closes (a day closes its sheet after 130 ms), and for a box of the old app.
     const twice = async (sel, n = 0, gap = 420) => { const b = await p6.locator(sel).nth(n).boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 34); await p6.mouse.click(x, y); await sleep(gap); await p6.mouse.click(x, y); await sleep(700); };
-    await p6.evaluate((p) => svpOpen(p), pid); await sleep(800);
+    // A post opens with its panel down; a tap on the panel's grip brings it up.
+    const openUp = async (p, id) => { await p.evaluate((x) => svpOpen(x), id); await sleep(800); await p.locator('#svp .svp-open .svp-panel > .svp-grab').click(); await sleep(700); };
+    await openUp(p6, pid);
     await p6.locator('#svp .svp-open [data-a=day]').click(); await sleep(700);
     await twice('#svp .svp-sheet [data-d]', 10);
     ok(await layers6() === 1, 'a day tapped twice closes its sheet and opens nothing on the post under it');
@@ -896,7 +898,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p6.goBack(); await sleep(700); await p6.evaluate((p) => svpCalShow(p), pid); await sleep(500);
     const card6 = `#svp .svp-card[data-id="${pid}"] `, next6 = await beat(card6 + '[data-part=video]', same, card6 + '[data-part=caption]');
     ok(await layers6() === 1 && /^Caption/.test(next6), `after a choice the next bar takes the next tap (${next6})`);
-    await p6.goBack(); await sleep(600); await p6.evaluate((p) => svpOpen(p), pid); await sleep(800);
+    await p6.goBack(); await sleep(600); await openUp(p6, pid);
     // What a finger came to close may close by itself on the way: the pull is over then. The post stays, and so does the place.
     const late = () => p6.evaluate(async () => {
       const rim = document.getElementById('svpRim'), say = (type, x, end) => { const one = [{ identifier: 1, target: rim, clientX: x, clientY: 300 }]; rim.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: end ? [] : one, targetTouches: end ? [] : one, changedTouches: one })); }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), n = history.length;

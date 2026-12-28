@@ -1587,6 +1587,16 @@
         html:not(.boot-client):not(.sv-staff-phone) .cal-view #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-thumb-play { top: min(50%, max(25px, calc(100% - 90px))); }
         html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-card-platforms { max-height: 22px; }
         html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-thumb-play { left: max(50%, 155px); }
+        /* On a narrow card or a short picture the warning keeps to three lines, also in Safari's wider letters: smaller words,
+           and on a narrow card no sign before them. */
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view:is([data-zoom="s"], [data-fit-short]) #calStrip .cal-card-thumb > .cal-smm-warn-overlay { padding: 6px 7px; font-size: 0.65rem; line-height: 1.25; }
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-zoom="s"] #calStrip .cal-card-thumb > .cal-smm-warn-overlay > svg { display: none; }
+        /* Eight networks: three columns of icons, so the second one ends above the warning. */
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view:not([data-fit-short]) #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-card-platforms:has(> :nth-child(8)) { max-height: 69px; }
+        /* From the sixth network on, the row's icons are a little smaller and Play stands further right, so all eight fit. */
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay):has(.cal-card-platform-btn:nth-child(6)) > .cal-card-platforms { gap: 1px; }
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay):has(.cal-card-platform-btn:nth-child(6)) .cal-card-platform-btn { width: 16px; height: 16px; min-width: 0; min-height: 0; }
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay):has(.cal-card-platform-btn:nth-child(6)) > .cal-thumb-play { left: max(50%, 168px); }
         html.sv-staff-phone [data-card-dl] { display: none; }
         [data-card-dl].is-busy { cursor: default; }
         [data-card-dl].is-busy svg { animation: sv-card-dl 0.9s ease-in-out infinite; }

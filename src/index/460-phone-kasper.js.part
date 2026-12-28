@@ -401,11 +401,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     });
     addEventListener('popstate', e => { if (e.state?.rv && !_svpK.rv) try { _svpRvWant = JSON.parse(sessionStorage.getItem(_SVP_RVAT)); } catch (x) {} }, true);
     const _svpRvDrop = () => { _svpRvWant = null; window.svpStep.leave(() => {}); };      // nothing to open: its step goes too
-    function _svpKReview(at, sent, part) {
+    // here: he came to this place and it opens by itself, so nothing flies in.
+    function _svpKReview(at, sent, part, here) {
         if (_svpK.rv) return;
         const one = sent && _svpKItem(sent, true);
         const rv = _svpK.rv = svpReview({
-            at, part, look: 'full', back: one ? undefined : { review: 'kasper' }, from: id => svpAll('.svp-krow', _svpK.root).find(r => r.dataset.id === id)?.firstElementChild,
+            at, part, look: 'full', bar: true, still: here, back: one ? undefined : { review: 'kasper' }, from: id => svpAll('.svp-krow', _svpK.root).find(r => r.dataset.id === id)?.firstElementChild,
             moved: (id, c) => { if (!one) _svpRvAt('kasper', id, c); },
             list: () => one ? [one] : _svpKSplit().mine.map(it => _svpKItem(it)),
             approve: svpKApprove, change: svpKChange, ask: _svpKAsk,
@@ -543,6 +544,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const v = _svpK.root, S = _kasperState;
         if (!v || !_svpK.now && !S.error) return;
         const L = _svpKSplit(), ready = !!S.lastLoaded || !!S.error, n = L.mine.length, all = n + L.trials.length;
+        /* Who comes here comes to review: the first post is open at once (Sidney, 28 Dec 2026), and Back is the list. Not when
+           something was open here before a reload, or one post is asked for: those come below. */
+        const first = _svpK.first && (n || ready);
+        if (first) { _svpK.first = false; if (n && !_svpK.rv && !_svpRvWant && !S.wantCard && !window.svpStep.size()) _svpKReview(undefined, undefined, undefined, true); }
+        svpOne('.svp-kskel', v).classList.toggle('is-stage', !!_svpK.first);
         // The samples come a moment after the posts: no number before both are counted.
         const known = !_kasperSamplesMerged() || _sxrKasperState.loaded || _sxrKasperState.error;
         const say = it => { const w = _svpKParts(it).filter(p => p.st === 'wait').map(p => COMP_LABELS[p.key]); return (_svpKSmp(it) ? 'Sample, ' : '') + w.map((x, i) => i || _svpKSmp(it) ? x.toLowerCase() : x).join(', '); };
@@ -624,7 +630,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         on() { document.documentElement.classList.toggle('svp-board', !!window.__svAlfredBoard); const own = svpKTab() && !_svpK.old; if (!own) _svpK.rv?.close(); return own; },
         make(v) {
             _svpK.root = v;
-            v.innerHTML = `<div class="svp-kskel"><span class="svp-skel" style="width:62%;height:30px;margin:14px 0 30px"></span>${'<div><span class="svp-skel" style="width:48px;height:64px"></span><span class="svp-skel" style="width:52%;height:18px"></span></div>'.repeat(6)}</div><div class="svp-scroll svp-kbox" hidden></div><div class="svp-kgo" hidden><button type="button" class="svp-main1"></button></div>`;
+            v.innerHTML = `<div class="svp-kskel is-stage">${window.svpKSkel()}</div><div class="svp-scroll svp-kbox" hidden></div><div class="svp-kgo" hidden><button type="button" class="svp-main1"></button></div>`;
             v.addEventListener('click', e => {
                 const r = e.target.closest('.svp-krow'), k = e.target.closest('[data-k]')?.dataset;
                 if (e.target.closest('.svp-kgo button')) return _svpKReview();
@@ -637,7 +643,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 else if (k.k === 'again') window._kasperReloadCard(k.pid);
             });
         },
-        show(v, fresh) { if (fresh) _kasperPaintReview(); _svpKPaint(); },
+        show(v, fresh) { if (fresh) { _svpK.first = true; _kasperPaintReview(); } _svpKPaint(); },
         paint() { _svpKPaint(); if (_svpK.now?.fresh) _kasperFreshDrawn(); },
         // For the search (450): the posts that wait here, of all clients.
         find: () => _svpKSplit().mine.map(it => ({ id: svpKId(it), p: it.post, name: svpName(it.post), client: it.client || it.post.client || '' })),

@@ -141,7 +141,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     // Nothing read yet, or the read failed: every switch off.
     function _rsFlagsOff() {
         const n = _rsStaffNone;
-        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), phStaff: n(), ph: new Set(), smp: n(), smpClosed: false, help: '', analytics: false };
+        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), phStaff: n(), phAll: false, ph: new Set(), smp: n(), smpClosed: false, help: '', analytics: false };
     }
     let _rsFlagPromise = null;
     let _rsFlagTriedAt = 0;
@@ -198,6 +198,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             fitAll: okObj(fitv) && fitv.all === true,
             fitStaff: _rsStaffSwitch(fitv),
             phStaff: _rsStaffSwitch(by.phone_ui_v1),
+            phAll: okObj(by.phone_ui_v1) && by.phone_ui_v1.all === true,
             ph: new Set((okObj(by.phone_ui_v1) && Array.isArray(by.phone_ui_v1.clients) ? by.phone_ui_v1.clients : []).map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
             alfred: _rsStaffSwitch(by.alfred_review_staff),
             rocio: _rsStaffSwitch(by.rocio_approval_staff),
@@ -458,15 +459,16 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     function svTrialRequestOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.trq); }
     /* Leads: the Clients tile and tab and the Deal block (switch leads_clients_v1). Missing or unreadable: Leads as before. */
     function svLeadsClientsOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.lcv); }
-    /* The new phone interface (400 to 480; switch phone_ui_v1, { "staff": [...], "clients": [...] }). null = not known yet:
-       the switches are unread, or nobody is confirmed as signed in. A client link needs its own name on the list.
+    /* The new phone interface (400 to 480; switch phone_ui_v1, { "all": true } for the team and every
+       client, also one who comes later, or { "staff": [...], "clients": [...] }). null = not known yet:
+       the switches are unread, or nobody is confirmed as signed in. A client link must have been checked first.
        Who does not have it only looks at what the page read for itself: asked earlier, before anybody is signed in, the
        answer finds nobody to switch on, and the public forms would ask too. */
     function svPhoneUiListed(slug) {
         const known = _isClientLink || !!_syncviewStaffIdentityForHeaders();
         if (known && window.svPhoneNew?.()) _rsPrime();
         if (!_rsFlags.loaded || !known) return null;
-        if (_isClientLink) return slug ? _rsFlags.ph.has(slug) : null;
+        if (_isClientLink) return slug ? _rsFlags.phAll || _rsFlags.ph.has(slug) : null;
         return _rsStaffOn(_rsFlags.phStaff);
     }
     /* Leads: the client timeline and the lead paths at /crm (switch leads_hub_v1). Missing or unreadable: Leads as before. */

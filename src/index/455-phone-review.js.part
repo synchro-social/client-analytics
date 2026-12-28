@@ -11,7 +11,7 @@ import { svpName } from './415-phone-edit.js';
        (460) and the client's own review (470): they give the posts and what a press does, this draws and moves.
 
          const r = svpReview({
-             look: 'full',            // 'full': the picture fills the screen, words over it, the next post peeks out below.
+             look: 'full',            // 'full': the picture fills the screen, words over it, the next post comes from below.
                                       // 'card': name on top, picture in a frame, buttons in a frosted panel (the client's page).
              host,                    // draw inside this element. Without it: a page of its own over everything, with Back.
              list(),                  // [item] in order: every post that waits. Asked again at every r.paint().
@@ -28,6 +28,8 @@ import { svpName } from './415-phone-edit.js';
              stay: 'Words',           // one opened post: nothing moves on, and a part that does not wait has this one button (it opens notes)
              pre,                     // optional: the picture box of the first post, drawn already (030)
              gone: 'Words',           // said when the post does not wait for this person any more
+             bar: true,               // optional, on a page of its own: the app's bar stays under it, so every other place is one tap away
+             still: true,             // optional, on a page of its own: it stands there at once, nothing flies in (it is where the person went)
              back: {},                // optional, on a page of its own: kept on its browser step, so a reload can open it again (440)
              from(id),                // optional, on a page of its own: this post's small picture in the list. It grows out of it and goes back into it
              front(then),             // optional, with host: bring this page back into view, then call then()
@@ -89,7 +91,13 @@ import { svpName } from './415-phone-edit.js';
 
         /* ---- one post ---- */
         // Words and wide videos end above the name. Watched, not measured at every drawing: that costs a slow phone a whole layout.
-        const lows = full && new ResizeObserver(all => all.forEach(x => { const h = x.target.offsetHeight; if (h) x.target.parentNode.style.setProperty('--rv-low', h + 'px'); }));
+        // The height moves the frame (`fits`) as well, and that one stands beside it: let go of the frame meanwhile, as below.
+        const lows = full && new ResizeObserver(all => all.forEach(x => {
+            const h = x.target.offsetHeight, c = x.target.parentNode, f = svpOne('.svp-rvs', c);
+            if (!h || c._svpLow === h) return;
+            c._svpLow = h; fits.unobserve(f); c.style.setProperty('--rv-low', h + 'px');
+            requestAnimationFrame(() => fits.observe(f));
+        }));
         // The frame gets its size after the words and buttons under it are there: only then can the shape be right.
         // It changes the frame it watches: let go of it meanwhile, or the browser reports a loop.
         const fits = new ResizeObserver(all => all.forEach(({ target: f, contentRect: { height } }) => {
@@ -100,7 +108,7 @@ import { svpName } from './415-phone-edit.js';
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
-            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 22)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 22)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2><span class="svp-rvo"></span><p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
+            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 22)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 22)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${full && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
             if (S.pre?.dataset.id === String(id)) { const was = S.pre.closest('.svp-rvc'); if (was) { c.style.cssText = was.style.cssText; c.classList.toggle('is-near', was.classList.contains('is-near')); } svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }       // it is on screen already: it stays, in the same frame
             const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
@@ -219,7 +227,9 @@ import { svpName } from './415-phone-edit.js';
             const n = S.ids.length, i = S.ids.indexOf(id);
             // The same as a push to the side, for who does not know it: on where a push goes on, back where one goes back.
             svpAll('.svp-rva', c).forEach(b => { b.hidden = !(b.dataset.r === 'on' ? nextId(id) : S.ids[i - 1]); });
-            put(svpOne('.svp-rvo', c), n > 1 ? `${i + 1} of ${n}` : '');
+            const no1 = svpOne('.svp-rvo', c), to = full && !o.stay && nextId(id);        // a tap on it is the push up, for who does not know that one
+            put(no1, n > 1 ? `${i + 1} of ${n}${to ? svpIcon('down', 18) : ''}` : '');
+            if (no1.type) { no1.disabled = !to; no1.setAttribute('aria-label', to ? `${i + 1} of ${n}. The next post, without an answer` : `${i + 1} of ${n}`); }
             put(svpOne('.svp-rvq', c), n > 1 ? n > 16 ? `<i style="flex:${i + 1}" class="is-on"></i><i style="flex:${n - i - 1}"></i>` : S.ids.map((x, j) => `<i${j <= i ? ' class="is-on"' : ''}></i>`).join('') : '');
             put(svpOne('.svp-rvi em', c), it.notes ? String(it.notes) : '');
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
@@ -248,7 +258,6 @@ import { svpName } from './415-phone-edit.js';
         function peek() {
             if (!full) return;
             const id = S.cur ? nextId(S.cur.id) : '';
-            el.classList.toggle('is-last', !id);
             if (S.nxt?.id === id) return;
             S.nxt?.el.remove(); S.nxt = null;
             if (!id) return;
@@ -303,7 +312,7 @@ import { svpName } from './415-phone-edit.js';
             S.side.push({ card, at }); el.append(card.el);
             stage(card, card.part); drawCard(card);
         }
-        // The next post, whole before a finger pulls it in. Words stay out of what peeks out below: they are quick to draw.
+        // The next post, whole before a finger pulls it in. Words wait until it comes: they are quick to draw.
         function ready(card, k = opens(card.id), text) {
             if (card.el.dataset.part === k || !text && /caption|title/.test(k)) return;
             card.part = card.el.dataset.part = k; stage(card, k); drawCard(card);
@@ -329,7 +338,6 @@ import { svpName } from './415-phone-edit.js';
             S.quiet = old ? performance.now() + 340 : full ? performance.now() + 400 : 0; S.calm = Math.max(S.calm, performance.now() + (old || o.host ? 400 : SVP_RV_LOOK)); faint();
             if (!old) return show(k);
             S.part = k; ready(card, k, true); old.el.inert = true;
-            if (full) el.classList.toggle('is-last', !nextId(id));
             H.put(x + dir * S.span); H.to(0, pace).then(rested);
             /* The post moves on in the very next picture. The rest (the video that stops, the one that starts, the post after
                this one) takes a slow phone longer than a picture, so it comes right after that; the movement does not wait for it. */
@@ -537,6 +545,7 @@ import { svpName } from './415-phone-edit.js';
             hideToast(); svpSettle(260);
             el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Review');
             svpRoot().append(el);
+            if (o.bar) el.classList.add('has-bar');
             let a = { cancel() {} };
             layer = svpLayer(el, null, (how, slid) => {
                 shut(); svpToastAt(92); o.onClose?.(how);
@@ -547,7 +556,7 @@ import { svpName } from './415-phone-edit.js';
                 return svpMove(el, [n, { transform: 'translateY(60px)', opacity: 0 }], 220).finished;
             }, o.back);
             come = () => {
-                if (fly()) return;
+                if (o.still || fly()) return;
                 a = svpMove(el, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
                 a.finished.then(() => a.cancel()).catch(() => {});
             };

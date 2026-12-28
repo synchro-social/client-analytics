@@ -5,7 +5,8 @@
          - the switch phone_ui_v1 named this person or client the last time it was read (400 keeps that answer here).
        Decided once, here, for as long as this page is open: the live switch, a choice made in another tab, or a store that
        lost its key count from the next opening, so nothing changes under a person's hands. Only the width of the window
-       still counts at once. The person's own choice is kept twice, in the store and in a cookie: one brings back the other.
+       still counts at once. One exception: an opening that only now learns that the switch names its person is opened again, once,
+       if nothing was touched yet, or at the next return to it (400). The person's own choice is kept twice, in the store and in a cookie: one brings back the other.
        The key leaves the address at once: a client link refuses any key it does not know.
        Who does not have it downloads none of it: the build (scripts/index-split.js, phoneStart) takes its styles and the
        lines between "phone-start" and "/phone-start" here and in 030 out of the page and into one file, FILE. A phone that
@@ -34,11 +35,11 @@
         } catch (e) {}
         var mq = window.matchMedia ? window.matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)') : null;   // also the same phone held sideways
         var who = /[?&](c|t)=/.test(location.search) ? '-client' : '';
-        var yes = !late && (function () {
-            if (/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)) return false;   // a client's samples keep their page
-            if (/[?&](onboarding|intake|onboarding_view)=/.test(location.search) || /^\/(intake|onboarding\/)|\/(ai_)?onboarding_form\/?$/i.test(location.pathname)) return false;   // the form rewrites its address to the last two, and a reload starts there
+        var allowed = !/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)   // a client's samples keep their page
+            && !/[?&](onboarding|intake|onboarding_view)=/.test(location.search) && !/^\/(intake|onboarding\/)|\/(ai_)?onboarding_form\/?$/i.test(location.pathname);   // the form rewrites its address to the last two, and a reload starts there
+        var yes = !late && allowed && (function () {
             try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
-        })();
+        })(), knew = yes;      // stays true when its first file does not come and this opening is the old page after all
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
            choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
            live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */
@@ -68,7 +69,11 @@
             setTimeout(function () { if (!window.svpStep && !document.body) try { sessionStorage.setItem(LATE, '1'); location.reload(); } catch (e) {} }, 4000);
         };
         window.svPhoneNew = function () { return cur; };
-        window.svPhoneNewListed = function (on) { try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) {} };
+        // Kept for the next opening. True: this page would have been the new one, had this browser known (400 opens it again then).
+        window.svPhoneNewListed = function (on) {
+            try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) { return false; }
+            return on && !cur && !knew && !late && !mine && allowed && !!mq && mq.matches;
+        };
         /* The phone's own text size: an iPhone tells it only through the size of its system letters, 17px as it comes. The
            screens take it up to a third bigger (025); smaller stays as drawn, under 16px an iPhone zooms into every box. */
         function text() {

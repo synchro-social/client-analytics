@@ -13,7 +13,7 @@ import { svpFix, svpHush, svpLine, svpMade, svpTroubleHtml, svpVersionWish, svpW
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
 import { svpWriting } from './417-phone-words.js';
 import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpColor, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
-import { SVP_JOB_HOSTS, svpJobDue, svpJobPaint, svpJobTap } from './431-phone-job.js';
+import { SVP_JOB_HOSTS, svpJobDue, svpJobOf, svpJobPaint, svpJobTap } from './431-phone-job.js';
 import { svpPostMore, svpVersionKept } from './432-phone-more.js';
 import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     /* THE NEW PHONE INTERFACE: an opened post. The picture grows out of its card and stays behind a frosted panel that is
@@ -38,8 +38,10 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     }
     // Where the picture sits inside its card, so it can grow out of it and shrink back into it.
     function _svpSpot(r, box, N) {
-        const W = Math.min(N.W, 460), s = r.width / W, full = W * 16 / 9 * s, cut = Math.max(0, full - r.height), y = (parseFloat(box.style.getPropertyValue('--y')) || 45) / 100, top = cut * y;
-        return { transform: `translate(${r.left - Math.max(0, (N.W - 460) / 2)}px,${r.top - top}px) scale(${s})`, clipPath: `inset(${top / s}px 0 ${(cut - top) / s}px 0 round ${24 / s}px)`, opacity: 1 };
+        // Opened it stands whole above the panel, as large as its video plays: w by h, side px from the edges.
+        const W = Math.min(N.W, 460), tall = svpRatio(svpOne('.svp-media .svp-pic', N.el)) || 16 / 9, w = Math.min(W, N.gap / tall), h = w * tall, side = (W - w) / 2, over = (N.gap - h) / 2;
+        const s = r.width / w, cut = Math.max(0, h * s - r.height), y = (parseFloat(box.style.getPropertyValue('--y')) || 45) / 100, top = cut * y;
+        return { transform: `translate(${r.left - Math.max(0, (N.W - 460) / 2) - side * s}px,${r.top - top - over * s}px) scale(${s})`, clipPath: `inset(${over + top / s}px ${side}px ${over + (cut - top) / s}px ${side}px round ${24 / s}px)`, opacity: 1 };
     }
     const _SVP_FULL = { transform: 'none', clipPath: 'inset(0px 0 0px 0 round 0px)', opacity: 1 };
 
@@ -54,13 +56,14 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         svTrialTabReset(pid); if (ver) svTrialNotesPick(p.id, ver);
         const el = document.createElement('section'), folder = svCarouselFolderOf(p);
         el.className = 'svp-open' + (folder ? ' is-slides' : ''); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', svpName(p));
-        el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><span class="svp-pic"></span><div class="svp-vid"></div></div><div class="svp-floor"><div class="svp-fog"></div></div><div class="svp-pan"><div class="svp-gap"></div><i class="svp-mid"></i><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB2}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><div class="svp-fog"></div><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
+        el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><div class="svp-mfit"><span class="svp-pic"></span><div class="svp-vid"></div></div></div><div class="svp-floor"><div class="svp-fog"></div></div><div class="svp-pan"><div class="svp-gap"></div><i class="svp-mid"></i><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB2}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><div class="svp-fog"></div><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
         svpRoot().append(el);
         const media = svpOne('.svp-media', el), go = svpOne('.svp-go', el), pic = svpOne('.svp-pic', media);
         const N = _svpNow = { pid: String(pid), el, card: from, H, W };
         N.face = n => { go.classList.toggle('svp-spin', n === 'wait'); const k = n === 'pause' ? 'pause' : 'play'; if (n !== 'wait' && go.dataset.k !== k) { go.dataset.k = k; go.innerHTML = svpIcon(k); go.setAttribute('aria-label', k === 'pause' ? 'Pause' : 'Play'); } };
         N.player = svpPlayer({ host: svpOne('.svp-vid', el), scrub: svpOne('.svp-scrub', el), face: N.face, on: () => media.classList.add('is-on'), off: () => media.classList.remove('is-on') });
-        _svpSize(H, W); N.start = play ? 0 : _svpPanel.half();
+        // The panel is down when a post opens: its picture is seen first, whole. Up at once where there is no picture, and for an editor or a designer, whose work is in it.
+        _svpSize(H, W); N.start = play || (svpPicUrl(svTrialNotesCopy(p)) || svpHasVideo(p) || folder) && !svpJobOf(p) ? 0 : _svpPanel.half();
         svpPostPaint();
         svpPicIn(pic, svTrialNotesCopy(p), 390);
         // The picture already on the card is there at once; the sharper one takes its place when it is in.
@@ -91,6 +94,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             // The panel is gone before the page under it can be read, and the buttons fade as they came.
             const page = svpMove(svpOne('.svp-bgd', el), [{ opacity: now[1].opacity }, { opacity: 0 }], 200);
             if (!svpCalm.matches) page.effect.updateTiming({ delay: 80 });
+            svpMove(svpOne('.svp-mfit', el), [{ transform: getComputedStyle(svpOne('.svp-mfit', el)).transform }, { transform: 'none' }], 280);
             svpMove(pan, [{ transform: now[2].transform }, { transform: 'translateY(70%)' }], 280);
             svpMove(pan, [{ opacity: now[2].opacity }, { opacity: 0 }], 100);
             tops.forEach(([b, opacity]) => svpMove(b, [{ opacity }, { opacity: 0 }], 120));
@@ -104,7 +108,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (play) N.player.toggle(svTrialTabPost(p));
     }
     async function _svpSlides(N, p, folder) {
-        const at = svpOne('.svp-media', N.el), put = ids => {
+        const at = svpOne('.svp-mfit', N.el), put = ids => {
             if (_svpNow !== N || !ids.length) return;
             const w = _svpWide(Math.min(N.el.clientWidth, 460)), box = document.createElement('div'), n = document.createElement('span');
             // The panel lies over the pictures and takes the finger, so the swipe happens in a clear strip on it.
@@ -121,12 +125,13 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     function _svpHeadOn() {
         const N = _svpNow;
         if (!N) return;
-        const media = svpOne('.svp-media', N.el), tall = svpRatio(svpOne('.svp-pic', media)), y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
+        const fit = svpOne('.svp-mfit', N.el), tall = svpRatio(svpOne('.svp-pic', fit)) || 16 / 9, half = _svpPanel.half(), y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
         // The header comes as the panel reaches it, and the name goes into it before its first line would be cut.
         const free = gap - y, top = free > 180 ? 0 : N.top ||= svpOne('.svp-head', N.el).offsetHeight, cls = N.el.classList;
         cls.toggle('is-tight', free < top + 50); cls.toggle('is-high', free < top); cls.toggle('is-named', free + 26 < top); cls.toggle('is-low', y < 20); cls.toggle('is-half', y > _svpPanel.half() - 20); cls.toggle('is-under', y < _svpPanel.half() - 1);
-        // A picture that does not fill the screen stays in the middle of what the panel leaves free, its top never cut.
-        media.style.setProperty('--up', tall && tall < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - Math.min(N.W, 460) * tall) / 2 - 8)) + 'px' : '0px');
+        // The panel never lies over the picture or the video: as it comes up they get smaller, in the middle of what it leaves free. Past half it is there for its words, and goes over them.
+        const up = Math.min(y, half), room = gap - up - 20 * Math.min(1, up / (half || 1)), high = Math.min(gap, Math.min(N.W, 460) * tall);
+        fit.style.transform = up > 0 ? `translateY(${-up / 2}px) scale(${Math.min(1, room / high)})` : '';
     }
     // Can a person see "Not saved" on the open post right now?
     function svpMarkSeen(pid) {
@@ -238,7 +243,10 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         go.onclick = playIt; svpOne('.svp-gap', el).onclick = playIt;
         _svpToastPlace();
         const box = svpOne('.svp-in', el);
+        svpOne('.svp-panel > .svp-grab', el).onclick = () => to(pan.scrollTop < _svpPanel.half() - 1 ? _svpPanel.half() : 0);
         box.addEventListener('click', e => {
+            // Down, a tap on its name brings it up; up, it changes the name.
+            if (el.classList.contains('is-low') && e.target.closest('[data-a=name]')) return to(_svpPanel.half());
             const t = e.target, pid = N.pid, st = t.closest('.svp-st'), a = t.closest('[data-a]')?.dataset.a;
             if (t.closest('a, summary')) return;
             const ver = t.closest('[data-ver]')?.dataset.ver, on = _svpVer(svpPost(pid));

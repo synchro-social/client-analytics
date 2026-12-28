@@ -842,6 +842,37 @@ if (window.svPhoneNew()) {
 <div id="svp"></div>
 <script>
 /* phone-start */
+/* THE STRIPS ABOVE AND BELOW THE PAGE, behind the clock and behind the address bar (Sidney, 28 Dec 2026: "can u fix the white
+   top and bottom ?"). Safari 26 paints them itself: with the background of the frontmost fixed thing in the middle of that
+   edge. It looks only when such a thing comes or goes, and for one as big as the screen (#svp) it keeps the first colour it
+   saw: a page that began white, or was made dark later, kept white strips. So each edge has a clear piece of its own (025),
+   in front of everything, put there anew whenever its colour changes: kind '' is the page, 'menu' the open menu, 'dim' a
+   page darkened under a sheet (410). Read in WebKit's own source, LocalFrameView::fixedContainerEdges, 28 Dec 2026.
+   Android and older iPhones take the colour from the page's head (theme-color). */
+window.svpEdge = (function () {
+    var de = document.documentElement, both = [], kind = null, meta = null;
+    function put() {
+        if (kind === null) return;      // before the frame is drawn there is no page to stand on
+        both.forEach(function (e) { e.remove(); });
+        both = !window.svPhoneNew() ? [] : ['top', 'bottom'].map(function (side) {
+            var e = document.createElement('div');
+            e.className = 'svp-edge is-' + side + (kind ? ' is-' + kind : '');
+            e.setAttribute('aria-hidden', 'true');
+            document.body.append(e);
+            return e;
+        });
+        requestAnimationFrame(tell);
+    }
+    function tell() {
+        if (!both[0]) { if (meta) meta.remove(); meta = null; return; }
+        if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.append(meta); }
+        var now = getComputedStyle(both[0]).backgroundColor;
+        if (meta.content !== now) meta.content = now;
+    }
+    new MutationObserver(put).observe(de, { attributes: true, attributeFilter: ['data-theme'] });
+    window.addEventListener('sv-phone-new', put);
+    return function (now) { if (now === undefined) now = kind || ''; if (now === kind) return; kind = now; put(); };
+})();
 /* THE PICTURES of the new interface (410 and all its screens use this too): here, so the first one does not wait for the app. */
 window.svpPics = (function () {
     const fine = css => Math.min(1600, Math.ceil(css * Math.min(3, devicePixelRatio || 1) / 160) * 160);
@@ -1203,6 +1234,8 @@ window.svpEarly = (function () {
         return '<div class="svp-tk">' + skel('width:74%;height:35px;margin:20px 0 18.6px') + (words ? '<div class="svp-tj">' + [48, 86, 82, 88].map(function (w) { return skel('flex:none;width:' + w + 'px;height:20px;margin:12px 0'); }).join('') + '</div>' : '')
             + [1, 2, 3, 4, 5, 6].map(function () { return '<div class="svp-tr"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + skel('width:46%;height:15px') + skel('width:88%;height:21px;margin:7px 0 9px') + skel('width:64%;height:27px') + '</span></div>'; }).join('') + '</div>';
     };
+    // The review in grey (460 uses it too): a post that opens (is-stage), or the list.
+    window.svpKSkel = function () { return '<div class="svp-kst">' + skel('') + skel('') + skel('') + skel('') + '</div>' + skel('width:62%;height:30px;margin:14px 0 30px') + [1, 2, 3, 4, 5, 6].map(function () { return '<div>' + skel('width:48px;height:64px') + skel('width:52%;height:18px') + '</div>'; }).join(''); };
     // The Calendar's strip in grey (420 uses it too).
     window.svpCalSkel = function () { return '<div class="svp-strip is-skel"><article class="svp-card">' + skel('flex:1;border-radius:24px') + '<div class="svp-meta">' + skel('width:58%;height:20px;margin:14px 0') + '</div><div class="svp-bars">' + skel('height:38px;margin:3px 0').repeat(3) + '</div></article></div>'; };
     // The posts of a client's calendar in grey (470 uses it too).
@@ -1211,6 +1244,8 @@ window.svpEarly = (function () {
     var fill = function (d) { return '<path class="svp-fill" fill="currentColor" stroke="none" d="' + d + '"/>'; };
     // Kasper's own place comes first; everybody else has it in the menu, or not at all.
     const svpEye = function () { return svg('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12M12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600', fill('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12')).replace('</svg>', '<circle class="svp-fill" cx="12" cy="12" r="2.800" style="stroke:var(--svp-bar1)"/></svg>'); };      // Review, for Kasper and for a client
+    // Filled in whole when it is the place on show, as the other places are, with the line under its top left open.
+    var svpCalDay = function () { return svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z')).replace('</svg>', '<path class="svp-fill" style="stroke:var(--svp-bar1)" d="M5 10h14"/></svg>'); };
     window.svpFirst = function (name) {
         return !/^kasper\b/i.test(name || '') ? '' : '<button type="button" data-svp-go="kasper"><i>' + svpEye() + '</i>Review</button>';
     };
@@ -1248,6 +1283,7 @@ window.svpEarly = (function () {
 window.svpFrame = function () {
     var root = document.getElementById('svp');
     if (!root || root.firstChild) return;
+    window.svpEdge();
     var nav = document.documentElement.getAttribute('data-boot-nav') || '', admin = nav === 'kasper' && /^\/kasper\/(?!review)([\w-]+)/.exec(location.pathname);
     if (admin) nav = admin[0];
     var client = window.svpEarly.who();
@@ -1261,7 +1297,7 @@ window.svpFrame = function () {
         root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">' + (at === 'review' ? '<div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div>'
             : '<div class="svp-c-cal"><header class="svp-c-top"><h1 style="height:44px">' + skel('width:46%;height:25px;margin-top:9px') + '</h1></header><div class="svp-tabs"><button type="button" data-view="organizer"' + (at === 'month' ? '' : now1) + '>List</button><button type="button" data-view="month"' + (at === 'month' ? now1 : '') + '>Month</button></div><div class="svp-scroll">' + window.svpCSkel() + '</div></div>') + '</div></main>'
             + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review"' + (at === 'review' ? now1 : '') + '><i>' + svpEye() + '</i>Review<b hidden></b></button>'
-            + '<button type="button" data-c-go="calendar"' + (at === 'review' ? '' : now1) + '><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button></nav>';
+            + '<button type="button" data-c-go="calendar"' + (at === 'review' ? '' : now1) + '><i>' + svpCalDay() + '</i>Calendar</button></nav>';
         window.svpEarly.start('link', '');
         return;
     }
@@ -1279,12 +1315,12 @@ window.svpFrame = function () {
         + '<button type="button" class="svp-ib" data-svp="search" aria-label="Search">' + svg('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16') + '</button></header>'
         + '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">'
         + (nav === 'today' ? '<div class="svp-scroll svp-tdy"><div class="svp-tls">' + today + '</div></div>'
-            : nav === 'kasper' ? '<div class="svp-kskel">' + skel('width:62%;height:30px;margin:14px 0 30px') + [1, 2, 3, 4, 5, 6].map(function () { return '<div>' + skel('width:48px;height:64px') + skel('width:52%;height:18px') + '</div>'; }).join('') + '</div>'      // as 460 draws it
+            : nav === 'kasper' ? '<div class="svp-kskel is-stage">' + window.svpKSkel() + '</div>'
             : !/^(calendar|samples|client)$/.test(nav)      // Messages, and a page that is not known yet
             ? '<div style="padding:18px 20px;display:grid;gap:18px">' + skel('width:62%;height:34px') + [1, 2, 3, 4, 5].map(function () { return '<div style="display:flex;gap:14px;align-items:center">' + skel('width:64px;height:84px;border-radius:14px;flex:none') + '<div style="flex:1;display:grid;gap:9px">' + skel('width:40%;height:14px') + skel('width:78%;height:20px') + '</div></div>'; }).join('') + '</div>'
             : '<div class="svp-tabs"><button type="button" data-tab="sheet" aria-current="true">Sheet</button><button type="button" data-tab="month">Month</button><button type="button" data-tab="week">Week</button></div><div class="svp-calsheet"><div class="svp-calsay">' + window.svpCalSkel() + '</div></div>')
         + '</div></main><nav class="svp-bar" aria-label="Main">' + window.svpFirst(id && id.member && id.member.name)
-        + '<button type="button" data-svp-go="calendar"><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button>'
+        + '<button type="button" data-svp-go="calendar"><i>' + svpCalDay() + '</i>Calendar</button>'
         + '<button type="button" data-svp-go="today" data-nav="navToday"><i>' + svg('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M8.300 12.300l2.600 2.600 4.900-5.200', fill('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17')).replace('</svg>', '<path class="svp-fill" style="stroke:var(--svp-bar1)" d="M8.300 12.300l2.600 2.600 4.900-5.200"/></svg>') + '</i>Today</button>'
         + window.svpThird(!who || /\|(admin|smm)$/.test(who)) + '</nav>';
     if (nav === 'today') {
