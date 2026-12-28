@@ -826,3 +826,11 @@ Why: the starting package for paid ads is $3,497, and the 12 week minimum is on 
 Note: the old sentences still stand in "Render Email" and "Write Message" and are swapped when the email goes out. Whoever rewrites those steps puts the new sentences there and removes the swap.
 Tested: the first one with a real send to the owner's own test address (run 736318, doctor set); email 5 arrived with $3,497. The other two niches hold the same sentence and were checked in the text only. The second one by running its message code outside n8n with the new field; no real send, because that email goes out hours after a booking.
 Undo: restore the "before" versions in n8n's workflow history and publish.
+
+## 2026-12-28, "send again" option on the by-hand onboarding email (owner's yes, 28 Dec 16:03 UTC)
+
+- Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, run by hand): before `63583b99-7a3d-415a-8338-14c4fb7ad33d`, after `83b32904-c70e-45e9-82df-976b9b2224bb`.
+- In "Not sent yet?", the two already-sent checks (hello@ and house@) are passed over only when the request carries `resend: true`. Without it, a repeat is skipped as before. Use it only when the owner asks for a second send.
+- Tested: one asked resend went out once from house@ (run 736316); an address already emailed from house@, run without `resend`, was skipped (run 736317).
+- Checked the same day, unchanged: the two automatic onboarding emails (`I6EES5l97h2fCims`, `z9Rt1Np00nfvFe6J`) still send with the house@ login.
+Undo: restore the "before" version in n8n's workflow history.
