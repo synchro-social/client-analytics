@@ -23,14 +23,14 @@
         #svp .svp-menu { position: absolute; z-index: 13; left: 0; top: 0; bottom: 0; background: var(--svp-menubg); pointer-events: auto; will-change: transform; touch-action: pan-y; }
         /* The page beside it: dimmed, with round corners cut by the menu's own colour. */
         #svp .svp-mscrim { z-index: 12; right: 0; border-radius: 40px 0 0 40px; background: var(--svp-veil); box-shadow: 0 0 0 44px var(--svp-menubg), inset 1px 0 0 var(--svp-barline); touch-action: pan-y; will-change: transform; }
-        #svp .svp-mbox { touch-action: pan-y; height: 100%; overflow-y: auto; overscroll-behavior: none; scrollbar-width: none; display: flex; flex-direction: column; padding: calc(34px + env(safe-area-inset-top, 0px)) 12px calc(18px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-mbox { touch-action: pan-y; height: 100%; overflow-y: auto; overscroll-behavior: none; scrollbar-width: none; display: flex; flex-direction: column; padding: calc(18px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
         #svp .svp-mbox::-webkit-scrollbar { display: none; }
         #svp .svp-mbox > * { flex: none; }
-        #svp .svp-mface { position: relative; width: 80px; height: 80px; margin-left: 11px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--svp-second); font-size: 32px; font-weight: 800; }
+        #svp .svp-mface { position: relative; width: 44px; height: 44px; margin-left: 11px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--svp-second); font-size: 17px; font-weight: 700; }
         #svp .svp-mface img, #svp .svp-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
         #svp .svp-me img { position: absolute; left: 3px; top: 3px; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; }
-        #svp .svp-mname { padding: 10px 12px 0; font-size: 26px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
-        #svp .svp-menu h3 { padding: 24px 12px 8px; font-size: 17px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-mname { padding: 9px 12px 0; font-size: 18px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+        #svp .svp-menu h3 { padding: 16px 12px 4px; font-size: 14px; font-weight: 500; color: var(--svp-soft); }
         #svp .svp-face { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: hsl(var(--h) var(--svp-face-s) var(--svp-face-bg)); color: hsl(var(--h) var(--svp-face-s) var(--svp-face-ink)); font-size: 16px; font-weight: 700; letter-spacing: 0; }
         #svp .svp-crow { display: flex; align-items: center; gap: 15px; width: 100%; min-height: 60px; padding: 5px 12px; border-radius: var(--svp-r); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
         #svp .svp-crow > span:nth-of-type(2) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.2; overflow-wrap: anywhere; }
@@ -40,9 +40,12 @@
         #svp .svp-mcur > .svp-crow { flex: 1; padding-right: 0; }
         #svp .svp-mcur > button:last-child { flex: none; width: 48px; display: grid; place-items: center; color: var(--svp-soft); }
         #svp .svp-menu .svp-crow[aria-current]:not(.svp-mcur > *) { background: var(--svp-here); }
-        #svp .svp-mrow { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 50px; padding: 0 12px 0 16px; border-radius: var(--svp-r); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+        #svp .svp-mrow { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 46px; padding: 0 12px 0 17px; border-radius: var(--svp-r); font-size: 17px; font-weight: 600; letter-spacing: -.005em; }
+        #svp .svp-menu .svp-crow { min-height: 46px; padding: 3px 12px; gap: 13px; font-size: 17px; font-weight: 600; letter-spacing: -.005em; }
+        #svp .svp-menu .svp-face { width: 34px; height: 34px; font-size: 12.5px; }
+        #svp .svp-menu .svp-mrow > svg { width: 24px; height: 24px; }
         #svp .svp-mrow:active { background: var(--svp-press); }
-        #svp .svp-mrow.is-soft { min-height: 54px; font-weight: 600; font-size: 19px; color: var(--svp-soft); }
+        #svp .svp-mrow.is-soft { font-weight: 500; color: var(--svp-soft); }
         #svp .svp-mplaces { margin-top: auto; padding-top: 14px; }
         #svp .svp-pulling .svp-scroll, #svp.svp-pulling .svp-scroll { overflow-y: hidden; }
         #svp .svp-calsheet { position: relative; }
@@ -66,7 +69,7 @@
         #svp .svp-clist h3:first-child, #svp .svp-found h3:first-child { padding-top: 6px; }
         #svp .svp-crow.is-s { min-height: 56px; font-size: 18px; font-weight: 600; }
         #svp .svp-crow.is-s .svp-face { width: 40px; height: 40px; font-size: 14px; }
-        #svp .svp-crow.is-s[aria-current] { background: var(--svp-here); font-weight: 700; }
+        #svp .svp-crow.is-s[aria-current]:not(.svp-mcur > *) { background: var(--svp-here); font-weight: 700; }
         #svp .svp-search .svp-find { margin: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px 70px; }
         #svp .svp-search .svp-ph { position: absolute; left: 0; top: 0; width: 70px; min-height: 0; padding: 0; z-index: 2; }
         #svp .svp-search .svp-rb { top: calc(9px + env(safe-area-inset-top, 0px)); }
@@ -147,14 +150,11 @@
         html.sv-phone-new body .notify-client-dialog .nc-actions button { min-height: 52px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-ink); font-size: 17px; }
         html.sv-phone-new body .notify-client-dialog .nc-actions .nc-send { background: var(--svp-main); color: var(--svp-onmain); }
         @media (max-height: 700px) {
-            #svp .svp-mbox { padding-top: calc(18px + env(safe-area-inset-top, 0px)); }
-            #svp .svp-mface { width: 56px; height: 56px; font-size: 23px; }
-            #svp .svp-mname { padding-top: 6px; font-size: 22px; }
-            #svp .svp-menu h3 { padding: 14px 12px 4px; font-size: 15px; }
-            #svp .svp-menu .svp-crow { min-height: 52px; font-size: 18px; }
-            #svp .svp-menu .svp-face { width: 40px; height: 40px; font-size: 14px; }
-            #svp .svp-mrow { min-height: 46px; font-size: 18px; }
-            #svp .svp-mrow.is-soft { min-height: 48px; font-size: 17px; }
+            #svp .svp-mbox { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+            #svp .svp-mname { padding-top: 6px; }
+            #svp .svp-menu h3 { padding: 10px 12px 2px; }
+            #svp .svp-menu :is(.svp-crow, .svp-mrow) { min-height: 44px; }
+            #svp .svp-mplaces { padding-top: 6px; }
         }
         @media (max-height: 600px) { #svp .svp-tiles > * { min-height: 62px; } #svp .svp-moresheet .svp-row { min-height: 48px; } }
-        @media (max-width: 350px) { #svp .svp-colors > svg { display: none; } #svp .svp-colors > span { margin: 0; } #svp .svp-moresheet .svp-row > em { font-size: 14px; } #svp .svp-menu .svp-crow { gap: 10px; font-size: 17px; } #svp .svp-mcur > button:last-child { width: 44px; } #svp .svp-tiles { grid-auto-columns: auto; justify-content: space-between; padding: 0 var(--svp-side) 8px; } #svp .svp-tiles > * { font-size: 13px; white-space: nowrap; } #svp .svp-sheet .svp-three button { font-size: 14px; } }
+        @media (max-width: 350px) { #svp .svp-colors > svg { display: none; } #svp .svp-colors > span { margin: 0; } #svp .svp-moresheet .svp-row > em { font-size: 14px; } #svp .svp-menu .svp-crow { gap: 10px; font-size: 16px; } #svp .svp-mcur > button:last-child { width: 44px; } #svp .svp-tiles { grid-auto-columns: auto; justify-content: space-between; padding: 0 var(--svp-side) 8px; } #svp .svp-tiles > * { font-size: 13px; white-space: nowrap; } #svp .svp-sheet .svp-three button { font-size: 14px; } }

@@ -7,6 +7,7 @@
             --svp-r: 14px;
             --svp-r2: 10px;
             --svp-page: #ffffff;
+            --svp-dim: #a4a4a5;    /* the page under --svp-scrim, for Safari's own strips (.svp-edge) */
             --svp-card: #f3f3f6;
             --svp-lift: #ffffff;
             --svp-press: rgba(15,16,19,.06);
@@ -45,6 +46,7 @@
         }
         html.sv-phone-new[data-theme="dark"] {
             --svp-page: #0f1013;
+            --svp-dim: #08080a;
             --svp-card: #17181d;
             --svp-lift: #212228;
             --svp-press: rgba(255,255,255,.07);
@@ -98,6 +100,13 @@
         html.sv-phone-new #svp { touch-action: pinch-zoom; position: fixed; left: 0; right: 0; top: var(--svp-y, 0px); height: var(--svp-h, 100%); z-index: 900; display: flex; flex-direction: column; color: var(--svp-ink); font: 500 16px/1.4 'SV Letters', 'Plus Jakarta Sans', system-ui, sans-serif; -webkit-text-size-adjust: var(--svp-text, 100%); text-size-adjust: var(--svp-text, 100%); isolation: isolate; overflow: hidden; overflow: clip; pointer-events: none; }
         html.sv-phone-new.svp-own #svp { background: var(--svp-page); pointer-events: auto; }
         html.sv-phone-new.boot-gate #svp { visibility: hidden; }
+        /* What Safari reads the colour of its strips from (030, svpEdge). It wants the full width, more than 10px and no see-through;
+           cut to letters that are not there, nobody sees it. */
+        html.sv-phone-new .svp-edge { position: fixed; z-index: 2147483647; left: 0; right: 0; height: 14px; background-color: var(--svp-page); -webkit-background-clip: text; background-clip: text; pointer-events: none; }
+        html.sv-phone-new .svp-edge.is-top { top: 0; }
+        html.sv-phone-new .svp-edge.is-bottom { bottom: 0; }
+        html.sv-phone-new .svp-edge.is-menu { background-color: var(--svp-menubg); }
+        html.sv-phone-new .svp-edge.is-dim { background-color: var(--svp-dim); }
         #svp *, #svp *::before, #svp *::after { box-sizing: border-box; }
         #svp * { margin: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
         /* Two fingers make a page bigger, never the strip of cards or the bars: those are for one finger. A page that is

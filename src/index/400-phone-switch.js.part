@@ -13,7 +13,20 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const cap = _syncviewClientEntryCapability;
         const on = svPhoneUiListed(cap && cap.verified ? cap.slug : '');
         if (on === null) return;
-        window.svPhoneNewListed(on);
+        _svpDue = window.svPhoneNewListed(on);
+        _svpReopen();
+    }
+    /* The first opening after the switch named somebody: it knows only once the server has said who is signed in, with the
+       old page already there (Sidney, 28 Dec 2026: "i tried it on my phone and see the old version"). It is opened again by
+       itself while nobody has touched it, else when the person comes back to it: an iPhone brings back a page that is still
+       open, for days, without opening it. Never over typed words, an open window or a save on its way (350), and only once:
+       the page after it is the new one. */
+    let _svpDue = false, _svpTouched = false, _svpLater = 0;
+    function _svpReopen() {
+        if (!_svpDue || _svpTouched || document.hidden) return;
+        if (window.svWouldLoseWork?.() !== false) { clearTimeout(_svpLater); _svpLater = setTimeout(_svpReopen, 400); return; }      // 350 is not here yet, or something is on its way
+        _svpDue = false;
+        window.location.reload();
     }
     function _svpSwitch(changed) {
         // Off before the new screens were here: the page under them was not drawn (002), so it is now.
@@ -62,6 +75,8 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     if (window.svPhoneNew) {
         if (_isClientLink && document.getElementById('content')) new MutationObserver(_svpLink).observe(document.getElementById('content'), { childList: true });
         window.addEventListener('sv-phone-new', _svpSwitch);
+        for (const on of ['pointerdown', 'keydown']) window.addEventListener(on, () => { _svpTouched = true; }, { capture: true, passive: true });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) return; _svpTouched = false; _svpReopen(); });
         window.addEventListener('sv-review-stage-switch', _svpListed);
         new MutationObserver(_svpListed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-staff-role', 'data-sv-page'] });
         _svpListed();

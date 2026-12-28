@@ -47,6 +47,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     function svpMyFace() { const m = svpMe()?.member; return _svpImg(_svpFaceUrl(m && (_svuPictures().members || {})[String(m.id)])); }
     const _svpUnread = () => new Set((_msgState.conversations || []).filter(c => Number(c.unread) > 0).map(c => c.client_slug));
     const SVP_UN = '<u class="svp-un" role="img" aria-label="New messages"></u>';
+    // The client on show has the way to their links beside the name, in the menu and in the list of every client.
+    const _svpClientHere = (name, cur, un, cls = '') => name === cur ? `<div class="svp-mcur">${_svpClientRow(name, cur, un, cls)}<button type="button" data-m="links" aria-label="Links for ${svpEsc(name)}">${svpIcon('more')}</button></div>` : _svpClientRow(name, cur, un, cls);
     const _svpClientRow = (name, cur, un, cls = '') => `<button type="button" class="svp-crow ${cls}" data-c="${svpEsc(name)}"${name === cur ? ' aria-current="true"' : ''}>${svpFace(name)}<span>${svpEsc(name)}</span>${un.has(calClientSlug(name)) ? SVP_UN : ''}</button>`;
 
     /* Another client on the page that is open is a step of its own, though the page stays: its address (130, 270) names the
@@ -162,7 +164,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (!M) return;
         const me = String(svpMe()?.member?.name || '').trim(), cur = svSharedClientGet(), un = _svpUnread(), row = (at, icon, words) => `<button type="button" class="svp-mrow" ${at}>${svpIcon(icon, 26)}<span>${words}</span></button>`;
         const html = `<div class="svp-mface"><span>${svpEsc(me.slice(0, 1).toUpperCase() || '?')}</span>${svpMyFace()}</div><b class="svp-mname">${svpEsc(me.split(/\s+/)[0] || 'SyncView')}</b>
-            <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => n === cur ? `<div class="svp-mcur">${_svpClientRow(n, cur, un)}<button type="button" data-m="links" aria-label="Links for ${svpEsc(n)}">${svpIcon('more')}</button></div>` : _svpClientRow(n, cur, un)).join('')}</div>
+            <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => _svpClientHere(n, cur, un)).join('')}</div>
             ${row('data-m="all"', 'search', 'All clients').replace('svp-mrow', 'svp-mrow is-soft')}
             <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', svpKName()) : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Publish a post')}${row('data-m="places"', 'grid', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
         if (M.html === html) return;
@@ -422,7 +424,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             wire(el, sheet) {
                 const input = svpOne('input', el), box = svpOne('.svp-clist', el), of = window.svpOldOf?.(), cur = of ? of.name : svSharedClientGet();   // of: an old page about one client (480)
                 const draw = () => {
-                    const q = _svpPlain(input.value).trim(), un = _svpUnread(), all = getClientRoster().map(n => _svCanon(n) || n), rows = names => names.map(n => _svpClientRow(n, cur, un, 'is-s')).join('');
+                    const q = _svpPlain(input.value).trim(), un = _svpUnread(), all = getClientRoster().map(n => _svCanon(n) || n), rows = names => names.map(n => (of ? _svpClientRow : _svpClientHere)(n, cur, un, 'is-s')).join('');
                     let html = '';
                     if (q) {
                         const hit = _svpFindClients(q, all);
@@ -442,7 +444,9 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                 input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && input.value.trim()) { e.preventDefault(); svpOne('[data-c]', box)?.click(); } };
                 box.onclick = e => {
                     const b = e.target.closest('[data-c]');
-                    if (!b || !sheet.open) return;
+                    if (!sheet.open) return;
+                    if (e.target.closest('[data-m=links]')) { input.blur(); return svpClientLinks(); }
+                    if (!b) return;
                     input.blur();
                     if (b.dataset.c === cur && currentNav === 'calendar') return window.svpStep.leave(() => {});
                     svpAll('[data-c]', box).forEach(x => x.toggleAttribute('aria-current', x.dataset.c === b.dataset.c));

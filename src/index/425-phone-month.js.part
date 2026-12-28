@@ -23,10 +23,8 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     const _svpMon = { root: null, key: '', today: '', month: '', week: '', day: '', set: false, seen: false, by: new Map(), ideas: new Map(), list: null };
     const _svpMonName = iso => { const d = svpAt(iso); return SVP_MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
     const _svpDayName = iso => svpAt(iso).toLocaleDateString('en-GB', { weekday: 'long' }) + ' ' + svpAt(iso).getDate() + ' ' + _svpMonName(iso);
-    function _svpWeekName(iso) {
-        const a = svpAt(iso), b = svpAt(_calAddDaysISO(iso, 6)), m = d => SVP_MON[d.getMonth()].slice(0, 3);
-        return `${a.getDate()}${a.getMonth() !== b.getMonth() ? ' ' + m(a) : ''} to ${b.getDate()} ${m(b)}` + (a.getFullYear() !== new Date().getFullYear() ? ' ' + a.getFullYear() : '');
-    }
+    // The month most of the week lies in; its days stand in the rows.
+    const _svpWeekName = iso => _svpMonName(_calAddDaysISO(iso, 3));
     // A client link also shows the posts that wait for the client; the team sees what the Sheet shows.
     const _svpMonPosts = () => _isClientLink ? calState.posts.filter(p => !svTrialOffCalendar(p) && !_calClientScrapped(p) && (_calIsCollabOn() || _calClientSees(p))) : svpSorted();
     const _svpNoDate = () => _svpMonPosts().filter(p => !svpDay(p) && !_calIsSample(p));
@@ -56,17 +54,21 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         });
     }
 
-    /* ---- one day: its name (a button when there is something to do), what is on it ---- */
+    /* ---- one day: its name, and what is on it ----
+       As few words as can be (Sidney, 28 Dec 2026). Month: "Sunday 27" and one button for all that can be done with that day.
+       Week: the date stands at the left and is that button itself, the posts beside it; a free day is a thin row. */
     function _svpDayDraw(sec, iso, week, wait) {
-        const S = _svpMon, posts = S.by.get(iso) || [], ideas = S.ideas.get(iso) || [], none = !posts.length && !ideas.length, now = week && iso === S.today;
-        const can = !wait && (svDayLabelCan() || _calPhCanEdit() || (!_isClientLink && posts.length)), word = svDayLabel(iso), name = (now ? 'Today, ' : '') + _svpDayName(iso);
-        if (!svpOne('.svp-mw-name', sec)) sec.innerHTML = '<div class="svp-mw-name"></div><div class="svp-mw-rows"></div><div class="svp-mw-none"></div>';
+        const S = _svpMon, posts = S.by.get(iso) || [], ideas = S.ideas.get(iso) || [], none = !posts.length && !ideas.length, at = svpAt(iso), word = svDayLabel(iso);
+        const can = !wait && (svDayLabelCan() || _calPhCanEdit() || (!_isClientLink && posts.length)), long = at.toLocaleDateString('en-GB', { weekday: 'long' });
+        if (!sec.firstChild) sec.innerHTML = '<div class="svp-mw-name"></div><div class="svp-mw-note"></div><div class="svp-mw-rows"></div><div class="svp-mw-none"></div>';
+        const [name, note, rows, grey] = sec.children, put = (n, html) => { if (n._was !== html) { n._was = html; n.innerHTML = html; } };
         sec.dataset.d = iso;
-        sec.classList.toggle('is-now', now); sec.classList.toggle('is-none', none);
-        const put = (n, html) => { if (n._was !== html) { n._was = html; n.innerHTML = html; } };
-        put(sec.children[0], (can ? `<button type="button" data-menu><span>${svpEsc(name)}</span><i>${svpIcon('down', 18)}</i></button>` : `<span>${svpEsc(name)}</span>`) + (word ? `<em>${svpEsc(word)}</em>` : '') + _svpDayLine(wait ? null : _svpUnsavedOf('name@' + iso)));
-        _svpDayRows(sec.children[1], posts, ideas);
-        put(sec.children[2], wait ? '<div class="svp-mw-row"><span class="svp-mw-open"><span class="svp-skel svp-pic"></span><span class="svp-mw-text"><span class="svp-skel" style="width:62%;height:19px"></span><span class="svp-skel" style="width:44%;height:24px"></span></span></span></div>' : none && !week ? `<p>Nothing on this day yet</p><div class="svp-mw-adds">${svDayLabelCan() && !word ? '<button type="button" class="svp-main2" data-label>Add a label</button>' : ''}${_calPhCanEdit() ? '<button type="button" class="svp-main2" data-add>Plan a post</button>' : ''}</div>` : '');
+        sec.classList.toggle('is-now', week && iso === S.today); sec.classList.toggle('is-none', none && !wait);
+        const date = week ? `<small>${long.slice(0, 3)}</small><b>${at.getDate()}</b>` : `<span>${long} ${at.getDate()}</span>`, say = `aria-label="${svpEsc(_svpDayName(iso))}: ${none ? 'add something' : 'what to do with this day'}"`;
+        put(name, week ? can ? `<button type="button" data-menu ${say}>${date}</button>` : `<div>${date}</div>` : date + (can ? `<button type="button" data-menu ${say}>${svpIcon(none ? 'plus' : 'more')}</button>` : ''));
+        put(note, (word ? `<em>${svpEsc(word)}</em>` : '') + _svpDayLine(wait ? null : _svpUnsavedOf('name@' + iso)));
+        _svpDayRows(rows, posts, ideas);
+        put(grey, wait ? '<div class="svp-mw-row"><span class="svp-mw-open"><span class="svp-skel svp-pic"></span><span class="svp-mw-text"><span class="svp-skel" style="width:62%;height:19px"></span><span class="svp-skel" style="width:44%;height:24px"></span></span></span></div>' : '');
     }
     function _svpMonEnd(el, wait) {
         const n = wait ? 0 : _svpNoDate().length, html = n ? `<button type="button" class="svp-row" data-none><span>No date yet</span><em>${n}</em><i>${svpIcon('right', 22)}</i></button>` : '';
@@ -97,20 +99,13 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         }
     }
     function _svpWeekDraw(el, wait) {
-        if (!el.firstChild) el.innerHTML = '<section></section>'.repeat(7) + '<p class="svp-mw-nil" hidden>Nothing this week yet</p><div class="svp-mw-end"></div>';
+        if (!el.firstChild) el.innerHTML = '<section></section>'.repeat(7) + '<div class="svp-mw-end"></div>';
         for (let i = 0; i < 7; i++) _svpDayDraw(el.children[i], _calAddDaysISO(el.dataset.at, i), true, wait && i < 4);
-        el.children[7].hidden = wait || calState.loading || svpAll('.svp-mw-row', el).length > 0;
         _svpMonEnd(el.lastElementChild, wait);
     }
     const _svpMonPane = (cls, at) => { const el = document.createElement('div'); el.className = cls; el.dataset.at = at; return el; };
-    // Room under the last day, so today can be the first thing in view on a Sunday too.
-    function _svpWeekRoom(el) {
-        const sec = svpOne('.is-now', el), end = el.lastElementChild;
-        const lack = sec ? Math.max(0, el.clientHeight - (end.offsetTop + (end.firstChild?.offsetHeight || 0) - sec.offsetTop)) + 'px' : '';
-        if (end.style.minHeight !== lack) end.style.minHeight = lack;
-        return sec;
-    }
-    const _svpWeekToday = el => { const sec = _svpWeekRoom(el); el.scrollTop = sec ? sec.offsetTop : 0; };
+    // A week that fits stands whole; a longer one opens with today in view.
+    const _svpWeekToday = el => { const sec = svpOne('.is-now', el); el.scrollTop = sec ? sec.offsetTop : 0; };
     // Today when something is on it, or the next day with a post; in another month its first one.
     function _svpFirstDay() {
         const S = _svpMon, m = S.month.slice(0, 7), of = map => [...map.keys()].filter(d => d.slice(0, 7) === m).sort(), days = of(S.by);
@@ -198,8 +193,6 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             if (t.closest('[data-send]')) return svpDaySend(svpDaysKept().find(o => o.id === t.closest('[data-send]').dataset.send), true);
             if (t.closest('[data-none]')) return svpNoDate();
             if (t.closest('[data-menu]')) return _svpDayMenu(iso);
-            if (t.closest('[data-add]')) return _svpIdeaSheet(iso);
-            if (t.closest('[data-label]')) return _svpNameSheet(iso);
             if (!row?.dataset.k) return;
             const id = row.dataset.k.slice(1);
             if (row.dataset.k[0] === 'p') svpOpen(id, false, svpOne('.svp-pic', row)); else _svpIdeaSheet(iso, (S.ideas.get(iso) || []).find(r => String(r.id) === id));
@@ -254,10 +247,10 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             if (!S.set) { S.day = wait ? today : _svpFirstDay(); S.set = sure; }
             _svpMonDraw(pane);
             const sec = svpOne('.svp-mw-pick', host);
-            if (S.day) _svpDayDraw(sec, S.day, false, wait); else sec.innerHTML = `<p class="svp-mw-void">Nothing in ${_svpMonName(S.month)} yet</p>`;
+            if (S.day) _svpDayDraw(sec, S.day, false, wait); else sec.replaceChildren();
             _svpMonEnd(svpOne('.svp-mw-end', host), wait);
         } else {
-            _svpWeekDraw(pane, wait); _svpWeekRoom(pane);
+            _svpWeekDraw(pane, wait);
             if (!S.seen) { _svpWeekToday(pane); S.seen = sure; }
         }
         svpSevDraw();

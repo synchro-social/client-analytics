@@ -271,8 +271,9 @@ import { svpRimSet } from './450-phone-menu.js';
         const root = svpRoot(), top = _svpLayers.at(-1);
         if (!root) return;
         _svpLayers.forEach(l => l.el.toggleAttribute('data-under', l !== top));
-        for (const el of root.children) { const off = !!top && el !== top.el && el !== top.scrim; if (el.inert !== off) el.inert = off; }
+        for (const el of root.children) { const off = !!top && el !== top.el && el !== top.scrim && !(top.el.matches('.has-bar') && el.matches('.svp-bar')); if (el.inert !== off) el.inert = off; }
         svpRimSet();
+        window.svpEdge(!top ? '' : top.el.matches('.svp-menu') ? 'menu' : top.scrim ? 'dim' : '');
     }
     /* el is already in #svp. closing(how, slid) animates it away and must return a promise; how is 'back', 'close' or 'leave'.
        slid: the finger or the browser has moved it off the screen already (450), so it only cleans up and is gone at once.
