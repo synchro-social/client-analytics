@@ -6,7 +6,8 @@
 // form here; this function checks it and saves it into the same
 // public.hiring_applications table that Kasper's Hiring Process tab already
 // reads (through hiring_capture_application_v1). It never reads stored rows
-// and never returns applicant data. After a NEW application it pings an n8n
+// and never returns applicant data. After a NEW application, or one from someone
+// marked "not moving forward" who applies again, it pings an n8n
 // alert webhook (HIRING_ALERT_WEBHOOK) so Kasper gets his Slack/Telegram alert.
 //
 // Deploy: supabase functions deploy hiring-apply --project-ref uzltbbrjidmjwwfakwve --no-verify-jwt
@@ -102,6 +103,10 @@ Deno.serve(async (req: Request) => {
   // One person + role = one application; re-sending updates it (until Kasper has acted on it).
   const contact = "web:" + (await sha(role.slug + "|" + email)).slice(0, 32);
   const nowIso = new Date().toISOString();
+  // Count only: whether this person sent this role's form in the last day, so a double send alerts once.
+  const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+  const { count: sentToday } = await supabase.from("hiring_applications").select("id", { count: "exact", head: true })
+    .eq("source_contact_id", contact).gte("source_updated_at", dayAgo);
   const { data, error } = await supabase.rpc("hiring_capture_application_v1", {
     p_source_event_slug: role.slug,
     p_source_contact_id: contact,
@@ -119,14 +124,16 @@ Deno.serve(async (req: Request) => {
   const row = Array.isArray(data) ? data[0] : data;
   if (error || !row) return json({ ok: false, error: "unavailable" }, 502);
 
-  if (row.created === true) {
+  // Someone already marked "not moving forward" stays that way, so say they are back.
+  const again = row.created !== true && row.application_status === "rejected" && !sentToday;
+  if (row.created === true || again) {
     const hook = Deno.env.get("HIRING_ALERT_WEBHOOK") || ALERT_HOOK_DEFAULT;
     if (hook) {
       try {
         await fetch(hook, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ roleLabel: role.label, name, email, location, whenCanStart, hasVideo: !!videoUrl }),
+          body: JSON.stringify({ roleLabel: again ? role.label + ' (applied again after "not moving forward")' : role.label, name, email, location, whenCanStart, hasVideo: !!videoUrl }),
           signal: AbortSignal.timeout(4000),
         });
       } catch (_e) { /* alert is best effort; the application is already saved */ }

@@ -701,7 +701,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpState.listError = '';
         _hpRenderList();
         try {
-            const data = await _hpCall({ action: 'list', role: _hpState.role, status: _hpState.filter === 'all' ? null : _hpState.filter, limit: 100 }, controller);
+            const data = await _hpCall({ action: 'list', role: _hpState.role, status: _hpState.filter === 'all' ? null : _hpState.filter, limit: 1000 }, controller);
             if (request !== _hpState.listRequest) return;
             _hpState.list = Array.isArray(data.applications) ? data.applications : [];
             if (_hpState.selectedId && !_hpState.list.some(item => String(item && item.id || '') === _hpState.selectedId)) {

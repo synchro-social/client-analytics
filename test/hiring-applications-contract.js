@@ -105,6 +105,15 @@ ok(/We'd love to speak with you — Synchro Social/.test(API)
   && /client-success-content-manager-interview/.test(API),
   'the preview uses the dedicated interview link and role-appropriate invitation copy');
 
+const APPLY = fs.readFileSync(path.join(ROOT, 'supabase/functions/hiring-apply/index.ts'), 'utf8');
+const PAGE = fs.readFileSync(path.join(ROOT, 'src/index/310-sales-intake-hiring.js.part'), 'utf8');
+ok(/const again = row\.created !== true && row\.application_status === "rejected" && !sentToday;/.test(APPLY)
+  && /if \(row\.created === true \|\| again\)/.test(APPLY)
+  && /applied again after "not moving forward"/.test(APPLY),
+  'a rejected applicant who sends the form again raises the alert, once a day');
+ok(/const MAX_LIST_LIMIT = 1000;/.test(API) && /limit: 1000 \}/.test(PAGE),
+  'the hiring list is not cut off at the newest 100 applications');
+
 console.log(failed
   ? `\nhiring-applications-contract: ${failed} failed`
   : '\nHiring applications contract checks passed');
