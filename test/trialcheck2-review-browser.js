@@ -79,7 +79,7 @@ const WORDS = 'Make the hook faster on this one, fixture.';
     const r = document.getElementById('svReviewStage').shadowRoot;
     const vis = (e) => !!e && e.getClientRects().length > 0;
     const tabs = [...r.querySelectorAll('.trs-s')].filter(vis);
-    const lbl = [...r.querySelectorAll('.trv-parts .lbl')].filter(vis)[0];
+    const lbl = [...r.querySelectorAll('.trv-parts .lbl, .trv-parts [data-trv-for="one"]')].filter(vis)[0];   // on Kasper's page the name is the first of two buttons (All versions)
     const box = lbl && lbl.closest('.cbox, .compose, .composer, form') || (lbl && lbl.parentElement.parentElement);
     return { on: ((tabs.find((b) => b.getAttribute('aria-pressed') === 'true') || {}).textContent || '').replace(/\s+/g, '').replace(/^Version/, ''),
       words: [...r.querySelectorAll('textarea')].filter(vis).map((x) => x.value).join('|'), label: lbl ? lbl.textContent.trim() : '',
