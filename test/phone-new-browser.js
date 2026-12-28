@@ -962,7 +962,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const words = await p7.evaluate(() => document.getElementById('calPromptModal').innerText);
     ok(/Prompt for captions/.test(words) && !/\u2014|card/.test(words), 'the prompt of a client says it our way, without "card" or a long dash');
     const foot = await p7.evaluate(() => { const b = document.getElementById('calPromptSaveBtn').getBoundingClientRect(), x = document.querySelector('#calPromptModal .cal-prompt-close').getBoundingClientRect(); return [b.height, x.width, x.height].map(Math.round).join(' '); });
-    ok(foot === '52 44 44', `its buttons are those of every sheet (${foot})`);
+    ok(foot === '46 44 44', `its buttons are those of every sheet (${foot})`);
     await p7.goBack(); await sleep(500);
     ok(!await p7.evaluate(() => document.getElementById('calPromptOverlay')?.classList.contains('open')), 'Back closes the prompt');
   }
@@ -983,7 +983,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(sheet[0] >= 0 && sheet[0] < 20, `with a sheet open it stands just above the sheet (${sheet[0]} px)`);
     await p7.locator('#svp .svp-moresheet [data-a=archive]').click(); await sleep(600);
     const ask = await p7.evaluate(() => [...document.querySelectorAll('#svp .svp-sheet:last-of-type .svp-ask button')].map((b) => [b.offsetHeight, getComputedStyle(b).borderRadius, b.textContent].join(' ')).join(', '));
-    ok(ask === '52 14px Archive, 52 14px Not now' && !await p7.locator('#confirmOverlay.active').count(), `the app's question about the archive stands in our own sheet (${ask})`);
+    ok(ask === '46 14px Archive, 46 14px Not now' && !await p7.locator('#confirmOverlay.active').count(), `the app's question about the archive stands in our own sheet (${ask})`);
     await p7.goBack(); await sleep(500);
     await p7.evaluate(() => svpPlaces()); await sleep(600);
     const side = await p7.evaluate(() => Math.round(document.querySelector('#svp .svp-places .svp-row > svg').getBoundingClientRect().left));

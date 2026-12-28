@@ -8,25 +8,25 @@
         #svp .svp-card > .svp-pic { flex: 1; min-height: 0; width: 100%; border-radius: 24px; }
         #svp .svp-play { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--svp-onpic); background: var(--svp-picbtn); box-shadow: inset 0 0 0 1px var(--svp-picline); }
         #svp .svp-play svg[data-n=play] { margin-left: 2px; }
-        #svp .svp-play.is-n { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 36px; padding: 0 12px; border-radius: var(--svp-r); font-size: 15px; font-weight: 700; }
-        #svp .svp-trial { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px 7px; border-radius: var(--svp-r2); font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
+        #svp .svp-play.is-n { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 36px; padding: 0 12px; border-radius: var(--svp-r); font-size: var(--svp-t5); font-weight: 600; }
+        #svp .svp-trial { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px 7px; border-radius: var(--svp-r2); font-size: var(--svp-t6); font-weight: 600; color: var(--svp-onpic); background: var(--svp-picbtn); }
         #svp .svp-meta { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 14px 0 16px; }
-        #svp .svp-name { flex: 1; height: 48px; font-weight: 800; font-size: 19px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-name { flex: 1; height: 48px; font-weight: 700; font-size: var(--svp-t3); letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .is-c::before { content: ''; display: inline-block; width: .55em; height: .55em; margin-inline-end: .4em; border-radius: 50%; background: var(--c); vertical-align: .06em; }
         #svp .is-c[data-no]::before { box-shadow: inset 0 0 0 1.5px var(--svp-soft); }
-        #svp .svp-day { flex: none; min-width: 44px; height: 48px; padding: 0 2px 0 6px; font-size: 14px; color: var(--svp-soft); }
+        #svp .svp-day { flex: none; min-width: 44px; height: 48px; padding: 0 2px 0 6px; font-size: var(--svp-t6); color: var(--svp-soft); }
         /* Under the day, small: when and where it goes out by itself, or that it did not. */
         #svp .svp-day:has(small) { line-height: 1.2; text-align: right; }
-        #svp .svp-went { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; line-height: 1.2; font-weight: 500; white-space: nowrap; color: var(--svp-soft); }
+        #svp .svp-went { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--svp-t7); line-height: 1.2; font-weight: 500; white-space: nowrap; color: var(--svp-soft); }
         #svp .svp-went svg { flex: none; width: 13px; height: 13px; }
         #svp .svp-went.is-bad { color: var(--svp-bad); font-weight: 700; }
         #svp .svp-day .svp-went { justify-content: flex-end; }
-        #svp .svp-when .svp-went { margin-top: 1px; font-size: 14px; }
+        #svp .svp-when .svp-went { margin-top: 1px; font-size: var(--svp-t6); }
         #svp .svp-when .svp-went svg { width: 15px; height: 15px; }
         #svp .svp-why { white-space: pre-line; }
         #svp .svp-day.is-bad { color: var(--svp-bad); font-weight: 700; }
         #svp .svp-card .svp-bars { flex: none; padding: 0 12px 11px; }
-        #svp .svp-stale { flex: none; height: 44px; margin-top: -8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-stale { flex: none; height: 44px; margin-top: -8px; text-align: center; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-soft); }
 
         #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; overflow: clip; pointer-events: auto; }
         #svp .svp-bgd { position: absolute; inset: 0; background: var(--svp-page); }
@@ -57,7 +57,7 @@
         #svp :is(.svp-floor, .svp-head) > .svp-fog::after { background-size: 100% 400%; background-position: 50% 100%; box-shadow: none; }
         #svp .svp-panel > .svp-fog::after { bottom: -2px; }   /* no line at its end */
         #svp .svp-in { padding: 0 var(--svp-side); }
-        #svp .svp-in h1 { transition: opacity .15s; font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
+        #svp .svp-in h1 { transition: opacity .15s; font-size: var(--svp-t1); line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
         #svp .svp-in h1 button { width: 100%; padding: 8px 4px 2px; overflow-wrap: anywhere; font: inherit; letter-spacing: inherit; -webkit-user-select: none; }
         #svp .svp-in h1 span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .1em; }
         /* The day, and beside it what did not save: nothing under it moves. */
@@ -78,12 +78,12 @@
         #svp .svp-in .svp-tabs[hidden] { display: none; }
         #svp .svp-in .svp-tabs:not([hidden]) + .svp-bars { padding-top: 0; }
         #svp .svp-in .svp-words[hidden] + .svp-cta + .svp-line { margin-top: 12px; }
-        #svp .svp-in .svp-st { height: 48px; font-size: 15px; padding: 0 14px; gap: 12px; }
+        #svp .svp-in .svp-st { height: 48px; font-size: var(--svp-t5); padding: 0 14px; gap: 12px; }
         #svp .svp-in .svp-st svg { width: 26px; height: 26px; }
-        #svp .svp-in h2 { font-size: 19px; font-weight: 700; color: var(--svp-soft); padding: 22px 4px 6px; }
-        #svp .svp-in h2 + .svp-one { display: block; width: 100%; min-height: 44px; padding: 0 4px 18px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
-        #svp .svp-words { position: relative; min-height: 48px; padding: 0 4px 16px; cursor: text; }
-        #svp .svp-words p { font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #svp .svp-in h2 { font-size: var(--svp-t3); font-weight: 700; color: var(--svp-soft); padding: 22px 4px 6px; }
+        #svp .svp-in h2 + .svp-one { display: block; width: 100%; min-height: 44px; padding: 0 4px 18px; font-size: var(--svp-t4); line-height: 1.5; overflow-wrap: anywhere; }
+        #svp .svp-words { position: relative; min-height: 46px; padding: 0 4px 16px; cursor: text; }
+        #svp .svp-words p { font-size: var(--svp-t4); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
         #svp .svp-words.is-cut p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
         #svp .svp-words p.is-none, #svp .svp-one.is-none { color: var(--svp-soft); }
         #svp .svp-words .svp-more { display: none; height: 44px; margin: 0 0 -12px; padding-right: 20px; font-weight: 600; color: var(--svp-soft); }
@@ -91,23 +91,23 @@
         /* The post of an editor or a designer (431): what to change, the brief, the files. */
         #svp .svp-in [data-a=day] span b { margin-right: 10px; font-weight: 700; }
         #svp .svp-in .svp-when:has([data-a=day] b) { flex-wrap: wrap; }
-        #svp .svp-in .svp-when.svp-when [data-a=day]:has(b) { flex: 1 1 100%; height: auto; min-height: 56px; }
+        #svp .svp-in .svp-when.svp-when [data-a=day]:has(b) { flex: 1 1 100%; height: auto; min-height: 50px; }
         #svp .svp-in .svp-when [data-a=day]:has(b) span { white-space: normal; }
         #svp .svp-in [data-a=day] :is(b, em) { display: inline-block; font-style: normal; white-space: nowrap; }
         #svp .svp-in .svp-when:has([data-a=day] b) .svp-fixes:not(:empty) { flex: 1 0 100%; }        /* two days stand beside it: a line of its own */
         #svp .svp-in .svp-when:has([data-a=day] b) .svp-notsaved { display: flex; justify-content: space-between; width: 100%; padding: 0 4px; text-align: left; }
-        #svp .svp-jb-files .svp-row small { display: block; font-size: 14px; font-weight: 400; color: var(--svp-soft); }
+        #svp .svp-jb-files .svp-row small { display: block; font-size: var(--svp-t6); font-weight: 400; color: var(--svp-soft); }
         #svp .svp-in :is(.svp-jb-ask, .svp-jb):is([hidden], :empty) { display: none; }
         #svp .svp-in .svp-jb-ask { margin: 6px 0 12px; padding: 0 14px; border-radius: var(--svp-r); background: var(--svp-lift); }
         #svp .svp-in .svp-jb-ask h2 { padding: 14px 0 4px; color: var(--svp-ink); }
         #svp .svp-jb-one { padding: 6px 0; }
         #svp .svp-jb-one + .svp-jb-one { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--svp-line); }
-        #svp .svp-jb-ask p { font-size: 17px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-        #svp .svp-jb-ask small { display: block; margin-top: 2px; font-size: 14px; color: var(--svp-soft); }
-        #svp .svp-jb-all { height: 48px; width: 100%; text-align: left; font-size: 16px; font-weight: 600; }
+        #svp .svp-jb-ask p { font-size: var(--svp-t4); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #svp .svp-jb-ask small { display: block; margin-top: 2px; font-size: var(--svp-t6); color: var(--svp-soft); }
+        #svp .svp-jb-all { height: 48px; width: 100%; text-align: left; font-size: var(--svp-t4); font-weight: 600; }
         #svp .svp-jb .is-none, #svp .svp-jb-ask .is-none { color: var(--svp-soft); }
         #svp :is(.svp-jb-brief, .svp-jb-ask) > .svp-skel { display: block; height: 16px; margin: 8px 4px; }
-        #svp .svp-jb-brief { max-height: 154px; overflow: hidden; padding: 0 4px; font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+        #svp .svp-jb-brief { max-height: 154px; overflow: hidden; padding: 0 4px; font-size: var(--svp-t4); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
         #svp .svp-jb.is-long:not(.is-whole) .svp-jb-brief { -webkit-mask-image: linear-gradient(var(--svp-ink) 60%, transparent); mask-image: linear-gradient(var(--svp-ink) 60%, transparent); }
         #svp .svp-jb.is-whole .svp-jb-brief { max-height: none; }
         #svp .svp-jb-brief img { display: block; max-width: 100%; height: auto; border-radius: var(--svp-r); }
@@ -118,10 +118,10 @@
         #svp .svp-jb-rules summary::-webkit-details-marker { display: none; }
         #svp .svp-jb-rules[open] summary i { transform: rotate(180deg); }
         #svp .svp-jb-rules > b { display: block; padding: 8px 4px 2px; }
-        #svp .svp-jb-rules ul { margin: 0; padding: 0 4px 8px 22px; font-size: 16px; line-height: 1.5; }
+        #svp .svp-jb-rules ul { margin: 0; padding: 0 4px 8px 22px; font-size: var(--svp-t4); line-height: 1.5; }
         #svp .svp-line { height: 1px; background: var(--svp-line); margin: 0 0 4px; }
         #svp .svp-open > .svp-rb { color: var(--svp-ink); }
-        #svp .svp-open > .svp-head { position: absolute; inset: 0 0 auto; height: calc(60px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 74px 0; display: grid; place-items: center; isolation: isolate; opacity: 0; pointer-events: none; transition: opacity .15s; font-size: 17px; }
+        #svp .svp-open > .svp-head { position: absolute; inset: 0 0 auto; height: calc(60px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 74px 0; display: grid; place-items: center; isolation: isolate; opacity: 0; pointer-events: none; transition: opacity .15s; font-size: var(--svp-t4); }
         #svp .svp-open > .svp-head > .svp-fog { bottom: -10px; -webkit-mask-image: linear-gradient(var(--svp-ink) calc(100% - 18px), transparent); mask-image: linear-gradient(var(--svp-ink) calc(100% - 18px), transparent); }      /* it runs out into the panel, without an edge */
         #svp .svp-open > .svp-head > .svp-fog::before { background-position: 50% 27%; }   /* the panel's first colours */
         #svp .svp-open > .svp-head > .svp-fog::after { background-position: 50% 0; }
@@ -137,11 +137,11 @@
         #svp .svp-slip { height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
         #svp .svp-slip::-webkit-scrollbar { display: none; }
         #svp .svp-slip i { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
-        #svp .svp-count { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 5px 11px 6px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); font-variant-numeric: tabular-nums; }
+        #svp .svp-count { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 5px 11px 6px; border-radius: 10px; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-onpic); background: var(--svp-picbtn); font-variant-numeric: tabular-nums; }
 
         @media (max-height: 740px) {
             #svp .svp-strip { padding: 0 11.5%; }
-            #svp .svp-card .svp-st { font-size: 12px; gap: 8px; }
+            #svp .svp-card .svp-st { font-size: var(--svp-t7); gap: 8px; }
             #svp .svp-top { padding-top: calc(4px + env(safe-area-inset-top, 0px)); }
             #svp .svp-tabs { margin-bottom: 4px; }
             #svp .svp-bar { height: 56px; margin: 9px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
@@ -159,23 +159,23 @@
             /* 44px for the finger, a little less only where the browser's own bars leave no room. */
             #svp .svp-card .svp-bars { min-height: 0; align-content: center; grid-auto-rows: minmax(32px, 44px); }
             #svp .svp-card .svp-st { height: auto; min-height: 0; }
-            #svp .svp-in h1 { font-size: 25px; }
+            #svp .svp-in h1 { font-size: var(--svp-t1); }
             #svp .svp-in h1 span { -webkit-line-clamp: 1; }
             #svp .svp-in .svp-bars { grid-template-columns: 1fr 1fr; column-gap: 8px; }
         }
         @media (min-width: 600px) and (min-height: 481px) { #svp .svp-strip { padding: 0 calc(50% - 170px); } }
         @media (max-width: 374px) {
-            #svp .svp-name { font-size: 16px; }
-            #svp .svp-day { font-size: 13px; }
+            #svp .svp-name { font-size: var(--svp-t4); }
+            #svp .svp-day { font-size: var(--svp-t6); }
             #svp .svp-strip { padding: 0 9%; }
-            #svp .svp-card .svp-st { font-size: 12px; padding: 0 11px; gap: 8px; }
-            #svp .svp-in .svp-st { font-size: 13.5px; padding: 0 12px; gap: 9px; }
+            #svp .svp-card .svp-st { font-size: var(--svp-t7); padding: 0 11px; gap: 8px; }
+            #svp .svp-in .svp-st { font-size: var(--svp-t6); padding: 0 12px; gap: 9px; }
         }
         @media (max-width: 340px) {
             #svp .svp-meta { gap: 4px; padding: 4px 8px 0 10px; }
-            #svp .svp-name { font-size: 15.5px; }
+            #svp .svp-name { font-size: var(--svp-t5); }
             #svp .svp-card .svp-bars { padding-left: 8px; padding-right: 8px; }
-            #svp .svp-card .svp-st { font-size: 11px; gap: 6px; padding: 0 8px; }
+            #svp .svp-card .svp-st { font-size: var(--svp-t7); gap: 6px; padding: 0 8px; }
             #svp .svp-card .svp-st svg { width: 20px; height: 20px; }
-            #svp .svp-in .svp-st { font-size: 12.5px; gap: 7px; padding: 0 10px; }
+            #svp .svp-in .svp-st { font-size: var(--svp-t7); gap: 7px; padding: 0 10px; }
         }

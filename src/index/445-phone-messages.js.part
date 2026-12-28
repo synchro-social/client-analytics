@@ -21,7 +21,7 @@ import { svpPostFrom } from './440-phone-today.js';
     function _svpMgDot() { const d = svpOne('.svp-bar [data-svp-go=messages] .svp-dot'); if (d) d.hidden = !(_msgCanUse() && _msgUnreadConversations() > 0); }
 
     /* ---- the list ---- */
-    const _svpMgSkel = () => Array.from({ length: 6 }, (_, i) => `<div class="svp-mg-row" aria-hidden="true"><span class="svp-skel" style="flex:none;width:64px;height:84px;border-radius:13px"></span><div style="display:grid;gap:9px"><span class="svp-skel" style="width:40%;height:13px"></span><span class="svp-skel" style="width:${82 - i % 3 * 12}%;height:18px"></span><span class="svp-skel" style="width:${66 + i % 2 * 14}%;height:13px"></span></div></div>`).join('');
+    const _svpMgSkel = () => Array.from({ length: 6 }, (_, i) => `<div class="svp-mg-row" aria-hidden="true"><span class="svp-skel" style="flex:none;width:48px;height:64px;border-radius:10px"></span><div style="display:grid;gap:7px"><span class="svp-skel" style="width:40%;height:13px"></span><span class="svp-skel" style="width:${82 - i % 3 * 12}%;height:15px"></span><span class="svp-skel" style="width:${66 + i % 2 * 14}%;height:13px"></span></div></div>`).join('');
     // My newest answer, or note from the post (435), that the inbox does not have yet: the row says so until it is in, or gone.
     const _svpMgOut = e => e.surface === 'msg' || !!e.to;
     const _svpMgMine = c => _noteOutboxFor(c.post_id, e => _svpMgOut(e) && !(c.messages || []).some(m => m.id === e.id)).findLast((e, i, all) => e.state === 'failed' || !all.some(x => x.state === 'failed'));
@@ -250,7 +250,7 @@ import { svpPostFrom } from './440-phone-today.js';
         make(v) {
             const M = _svpMg;
             M.root = v; M.many = 30;
-            v.innerHTML = '<div class="svp-tabs" role="group" aria-label="Which messages"><button type="button" data-tab="all">All</button><button type="button" data-tab="new">Unread</button></div><div class="svp-scroll"><label class="svp-find svp-mg-find" hidden>' + svpIcon('search', 22) + '<input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></label><div class="svp-mg-list"></div></div>';
+            v.innerHTML = '<div class="svp-tabs" role="group" aria-label="Which messages"><button type="button" data-tab="all">All</button><button type="button" data-tab="new">Unread</button></div><div class="svp-scroll"><label class="svp-find svp-mg-find" hidden>' + svpIcon('search', 20) + '<input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></label><div class="svp-mg-list"></div></div>';
             M.scroll = svpOne('.svp-scroll', v); M.list = svpOne('.svp-mg-list', v);
             const f = svpOne('input', v);
             f.value = M.find;

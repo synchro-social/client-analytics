@@ -35,3 +35,9 @@ video, two tabs, a later round). Each is fixed and has its case in the test.
 
 2026-12-26: the automatic reviewer on the pull request found one more: after a refused answer, the next approval of that part no
 longer knew its review round, so it could land on a later one. Fixed, with its case in `refused`.
+
+**28 Dec 2026, typing while another answer waits.** When an answer met a dropped line the samples review was drawn again, and
+the box a client was typing in on another sample lost its focus: the letters after it went nowhere. Seen as the `offline` case of
+`test/samples-client-never-lost-browser.js` going red now and then: words put in at that moment never arrived, so "Request change"
+stayed grey. The redraw now gives the box its focus and caret back and keeps the scroll (`_sxrRenderBodyNow`, 280), as the
+Calendar does. Guard: the `typing` case of the same test, which failed every time before.

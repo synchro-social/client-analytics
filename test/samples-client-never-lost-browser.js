@@ -15,6 +15,8 @@
  *  refused  a refusal is said on the part, with the words still in the box, and is not sent again.
  *  gone     the team took the sample off meanwhile: the client is told, with their words.
  *  comment  after a comment the part's buttons work again. FAILED BEFORE: they stayed grey on a computer.
+ *  typing   an answer on one sample meets the cut line while they type on the next: no letter is lost. FAILED BEFORE: the redraw
+ *           took the focus, the rest of the words went nowhere and the button could stay grey.
  * One case: ONLY=refresh
  */
 const { chromium } = require('playwright');
@@ -126,6 +128,23 @@ async function open(browser, origin) {
         expect(await until(() => t.row('s1').video_status === 'Approved', 12000), 'refresh: the approval lands by itself (' + t.row('s1').video_status + ')');
         await sleep(1200);
         expect(t.saves.length === 1 && t.row('s1').graphic_status === 'Client Approval' && t.row('s1').client_video_approved_at, 'refresh: once, only that part, with its time (' + t.saves.length + ')');
+      }),
+      // Their answer on one sample meets the cut line while they type on the next: the redraw takes no letter and not the button.
+      run('typing', async t => {
+        await t.part('s1', 'video');
+        const part = await t.part('s2', 'video'), words = 'Cut the pause at the start, please';
+        t.hold = 900;
+        await t.approve('s1', 'video');
+        await part.locator('textarea').click();
+        await t.page.evaluate(() => { window.__box = document.activeElement; });
+        await t.page.keyboard.type(words, { delay: 60 });
+        await t.kept();
+        const seen = await t.page.evaluate(() => ({ redrawn: !window.__box.isConnected, value: document.activeElement.value, top: window.scrollY }));
+        expect(seen.redrawn, 'typing: the page was redrawn meanwhile');
+        expect(seen.value === words && await part.locator('textarea').inputValue() === words, 'typing: every letter is in the box, and the box still has the focus (' + seen.value + ')');
+        expect(await part.locator(CHANGE).isEnabled(), 'typing: Request change can be pressed');
+        t.hold = 0; await part.locator(CHANGE).click(); await t.back();
+        expect(await until(() => t.row('s2').video_status === 'Tweaks Needed' && t.notes('s2', 'video', words) === 1, 12000), 'typing: and the request arrives with all its words');
       }),
       run('offline', async t => {
         await t.part('s1', 'video'); await t.part('s2', 'video');

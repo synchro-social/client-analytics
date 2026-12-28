@@ -1231,15 +1231,15 @@ window.svpEarly = (function () {
         var kept = null, words = /\|(admin|smm)$/.test(who || '');
         try { kept = JSON.parse(localStorage.getItem('sv-phone-today')); } catch (e) {}
         if (kept && kept.who === who) words = /svp-tj/.test(kept.html);
-        return '<div class="svp-tk">' + skel('width:74%;height:35px;margin:20px 0 18.6px') + (words ? '<div class="svp-tj">' + [48, 86, 82, 88].map(function (w) { return skel('flex:none;width:' + w + 'px;height:20px;margin:12px 0'); }).join('') + '</div>' : '')
-            + [1, 2, 3, 4, 5, 6].map(function () { return '<div class="svp-tr"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + skel('width:46%;height:15px') + skel('width:88%;height:21px;margin:7px 0 9px') + skel('width:64%;height:27px') + '</span></div>'; }).join('') + '</div>';
+        return '<div class="svp-tk">' + skel('width:58%;height:22px;margin:16px 0 16.4px') + (words ? '<div class="svp-tj">' + [48, 86, 82, 88].map(function (w) { return skel('flex:none;width:' + w + 'px;height:20px;margin:12px 0'); }).join('') + '</div>' : '')
+            + [1, 2, 3, 4, 5, 6].map(function () { return '<div class="svp-tr"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + skel('width:46%;height:14px') + skel('width:80%;height:17px;margin:6px 0 8px') + skel('width:52%;height:23px') + '</span></div>'; }).join('') + '</div>';
     };
     // The review in grey (460 uses it too): a post that opens (is-stage), or the list.
-    window.svpKSkel = function () { return '<div class="svp-kst">' + skel('') + skel('') + skel('') + skel('') + '</div>' + skel('width:62%;height:30px;margin:14px 0 30px') + [1, 2, 3, 4, 5, 6].map(function () { return '<div>' + skel('width:48px;height:64px') + skel('width:52%;height:18px') + '</div>'; }).join(''); };
+    window.svpKSkel = function () { return '<div class="svp-kst">' + skel('') + skel('') + skel('') + skel('') + '</div>' + skel('width:58%;height:22px;margin:12px 0 26px') + [1, 2, 3, 4, 5, 6].map(function () { return '<div>' + skel('width:48px;height:64px;border-radius:10px') + skel('width:52%;height:18px') + '</div>'; }).join(''); };
     // The Calendar's strip in grey (420 uses it too).
     window.svpCalSkel = function () { return '<div class="svp-strip is-skel"><article class="svp-card">' + skel('flex:1;border-radius:24px') + '<div class="svp-meta">' + skel('width:58%;height:20px;margin:14px 0') + '</div><div class="svp-bars">' + skel('height:38px;margin:3px 0').repeat(3) + '</div></article></div>'; };
     // The posts of a client's calendar in grey (470 uses it too).
-    window.svpCSkel = function () { return '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(function () { return '<div>' + skel('width:64px;height:84px;border-radius:14px') + '<span>' + skel('width:45%;height:15px') + skel('width:85%;height:21px') + skel('width:52%;height:25px') + '</span></div>'; }).join('') + '</div>'; };
+    window.svpCSkel = function () { return '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(function () { return '<div>' + skel('width:48px;height:64px;border-radius:10px') + '<span>' + skel('width:45%;height:14px') + skel('width:80%;height:16px') + skel('width:44%;height:22px') + '</span></div>'; }).join('') + '</div>'; };
     var svg = function (d, fill) { return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (fill || '') + '<path d="' + d + '"/></svg>'; };
     var fill = function (d) { return '<path class="svp-fill" fill="currentColor" stroke="none" d="' + d + '"/>'; };
     // Kasper's own place comes first; everybody else has it in the menu, or not at all.
@@ -1317,7 +1317,7 @@ window.svpFrame = function () {
         + (nav === 'today' ? '<div class="svp-scroll svp-tdy"><div class="svp-tls">' + today + '</div></div>'
             : nav === 'kasper' ? '<div class="svp-kskel is-stage">' + window.svpKSkel() + '</div>'
             : !/^(calendar|samples|client)$/.test(nav)      // Messages, and a page that is not known yet
-            ? '<div style="padding:18px 20px;display:grid;gap:18px">' + skel('width:62%;height:34px') + [1, 2, 3, 4, 5].map(function () { return '<div style="display:flex;gap:14px;align-items:center">' + skel('width:64px;height:84px;border-radius:14px;flex:none') + '<div style="flex:1;display:grid;gap:9px">' + skel('width:40%;height:14px') + skel('width:78%;height:20px') + '</div></div>'; }).join('') + '</div>'
+            ? '<div style="padding:18px 20px;display:grid;gap:18px">' + skel('width:52%;height:22px') + [1, 2, 3, 4, 5].map(function () { return '<div style="display:flex;gap:14px;align-items:center">' + skel('width:48px;height:64px;border-radius:10px;flex:none') + '<div style="flex:1;display:grid;gap:9px">' + skel('width:40%;height:14px') + skel('width:78%;height:20px') + '</div></div>'; }).join('') + '</div>'
             : '<div class="svp-tabs"><button type="button" data-tab="sheet" aria-current="true">Sheet</button><button type="button" data-tab="month">Month</button><button type="button" data-tab="week">Week</button></div><div class="svp-calsheet"><div class="svp-calsay">' + window.svpCalSkel() + '</div></div>')
         + '</div></main><nav class="svp-bar" aria-label="Main">' + window.svpFirst(id && id.member && id.member.name)
         + '<button type="button" data-svp-go="calendar"><i>' + svpCalDay() + '</i>Calendar</button>'

@@ -49,7 +49,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim(), smp = _calIsSample(svpMade(p));       // a sample is never posted
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
-        const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
+        const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 24)}<span>${words}</span></${tag.split(' ')[0]}>`;
         svpSheet({ label: 'More', post: p, cls: 'svp-moresheet', html: `<div class="svp-sh"><span class="svp-pic"></span><span class="svp-nm">${svpEsc(svpName(p))}</span></div>
             <div class="svp-box"><div class="svp-tiles">${tile('button type="button"', 'link', 'link', 'Copy link')}${tile('button type="button"', 'get', 'get', 'Download')}${video ? tile(`a href="${svpEsc(video)}" target="_blank" rel="noopener noreferrer"`, 'open', 'out', 'Open video') : ''}${tile('button type="button"', 'history', 'clock', 'History')}</div>
             ${own ? svpRowHtml('all', 'bars', 'Set all statuses') : svpRowHtml('posted', 'check', 'Mark as posted')}

@@ -35,7 +35,7 @@ import { svpPostCame } from './440-phone-today.js';
         const F = _calFrameFolderEnsure(calState.client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('folder')}<span class="svp-skel"></span></div>`;
         const raw = _calFolderOf(p, F, 'raw'), frame = _calFolderOf(p, F, 'frame');      // this post's own batch first (160)
         return link(svpUrl(raw.url) || written, 'camera', 'Raw footage', raw.url ? raw.from : written && 'From the brief') + link(svpUrl(frame.url), 'folder', 'Frame folder', frame.from) + (F.busy && !raw.url && !frame.url && !written ? wait + wait : '')
-            + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'film', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'pair', 'Compare thumbnails').replace('</button>', `<i>${svpIcon('right', 22)}</i></button>`) : '');
+            + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'film', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'pair', 'Compare thumbnails').replace('</button>', `<i>${svpIcon('right', 20)}</i></button>`) : '');
     }
     function svpFileTap(p, a) {
         if (a !== 'compare') return false;
@@ -50,7 +50,7 @@ import { svpPostCame } from './440-phone-today.js';
             const it = id(f), v = it && _prodCrosswalkVerdict(p, it, k), row = rows[it];
             if (it && _prodAccessAllowed() && (!v || v.verdict !== 'mismatch')) {
                 const sub = row === undefined ? '' : row ? [svAssigneeWords(row.assignee_name, row.assignee_role, row.created_at) || 'Nobody yet', row.due_date && 'due ' + svpWhen(String(row.due_date).slice(0, 10))].filter(Boolean).join(', ') : 'Open it to see who works on it';
-                return `<button type="button" class="svp-row" data-w="${svpEsc(it)}">${svpIcon(icon)}<span>${word} work item<small>${sub ? svpEsc(sub) : '<span class="svp-skel" style="height:14px;margin:3px 0;width:120px"></span>'}</small></span><i>${svpIcon('right', 22)}</i></button>`;
+                return `<button type="button" class="svp-row" data-w="${svpEsc(it)}">${svpIcon(icon)}<span>${word} work item<small>${sub ? svpEsc(sub) : '<span class="svp-skel" style="height:14px;margin:3px 0;width:120px"></span>'}</small></span><i>${svpIcon('right', 20)}</i></button>`;
             }
             return _calFillSiblingId(p, k) ? svpRowHtml('add:' + k, 'plus', `Add the ${word.toLowerCase()} work item`) : '';
         }).join('');
@@ -106,7 +106,7 @@ import { svpPostCame } from './440-phone-today.js';
         const p = svpPost(pid), slug = calClientSlug(calState.client);
         if (!p || _isClientLink) return;
         const now = () => svpPost(pid) || p, on = () => _calPostPlatforms({ platforms: svpWish(now(), 'platforms') }), set = _calEnabledPlatforms(slug), keys = CAL_PLATFORMS.map(x => x.key).filter(k => set.includes(k) || on().includes(k) || _calPostPlatforms(p).includes(k)), promo = svPromo(p.id), yt = _calYtTitleCanAdd(p), alt = !String(p.caption_alt || '').trim(),
-            add = (a, words) => `<button type="button" class="svp-row" data-a="${a}"><span>${words}</span><i>${svpIcon('plus', 22)}</i></button>`;
+            add = (a, words) => `<button type="button" class="svp-row" data-a="${a}"><span>${words}</span><i>${svpIcon('plus', 20)}</i></button>`;
         svpSheet({ label: 'Platforms', post: p, html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>Where this post goes</small></div></div><div class="svp-box">
             ${keys.map(k => svpSwitch('p:' + k, CAL_PLATFORM_BY_KEY[k].label, on().includes(k))).join('') || '<div class="svp-ask"><p>This client has no platforms yet. Choose them in Calendar settings.</p></div>'}
             ${promo ? svpSwitch('promo', 'Promo', promo.on, 'Shows a Promo label on this post') : ''}

@@ -235,7 +235,7 @@ import { svpCan } from './450-phone-menu.js';
         svpSheet({ label: 'SyncLinear', html: `<div class="svp-sh"><span class="svp-nm">SyncLinear</span></div><div class="svp-box">${_svpProdViews.map((v, i) => svpRowHtml(i, v[1], v[0])).join('')}</div>`,
             wire(el) { el.onclick = x => { const a = x.target.closest('[data-a]')?.dataset.a; if (a) window.svpStep.leave(_svpProdViews[a][2]); }; } });
     });
-    window.svpTeamSign = team => svpIcon({ video: 'video', graphics: 'graphic' }[team] || 'layers', 22);
+    window.svpTeamSign = team => svpIcon({ video: 'video', graphics: 'graphic' }[team] || 'layers', 20);
     // Samples, the three dots: what you do with samples. Look and colours are in Settings, the rest is in the menu.
     // The + of the old Samples page (270) speaks of the + of the calendar: that is on the computer. Here an own post is made one.
     window.svpHear.push((kind, d) => {
