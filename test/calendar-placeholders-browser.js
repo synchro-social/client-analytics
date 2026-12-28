@@ -19,7 +19,8 @@ const SHOTS = process.env.PLACEHOLDER_SHOTS || '';
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
-function mockPlaceholders(t, rows, writes) {
+async function mockPlaceholders(t, rows, writes) {
+  await t.ctx.clock.setFixedTime(now);
   const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   return t.page.route(u => /\/rest\/v1\/calendar_placeholders|\/functions\/v1\/calendar-placeholder-write/.test(u.pathname), async route => {
     const r = route.request();
@@ -59,9 +60,14 @@ async function phoneRow(t, tab) {
   }));
   expect(rows.length > 0 && rows.every(r => r.height <= 70 && r.dated && !/Nothing/.test(r.says)), 'on a phone the placeholders in ' + tab + ' are rows like a post, beside their own date (' + JSON.stringify(rows) + ')');
 }
-const today = new Date().toISOString().slice(0, 10);
-// The day beside today, in today's month, so Month shows it.
-const nextDay = new Date(Date.now() + (new Date().getUTCDate() > 24 ? -1 : 1) * 86400000).toISOString().slice(0, 10);
+// The page's clock stands on the Wednesday in the middle of this month: today and the day after it are then always in the
+// same month and the same week. With the real day, one of the two lay in last week on Monday 28 December, out of a phone's Week.
+const now = new Date();
+now.setUTCHours(15, 0, 0, 0);
+now.setUTCDate(15);
+now.setUTCDate(15 + 3 - now.getUTCDay());
+const today = now.toISOString().slice(0, 10);
+const nextDay = new Date(now.getTime() + 86400000).toISOString().slice(0, 10);
 const phoneRows = () => [today, nextDay].map((scheduled_date, i) => ({ id: 'ph_seed001' + i, scheduled_date, kind: 'Reel', title: 'plan' }));
 
 (async () => {
