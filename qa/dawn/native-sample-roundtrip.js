@@ -74,9 +74,10 @@ const SIZES = {
       if (await chip.getAttribute('aria-current') !== 'true') await chip.click();
       const step = c.locator(`${STAGE} .stp[data-step="graphic"]`);
       if (await step.count()) await step.first().click();
+      await c.locator(`${STAGE} .chipp[data-id="${S.id}"][aria-current="true"]`).waitFor({ timeout: 5000 });
     },
     approve: (c) => c.locator(`${STAGE} [data-ok="graphic"]`).first(),
-    pictures: `${STAGE} img`,
+    pictures: `${STAGE} #bigthumbImg`,   // the open post's own thumbnail, never another post's chip
   },
   phone: {
     view: 'calendar', context: (() => { const { defaultBrowserType, ...d } = devices['iPhone 13']; return d; })(),
