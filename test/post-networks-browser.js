@@ -226,6 +226,36 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       ok(!errors.length, 'Facebook side: no page errors (' + errors.join(' | ') + ')');
       await context.close();
     }
+    // ---- 4c. a look at another side keeps the Instagram side's Trial reel and Carousel
+    {
+      const { context, page, errors } = await newPage(browser);
+      await openInstagram(page, base);
+      await attachVideo(page);
+      await page.fill('#igTitle', 'Trial');
+      await toggle(page, '#igTrial', true);
+      await page.click('#tkPlatFacebook');
+      await page.waitForSelector('#igTrial', { state: 'detached' });
+      await page.click('#tkPlatYoutube');
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igTrial');
+      ok(await checked(page, '#igTrial'), 'Trial reel is still on after a look at Facebook and YouTube');
+      // A refresh while another side shows keeps it too.
+      await page.click('#tkPlatFacebook');
+      await page.waitForSelector('#igTrial', { state: 'detached' });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page[data-platform="facebook"] #tkPlatInstagram:not([hidden])', { timeout: 20000 });
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igTrial');
+      ok(await checked(page, '#igTrial'), 'Trial reel is still on after a refresh on the Facebook side');
+      await page.click('label:has(input[name="igKind"][value="carousel"])');
+      await page.click('#tkPlatLinkedin');
+      await page.waitForSelector('input[name="igKind"]', { state: 'detached' });
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('input[name="igKind"]');
+      ok(await page.isChecked('input[name="igKind"][value="carousel"]'), 'Carousel is still picked after a look at LinkedIn');
+      ok(!errors.length, 'side switch: no page errors (' + errors.join(' | ') + ')');
+      await context.close();
+    }
     // ---- 5. no accounts
     {
       const { context, page, errors } = await newPage(browser, { ids: { tiktok: IDS.tiktok, instagram: IDS.instagram } });

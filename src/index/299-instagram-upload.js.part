@@ -87,6 +87,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         facebookOff: false,          // the person unticked "Also post to Facebook" for this client (ticked again on a client change)
         // Which side this panel is (OPEN_REPAIRS 687): 'instagram', or 'youtube' / 'linkedin' / 'facebook' behind post_networks_v1.
         network: 'instagram',
+        // While another side shows: the Instagram side's Reel or Carousel and its Trial reel tick, to put back.
+        insta: null,
         // The YouTube side's title (the caption's first line until typed into) and format.
         yt: { title: '', edited: false, format: 'short', fromCard: '' },
         videoDims: null,             // { w, h } of the dropped video, once its metadata is read
@@ -1554,7 +1556,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         _igDraftClient = client;
         if (words || (!s.schedule.postNow && s.schedule.date)) {
             all[client] = { owner: _writeUiPrincipalKey(), at: Date.now(), title, titleFor: s.titleFor, ytTitle, ytFormat: s.yt.format, schedule: s.schedule,
-                kind: s.kind, trial: s.trial && !s.trialAuto, facebookOff: s.facebookOff, attempt: s.attempt, carouselAttempt: s.carouselAttempt };
+                kind: s.insta ? s.insta.kind : s.kind, trial: s.insta ? s.insta.trial : s.trial && !s.trialAuto, facebookOff: s.facebookOff, attempt: s.attempt, carouselAttempt: s.carouselAttempt };
         } else delete all[client];
         try {
             if (Object.keys(all).length) localStorage.setItem(IG_DRAFT_KEY, JSON.stringify(all));
@@ -1579,6 +1581,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         igState.schedule.cardDay = '';   // the card is not kept with the draft
         igState.kind = insta && d.kind === 'carousel' ? 'carousel' : 'reel';
         igState.trial = insta && igState.kind === 'reel' && d.trial === true;
+        // Opened on another side (a refresh there): kept for the way back to Instagram.
+        igState.insta = insta ? null : { kind: d.kind === 'carousel' ? 'carousel' : 'reel', trial: d.kind !== 'carousel' && d.trial === true };
         igState.facebookOff = d.facebookOff === true;
         igState.attempt = d.attempt || null;
         igState.carouselAttempt = d.carouselAttempt || null;
@@ -2066,7 +2070,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             igState.file = null; if (igState.objectUrl) URL.revokeObjectURL(igState.objectUrl); igState.objectUrl = null;
             if (fromCard && !trial && row) svCardPostSent(igState.client, 'instagram', row.id);
             if (fromCard) svPostSourceClear(src);
-            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = igState.trialAuto = false; igState.trialAsked = ''; _igDropForget();
+            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = igState.trialAuto = false; igState.trialAsked = ''; igState.insta = null; _igDropForget();
             _igCoverClear(false); igState.cover.frameMs = 0; igState.cover.duration = 0;
             igState.notice = names.length > 1
                 ? (utc ? 'Scheduled for ' + _igAnd(names) + '. It will appear in the queue.' : 'Sent to ' + _igAnd(names) + '. Each shows as Posted here once it confirms.')
@@ -2341,9 +2345,13 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         // The side this panel is now (OPEN_REPAIRS 687). YouTube, LinkedIn and Facebook post one video: no carousel, no trial.
         const net = deps && (deps.network === 'youtube' || deps.network === 'linkedin' || deps.network === 'facebook') ? deps.network : 'instagram';
         if (net !== (igState.network || 'instagram')) {
+            // The other sides post one video, no carousel and no trial. A look at one must not lose the Instagram
+            // side's choice: a trial reel would then go to the feed.
+            if (net !== 'instagram' && (igState.network || 'instagram') === 'instagram') igState.insta = { kind: igState.kind, trial: !!igState.trial && !igState.trialAuto };
             igState.network = net;
             igState.error = null; igState.notice = null;
             if (net !== 'instagram') { igState.kind = 'reel'; igState.trial = false; }
+            else if (igState.insta) { igState.kind = igState.insta.kind; igState.trial = igState.insta.trial && igState.insta.kind === 'reel'; igState.insta = null; }
             // A folder still being read is retired (as _igDropForget, written out: the assurance suites lift this
             // function on its own).
             igState.dropSeq = (igState.dropSeq || 0) + 1; igState.drop = null; igState.dropNote = '';
