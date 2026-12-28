@@ -11,7 +11,8 @@
 //
 // The window is the 7 days before this week's Monday (UTC): [week_of - 7d, week_of). Followers in
 // the message are this Monday's count minus last Monday's, read from analytics_weekly_snapshot
-// (step 1 runs 05:00-07:59, this runs 08:00-09:59). A platform that failed is left out of the
+// (step 1 runs 05:00-07:59, this runs 08:00-09:59). A platform whose account was changed since last
+// Monday's reading (client_profile_edits) gets no follower number. A platform that failed is left out of the
 // totals and is not mentioned in the client text; its status is recorded for staff in
 // analytics_weekly_messages.platform_status. Same queue, claim and lease pattern as step 1.
 //
@@ -23,7 +24,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import { configured, TRANSIENT, weekOf } from "../_shared/analytics-weekly-followers.mjs";
-import { buildMessage, countPosted, cycleOf, greetingNameOf, inWindow, MAX_POSTS, PLATFORMS, readPostsScrapeCreators, readYoutubeUploads, readYoutubeVideos, windowOf } from "../_shared/analytics-weekly-posts.mjs";
+import { ACCOUNT_FIELDS, buildMessage, changedAccounts, countPosted, cycleOf, greetingNameOf, inWindow, MAX_POSTS, PLATFORMS, readPostsScrapeCreators, readYoutubeUploads, readYoutubeVideos, windowOf } from "../_shared/analytics-weekly-posts.mjs";
 
 type JsonMap = Record<string, unknown>;
 type Post = { url: string; title: string | null; views: number | null; likes: number | null; comments: number | null; shares: number | null; posted_at: string };
@@ -117,13 +118,22 @@ type QueueRow = { week_of: string; client_slug: string; attempts: number; stages
 
 async function followersOf(db: SupabaseClient, slug: string, week: string): Promise<{ this: Record<string, number>; last: Record<string, number> }> {
   const lastWeek = new Date(Date.parse(`${week}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
-  const { data, error } = await db.from("analytics_weekly_snapshot").select("platform,week_of,followers,status").eq("client_slug", slug).in("week_of", [week, lastWeek]);
+  const { data, error } = await db.from("analytics_weekly_snapshot").select("platform,week_of,followers,status,recorded_at").eq("client_slug", slug).in("week_of", [week, lastWeek]);
   if (error) throw error;
   const out = { this: {} as Record<string, number>, last: {} as Record<string, number> };
+  const readAt = {} as Record<string, string>; // when last week's number was read
   for (const r of (data || []) as JsonMap[]) {
     if (r.status !== "ok" || typeof r.followers !== "number") continue;
     (r.week_of === week ? out.this : out.last)[r.platform as string] = r.followers;
+    if (r.week_of === lastWeek) readAt[r.platform as string] = r.recorded_at as string;
   }
+  const { data: edits, error: ee } = await db.from("client_profile_edits").select("field,old_value,new_value,edited_at").eq("slug", slug).in("field", Object.values(ACCOUNT_FIELDS));
+  if (ee) {
+    // Without the change log nothing can be compared safely: the message goes without its followers line.
+    console.error("weekly posts account changes unreadable", ee.message);
+    return { this: {}, last: {} };
+  }
+  for (const pf of changedAccounts(readAt, edits || []) as Set<string>) delete out.last[pf];
   return out;
 }
 

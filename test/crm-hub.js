@@ -103,6 +103,14 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(JSON.stringify(one.payments_behind) === JSON.stringify([['Commas', null]]), 'a place that was never read is named too');
   ok(level.payments_behind.length === 0 && level.payments_to === '2026-06-10', 'read to the same day: nothing to say');
 
+  // ── an account changed: no line between two accounts ──
+  const counted = (week_of, followers) => ({ client_slug: 'a', week_of, followers, recorded_at: week_of + 'T05:10:00+00:00' });
+  const marked = (accountEdits) => h.buildHub({ today, clients: [client('a', 'Client A')], followers: [counted('2026-06-01', 100), counted('2026-06-08', 9000), counted('2026-06-15', 9100)], accountEdits }).clients[0].followers;
+  const changed = (at, was, now) => ({ slug: 'a', field: 'instagram_handle', old_value: was || 'wrong', new_value: now || 'right', edited_at: at });
+  ok(JSON.stringify(marked([changed('2026-06-02T14:00:00+00:00')])) === JSON.stringify([['2026-06-01', 100], ['2026-06-08', 9000, 1], ['2026-06-15', 9100]]), 'the first count of the new account is marked, and only that one');
+  ok(JSON.stringify(marked([changed('2026-06-08T14:00:00+00:00')])[2]) === JSON.stringify(['2026-06-15', 9100, 1]), 'changed on a Monday after the reading: the next count is the new one');
+  ok(marked([changed('2026-06-02T14:00:00+00:00', '@Name', 'name'), Object.assign(changed('2026-06-02T14:00:00+00:00'), { slug: 'b' })]).every((q) => q.length === 2) && marked().length === 3, 'the same handle typed again, or another client, changes nothing');
+
   // ── the day it was for the team, and what was reached ──
   ok(h.dayOf('2026-06-16T01:00:00+00:00') === '2026-06-15' && h.dayOf('2026-06-16 01:00:00Z') === '2026-06-15' && h.dayOf('2026-06-16T00:00:00+00:00') === '2026-06-16' && h.dayOf('2026-06-16') === '2026-06-16' && h.dayOf('') === null,
     'an evening moment is that evening; a plain date, or a date stored as midnight, keeps its day');

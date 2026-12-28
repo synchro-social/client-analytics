@@ -182,6 +182,29 @@ export function countPosted(cards, weekOf, cycle) {
   return { week, inCycle: dates.length - done, size: cycle.size, since: dates[done] };
 }
 
+// Followers are only compared when both Mondays were read from the same account. Which account a
+// platform points at is logged in client_profile_edits on every change, so a platform whose account
+// changed after last Monday's reading is left out: the difference between two accounts is not growth.
+export const ACCOUNT_FIELDS = { instagram: "instagram_handle", tiktok: "tiktok_handle", youtube: "youtube_channel_id" };
+// "@Name" and "name" are the same handle; a YouTube channel id is case sensitive.
+const account = (field, v) => {
+  const s = String(v ?? "").trim();
+  return field === "youtube_channel_id" ? s : s.replace(/^@/, "").toLowerCase();
+};
+// readAt: { pf: recorded_at of last Monday's row }. edits: client_profile_edits rows. -> Set of platforms.
+export function changedAccounts(readAt, edits) {
+  const changed = new Set();
+  for (const [pf, field] of Object.entries(ACCOUNT_FIELDS)) {
+    const since = Date.parse(readAt?.[pf]);
+    for (const e of edits || []) {
+      if (e?.field !== field || account(field, e.old_value) === account(field, e.new_value)) continue;
+      // An unreadable date on either side counts as changed: no line is better than a false one.
+      if (!(Date.parse(e.edited_at) <= since)) changed.add(pf);
+    }
+  }
+  return changed;
+}
+
 // platforms: { instagram: { status: 'ok' | 'failed', posts: [...] }, ... } for the platforms on file.
 // followers: { this: { pf: n }, last: { pf: n } } from the snapshot (ok rows only).
 // posted: countPosted(...) or null (no Posts line).

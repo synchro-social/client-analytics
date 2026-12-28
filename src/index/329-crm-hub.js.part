@@ -47,7 +47,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                 left: c.end ? Math.max(from, hubDay(c.end)) : null, firstVideo: c.first_video ? hubDay(c.first_video) : null,
                 paid, total: paid.reduce((a, p) => a + p.v, 0),
                 videos: points(c.videos, x => ({ name: x[1] })), undated: c.undated_videos || 0,
-                followers: points(c.followers, x => ({ v: x[1] })),
+                followers: points(c.followers, x => ({ v: x[1], fresh: !!x[2] })),
                 handovers: points(c.handovers, x => ({ was: x[1], next: x[2] })),
                 signed: c.signed ? hubDay(c.signed) : null, kickoff: c.kickoff ? hubDay(c.kickoff) : null, shoot: c.shoot ? hubDay(c.shoot) : null
             };
@@ -322,7 +322,8 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
               })); }
             if (c.followers.length > 1) {
                 const f = c.followers, y1 = y0 + 2 * h + 14, hh = h - 30, lo = Math.min(...f.map(q => q.v)), hi = Math.max(...f.map(q => q.v)), Y = n => y1 + hh - (n - lo) / ((hi - lo) || 1) * hh;
-                g.strokeStyle = colour('followers'); g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath(); f.forEach((q, i) => i ? g.lineTo(X(q.d), Y(q.v)) : g.moveTo(X(q.d), Y(q.v))); g.stroke();
+                g.strokeStyle = colour('followers'); g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath(); f.forEach((q, i) => i && !q.fresh ? g.lineTo(X(q.d), Y(q.v)) : g.moveTo(X(q.d), Y(q.v))); g.stroke();   // no line between two accounts
+                f.forEach((q, i) => { if ((!i || q.fresh) && (!f[i + 1] || f[i + 1].fresh)) { g.fillStyle = colour('followers'); g.beginPath(); g.arc(X(q.d), Y(q.v), 2.5, 0, 7); g.fill(); } });   // a point with no line of its own
                 f.forEach((q, i) => {
                     const a = i ? (X(f[i - 1].d) + X(q.d)) / 2 : X(q.d) - 8, b = f[i + 1] ? (X(f[i + 1].d) + X(q.d)) / 2 : X(q.d) + 8;
                     if (mx >= a && mx < b && my > y1 - 10) { g.fillStyle = colour('followers'); g.beginPath(); g.arc(X(q.d), Y(q.v), 5, 0, 7); g.fill(); }
