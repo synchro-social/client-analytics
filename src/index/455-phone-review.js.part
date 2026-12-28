@@ -91,7 +91,13 @@ import { svpName } from './415-phone-edit.js';
 
         /* ---- one post ---- */
         // Words and wide videos end above the name. Watched, not measured at every drawing: that costs a slow phone a whole layout.
-        const lows = full && new ResizeObserver(all => all.forEach(x => { const h = x.target.offsetHeight; if (h) x.target.parentNode.style.setProperty('--rv-low', h + 'px'); }));
+        // The height moves the frame (`fits`) as well, and that one stands beside it: let go of the frame meanwhile, as below.
+        const lows = full && new ResizeObserver(all => all.forEach(x => {
+            const h = x.target.offsetHeight, c = x.target.parentNode, f = svpOne('.svp-rvs', c);
+            if (!h || c._svpLow === h) return;
+            c._svpLow = h; fits.unobserve(f); c.style.setProperty('--rv-low', h + 'px');
+            requestAnimationFrame(() => fits.observe(f));
+        }));
         // The frame gets its size after the words and buttons under it are there: only then can the shape be right.
         // It changes the frame it watches: let go of it meanwhile, or the browser reports a loop.
         const fits = new ResizeObserver(all => all.forEach(({ target: f, contentRect: { height } }) => {

@@ -20,12 +20,17 @@ const ENGINE = process.env.PHONE_NEW_ENGINE ? { engine: process.env.PHONE_NEW_EN
 const failures = [];
 let checks = 0;
 function ok(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
-const useNew = () => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} };
+const useNew = () => {
+  try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {}
+  // Safari's engine says a size that changes while sizes are being told as a page error, Chromium only here.
+  addEventListener('error', e => { if (/ResizeObserver/.test(e.message)) console.log('size loop: ' + e.message); });
+};
+const loops = (page, errors) => page.on('console', m => { if (m.text().startsWith('size loop')) errors.push(m.text()); });
 
 async function calendar() {
   const S = await createEnv(ENGINE), page = await S.newPage();
   await S.ctx.route('https://example.invalid/t.jpg*', route => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1600"><rect width="900" height="1600" fill="tomato"/></svg>' }));
-  await page.addInitScript(useNew); await page.setViewportSize({ width: 390, height: 664 }); await S.openCalendar(page);
+  loops(page, page.errors); await page.addInitScript(useNew); await page.setViewportSize({ width: 390, height: 664 }); await S.openCalendar(page);
   await page.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 20000 }); await sleep(600);
   const filled = () => page.evaluate(() => [...document.querySelectorAll('#svp .svp-bar:not(.svp-c-bar) button')].filter(b => [...b.querySelectorAll('.svp-fill')].some(f => getComputedStyle(f).display !== 'none' && f.getBoundingClientRect().height > 12)).map(b => b.innerText.trim()).join());
   const cal = await filled(); await page.locator('#svp .svp-bar [data-svp-go=today]').click(); await sleep(900); const today = await filled();
@@ -76,7 +81,7 @@ async function calendar() {
 
 async function review(browser, origin) {
   const t = await open(browser, origin, { stage: 'kasper', staff: STAFF, linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } }), page = t.page;
-  page.setDefaultTimeout(10000); await page.addInitScript(useNew);
+  page.setDefaultTimeout(10000); loops(page, t.errors); await page.addInitScript(useNew);
   await page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
   await page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
