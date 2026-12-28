@@ -17,7 +17,7 @@ const CHECKS = Object.freeze({
   'client-request': 'Client requests changes',
   'client-errors': 'Client page has no app errors',
   'samples-approve': 'Client approves a sample',
-  'samples-errors': 'Client Samples page has no app errors',
+  'samples-errors': 'Client link with a sample has no app errors',
   'staff-save': 'Staff card save',
   'rename': 'Card rename, sub-issue follows',
   'staff-errors': 'Staff calendar has no app errors',
@@ -39,13 +39,15 @@ const int = (n) => {
 };
 const fmt = (n) => int(n).toLocaleString('en-US');
 const step = (s) => { if (!STEPS.includes(s)) throw new Error('dawn-report: unknown step'); return s; };
+const sampleSize = (s) => { if (!['computer', 'phone'].includes(s)) throw new Error('dawn-report: unknown size'); return s; };
 const yn = (b) => (b ? 'yes' : 'no');
 
 // ---- detail templates (the only way a detail string is made) ----------------
 const D = Object.freeze({
   approveOk: (landedMs, cards) => `link opened on the Review tab in ${fmt(landedMs)} ms (${fmt(cards)} cards); approval saved and held`,
   requestOk: () => 'request saved with its text; status is Tweaks Needed',
-  sampleApproveOk: (landedMs, cards) => `Samples link opened in ${fmt(landedMs)} ms (${fmt(cards)} samples); approval saved and held`,
+  sampleApproveOk: (landedMs, cards) => `an old Samples link opened the calendar in ${fmt(landedMs)} ms (${fmt(cards)} cards); approved there and at phone size, both saved and held`,
+  sampleFailedAt: (s, size) => `failed at step: ${step(s)} (${sampleSize(size)})`,
   saveOk: (syncMs, savedMs) => syncMs == null
     ? `saved at ${fmt(savedMs)} ms (no syncing step needed)`
     : `"Saved, syncing" at ${fmt(syncMs)} ms, then saved at ${fmt(savedMs)} ms`,
@@ -81,11 +83,11 @@ const TITLES = Object.values(CHECKS).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '
 const DETAIL = [
   `link opened on the Review tab in ${N} ms \\(${N} cards\\); approval saved and held`,
   'request saved with its text; status is Tweaks Needed',
-  `Samples link opened in ${N} ms \\(${N} samples\\); approval saved and held`,
+  `an old Samples link opened the calendar in ${N} ms \\(${N} cards\\); approved there and at phone size, both saved and held`,
   `saved at ${N} ms \\(no syncing step needed\\)`,
   `"Saved, syncing" at ${N} ms, then saved at ${N} ms`,
   'card and its sub-issue both took the new name',
-  `failed at step: (?:${STEPS.join('|')})`,
+  `failed at step: (?:${STEPS.join('|')})(?: \\((?:computer|phone)\\))?`,
   `app errors on this page: ${N}`,
   `(?:slow: )?${N} ms vs ${N} ms map`,
   `hidden by its switch, staff land on the Calendar as intended; shown for this check only: (?:slow: )?${N} ms vs ${N} ms map`,

@@ -26,6 +26,8 @@ const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
 // 1. Every template, in passing and failing shapes, renders inside the allowlist.
 const everyShape = [
   { key: 'client-approve', ok: true, ms: 5183, detail: D.approveOk(3160, 4) },
+  { key: 'samples-approve', ok: true, ms: 7571, detail: D.sampleApproveOk(3192, 3) },
+  { key: 'samples-approve', ok: false, detail: D.sampleFailedAt('landing', 'phone'), shot: 'attached' },
   { key: 'client-request', ok: false, detail: D.failedAt('save'), shot: 'attached' },
   { key: 'client-errors', ok: false, detail: D.appErrors(2), shot: 'attached' },
   { key: 'staff-save', ok: true, ms: 462, detail: D.saveOk(null, 462) },
@@ -80,6 +82,7 @@ ok(/- ⚠️ \*\*Samples agree with their work items\*\* — 1 sample \(2 parts\
 ok(/3 samples \(5 parts\) behind/.test(D.samplesStuck(3, 5, 30)), 'plural for more than one');
 assert.throws(() => D.samplesStuck('p_native_abc', 1, 30)); n++;
 assert.throws(() => D.samplesOk('Acme')); n++;
+assert.throws(() => D.sampleFailedAt('landing', 'Acme')); n++;
 
 // 2. Anything outside the allowlist is refused, and the report is withheld whole.
 const hostile = [

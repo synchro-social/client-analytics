@@ -91,9 +91,12 @@ async function pagedRead(fetchImpl, url, headers, signal, what) {
 async function readSampleSync({ supa, key, fetchImpl = fetch, timeoutMs = READ_TIMEOUT_MS, now = Date.now() }) {
   const h = { apikey: key, authorization: 'Bearer ' + key };
   const sig = () => (AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined);
-  const samples = await pagedRead(fetchImpl,
-    `${supa}/rest/v1/sample_reviews?status=neq.Archived&select=status,video_status,graphic_status,video_status_at,graphic_status_at,video_deliverable_id,graphic_deliverable_id&order=id`,
-    h, sig, 'sample_reviews');
+  // Samples are calendar cards since 26 Dec 2026 (calendar_posts.sample); the old page's own table still holds what was made before.
+  const cols = 'status=neq.Archived&select=status,video_status,graphic_status,video_status_at,graphic_status_at,video_deliverable_id,graphic_deliverable_id&order=id';
+  const samples = [
+    ...await pagedRead(fetchImpl, `${supa}/rest/v1/calendar_posts?sample=eq.1&${cols}`, h, sig, 'calendar_posts'),
+    ...await pagedRead(fetchImpl, `${supa}/rest/v1/sample_reviews?${cols}`, h, sig, 'sample_reviews'),
+  ];
   const ids = [...new Set(samples.flatMap(s => COMPONENTS.map(c => s[c + '_deliverable_id'])).filter(v => v != null && v !== ''))];
   const workItems = [];
   for (let i = 0; i < ids.length; i += ID_CHUNK) {

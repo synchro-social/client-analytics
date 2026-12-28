@@ -73,19 +73,21 @@ for (const s of every) ok((page(s, 'samples') || undefined) === SAMPLE_STATUS_FO
       const off = Number((url.match(/offset=(\d+)/) || [])[1] || 0);
       return { ok: true, json: async () => many.slice(off, off + 1000) };
     }
+    if (url.includes('/calendar_posts?')) return { ok: true, json: async () => [sample({ video_deliverable_id: 'c1' }), sample({ video_deliverable_id: 'c2', video_status: 'Approved' })] };
     const ids = decodeURIComponent((url.match(/id=in\.\(([^)]*)\)/) || [])[1] || '').split(',');
     return { ok: true, json: async () => ids.map(id => wi(id, 'in_progress', 600)) };
   };
   const r = await readSampleSync({ supa: 'https://example.invalid', key: 'k', fetchImpl: fetchOk, now: NOW });
-  ok(r.samples === 1500 && r.compared === 3000 && r.stuck === 0, 'the live read pages through every sample and every work item');
+  ok(r.samples === 1502 && r.compared === 3002 && r.stuck === 1, 'the live read pages through every sample and every work item, and a calendar sample behind its task is counted');
+  ok(urls.some(u => u.includes('/calendar_posts?sample=eq.1&')), 'on the calendar only the cards that are samples are read');
   ok(urls.filter(u => u.includes('/sample_reviews?')).length === 2, 'samples are read in pages of 1,000');
-  ok(urls.filter(u => u.includes('production_deliverables_browser_v1')).length === Math.ceil(3000 / 80), 'work items are read in chunks, by id, from the browser view');
+  ok(urls.filter(u => u.includes('production_deliverables_browser_v1')).length === Math.ceil(3002 / 80), 'work items are read in chunks, by id, from the browser view');
   ok(urls.every(u => u.includes('status=neq.Archived') || u.includes('production_deliverables_browser_v1')), 'archived samples are never read');
   let threw = false;
   try { await readSampleSync({ supa: 'https://example.invalid', key: 'k', fetchImpl: async () => ({ ok: false }) }); } catch (e) { threw = true; }
   ok(threw, 'a failed read throws, so the morning check reports "not measured" instead of "all clear"');
   threw = false;
-  try { await readSampleSync({ supa: 'https://example.invalid', key: 'k', fetchImpl: async (u) => (u.includes('/sample_reviews?') ? { ok: true, json: async () => [sample({ video_deliverable_id: 'w1' })] } : { ok: true, json: async () => ({ message: 'denied' }) }) }); } catch (e) { threw = true; }
+  try { await readSampleSync({ supa: 'https://example.invalid', key: 'k', fetchImpl: async (u) => (/\/(sample_reviews|calendar_posts)\?/.test(u) ? { ok: true, json: async () => [sample({ video_deliverable_id: 'w1' })] } : { ok: true, json: async () => ({ message: 'denied' }) }) }); } catch (e) { threw = true; }
   ok(threw, 'an error body in place of work items throws too');
   console.log(`sample-sync: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });
