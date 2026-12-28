@@ -41,7 +41,7 @@ Written for teammates (SMMs, editors and designers, Kasper), not developers. The
 - **The intake link vs Submit.** It is the same form.
   - **Submit** (staff tab, titled "Create production work") is used by a signed-in Admin or SMM to hand in a shoot's footage. It creates a parent issue, a "Video N" and "Thumbnail N" for each video, and one undated Calendar card per video.
   - **The client upload link** (copied with **Copy upload link** on Submit; titled "Upload your content") is that form for clients and videographers. They need no sign-in, the title box is hidden, the limits are tighter, and every piece is marked as coming from the public link. It works only while `public_intake_enabled` is on (it is).
-- **SyncLinear.** The team's own work tracker, which replaced Linear. The header button and the screen's breadcrumb both say **SyncLinear** (since 11 Dec 2026), and its address is `/synclinear` (old `?prod=1` links still work). You cannot create anything there: posts and their sub-issues come only from Create Post on the Calendar or Samples, or from Submit. See [Production / SyncLinear](#production--synclinear-what-it-is-and-what-it-is-called).
+- **SyncLinear.** The team's own work tracker, which replaced Linear. The header button and the screen's breadcrumb both say **SyncLinear** (since 11 Dec 2026), and its address is `/synclinear` (old `?prod=1` links still work). You cannot create anything there: posts and their sub-issues come only from Create Post on the Calendar, or from Submit. See [Production / SyncLinear](#production--synclinear-what-it-is-and-what-it-is-called).
 - **Samples.** Trial pieces for a client (a Video plus a Thumbnail, with no caption, date or platforms). They are made by SMMs on the Samples tab, edited in Production like posts, and reviewed by the client on a separate Samples link. With the switch `calendar_samples` on (since 26 Dec 2026), new samples are made in the Calendar instead, and the **+** here points there. When that switch also says `old_page_closed`, the Samples tab is gone and old client links open the Calendar; only the address still opens the page, for archived samples. See [Samples](#samples-what-they-are-and-how-they-differ-from-calendar-posts).
 - **Trial reels.** One video posted as several versions (A to G) with different text hooks, each as an Instagram trial reel. The winner is kept after 24 h. The card, Production, review and client parts are behind `trial_reels_pages`, **on for every client since 2 Nov 2026** (00:49 UTC). The trial reel switch on the **Post** tab is a separate thing: it is there for every staff member, and it posts a single reel as an Instagram trial.
 - **Analytics.** Hidden for everyone right now (owner decision, 2026-10-17). See [Analytics](#analytics-overview-and-client-profile).
@@ -72,12 +72,12 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Top navigation
 
-- Order: **Today, Calendar, Samples, Post, Analytics** | **Workload, Linear (SyncLinear), Submit, Kasper**.
+- Order: **Today, Calendar, Post, Analytics** (Samples stood after Calendar until its page closed on 26 Dec 2026) | **Workload, Linear (SyncLinear), Submit, Kasper**.
 - The first group follows the shared client (see the picker below); the second group is about people and ignores it.
 - **Templates** and **Filming Plans** have no tab (since 24 Dec 2026): they open from the globe menu on the client's Calendar. Their addresses (/templates, /filming-plans) and the "/" quick jump still work.
 - Every signed-in staff member sees all tabs, except:
   - **Kasper**: Admin only.
-  - **Samples**: shown unless that browser has opted out.
+  - **Samples**: hidden for everyone since 26 Dec 2026 (`old_page_closed` in the switch `calendar_samples`).
   - **Analytics**: currently hidden for everyone (see Analytics below).
 - Each page has a clean address (for example /today, /workload, /templates, /time-off); old links with "#" still work and are forwarded.
 
@@ -490,7 +490,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### The client review link: what it is and how it is checked
 - **What it is for:** the one web address a client opens to review their content. They need no login. It opens SyncView in a cut-down "client" form: no staff bar, no client picker, only that client's posts.
-- **Who makes it:** a signed-in staff member, usually the SMM. On the Calendar, use the menu (three dots), then **Share with client** ("Copy the client link for this calendar"). On Samples, the same menu has **Share with client** ("Copy the client link for these samples"). Each copies a link for the client currently open. A Calendar link and a Samples link are separate links.
+- **Who makes it:** a signed-in staff member, usually the SMM. On the Calendar, use the menu (three dots), then **Share with client** ("Copy the client link for this calendar"). It copies a link for the client currently open. Samples had their own link until 26 Dec 2026; one sent before then opens the client's Calendar now.
 - **A link to one post:** a card's link icon, then **For the client**. It is the same private link with the post named in it. The client lands on their Review page at that post when it waits for them, else on the post open over their Month. If they cannot see it yet, a short message says so and their page opens as usual. It gives access to nothing the normal link does not.
 - **How it is checked:** the link names the client and carries a secret code. Each time it opens, SyncView asks the server whether the code is valid and still active for that exact client and that kind of page. Only then does it load anything.
   - If the code is wrong, the link has been tampered with, or extra pieces were added: **"This link isn't valid. Please ask your social media manager for an updated link."** Nothing loads, and saved copies for that client are cleared from the browser.
@@ -519,7 +519,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Edit the caption** (and the YouTube title). Words written and not sent stay in the box: looking at another post or part, or closing the window, and coming back opens the box on them again, with no Approve beside them until they are sent or cancelled. A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
   - **Change my mind** on an approved part. The client cannot reopen it; this sends a note to the team ("Your team will reopen it"). On a trial card it asks for a change on that part.
   - **Scrap clip** (since 21 Dec, no switch), top right of the post. After an "are you sure" box it marks the video, thumbnail and caption **N/A** together (and a YouTube title under review), leaves the note "Client scrapped this clip." and moves on to the next post. It shows on every card the client can see, also one still in progress in Collaborative mode, but never once any part is Scheduled or Posted. On a card with a trial it ends the trial too, so no version of that clip can still go out (since 22 Dec), and it is gone once a version is out, scheduled or picked. The client cannot undo it; staff can set the statuses back. Its open tasks in SyncLinear close by themselves (see **Scrap clip** under Kasper's review). The team gets the usual client note ping when the video or, failing that, the thumbnail has a work item; without either the note is only on the card.
-  - **Finish reviewing** saves nothing (each answer is already saved). It opens the next waiting post. It stays off with "Saving…" while an answer is still sending. When all is done: "All done. Your team has everything." If a sample waits for them, the same place says so instead ("1 sample is waiting for you.") with a button to their Samples page (since 25 Dec). With words still in the message box it asks first: **Send and finish** or **Finish without it** (since 22 Dec).
+  - **Finish reviewing** saves nothing (each answer is already saved). It opens the next waiting post. It stays off with "Saving…" while an answer is still sending. When all is done: "All done. Your team has everything." If a sample waits for them, the same place says so instead ("1 sample is waiting for you.") with a button to their Samples page (since 25 Dec; only for a sample left on that old page, which is closed: a sample in the calendar is reviewed here like any post). With words still in the message box it asks first: **Send and finish** or **Finish without it** (since 22 Dec).
 - **Enter key:** with a mouse or trackpad, Enter sends a message; on a phone or tablet touch screen, Enter starts a new line and only the Send button sends (since 31 Oct; staff keep Enter = send).
 - **"Ask for a change" in the message box (since 1 Nov):** always clickable once words are typed. With no part picked it asks "What should change?" right in the panel (one part left: it sends at once). A part that was already sent back for a change is offered again, for one more thing about it. Since 23 Dec it and **Send message** stand next to each other, with nothing behind an arrow. A plain message fills Send message. A picked part, or words that sound like a change, fill Ask for a change: Enter then goes to that button and a second Enter sends it.
 - **Conversation panel ("Message your team"):** plain notes go to the team, attached to the part on screen. The client never sees team-only notes. "Is this a change?" lets them turn a note into a change on a chosen part, or send it as **Just a note**.
@@ -627,17 +627,17 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **What:** trial pieces made for a client, each a **Video** plus a **Thumbnail**. There is no caption, call to action, date, platforms, colour tag, YouTube title, Collaborative mode, or Month/Week.
 - **Extra field:** **Creative direction**, with an eye button that hides it from the client or shows it to them.
 - **Six statuses per part:** In Progress, For SMM Approval, Kasper Approval, Client Approval, Tweaks Needed, Approved. There is no Scheduled or Posted. Picking **Tweaks Needed** for one part asks what to change, as on the Calendar.
-- **Who makes them:** SMMs, from the Samples page (staff menu, per-client tabs). Editors do the work in Production, as for Calendar posts.
-- **Where they appear:** Samples is on for everyone. The old `?sxr=1` opt-in is history.
+- **Who makes them (since 26 Dec 2026):** SMMs, in the Calendar: **This is a sample** in Create Post, or **Make it a sample** on a post (switch `calendar_samples`, on for everyone). The client reviews it on their normal review page. See **Sample** under the Calendar card. Editors do the work in Production, as for Calendar posts.
+- **The old Samples page is closed** (`old_page_closed` in the same switch): there is no Samples tab, and a client's old Samples link opens their Calendar. The team can still open the page by its address (`/sample-reviews/<client>`), to find or bring back archived samples. The creative direction and statuses above, and the two parts below, describe that old page; its code stays until nobody needs to go back.
 
-#### Samples: staff buttons
+#### The old Samples page: staff buttons (closed, opens by address only)
 - **Toolbar:**
   - **Review | Sheet** tabs. Review shows a count of samples waiting for SMM approval.
   - **Notify client**.
   - card size (zoom out / zoom in).
   - a select button ("Pick several samples to archive"), then **Archive** / **Done**.
   - the menu: **Share with client**, and **Archived samples** ("Restore one"; only for staff allowed to restore).
-- **"+" / Add the first sample:**
+- **"+" / Add the first sample** (until 26 Dec 2026; the page now says "Samples are in the calendar now" and points there):
   - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned". There the window is called **Create Sample**.
   - For other clients it adds a blank card.
 - **Card:**
@@ -657,7 +657,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a **First review** badge;
   - **Open in Sheet**.
   - Samples with no video or thumbnail are listed in a notice instead.
-  - A redraw of the review (another answer met a dropped connection, for one) leaves the box someone is typing in as it was: its words, focus and caret (since 28 Dec 2026). The client's review page does the same.
+  - A redraw of the review (another answer met a dropped connection, for one) leaves the box someone is typing in as it was: its words, focus and caret (since 28 Dec 2026). It is the same code on the client's side, which no client reaches any more.
 - **Kasper (Samples):** per part:
   - **Approve**, which goes to Client Approval;
   - **Comment** (team only);
@@ -665,8 +665,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Request change**;
   - plus close-card and urgent ping.
 
-#### Samples: the client's side
-- **The link** is its own Samples link (from Share with client on Samples). It opens a page titled "Sample reviews" with **Review | Sheet** only. It is the older list style, not the new review stage page.
+#### The old Samples page: the client's side (closed, no client sees it)
+- **Since 26 Dec 2026** a client's old Samples link opens their Calendar, and samples are reviewed there like posts. What follows is how the page worked, and works again if `old_page_closed` is taken out of the switch.
+- **The link** was its own Samples link (from Share with client on Samples). It opened a page titled "Sample reviews" with **Review | Sheet** only. It is the older list style, not the new review stage page.
 - **Review:** collapsible cards ("Video needs your review"). For each waiting part:
   - **Approve video** / **Approve thumbnail** (the client reads **Visual** for thumbnail since 26 Dec 2026), which moves the part to Approved ("Locked in");
   - a box, "Add a note or request a change…";
@@ -726,7 +727,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **How a post is built:** one **parent issue** for the post, with **sub-issues** under it, named "Video 1 — name", "Thumbnail 1 — name" and so on (Samples posts use "Sample Video N"). The parent is a container: its status, assignee, due date and labels cannot be edited. The message is "This is the main card for the post. Open its sub-issues to work on them."
 - **A sub-issue** shows "Sub-issue of" with a link to its parent, plus a **Parent issue** box in the right panel.
 - **A parent** lists its sub-issues under a "Sub-issues N" header.
-- **There is no New issue button and no Add sub-issue button, for anyone.** The owner's rule: posts and their sub-issues are created only from the content calendar (Create Post on the client's Calendar or Samples tab) or from Submit. The point is that nothing exists in SyncLinear that is not also in the calendar.
+- **There is no New issue button and no Add sub-issue button, for anyone.** The owner's rule: posts and their sub-issues are created only from the content calendar (Create Post on the client's Calendar) or from Submit. The point is that nothing exists in SyncLinear that is not also in the calendar.
 - **Recover issue:** this button appears only if a create from an earlier version of the page may have half-finished. It lets the author finish or see that item.
 
 #### An issue's page: properties

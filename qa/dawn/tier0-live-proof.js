@@ -10,9 +10,10 @@
 //                             (no harness stubs, no saved sign-in): the Calendar
 //                             review loads, the client approves one card and
 //                             requests changes on another; the same token opens
-//                             the Samples review, where staff sends the test
-//                             client's one native sample's thumbnail to the client,
-//                             the client approves it, and staff puts it back
+//                             the calendar from an old Samples link too, where staff
+//                             sends the test client's standing sample's thumbnail to
+//                             the client, the client approves it on a computer and at
+//                             phone size, and staff puts it back
 //                             (native-sample-roundtrip.js says why it is that one).
 //                             Every save is read back from the database and read
 //                             again after a pause.
@@ -183,13 +184,14 @@ async function clientCalendar(browser, url, A, R) {
   await ctx.close();
 }
 async function clientSamples(browser, url) {
-  const u = new URL(url); u.searchParams.set('sxr', '1'); u.searchParams.set('v', 'sample-reviews');
-  const r = await nativeSampleRoundTrip({ browser, origin: LIVE, openClient: (pg) => pg.goto(u.toString(), { waitUntil: 'domcontentloaded', timeout: 45000 }), roleKey: ROLE_KEY, actor: ACTOR, guard,
+  // 'sample-reviews' = an old Samples link (it must open the calendar), 'calendar' = today's link.
+  const linkFor = (view) => { const u = new URL(url); if (view === 'sample-reviews') u.searchParams.set('sxr', '1'); u.searchParams.set('v', view); return u.toString(); };
+  const r = await nativeSampleRoundTrip({ browser, origin: LIVE, openClient: (pg, view) => pg.goto(linkFor(view), { waitUntil: 'domcontentloaded', timeout: 45000 }), roleKey: ROLE_KEY, actor: ACTOR, guard,
     shot: (pg, key) => pg.screenshot({ path: SHOTS + '/t0-' + key + '.png' }).then(() => 'local', () => null) });
-  if (r.step === 'target') { rec('T0-2 client Samples approve', false, 'not run: the test client has no sample with a real work item'); return; }
+  if (r.step === 'target') { rec('T0-2 client Samples approve', false, 'not run: the test client has no calendar sample with a real work item'); return; }
   rec('T0-2 client link loads (Samples review)', r.landedMs != null, r.landedMs != null ? `samples shown after ${r.landedMs} ms (${r.cards} on screen)` : `stopped at step ${r.step}`);
   if (r.landedMs != null) rec('T0-3 client-visible thumbnail (Samples)', r.thumb.drawn > 0, `images on the sample ${r.thumb.imgs}, drawn ${r.thumb.drawn}`);
-  rec('T0-2 client approve saves (Samples, real work item)', r.ok, r.ok ? `staff sent the thumbnail to the client, the client approved it, saved and held in ${r.ms} ms` : `stopped at step ${r.step}`);
+  rec('T0-2 client approve saves (Samples, real work item)', r.ok, r.ok ? `staff sent the thumbnail to the client, the client approved it on a computer and at phone size, saved and held in ${r.ms} ms` : `stopped at step ${r.step} (${r.size})`);
   rec('T0-2 client Samples page has no app errors', r.clientErrors === 0, `page errors ${r.clientErrors}`);
   rec('Samples sample put back where it was', r.restored, `restored=${r.restored ? 'yes' : 'no'}`);
 }

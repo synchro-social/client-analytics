@@ -41,3 +41,6 @@ the box a client was typing in on another sample lost its focus: the letters aft
 `test/samples-client-never-lost-browser.js` going red now and then: words put in at that moment never arrived, so "Request change"
 stayed grey. The redraw now gives the box its focus and caret back and keeps the scroll (`_sxrRenderBodyNow`, 280), as the
 Calendar does. Guard: the `typing` case of the same test, which failed every time before.
+
+**28 Dec 2026, who met it.** The note above on typing speaks of clients, but no client had been able to reach this page since 26 Dec 2026
+(`old_page_closed`): old links open the calendar. Only the team, opening the page by its address, could meet the fault.

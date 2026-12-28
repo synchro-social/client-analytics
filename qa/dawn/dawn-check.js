@@ -7,8 +7,9 @@
 //
 //   1 client approve          (clean client context, lands on the Review tab)
 //   2 client request changes  (clean client context)
-//   2b client approves a SAMPLE on the Samples link (owner asked 2026-09-22;
-//      staff sends it with a real sign-in, needs SYNCVIEW_ROLE_KEY + SYNCVIEW_ACTOR)
+//   2b client approves a SAMPLE in the calendar, on a computer through an old
+//      Samples link and at phone size through the calendar link (owner asked
+//      2026-09-22; staff sends it with a real sign-in, needs SYNCVIEW_ROLE_KEY + SYNCVIEW_ACTOR)
 //   3 staff card save         ("Saved, syncing" → saved, or straight to saved)
 //   4 card rename             (linked sub-issue title follows, then restored)
 //   5 Workload open time      6 SyncLinear first rows   7 Analytics first numbers
@@ -157,12 +158,12 @@ async function clientFlows(browser, seeds) {
   return landed;
 }
 
-// ---- flow 2b: the client Samples link (owner asked 2026-09-22) -------------
+// ---- flow 2b: a client approves a sample (owner asked 2026-09-22) ----------
 // A throwaway sample cannot take a client decision: a sample part's status lives
 // on its work item, and a part with none is refused (native_link_required). So the
-// flow uses the test client's one sample with real work items: staff (really
-// signed in) sends its thumbnail to the client, the client approves it on the
-// Samples link, staff puts it back (native-sample-roundtrip.js). That needs a
+// flow uses the test client's standing calendar sample with real work items: staff
+// (really signed in) sends its thumbnail to the client, the client approves it, on
+// a computer and at phone size, staff puts it back (native-sample-roundtrip.js). That needs a
 // staff ROLE key and the roster name it signs in as; without both it is reported
 // as not run, never as passed.
 //
@@ -185,13 +186,13 @@ async function clientSamplesFlow(browser) {
   if (!HAS_ROLE_KEY || !ACTOR) { record('samples-approve', { ok: true, blocked: true, detail: D.samplesNoKey() }); return; }
   const entry = require('../test-client-entry.js');
   const token = await entry.currentTestClientToken();
-  const openClient = (pg) => entry.gotoTestClientEntry(pg, { origin: ORIGIN, view: 'sample-reviews', name: entry.TEST_CLIENT.name, token, gotoOptions: { waitUntil: 'domcontentloaded', timeout: 45000 } });
+  const openClient = (pg, view) => entry.gotoTestClientEntry(pg, { origin: ORIGIN, view, name: entry.TEST_CLIENT.name, token, gotoOptions: { waitUntil: 'domcontentloaded', timeout: 45000 } });
   const r = await nativeSampleRoundTrip({ browser, origin: ORIGIN, openClient, roleKey: ROLE_KEY, actor: ACTOR, guard,
     shot: (pg, key) => shot(pg, key, true) });
   if (r.step === 'target') { record('samples-approve', { ok: false, detail: D.failedAt('target') }); return; }
   const ok = r.ok;
   record('samples-approve', { ok, ms: ok ? r.ms : null,
-    detail: ok ? D.sampleApproveOk(r.landedMs || 0, r.cards) : D.failedAt(r.step), shot: r.shot || null });
+    detail: ok ? D.sampleApproveOk(r.landedMs || 0, r.cards) : D.sampleFailedAt(r.step, r.size || 'computer'), shot: r.shot || null });
   if (r.clientErrors) record('samples-errors', { ok: false, detail: D.appErrors(r.clientErrors) });
   sampleRestored = r.restored;
 }
