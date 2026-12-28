@@ -103,10 +103,6 @@ Deno.serve(async (req: Request) => {
   // One person + role = one application; re-sending updates it (until Kasper has acted on it).
   const contact = "web:" + (await sha(role.slug + "|" + email)).slice(0, 32);
   const nowIso = new Date().toISOString();
-  // Count only: whether this person sent this role's form in the last day, so a double send alerts once.
-  const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
-  const { count: sentToday } = await supabase.from("hiring_applications").select("id", { count: "exact", head: true })
-    .eq("source_contact_id", contact).gte("source_updated_at", dayAgo);
   const { data, error } = await supabase.rpc("hiring_capture_application_v1", {
     p_source_event_slug: role.slug,
     p_source_contact_id: contact,
@@ -125,7 +121,18 @@ Deno.serve(async (req: Request) => {
   if (error || !row) return json({ ok: false, error: "unavailable" }, 502);
 
   // Someone already marked "not moving forward" stays that way, so say they are back.
-  const again = row.created !== true && row.application_status === "rejected" && !sentToday;
+  // At most once a day, remembered as a history entry: the stored row can be frozen (invite or test sent).
+  let again = false;
+  if (row.created !== true && row.application_status === "rejected") {
+    const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+    const { count: told } = await supabase.from("hiring_application_events").select("id", { count: "exact", head: true })
+      .eq("application_id", row.application_id).eq("actor", "hiring-apply-again").gte("created_at", dayAgo);
+    if (!told) {
+      again = true;
+      await supabase.from("hiring_application_events")
+        .insert({ application_id: row.application_id, event_type: "refreshed", actor: "hiring-apply-again" });
+    }
+  }
   if (row.created === true || again) {
     const hook = Deno.env.get("HIRING_ALERT_WEBHOOK") || ALERT_HOOK_DEFAULT;
     if (hook) {

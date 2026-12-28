@@ -107,7 +107,8 @@ ok(/We'd love to speak with you — Synchro Social/.test(API)
 
 const APPLY = fs.readFileSync(path.join(ROOT, 'supabase/functions/hiring-apply/index.ts'), 'utf8');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src/index/310-sales-intake-hiring.js.part'), 'utf8');
-ok(/const again = row\.created !== true && row\.application_status === "rejected" && !sentToday;/.test(APPLY)
+ok(/row\.created !== true && row\.application_status === "rejected"/.test(APPLY)
+  && /\.eq\("actor", "hiring-apply-again"\)\.gte\("created_at", dayAgo\)/.test(APPLY)
   && /if \(row\.created === true \|\| again\)/.test(APPLY)
   && /applied again after "not moving forward"/.test(APPLY),
   'a rejected applicant who sends the form again raises the alert, once a day');
