@@ -8,6 +8,12 @@ executes these files (see `README.md` › Repository layout).
 
 ## How to read this folder
 
+- **`2026-12-28-hiring-booking-by-email.sql`** is source-only until applied.
+  Adds `hiring_record_interview_booking_v2`, which also finds an application by
+  the applicant's email, so website applications and invites sent by hand are
+  marked booked. v1 is unchanged. Undo file beside it.
+  `test/hiring-booking-by-email-postgres.js` measures it.
+
 - **`2026-11-20-notification-backlog-close.sql`** is source-only until the
   supervisor applies it (OPEN_REPAIRS 736), after the file below. The
   notification intents held before 2026-11-20 16:35 UTC are closed as `skipped`
