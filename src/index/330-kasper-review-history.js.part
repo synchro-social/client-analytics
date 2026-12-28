@@ -275,6 +275,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             if (fetched.unknown) _kasperReloadWhenRosterIn();
             if (fetched.trialsLost) setTimeout(_kasperMaybeBackgroundRefresh, 20000);
             _kasperState.lastLoaded = Date.now();
+            if (!fetched.trialsPending) _kasperState.readHere = true;   // this page has read the list itself, trial versions and all (460)
             _kasperFreshLanded();   // before the paint: the list it draws is the fresh one
             _kasperPressesResume(left.concat([..._kasperState.held.values()]), fetched.queue);
             // A decoration arriving before the cards must never save an empty list as the current one.

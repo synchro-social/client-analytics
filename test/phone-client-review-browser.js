@@ -11,6 +11,7 @@
  *   - Kasper's review goes in the order of its list, pinged posts first, then client by client; search there finds them;
  *   - the letters follow a phone set to larger text, and nothing leaves the screen or its button;
  *   - Month marks the days with a post that waits for them, and the mark goes with the answer.
+ *   - Kasper's review never opens by itself on a post of the kept list that no longer waits;
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/phone-client-review-browser.js
  */
@@ -165,6 +166,35 @@ async function letters(browser, origin) {
   await t.ctx.close();
 }
 
+// The list his phone kept is older than the one on the server: the first post of the kept one was answered since.
+async function kept(browser, origin) {
+  const t = await open(browser, origin, { stage: 'kasper', staff: STAFF, linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  t.page.setDefaultTimeout(10000);
+  await t.page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+  const enter = async () => {
+    await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
+    await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
+  };
+  const on = () => t.page.evaluate(q => document.querySelector(q)?.dataset.id || '', CARD.trim());
+  await enter();
+  await t.page.waitForFunction(q => document.querySelector(q), CARD + '.svp-pair button', { timeout: 30000 });
+  await sleep(1500);
+  const was = await on(), row = t.state.cards.find(c => c.id === was);
+  for (const k of ['video', 'graphic', 'caption']) row[k + '_status'] = 'Approved';
+  row.status = 'Approved';
+  await t.page.evaluate(() => sessionStorage.clear());      // a later day: no place to come back to
+  await t.ctx.route('**/rest/v1/calendar_posts*', async route => { await sleep(2500); await route.fallback(); });
+  await enter(); await sleep(900);
+  ok(!await on(), `nothing opens on the kept list while the fresh one is being read (${await on()})`);
+  await t.page.waitForFunction(q => document.querySelector(q), CARD + '.svp-pair button', { timeout: 30000 });
+  await sleep(800);
+  const now = await on(), m = await seen(t);
+  ok(now && now !== was && !/not waiting/.test(m.say), `the review opens on a post that still waits (${was} then ${now}, "${m.say}")`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 async function queue(browser, origin) {
   const t = await open(browser, origin, { stage: 'kasper', staff: STAFF, linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
   t.page.setDefaultTimeout(10000);
@@ -203,7 +233,7 @@ async function queue(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [answers, words, cover, month, letters, queue]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [answers, words, cover, month, letters, queue, kept]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
