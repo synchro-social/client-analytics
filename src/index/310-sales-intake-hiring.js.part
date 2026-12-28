@@ -861,12 +861,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
             }
             own.actionMessage = '';
             own.actionError = (words.off && code === 'feature_disabled') ? words.off : _hpDisplayError(code, phone && !e.status && window.svpNotSaved(e) || words.not);
-            if (code === 'state_conflict' || (words.again && code === 'retry_not_available')) _hpLoadDetail(id, true);
+            if (_hpState.selectedId === id && (code === 'state_conflict' || (words.again && code === 'retry_not_available'))) _hpLoadDetail(id, true);
         } finally {
             clearTimeout(limit);
             if (request === own.actionRequest) {
                 if (saved) {
-                    if (!phone || own.now !== _hpState.detail && _hpState.selectedId === id) await _hpLoadDetail(id, true);
+                    // Another application opened meanwhile is left alone: reading this one again would cut its read off.
+                    if (_hpState.selectedId === id && (!phone || own.now !== _hpState.detail)) await _hpLoadDetail(id, true);
                     if (phone && request === own.actionRequest) { own.sending = false; _hpRenderDetail(); }   // the list may take its time
                     await _hpLoadList(true);
                 }
@@ -877,6 +878,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     // Gone to another page meanwhile, or the list let go of this person: said with the name.
                     const page = document.getElementById('hpDetailBody');
                     if (phone && (_hpState.selectedId !== id || !page || !page.getClientRects().length || window.getComputedStyle(page).visibility === 'hidden')) showToast(name + ': ' + (own.asked ? 'Maybe not saved. Open the application to check.' : own.actionError || own.actionMessage));
+                    // Computer: one place for the words, so they are not left standing under somebody else's name.
+                    else if (!phone && _hpState.selectedId !== id) { showToast(name + ': ' + (own.actionError || own.actionMessage)); own.actionError = own.actionMessage = ''; _hpRenderDetail(); }
                 }
             }
         }
