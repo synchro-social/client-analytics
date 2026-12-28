@@ -1587,8 +1587,9 @@
         html:not(.boot-client):not(.sv-staff-phone) .cal-view #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-thumb-play { top: min(50%, max(25px, calc(100% - 90px))); }
         html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-card-platforms { max-height: 22px; }
         html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-thumb-play { left: max(50%, 155px); }
-        /* A narrow card's warning keeps to three lines, also in Safari's wider letters: smaller words, and no sign before them. */
-        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-zoom="s"] #calStrip .cal-card-thumb > .cal-smm-warn-overlay { padding: 6px 7px; font-size: 0.65rem; line-height: 1.25; }
+        /* On a narrow card or a short picture the warning keeps to three lines, also in Safari's wider letters: smaller words,
+           and on a narrow card no sign before them. */
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view:is([data-zoom="s"], [data-fit-short]) #calStrip .cal-card-thumb > .cal-smm-warn-overlay { padding: 6px 7px; font-size: 0.65rem; line-height: 1.25; }
         html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-zoom="s"] #calStrip .cal-card-thumb > .cal-smm-warn-overlay > svg { display: none; }
         /* Eight networks: three columns of icons, so the second one ends above the warning. */
         html:not(.boot-client):not(.sv-staff-phone) .cal-view:not([data-fit-short]) #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-card-platforms:has(> :nth-child(8)) { max-height: 69px; }
