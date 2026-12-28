@@ -6,7 +6,8 @@
 // form here; this function checks it and saves it into the same
 // public.hiring_applications table that Kasper's Hiring Process tab already
 // reads (through hiring_capture_application_v1). It never reads stored rows
-// and never returns applicant data. After a NEW application it pings an n8n
+// and never returns applicant data. After a NEW application, or one from someone
+// marked "not moving forward" who applies again, it pings an n8n
 // alert webhook (HIRING_ALERT_WEBHOOK) so Kasper gets his Slack/Telegram alert.
 //
 // Deploy: supabase functions deploy hiring-apply --project-ref uzltbbrjidmjwwfakwve --no-verify-jwt
@@ -119,14 +120,27 @@ Deno.serve(async (req: Request) => {
   const row = Array.isArray(data) ? data[0] : data;
   if (error || !row) return json({ ok: false, error: "unavailable" }, 502);
 
-  if (row.created === true) {
+  // Someone already marked "not moving forward" stays that way, so say they are back.
+  // At most once a day, remembered as a history entry: the stored row can be frozen (invite or test sent).
+  let again = false;
+  if (row.created !== true && row.application_status === "rejected") {
+    const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+    const { count: told } = await supabase.from("hiring_application_events").select("id", { count: "exact", head: true })
+      .eq("application_id", row.application_id).eq("actor", "hiring-apply-again").gte("created_at", dayAgo);
+    if (!told) {
+      again = true;
+      await supabase.from("hiring_application_events")
+        .insert({ application_id: row.application_id, event_type: "refreshed", actor: "hiring-apply-again" });
+    }
+  }
+  if (row.created === true || again) {
     const hook = Deno.env.get("HIRING_ALERT_WEBHOOK") || ALERT_HOOK_DEFAULT;
     if (hook) {
       try {
         await fetch(hook, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ roleLabel: role.label, name, email, location, whenCanStart, hasVideo: !!videoUrl }),
+          body: JSON.stringify({ roleLabel: again ? role.label + ' (applied again after "not moving forward")' : role.label, name, email, location, whenCanStart, hasVideo: !!videoUrl }),
           signal: AbortSignal.timeout(4000),
         });
       } catch (_e) { /* alert is best effort; the application is already saved */ }

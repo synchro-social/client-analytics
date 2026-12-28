@@ -46,7 +46,7 @@ const SAFE_FAILURE_CODES = new Set([
   "provider_ambiguous",
   "dispatch_timeout",
 ]);
-const MAX_LIST_LIMIT = 100;
+const MAX_LIST_LIMIT = 1000;
 const ROLE_SLUGS = new Set(["client-success-content-manager", "video-editor", "community-manager"]);
 const EXPECTED_INTERVIEW_EVENT_URL: Record<string, string> = {
   "client-success-content-manager":
