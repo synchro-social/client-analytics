@@ -172,8 +172,12 @@ async function queue(browser, origin) {
   await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
   await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
-  await t.page.waitForFunction(() => document.querySelector('#svp .svp-krow'), null, { timeout: 30000 });
+  // The review opens by itself on the first post; Back is the list.
+  await t.page.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-pair'), null, { timeout: 30000 });
   await sleep(800);
+  await t.page.goBack();
+  await t.page.waitForFunction(() => !document.querySelector('#svp .svp-rv') && document.querySelector('#svp .svp-krow'), null, { timeout: 30000 });
+  await sleep(500);
   // Two clients, one post after the other, and a ping on the last one.
   const m = await t.page.evaluate(async () => {
     const K = 'Kasper Approval', it = (id, client, ping) => ({ client, slug: 'x', post: { ..._svpK.now.waiting.concat(_svpK.now.urgent)[0].post, id, name: 'Post ' + id, status: K, video_status: K, video_status_at: '2026-10-12T10:00:00.000Z',
