@@ -7,3 +7,5 @@
 - The "Also post to Facebook" tick on the Instagram side is unchanged.
 - **Known and left:** a photo carousel still reaches Facebook only through that tick; the Facebook side takes a video.
 - Guards: `test/post-networks-browser.js`. Undo: revert the merge.
+
+2026-12-28, later: on the new phone look the five words touched each other (caught by test/phone-new-browser.js). The switch now takes one letter step down on narrow phones, and that test counts five places.

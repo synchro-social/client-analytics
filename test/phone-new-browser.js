@@ -646,8 +646,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       if (place === 'tiktok-upload') {
         for (const w of [320, 390, 430]) {
           await p5.setViewportSize({ width: w, height: 844 }); await sleep(200);
-          const gap = await p5.evaluate(() => { document.querySelectorAll('.tk-platform-switch .tk-q-tab').forEach((b) => { b.hidden = false; }); const r = [...document.querySelectorAll('.tk-platform-switch .tk-q-tab')].map((b) => { const x = document.createRange(); x.selectNodeContents(b); return x.getBoundingClientRect(); }); return r.length === 4 && r[0].left >= 0 && r[3].right <= innerWidth ? Math.min(...r.slice(1).map((x, i) => x.left - r[i].right)) : -1; });
-          ok(gap >= 10, `the four places of Post have room at ${w} (${Math.round(gap)} px between the words)`);
+          const gap = await p5.evaluate(() => { document.querySelectorAll('.tk-platform-switch .tk-q-tab').forEach((b) => { b.hidden = false; }); const r = [...document.querySelectorAll('.tk-platform-switch .tk-q-tab')].map((b) => { const x = document.createRange(); x.selectNodeContents(b); return x.getBoundingClientRect(); }); return r.length === 5 && r[0].left >= 0 && r[4].right <= innerWidth ? Math.min(...r.slice(1).map((x, i) => x.left - r[i].right)) : -1; });
+          ok(gap >= 10, `the five places of Post have room at ${w} (${Math.round(gap)} px between the words)`);
         }
         await p5.setViewportSize({ width: 390, height: 844 });
       }
