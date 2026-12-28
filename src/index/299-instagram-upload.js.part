@@ -6,7 +6,7 @@ import { _calIsSample, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordF
 import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
-import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksAny, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
 import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svPostFailedWanted } from './198-card-posts.js';
@@ -85,7 +85,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         schedule: { postNow: true, date: '', hour: '', minute: '', ampm: 'AM', tz: 'America/New_York' },
         trial: false,                // post as a trial reel (non-followers first; shared to followers only in the Instagram app)
         facebookOff: false,          // the person unticked "Also post to Facebook" for this client (ticked again on a client change)
-        // Which side this panel is (OPEN_REPAIRS 687): 'instagram', or 'youtube' / 'linkedin' behind post_networks_v1.
+        // Which side this panel is (OPEN_REPAIRS 687): 'instagram', or 'youtube' / 'linkedin' / 'facebook' behind post_networks_v1.
         network: 'instagram',
         // The YouTube side's title (the caption's first line until typed into) and format.
         yt: { title: '', edited: false, format: 'short', fromCard: '' },
@@ -152,8 +152,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     // and the words beside it say only what to do, short enough for that same line. They are the phone's words too
     // (_fphBrowseWords); the refusal on submit still gives the whole reason. A LinkedIn account does not link itself.
     function svPostNoAccountLineHtml(net, withLink) {
-        const what = net === 'LinkedIn' ? 'Connect it in Post for Me, then ask Sidney to link it.' : 'Connect it in Post for Me: it links itself here within the hour.';
-        return `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No ${net} account</span> <span>${what}</span>${withLink ? svPostForMeLinkHtml() : ''}</div>`;
+        const what = net === 'LinkedIn' || net === 'Facebook' ? 'Connect it in Post for Me, then ask Sidney to link it.' : 'Connect it in Post for Me: it links itself here within the hour.';
+        return `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No ${net} ${net === 'Facebook' ? 'Page' : 'account'}</span> <span>${what}</span>${withLink ? svPostForMeLinkHtml() : ''}</div>`;
     }
 
     /* IS THIS INSTAGRAM SIGNED OUT? (Sidney, 23 Dec 2026; repairs/2026-12-23-hidden-posts-old-files-warnings.md) A post can be scheduled for weeks ahead to an
@@ -340,22 +340,25 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
 
     /* One side per network (OPEN_REPAIRS 687, the owner on 3 Nov: "I don't understand why there's an Instagram toggle
-       inside of the Instagram"). Behind post_networks_v1 the Post tab's switch has a YouTube side and a LinkedIn side;
+       inside of the Instagram"). Behind post_networks_v1 the Post tab's switch has a YouTube side, a LinkedIn side and
+       (28 Dec) a Facebook side, which posts a video to the Page alone;
        each is this panel with that network as the only target, sent through the same instagram-upload create (plan row
        P3). The Instagram side keeps only "Also post to Facebook". The page sends the profile's id; the server reads every
        id again from the profile and refuses any other. */
-    const _igNet = () => (igState.network === 'youtube' || igState.network === 'linkedin') ? igState.network : 'instagram';
-    const IG_NET_LABEL = { instagram: 'Instagram', youtube: 'YouTube', linkedin: 'LinkedIn' };
+    const _igNet = () => (igState.network === 'youtube' || igState.network === 'linkedin' || igState.network === 'facebook') ? igState.network : 'instagram';
+    const IG_NET_LABEL = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn' };
     const _igNetworksOn = () => !!igState.client && svPostNetworksOn(igState.client);
     const _igInstagramOn = () => _igNet() === 'instagram';
-    // The YouTube or LinkedIn side's own account: { checked } when it can post, else the reason in plain words.
+    // The YouTube, LinkedIn or Facebook side's own account: { checked } when it can post, else the reason in plain words.
     function _igMoreState(name) {
         if (_igNet() !== name) return { enabled: false, checked: false, reason: '', id: '' };
         if (!igState.client) return { enabled: false, checked: false, reason: '', id: '' };
         if (!_igNetworksOn()) return { enabled: false, checked: false, off: true, id: '', reason: IG_NET_LABEL[name] + ' posting is not switched on for this client yet.' };
-        const id = _igProfileValue(igState.client, name === 'youtube' ? IG_YOUTUBE_COLUMN : IG_LINKEDIN_COLUMN);
+        const id = _igProfileValue(igState.client, name === 'youtube' ? IG_YOUTUBE_COLUMN : name === 'facebook' ? IG_FACEBOOK_COLUMN : IG_LINKEDIN_COLUMN);
         if (!IG_ACCOUNT_RE.test(id)) return { enabled: false, checked: false, noAccount: true, id: '', reason: name === 'youtube'
             ? 'No YouTube account linked to this client yet. Connect it in Post for Me: it links itself here within the hour. If it still isn\'t here after that, ask Sidney.'
+            : name === 'facebook'
+            ? 'No Facebook Page linked to this client yet. Connect it in Post for Me, then ask Sidney to link it to the client\'s profile: a Page does not link itself.'
             : 'No LinkedIn account linked to this client yet. Connect it in Post for Me, then ask Sidney to link it to the client\'s profile: a LinkedIn account does not link itself.' };
         return { enabled: true, checked: true, id, reason: '' };
     }
@@ -388,7 +391,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         return names;
     }
     const _igAnd = (names) => names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || '');
-    // Problems with the YouTube or LinkedIn side ('' on the Instagram side).
+    // Problems with a one-network side ('' on the Instagram side).
     function _igNetworksProblem() {
         const net = _igNet();
         if (net === 'instagram') return '';
@@ -429,7 +432,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
     // Where it goes, when no name of the account is known: the new phone says the client, never the account's inner code.
     const _igNoName = id => globalThis.svPhoneNew?.() ? `Posting for <b>${_igEsc(igState.client)}</b>` : `Posts to Post For Me account <span class="tk-profile-chip">${_igEsc(id)}</span>`;
-    // The account line of a YouTube or LinkedIn side.
+    // The account line of a one-network side.
     function _igSideAccountLine() {
         const net = _igNet(), st = _igMoreState(net);
         const av = st.off ? { line: null, picker: '', hasOthers: false } : svAcctView(net, igState.client, 'igAcct', _igRenderForm, igState.submitting);
@@ -1142,11 +1145,11 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
     // The platform's name and logo, for the header badge, the switch and the post button.
     function svPlatformLogo(platform) {
-        const p = CAL_PLATFORM_BY_KEY[['instagram', 'youtube', 'linkedin'].includes(platform) ? platform : 'tiktok'];
+        const p = CAL_PLATFORM_BY_KEY[['instagram', 'facebook', 'youtube', 'linkedin'].includes(platform) ? platform : 'tiktok'];
         return `<span class="tk-plat-logo" aria-hidden="true">${p ? p.icon : ''}</span>`;
     }
     function svPostButtonLabel(platform, postNow) {
-        const name = ({ instagram: 'Instagram', youtube: 'YouTube', linkedin: 'LinkedIn' })[platform] || 'TikTok';
+        const name = ({ instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn' })[platform] || 'TikTok';
         return svPlatformLogo(platform) + '<span>' + (postNow ? 'Post to ' : 'Schedule on ') + name + '</span>';
     }
     async function _igTryCaptionFill(file) {
@@ -1286,6 +1289,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         _igRenderPreview();
     }
     function _igCoverPreviewUrl() {
+        if (_igNet() === 'facebook') return '';    // no cover is sent on this side
         const c = _igCover();
         if (c.mode === 'image') return c.url || c.remoteUrl || '';
         return c.frameMs > 0 ? c.frameUrl : '';
@@ -1645,7 +1649,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 ${isCarousel ? _igCarouselCardHtml() : (svPostSourceOffered(igState.client, true) ? svPostSourceModeHtml('ig', _igSrc(), igState.submitting) : '') + (fromCard ? svPostSourceCardHtml('ig', _igSrc(), igState.client, igState.submitting, _igTrialUnderCard()) : media)}
                 ${fromCard ? '' : svDropPickHtml('ig', igState.drop, igState.submitting) + svDropNoteHtml('ig', igState.dropNote)}
             </div>
-            ${isCarousel || trialVersions ? '' : _igCoverCardHtml()}
+            ${isCarousel || trialVersions || _igNet() === 'facebook' ? '' : _igCoverCardHtml()}
             <div class="tk-card">
                 <h3>Caption <span class="tk-card-hint" id="igCount">${igState.title.length} / ${IG_MAX_CAPTION}</span></h3>
                 <textarea class="tpl-input" id="igTitle" rows="5" placeholder="Write the caption…" ${igState.submitting ? 'disabled' : ''}>${_igEsc(igState.title)}</textarea>
@@ -1843,8 +1847,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        client change, Remove or a finished post retires one still being read (the sequence number). The caption file
        fills only an EMPTY caption box, with Undo; it is read before the video is set, so a Calendar match on the
        video's file name finds the box filled and leaves it. */
-    // LinkedIn takes no cover, so its side never asks for one (the YouTube side takes the cover as Instagram's does).
-    const _igDropSide = () => _igNet() === 'linkedin' ? 'linkedin' : 'instagram';
+    // LinkedIn and Facebook alone take no cover, so their sides never ask for one (the YouTube side takes the cover as
+    // Instagram's does). The sorter knows the two no-cover sides by one name.
+    const _igDropSide = () => (_igNet() === 'linkedin' || _igNet() === 'facebook') ? 'linkedin' : 'instagram';
     function _igDropForget() { igState.dropSeq = (igState.dropSeq || 0) + 1; igState.drop = null; igState.dropNote = ''; }
     async function _igDropFolder(reading) {
         if (igState.submitting) return;
@@ -1952,7 +1957,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const coverKey = cv.mode === 'image' ? (cv.blob ? 'img:' + cv.name + ':' + cv.blob.size : (cv.remoteUrl ? 'card-thumb:' + src.cardId : '')) : (cv.frameMs > 0 ? 'frame:' + cv.frameMs : '');
         const trial = igState.trial ? 'manual' : '';
         const fbState = _igFacebookState();
-        const facebookAccountId = _igInstagramOn() && fbState.enabled && fbState.checked && !skip.includes('facebook') ? _igResolveFacebook(igState.client) : '';
+        const fbAlone = _igMoreState('facebook');
+        const facebookAccountId = fbAlone.checked ? fbAlone.id : _igInstagramOn() && fbState.enabled && fbState.checked && !skip.includes('facebook') ? _igResolveFacebook(igState.client) : '';
         // post_networks_v1: Instagram may be unticked; YouTube and LinkedIn ride on the same one post. A cover goes
         // only where it can (Instagram, YouTube or LinkedIn).
         const instagramOn = _igInstagramOn() && !skip.includes('instagram');
@@ -2232,8 +2238,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!col) return;
         if (svPostFailedWanted('instagram')) igState.queueTab = 'failed';
         const t = (r) => { const d = new Date(r.scheduled_for || r.posted_at || r.created_at || 0); return d.getTime() || 0; };
-        // Each side lists the posts that went to its own network (the Instagram side: Instagram and Facebook).
-        const side = { instagram: ['Instagram', 'Facebook'], youtube: ['YouTube'], linkedin: ['LinkedIn'] }[_igNet()];
+        // Each side lists the posts that went to its own network (a post to Instagram and Facebook: on both).
+        // With no Facebook button to look under, the Instagram side lists a Facebook-only post too.
+        const side = { instagram: svPostNetworksAny() ? ['Instagram'] : ['Instagram', 'Facebook'], facebook: ['Facebook'], youtube: ['YouTube'], linkedin: ['LinkedIn'] }[_igNet()];
         const all = igState.uploads.filter(r => _igRowNets(r).some(n => side.includes(n.name)));
         const groups = {
             upcoming: all.filter(r => IG_UPCOMING.includes(_igEffective(r))).sort((x, y) => t(x) - t(y)),
@@ -2331,8 +2338,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     // Called by the TikTok module when the person switches to Instagram (or lands on it after a reload).
     function mountInstagramPanel(deps) {
         _igDeps = deps;
-        // The side this panel is now (OPEN_REPAIRS 687). YouTube and LinkedIn post one video: no carousel, no trial.
-        const net = deps && (deps.network === 'youtube' || deps.network === 'linkedin') ? deps.network : 'instagram';
+        // The side this panel is now (OPEN_REPAIRS 687). YouTube, LinkedIn and Facebook post one video: no carousel, no trial.
+        const net = deps && (deps.network === 'youtube' || deps.network === 'linkedin' || deps.network === 'facebook') ? deps.network : 'instagram';
         if (net !== (igState.network || 'instagram')) {
             igState.network = net;
             igState.error = null; igState.notice = null;

@@ -259,7 +259,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _cpGoPost(client, n) {
         try { svSharedClientNote(client); } catch (e) {}
         // The side that page opens on (300 TK_PLATFORM_KEY); its code may not be loaded yet.
-        try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
+        try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'facebook' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
         navTo('tiktok-upload');
     }
     // "Schedule" on Today, the new phone interface: the Post page as it was left (any side), with this post picked.

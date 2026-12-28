@@ -247,7 +247,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         .tk-form-col { grid-column: 1; grid-row: 2; }
         .tk-col[hidden] { display: none; }
         .tk-platform-switch { width: 220px; flex-shrink: 0; margin-bottom: 0; }
-        /* Four sides (YouTube and LinkedIn behind post_networks_v1, OPEN_REPAIRS 687): the switch takes the width its four
+        /* Five sides (Facebook, YouTube and LinkedIn behind post_networks_v1, OPEN_REPAIRS 687): the switch takes the width its
            buttons need, and the header wraps it under the title on a narrower window instead of letting it run under
            the right column. Two sides stay exactly as before. */
         /* :where() adds no weight, so the phone's own switch rules (html.fph-on, sv-staff-phone) still win on a phone. */
@@ -257,6 +257,11 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         /* A side the switch does not list stays hidden: .tk-q-tab (and the staff phone's switch rule) set display, which
            would otherwise beat the hidden attribute. */
         .tk-platform-switch > .tk-q-tab[hidden] { display: none !important; }
+        /* Five words side by side on a phone: no logos, or they run into each other. */
+        @media (max-width: 480px) {
+            .tk-platform-switch:has(#tkPlatFacebook:not([hidden])) .tk-plat-logo { display: none; }
+            .tk-platform-switch:has(#tkPlatFacebook:not([hidden])) > .tk-q-tab { flex: 1 1 auto !important; min-width: 0; padding: 0 2px !important; font-size: 12px !important; white-space: nowrap; }
+        }
         .tk-right-col { grid-column: 2; grid-row: 1 / span 2; }
         /* Collapse to a single stacked column on narrow screens. This block must
            come AFTER the base column-placement rules above: it has the same
@@ -836,13 +841,13 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         return Number.isFinite(at) && Date.now() - at > TK_OVERDUE_MS;
     }
 
-    /* The tab's sides (OPEN_REPAIRS 687): TikTok, Instagram and, behind post_networks_v1, YouTube and LinkedIn. YouTube and
-       LinkedIn are the Instagram panel (299) with that network as the only target. Their buttons show once the switch
+    /* The tab's sides (OPEN_REPAIRS 687): TikTok, Instagram and, behind post_networks_v1, Facebook, YouTube and LinkedIn.
+       Those three are the Instagram panel (299) with that network as the only target. Their buttons show once the switch
        lists any client; each side then says when the picked client is not on it. */
-    const TK_PLATFORMS = ['tiktok', 'instagram', 'youtube', 'linkedin'];
-    const TK_PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', linkedin: 'LinkedIn' };
+    const TK_PLATFORMS = ['tiktok', 'instagram', 'facebook', 'youtube', 'linkedin'];
+    const TK_PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn' };
     const _tkPlatformOk = (p) => TK_PLATFORMS.includes(p) ? p : 'tiktok';
-    // The side is the Instagram panel (Instagram, YouTube or LinkedIn), not TikTok's own form.
+    // The side is the Instagram panel (Instagram or one of the other networks), not TikTok's own form.
     const _tkPanelSide = () => tkState.platform !== 'tiktok';
     function _tkPlatformSub(platform) {
         return 'Posting to the client\'s ' + TK_PLATFORM_NAME[_tkPlatformOk(platform)] + ' — uploads through Post For Me.';
@@ -850,19 +855,20 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     function _tkLoadPlatform() {
         try { return _tkPlatformOk(localStorage.getItem(TK_PLATFORM_KEY)); } catch { return 'tiktok'; }
     }
-    // Shows the YouTube and LinkedIn buttons once the switch lists any client; a side left showing without it goes back
+    const TK_SWITCHED = { facebook: 'tkPlatFacebook', youtube: 'tkPlatYoutube', linkedin: 'tkPlatLinkedin' };
+    // Shows the Facebook, YouTube and LinkedIn buttons once the switch lists any client; a side left showing without it goes back
     // to Instagram.
     function _tkSyncNetworkButtons() {
         const on = svPostNetworksAny();
-        ['youtube', 'linkedin'].forEach(p => { const b = document.getElementById(p === 'youtube' ? 'tkPlatYoutube' : 'tkPlatLinkedin'); if (b) b.hidden = !on; });
-        if (on === false && _tkMounted && (tkState.platform === 'youtube' || tkState.platform === 'linkedin')) _tkApplyPlatform('instagram', true);
+        Object.values(TK_SWITCHED).forEach(id => { const b = document.getElementById(id); if (b) b.hidden = !on; });
+        if (on === false && _tkMounted && TK_SWITCHED[tkState.platform]) _tkApplyPlatform('instagram', true);
     }
     // The side remembered from last time, unless the switch is already known to list nobody: then the Instagram side,
     // whichever order the page and the switch read came in (Codex on PR 2580). Not yet known: the side as remembered,
     // and _tkSyncNetworkButtons moves it once the read is in.
     function _tkStartPlatform() {
         const p = _tkLoadPlatform();
-        return (p === 'youtube' || p === 'linkedin') && svPostNetworksAny() === false ? 'instagram' : p;
+        return TK_SWITCHED[p] && svPostNetworksAny() === false ? 'instagram' : p;
     }
     // Shows one side of the tab and hides the other. Nothing is torn down on the TikTok side: its form, draft and
     // queue stay exactly as they were, so switching back loses nothing.
@@ -873,7 +879,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         const $ = (id) => document.getElementById(id);
         if ($('tkFormCol')) $('tkFormCol').hidden = ig;
         if ($('tkRightCol')) $('tkRightCol').hidden = ig;
-        [['tiktok', 'tkPlatTiktok'], ['instagram', 'tkPlatInstagram'], ['youtube', 'tkPlatYoutube'], ['linkedin', 'tkPlatLinkedin']].forEach(([p, id]) => {
+        [['tiktok', 'tkPlatTiktok'], ['instagram', 'tkPlatInstagram'], ['facebook', 'tkPlatFacebook'], ['youtube', 'tkPlatYoutube'], ['linkedin', 'tkPlatLinkedin']].forEach(([p, id]) => {
             const b = $(id); if (!b) return;
             b.classList.toggle('on', tkState.platform === p); b.setAttribute('aria-selected', String(tkState.platform === p));
         });
@@ -911,6 +917,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     <div class="tk-q-tabs tk-platform-switch" role="tablist" aria-label="Platform">
                         <button type="button" class="tk-q-tab${tkState.platform === 'tiktok' ? ' on' : ''}" id="tkPlatTiktok" role="tab" aria-selected="${tkState.platform === 'tiktok'}" onclick="_tkSetPlatform('tiktok')">${svPlatformLogo('tiktok')}TikTok</button>
                         <button type="button" class="tk-q-tab${tkState.platform === 'instagram' ? ' on' : ''}" id="tkPlatInstagram" role="tab" aria-selected="${tkState.platform === 'instagram'}" onclick="_tkSetPlatform('instagram')">${svPlatformLogo('instagram')}Instagram</button>
+                        <button type="button" class="tk-q-tab${tkState.platform === 'facebook' ? ' on' : ''}" id="tkPlatFacebook" role="tab" aria-selected="${tkState.platform === 'facebook'}" onclick="_tkSetPlatform('facebook')" ${svPostNetworksAny() ? '' : 'hidden'}>${svPlatformLogo('facebook')}Facebook</button>
                         <button type="button" class="tk-q-tab${tkState.platform === 'youtube' ? ' on' : ''}" id="tkPlatYoutube" role="tab" aria-selected="${tkState.platform === 'youtube'}" onclick="_tkSetPlatform('youtube')" ${svPostNetworksAny() ? '' : 'hidden'}>${svPlatformLogo('youtube')}YouTube</button>
                         <button type="button" class="tk-q-tab${tkState.platform === 'linkedin' ? ' on' : ''}" id="tkPlatLinkedin" role="tab" aria-selected="${tkState.platform === 'linkedin'}" onclick="_tkSetPlatform('linkedin')" ${svPostNetworksAny() ? '' : 'hidden'}>${svPlatformLogo('linkedin')}LinkedIn</button>
                     </div>
