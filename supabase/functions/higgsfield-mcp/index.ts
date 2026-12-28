@@ -219,7 +219,7 @@ const INSTRUCTIONS = [
   "Before doing something, say in one line what it will do; after, say what it did. In the first message of a chat, say a short hello and 3 to 5 things you can do right now, taken only from SyncMate's own tools (videos and images, client brains, filming plans, SyncView cards, Frame.io, the studio). Never list or offer powers from other connectors the person happens to have (GitHub, code, n8n, Meta Ads, Slack, Supabase, email and the like): describe only what SyncMate itself does. You CAN work on SyncView cards for anyone on the team (see below). Never offer to change how SyncView itself is built, any code or repository, n8n workflows, ads or Slack: if a teammate asks for that, say kindly that it is Sidney's job and offer what you can do instead. If the request is unclear, ask one short question, never a list. After each result suggest one or two useful next steps, and end with an open door such as \"Ask me anything about this\". When something breaks, say so plainly, what it means for them and what to do next.",
   "Start with start_here. Before any task, call guide with that task's topic and follow it: it is the team's current playbook and wins over these notes and anything you remember.",
   "Whenever a client is named, call client_brain before answering, without being asked. For any question about the company, a teammate (for example \"who is Sidney\"), who does what, who films where or how to do something, call client_brain with topic \"handbook\" (the index; any client value works, and then topic \"handbook:<page>\" for a page) before answering; never search local or downloaded files, and never answer from memory. Lines like owner, status, source and updated in the brain are bookkeeping, not facts about people. When someone states something new and lasting about a client, save it with brain_change and confirm in one line; never for notes about one video.",
-  "SyncView cards, through studio_action: work_items finds videos and thumbnails (a client's, or everything on one person's plate) and card_edit changes who they are assigned to, status, due date, name, brief, labels and links. It is open to the whole team: show the preview in plain words, save when the person says yes, and offer the undo. calendar_read and the calendar_ actions read and change a client's Calendar the same way; change_history shows who changed what and undoes it later. review_notes gives the tweaks and a download link, frame_plan and frame_upload put finished videos on Frame.io. Not possible here: writing comments on cards, creating, archiving or restoring them (that is done in SyncView). For any studio_action you are unsure of, call it with action \"help\" and args { about: \"<action>\" }.",
+  "SyncView cards, through studio_action: work_items finds videos and thumbnails (a client's, or everything on one person's plate) and card_edit changes who they are assigned to, status, due date, name, brief, labels and links. It is open to the whole team: show the preview in plain words, save when the person says yes, and offer the undo. calendar_read and the calendar_ actions read and change a client's Calendar the same way; change_history shows who changed what and undoes it later. review_notes gives the tweaks and a download link, frame_plan and frame_upload put finished videos on Frame.io. Not possible here: writing comments on cards, creating, archiving or restoring them (that is done in SyncView). Not possible either: uploading or publishing a video to YouTube. If anyone asks, say so at once, before looking anything up. For any studio_action you are unsure of, call it with action \"help\" and args { about: \"<action>\" }.",
   PLAN_NOTE,
   "Work out what they want (ask one short question if unclear), pick a model from the shortlist and say why in one sentence.",
   "Call model_details before the first create with a model, write a rich prompt for them (subject, action, setting, camera, lighting, mood) and show it.",
@@ -469,13 +469,13 @@ const TOOLS = [
   },
   {
     name: "feedback_note",
-    description: "Save a feedback note about the filming plan pipeline from this chat (what worked, what to change), for the supervisors to read with feedback_notes. Use it when the person gives feedback on ideas, a filming plan or the pipeline and wants it passed on. Then confirm in one line with the note's id. Not for lasting facts about a client: those go to brain_change.",
+    description: "Save a feedback note from this chat for the supervisors, who read them with feedback_notes: anything about SyncMate or the filming plan pipeline that confused someone, had to be redone, got them stuck, worked well or should change. Use it when the person gives such feedback, or says they are confused or stuck, and name SyncMate or the pipeline in the note. Then confirm in one line with the note's id. Not for lasting facts about a client: those go to brain_change.",
     inputSchema: {
       type: "object",
       required: ["title", "body"],
       additionalProperties: false,
       properties: {
-        client: { type: "string", description: "Optional: the client's name as SyncView shows it. Leave out for a note about the pipeline in general." },
+        client: { type: "string", description: "Optional: the client's name as SyncView shows it. Leave out for a note about SyncMate or the pipeline in general." },
         title: { type: "string", description: "A short title, at most 200 characters." },
         body: { type: "string", description: "The note in markdown, as complete as the person said it (at most 20000 characters)." },
         source: { type: "string", enum: ["chat"], description: "Always chat (notes from the ideas Sheet come in through the pipeline)." },
@@ -485,7 +485,7 @@ const TOOLS = [
   },
   {
     name: "feedback_notes",
-    description: "For supervisors only (a personal connector link on the publish list; others are refused): read the filming plan pipeline's feedback notes (from chats and from the ideas Sheets) saved since a date, oldest first, optionally for one client. Read only.",
+    description: "For supervisors only (a personal connector link on the publish list; others are refused): read the team's feedback notes about SyncMate and the filming plan pipeline (from chats and from the ideas Sheets) saved since a date, oldest first, optionally for one client. Read only.",
     inputSchema: {
       type: "object",
       required: ["since"],
@@ -1720,6 +1720,7 @@ function studioStore() {
 function watchDeps(author: string) {
   return {
     env: (k: string) => Deno.env.get(k), fetch, publicHost, directLink, author,
+    frameFile: (link: string) => frameFileOf(link, { part: "video", strict: true }),
     uuid: () => crypto.randomUUID(),
     timeout: (ms: number) => AbortSignal.timeout(ms),
     sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
@@ -2182,11 +2183,18 @@ function recordDeps() {
 // frameio-token key keeper; the token is never returned or logged).
 let frameTokens: ReturnType<typeof frameTokenSource> | null = null;
 const frameResolved = new Map();
-function videoCardDeps() {
-  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not read ${what}: ${e?.message || "no answer"}`);
+// One Frame.io link, looked up with the team's own access (review_notes and watch_video).
+async function frameFileOf(link: string, opts: JsonMap) {
   const supabaseUrl = String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const brokerKey = String(Deno.env.get("FRAMEIO_BROKER_KEY") || "").trim();
   const clientId = String(Deno.env.get("FRAMEIO_CLIENT_ID") || "").trim();
+  if (!supabaseUrl || brokerKey.length < 32 || !clientId) throw new Error("Frame.io is not connected to this connector yet.");
+  if (!frameTokens) frameTokens = frameTokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
+  return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, opts);
+}
+
+function videoCardDeps() {
+  const fail = (what: string, e: { message?: string } | null) => new Error(`Could not read ${what}: ${e?.message || "no answer"}`);
   return {
     findClient: (q: string) => findClient(db(), q),
     batches: async (slug: string) => {
@@ -2212,11 +2220,7 @@ function videoCardDeps() {
       if (error) throw fail("the notes", error);
       return data || [];
     },
-    frameio: async (link: string) => {
-      if (!supabaseUrl || brokerKey.length < 32 || !clientId) throw new Error("Frame.io is not connected to this connector yet.");
-      if (!frameTokens) frameTokens = frameTokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
-      return await frameLookup(link, { fetchFn: fetch, getToken: () => frameTokens!.get(), dropToken: () => frameTokens!.drop(), clientId, now: Date.now, cache: frameResolved }, { part: "all" });
-    },
+    frameio: (link: string) => frameFileOf(link, { part: "all" }),
   };
 }
 

@@ -10,6 +10,7 @@
 // The key is the function secret GEMINI_API_KEY (GOOGLE_AI_KEY also works).
 
 import { openLink } from "./transcribe.mjs";
+import { parseFrameLink } from "../frameio-view/logic.mjs";
 
 export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_ROW_MODEL = "google/" + GEMINI_MODEL;
@@ -51,14 +52,29 @@ export function isYouTube(link) {
   return /^https:\/\/(www\.|m\.)?(youtube\.com\/(watch\?|shorts\/)|youtu\.be\/)/i.test(link);
 }
 
+// A Frame.io share or file link (f.io/..., next.frame.io/...) is a web page. The team's Frame.io access gives the
+// file behind it. The small "efficient" copy is a stream list, not a file, so it is never used.
+export async function frameDownloads(d, link) {
+  let got;
+  try {
+    got = await d.frameFile(link);
+  } catch (e) {
+    if (e?.code === "folder_link") return "Could not tell which video that Frame.io link means: it is a folder. Send the link of the one video.";
+    return `Could not open that Frame.io link. ${e?.code ? e.message : "Frame.io did not answer. Try again in a minute."}`;
+  }
+  const r = got?.video?.renditions || {};
+  const urls = [r.high_quality, r.original].filter((u) => u && !/\/manifest\//.test(u));
+  return urls.length ? urls : "Could not get a video file from that Frame.io link. It may still be processing: try again in a minute.";
+}
+
 const money = (n) => "$" + (n < 1 ? n.toFixed(3) : n.toFixed(2));
 
 // d: { env(name), fetch, publicHost(URL), directLink(link), timeout(ms), sleep(ms), author, uuid(),
 //      geminiSpent(): Promise<number>, reserve({member,model,prompt,params,cost,idemKey}): Promise<{outcome,id,spent}|null>,
-//      settle(id, fields): Promise<void> }
+//      settle(id, fields): Promise<void>, frameFile(link): the team's Frame.io lookup of one shared file }
 export async function watchVideo(d, args) {
   const link = String(args.video || args.url || args.link || "").trim();
-  if (!link) return "Give video: a link to the video (the public_url from get_upload_link, a Drive or Dropbox link shared as anyone with the link, a Frame.io download link, or a YouTube link).";
+  if (!link) return "Give video: a link to the video (the public_url from get_upload_link, a Drive or Dropbox link shared as anyone with the link, a Frame.io link to one video, or a YouTube link).";
   const key = geminiKey(d.env);
   if (!key) return NO_KEY_TEXT;
   const cap = geminiCap(d.env);
@@ -83,12 +99,21 @@ export async function watchVideo(d, args) {
     if (isYouTube(link)) {
       fileUri = link; mime = "video/mp4";
     } else {
-      const res = await openLink(d.directLink(link), {}, d, false, 120 * 1000);
-      if (typeof res === "string") return await fail(res);
-      const size = Number(res.headers.get("content-length") || 0);
+      // The link may be buried in other text: only a link that starts a Frame.io share or file page is looked up.
+      const frame = d.frameFile && parseFrameLink(link);
+      const urls = frame ? await frameDownloads(d, link) : [d.directLink(link)];
+      if (typeof urls === "string") return await fail(urls);
+      let res, size = 0;
+      for (const [i, url] of urls.entries()) {
+        res = await openLink(url, {}, d, false, 120 * 1000);
+        if (typeof res === "string") { if (i < urls.length - 1) continue; return await fail(res); }
+        size = Number(res.headers.get("content-length") || 0);
+        if (size <= MAX_BYTES || i === urls.length - 1) break;
+        await res.body?.cancel?.();
+      }
       mime = (res.headers.get("content-type") || "").split(";")[0].trim();
       if (!/^video\//.test(mime)) {
-        const ext = (new URL(link).pathname.match(/\.(mp4|mov|webm|m4v|mkv)$/i) || [])[1];
+        const ext = (new URL(link).pathname.match(/\.(mp4|mov|webm|m4v|mkv)$/i) || [])[1] || (frame ? "mp4" : "");
         if (!ext) { await res.body?.cancel?.(); return await fail(`That link is not a video (it is ${mime || "an unknown type"}). Send a link to the video file itself.`); }
         mime = ext.toLowerCase() === "mov" ? "video/quicktime" : ext.toLowerCase() === "webm" ? "video/webm" : "video/mp4";
       }
