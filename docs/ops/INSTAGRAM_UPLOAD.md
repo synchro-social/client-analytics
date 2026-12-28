@@ -134,6 +134,8 @@ nothing posted from SyncView reached Facebook.
   both lines (Instagram: Posted, Facebook: Failed with the reason, for example), with an **Instagram** and a
   **Facebook** link once each is live. A row goes under **Failed** if either network failed, under **Upcoming** while
   either is still going. The status poll keeps asking until both are final. **Cancel** cancels both (it is one post).
+- **Facebook alone (28 Dec):** the Post tab's switch has a **Facebook** side (with YouTube and LinkedIn, behind
+  `post_networks_v1`): a video to the Page only, no carousel and no cover.
 - **Clients with no Page:** nothing changes: the same body, the same queue row, the same messages.
 
 **Not yet proven live (until Sidney's first cross-post on his own test account):** that Post For Me returns one result

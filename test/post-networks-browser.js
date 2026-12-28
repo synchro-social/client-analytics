@@ -9,7 +9,8 @@
 //      sends instagram:false, no Instagram account, and YouTube's profile id, title and format through the same create;
 //   3. a landscape card cannot go as a Short; Regular video can;
 //   4. the LinkedIn side: no cover; the post sends instagram:false and LinkedIn's profile id;
-//   5. no YouTube or LinkedIn account: each side says so with Open Post for Me, and Post stays off;
+//   4b. the Facebook side (28 Dec): the client's Page, a video only, no cover; the post names the Page alone;
+//   5. no YouTube, LinkedIn or Facebook account: each side says so with Open Post for Me, and Post stays off;
 //   6. each side's queue lists its own network's posts, under its own heading;
 //   7. switch off: no YouTube or LinkedIn button, the Facebook card as before (also with no Page), today's body;
 //   8. at 390 wide the switch and the YouTube side fit with no sideways scroll.
@@ -38,6 +39,8 @@ const QUEUE = [
     facebook: null, network: 'instagram', networks: { youtube: { status: 'scheduled', url: '', error: '' }, linkedin: { status: 'failed', url: '', error: 'LinkedIn refused it' } }, youtube: { title: 'Three', format: 'short', made_for_kids: false } },
   { id: 'row_yt', client: 'Fixture', title: 'YouTube only', status: 'posted', posted_at: new Date(Date.now() - 86400000).toISOString(), instagram_url: 'https://youtube.com/shorts/x', error: '', kind: 'reel', items: 1, trial: false,
     facebook: null, network: 'youtube', networks: null, youtube: { title: 'YouTube only', format: 'short', made_for_kids: false } },
+  { id: 'row_fb', client: 'Fixture', title: 'Facebook only', status: 'posted', posted_at: new Date(Date.now() - 86400000).toISOString(), instagram_url: 'https://facebook.com/reel/x', error: '', kind: 'reel', items: 1, trial: false,
+    facebook: null, network: 'facebook', networks: null },
 ];
 
 async function newPage(browser, opts) {
@@ -88,7 +91,7 @@ async function openSide(page, base, side) {
   await page.fill('#tkClientInput', TEST_CLIENT);
   await page.press('#tkClientInput', 'Enter');
   await page.waitForSelector('[data-tk-picked-client]');
-  const btn = { instagram: '#tkPlatInstagram', youtube: '#tkPlatYoutube', linkedin: '#tkPlatLinkedin' }[side || 'instagram'];
+  const btn = { instagram: '#tkPlatInstagram', facebook: '#tkPlatFacebook', youtube: '#tkPlatYoutube', linkedin: '#tkPlatLinkedin' }[side || 'instagram'];
   await page.waitForSelector(btn + ':not([hidden])');
   await page.click(btn);
   await page.waitForSelector('#igFormCol:not([hidden])');
@@ -205,6 +208,24 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       ok(!errors.length, 'LinkedIn side: no page errors');
       await context.close();
     }
+    // ---- 4b. the Facebook side
+    {
+      const { context, page, log, errors } = await newPage(browser);
+      await openSide(page, base, 'facebook');
+      ok(/Posting to the client's Facebook/.test(await textOf(page, '#tkPlatformSub')), 'the header names Facebook');
+      ok(/spc_fixtureFacebook001/.test(await textOf(page, '#igFormCol .tk-profile-line')), 'the Facebook side shows the Page');
+      ok(await page.locator('input[name="igKind"], #igFacebookCard, #igTrial, #igYoutubeCard, #igCoverDrop, #igCoverRemote').count() === 0, 'Facebook side: no carousel, trial, YouTube card, second Facebook tick or cover');
+      await attachVideo(page);
+      await page.fill('#igTitle', 'To Facebook');
+      assert.equal(await textOf(page, '#igSubmit'), 'Post to Facebook'); checks++;
+      await page.click('#igSubmit');
+      await sent(page, /Sent to Facebook\. It will show as Posted here once Facebook confirms\./);
+      const body = log.creates[0];
+      ok(body.instagram === false && body.socialAccountId === '' && body.alsoFacebook === true && body.facebookAccountId === IDS.facebook && !body.youtube && !body.linkedin && !body.coverUrl, 'Facebook: the body names the Page only');
+      assert.equal(await textOf(page, '#igQueueCol h3'), 'Facebook uploads'); checks++;
+      ok(!errors.length, 'Facebook side: no page errors (' + errors.join(' | ') + ')');
+      await context.close();
+    }
     // ---- 5. no accounts
     {
       const { context, page, errors } = await newPage(browser, { ids: { tiktok: IDS.tiktok, instagram: IDS.instagram } });
@@ -218,6 +239,10 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       ok(/Connect it in Post for Me, then ask Sidney to link it\./.test(await textOf(page, '#igFormCol .tk-profile-line')), 'LinkedIn: ask Sidney to link it');
       ok(await page.locator('#igFormCol .tk-profile-line a[href="https://www.postforme.dev"]').count() === 1, 'LinkedIn: Open Post for Me');
       ok(await page.$eval('#igFormCol .tk-warn-chip', el => el.getBoundingClientRect().height < 26), 'LinkedIn: the label stays on one line');
+      await page.click('#tkPlatFacebook');
+      await page.waitForFunction(() => /No Facebook Page/.test(document.querySelector('#igFormCol .tk-profile-line')?.textContent || ''));
+      ok(/Connect it in Post for Me, then ask Sidney to link it\./.test(await textOf(page, '#igFormCol .tk-profile-line')), 'Facebook: ask Sidney to link it');
+      ok(await disabled(page, '#igSubmit'), 'no Facebook Page: Post stays off');
       // The Instagram side with no Facebook Page: no Facebook card at all.
       await page.click('#tkPlatInstagram');
       await page.waitForFunction(() => /spc_fixtureInstagram01/.test(document.querySelector('#igFormCol .tk-profile-line')?.textContent || ''));
@@ -232,6 +257,16 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       await page.click('#igQueueCol [data-ig-tab="done"]');
       await page.waitForSelector('#igQueueCol .tk-queue-item');
       ok(/YouTube only/.test(await textOf(page, '#igQueueCol')), 'the YouTube side lists the YouTube-only post');
+      await page.click('#tkPlatFacebook');
+      await page.waitForFunction(() => /Facebook uploads/.test(document.querySelector('#igQueueCol h3')?.textContent || ''));
+      await page.click('#igQueueCol [data-ig-tab="done"]');
+      await page.waitForSelector('#igQueueCol .tk-queue-item');
+      ok(/Facebook only/.test(await textOf(page, '#igQueueCol')) && !/YouTube only/.test(await textOf(page, '#igQueueCol')), 'the Facebook side lists the Facebook post and not the YouTube one');
+      await page.click('#tkPlatInstagram');
+      await page.waitForFunction(() => /Instagram uploads/.test(document.querySelector('#igQueueCol h3')?.textContent || ''));
+      await page.click('#igQueueCol [data-ig-tab="done"]');
+      await page.waitForTimeout(200);
+      ok(!/Facebook only/.test(await textOf(page, '#igQueueCol')), 'the Instagram side does not list the Facebook-only post');
       await page.click('#tkPlatLinkedin');
       await page.waitForFunction(() => /LinkedIn uploads/.test(document.querySelector('#igQueueCol h3')?.textContent || ''));
       await page.click('#igQueueCol [data-ig-tab="done"]');
@@ -249,7 +284,7 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
       await page.waitForTimeout(600);
-      ok(!(await page.isVisible('#tkPlatYoutube')) && !(await page.isVisible('#tkPlatLinkedin')), 'switch off: no YouTube or LinkedIn button');
+      ok(!(await page.isVisible('#tkPlatFacebook')) && !(await page.isVisible('#tkPlatYoutube')) && !(await page.isVisible('#tkPlatLinkedin')), 'switch off: no Facebook, YouTube or LinkedIn button');
       await page.fill('#tkClientInput', TEST_CLIENT);
       await page.press('#tkClientInput', 'Enter');
       await page.click('#tkPlatInstagram');
@@ -295,7 +330,7 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       await attachVideo(page);
       await page.fill('#igTitle', 'Phone');
       await page.waitForSelector('#igYtTitle');
-      ok(await page.evaluate(() => document.querySelector('.tk-platform-switch').scrollWidth <= document.querySelector('.tk-platform-switch').clientWidth + 1), '390: the four platform buttons fit');
+      ok(await page.evaluate(() => document.querySelector('.tk-platform-switch').scrollWidth <= document.querySelector('.tk-platform-switch').clientWidth + 1), '390: the five platform buttons fit');
       ok(await noSideScroll(page), '390: the YouTube side fits with no sideways scroll');
       ok(!errors.length, '390: no page errors');
       await context.close();
