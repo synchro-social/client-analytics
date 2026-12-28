@@ -3,6 +3,7 @@
 // test/crm-hub.js runs the same code. Live tables win over the kept facts
 // (public.crm_hub_facts) wherever both know something.
 
+import { changedAccounts } from './analytics-weekly-posts.mjs';
 const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const text = (v) => String(v == null ? '' : v).trim();
 const nameKey = (v) => text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -105,7 +106,18 @@ export function hubAllowed(flag, admins, actor) {
   return list(admins).some((m) => text(m.name).toLowerCase() === who && named.has(text(m.id).toLowerCase()));
 }
 
-export function buildHub({ clients, managers, facts, posts, followers, people, events, sources, today }) {
+// A third value, 1, on a follower point: the Instagram account was changed since the point before it, so the
+// two counts are of different accounts and the page draws no line between them.
+function markAccounts(points, edits) {
+  return points.map(([d, n, readAt], i) => {
+    const before = points[i - 1];
+    const since = before && (before[2] || before[0]), until = Date.parse(readAt || d);
+    const fresh = before && changedAccounts({ instagram: since }, edits.filter((e) => !(Date.parse(e.edited_at) > until))).has('instagram');
+    return fresh ? [d, n, 1] : [d, n];
+  });
+}
+
+export function buildHub({ clients, managers, facts, posts, followers, people, events, sources, today, accountEdits }) {
   const fact = { client: new Map(), lead: new Map(), payment: new Map(), meta: new Map() };
   for (const f of list(facts)) if (fact[f.kind]) fact[f.kind].set(f.key, obj(f.data));
   const meta = fact.meta.get('hub') || {};
@@ -137,7 +149,7 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
     videos.set(p.client, v);
   }
   const numbers = new Map();
-  for (const r of list(followers)) if (day(r.week_of) && Number(r.followers) > 0) numbers.set(r.client_slug, (numbers.get(r.client_slug) || []).concat([[day(r.week_of), Number(r.followers)]]));
+  for (const r of list(followers)) if (day(r.week_of) && Number(r.followers) > 0) numbers.set(r.client_slug, (numbers.get(r.client_slug) || []).concat([[day(r.week_of), Number(r.followers), r.recorded_at]]));
 
   /* The live row of a kept client: by its slug, or by its name when it had no slug yet. */
   const live = new Map(), used = new Set();
@@ -171,7 +183,7 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
       start, start_known: f.start ? f.start_known === true : true, start_added: !known,   // added: only the day SyncView got them
       end, end_known: !turnedOff && f.end_known === true,
       package: bought.length ? bought[bought.length - 1][2] : text(f.package), paid: money, videos: vids, undated_videos: bulk.length,
-      followers: kept.concat((numbers.get(slug) || []).filter((x) => x[0] > lastKept).sort((a, b) => a[0].localeCompare(b[0]))),
+      followers: markAccounts(kept.concat((numbers.get(slug) || []).filter((x) => x[0] > lastKept).sort((a, b) => a[0].localeCompare(b[0]))), list(accountEdits).filter((e) => e.slug === slug)),
       handovers: list(f.handovers), signed: dayOf(person.contract_signed_at) || day(f.signed), kickoff: day(f.kickoff), shoot: day(f.shoot),
       // Read from the old task tool for clients from before SyncView kept videos: the day their first one was finished.
       first_video: day(f.first_video) && !(vids.length && vids[0][0] < f.first_video) ? day(f.first_video) : null,

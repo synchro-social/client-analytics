@@ -897,15 +897,16 @@ async function hubView(db: SupabaseClient, actor: string) {
   ]);
   const flag = must(flagRead), admins = must(adminsRead) || [];
   if (!hubAllowed(flag && flag.value, admins, actor)) return json({ ok: false, error: "forbidden" }, 403);
-  const [clients, managers, sources, facts, posts, followers, people, events] = await Promise.all([
+  const [clients, managers, sources, facts, posts, followers, people, events, accountEdits] = await Promise.all([
     allRows((a, b) => db.from("clients").select("slug,display_name,active,kind,created_at,updated_at").eq("kind", "client").order("slug").range(a, b)),
     allRows((a, b) => db.from("social_media_managers").select("name,active,source_clients").eq("active", true).order("slug").range(a, b)),
     allRows((a, b) => db.from("crm_sources").select("id,name").order("id").range(a, b)),
     allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
     allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date,video_status").eq("status", "Posted").order("client").order("id").range(a, b)),
-    allRows((a, b) => db.from("analytics_weekly_snapshot").select("client_slug,week_of,followers").eq("platform", "instagram").eq("status", "ok").order("client_slug").order("week_of").range(a, b)),
+    allRows((a, b) => db.from("analytics_weekly_snapshot").select("client_slug,week_of,followers,recorded_at").eq("platform", "instagram").eq("status", "ok").order("client_slug").order("week_of").range(a, b)),
     allRows((a, b) => db.from("crm_people").select(PERSON_COLUMNS).order("id").range(a, b)),
     allRows((a, b) => db.from("crm_events").select("person_id,kind,occurred_at,detail").in("kind", ["message_sent", "booked", "reply", "note", "call", "stage_changed", "call_outcome"]).order("id").range(a, b)),
+    allRows((a, b) => db.from("client_profile_edits").select("slug,field,old_value,new_value,edited_at").eq("field", "instagram_handle").order("id").range(a, b)),
   ]);
   // Payments older than a few hours: read them after this answer. The page asks again shortly after.
   const meta = (facts as Facts).find((f) => f.kind === "meta" && f.key === "hub");
@@ -915,7 +916,7 @@ async function hubView(db: SupabaseClient, actor: string) {
     const work = readPayments(db, facts as Facts, people, clients);
     if (edge && typeof edge.waitUntil === "function") edge.waitUntil(work);
   }
-  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, today: houseDay(Date.now()) });
+  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, accountEdits, today: houseDay(Date.now()) });
   console.log(JSON.stringify({ fn: "crm-leads", action: "hub", clients: hub.clients.length, leads: hub.leads.length }));
   return json({ ok: true, hub, reading_payments: reading });
 }

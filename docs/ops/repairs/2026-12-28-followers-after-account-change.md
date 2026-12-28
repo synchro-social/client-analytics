@@ -9,7 +9,10 @@ logged there). A platform whose handle or channel id changed after last Monday's
 follower number that week. `@` and capital letters in a handle are not a change. If the log cannot
 be read, the whole followers line is left out. No database change.
 
-**What is left.** A change made by hand in SQL is not in that log, so it is not seen. The CRM's
-follower chart draws the stored numbers as they are, so it can show a step where an account changed.
+The CRM client chart (`crm-leads` and the page) draws no line between two accounts.
 
-**Tests.** `node test/analytics-weekly-posts-function.js`. **Undo.** Revert the merge.
+**What is left.** A change made by hand in SQL is not in that log, so it is not seen. The Analytics
+page also subtracts follower counts without knowing the account; it is hidden for everyone
+(`analytics_hidden`), so nobody sees it. Fix it before that switch is turned back.
+
+**Tests.** `node test/analytics-weekly-posts-function.js`, `node test/crm-hub.js`. **Undo.** Revert the merge.
