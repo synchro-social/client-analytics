@@ -688,6 +688,7 @@
             background: var(--white); border: 1px solid var(--border); border-radius: 11px; box-shadow: 0 10px 34px var(--sv-shadow-rgba-0-0-0-0_14); padding: 5px; }
         .cal-kebab-menu[hidden] { display: none; }
         .cal-kebab-item[hidden] { display: none !important; }   /* what a role may not use: the flex below would show it */
+        .cal-kebab-item[hidden] + .cal-kebab-sep { display: none; }   /* no line at the top of the menu */
         .cal-kebab-item { display: flex; align-items: center; gap: 9px; width: 100%; box-sizing: border-box; padding: 9px 11px;
             background: transparent; border: 0; border-radius: 7px; cursor: pointer; font-family: inherit; font-size: 0.8rem;
             font-weight: 600; color: var(--text-primary); text-align: left; }
