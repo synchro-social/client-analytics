@@ -4060,6 +4060,8 @@
         .prod-tt-rowslot { display: contents; }
         .prod-tt-chip { height: 24px; max-width: 330px; flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--prod-border); border-radius: 6px; padding: 0 9px; font: inherit; font-size: 12px; font-weight: 450; color: var(--prod-muted); background: transparent; white-space: nowrap; overflow: hidden; box-sizing: border-box; }
         .prod-tt-chip > span { overflow: hidden; text-overflow: ellipsis; }
+        /* A long message must not squeeze the row's name away: the name keeps its share, the chip is cut short. */
+        .prod-subrow:has(.prod-tt-chip) .prod-title { min-width: 35%; }
         .prod-tt-chip svg { flex: none; }
         .prod-tt-chip b { font-weight: 600; }
         .prod-tt-chip.is-waiting { border-style: dashed; color: var(--prod-faint); }
