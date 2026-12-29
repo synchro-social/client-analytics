@@ -269,6 +269,20 @@ async function around(browser, origin, width) {
   await t.ctx.close();
 }
 
+// Many posts waiting in two other months: the line stays on the month's own row and is whole (the weekday names stick under it).
+async function oneRow(browser, origin, width) {
+  const at = n => iso(new Date(new Date().getFullYear(), 8 + 12 + n, 15));
+  const far = Array.from({ length: 12 }, (_, i) => card('w_far' + i, 10 + i, 'Far ' + i, ['Client Approval', 'Client Approval', 'Client Approval'], { scheduled_date: at(i % 2) }));
+  const t = await visit(browser, origin, 'month', { width, height: 900, state: { cards: cards().concat(far), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
+  for (const view of ['month', 'week']) {
+    await t.page.evaluate(v => onCalViewChange(v), view);
+    await sleep(500);
+    const m = await t.page.evaluate(() => { const e = document.querySelector('#calBody .cal-elsewhere'), h = document.querySelector('#calBody .cal-month-header'); return { line: e.getBoundingClientRect().height, whole: e.scrollWidth <= e.clientWidth, over: e.scrollWidth - e.clientWidth, sum: h.querySelector('.cal-month-sum')?.getBoundingClientRect().width, label: h.querySelector('.cal-month-label').getBoundingClientRect().width, header: h.getBoundingClientRect().height }; });
+    expect(m.line <= 24 && m.whole && (width < 1024 || m.header <= 50), `${width}, ${view}: the line about other months is one whole row (${JSON.stringify(m)})`);
+  }
+  await t.ctx.close();
+}
+
 async function onPhone(browser, origin) {
   const t = await visit(browser, origin, 'month', { width: 390, height: 844, context: { isMobile: true, hasTouch: true } });
   await t.page.evaluate(() => openCalPreview('w_all'));
@@ -312,6 +326,7 @@ async function elsewhere(browser, origin, view) {
     await Promise.all([onlyWhatIsTheirs(browser, origin), trialWaits(browser, origin)]);
     await Promise.all([elsewhere(browser, origin, 'month'), elsewhere(browser, origin, 'week')]);
     await Promise.all([1440, 1024, 768].map(width => around(browser, origin, width)));
+    await Promise.all([1440, 1280, 1279, 1100, 1024, 1023, 768].map(width => oneRow(browser, origin, width)));
     await Promise.all(['closed', 'other tab', 'refreshed'].map(how => kept(browser, origin, how)));
   } finally {
     await browser.close();
