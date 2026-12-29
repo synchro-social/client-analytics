@@ -178,8 +178,72 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function svCardsNotOut(known) {
         try {
             const j = await _cpAsk({ action: 'failed_cards' });
-            return j && Array.isArray(j.cards) ? j.cards.concat(Array.isArray(j.loose) ? j.loose.map(f => Object.assign(f, { loose: true })) : (known || []).filter(f => f.loose), Array.isArray(j.changed) ? j.changed.map(f => Object.assign(f, { still: true })) : (known || []).filter(f => f.still)) : null;
+            return j && Array.isArray(j.cards) ? j.cards.concat(Array.isArray(j.missed) ? j.missed.map(f => Object.assign(f, { missed: true })) : (known || []).filter(f => f.missed), Array.isArray(j.loose) ? j.loose.map(f => Object.assign(f, { loose: true })) : (known || []).filter(f => f.loose), Array.isArray(j.changed) ? j.changed.map(f => Object.assign(f, { still: true })) : (known || []).filter(f => f.still)) : null;
         } catch (e) { return null; }
+    }
+    /* A VIDEO THAT LEFT OUT ONE OF THE CLIENT'S NETWORKS (Sidney, 29 Dec 2026: eleven videos went to TikTok and never to LinkedIn,
+       and nobody saw it). The server finds them (_shared/missed-networks.mjs). Two places: a line on the Post page while it is being
+       scheduled, never a box in the way, because a whole batch is made for one network first and then for the next; and Today, once
+       it went out. "Skip": left out on purpose, or posted there by hand. */
+    let _cpMissed = [], _cpMissedDraw = null, _cpMissedAsk = 0, _cpMissedSent = null;   // the post just made, { id, client }
+    const _cpSaidMissing = names => _cpList(names.map(name => _cpName({ name })));
+    // Read again after each post, cancel and skip. `draw`: the list on screen. `sent`: the post just made, said beside the button too,
+    // because the list is further down. A read that fails keeps what was there.
+    async function svMissedLoad(draw, sent) {
+        if (draw) _cpMissedDraw = draw;
+        if (sent) { _cpMissedSent = sent; _cpMissedPaint(); }
+        const ask = ++_cpMissedAsk;
+        let j = null;
+        try { j = await _cpAsk({ action: 'missed_networks' }); } catch (e) {}
+        if (ask !== _cpMissedAsk || !j || !Array.isArray(j.missed) || JSON.stringify(j.missed) === JSON.stringify(_cpMissed)) return;
+        _cpMissed = j.missed;
+        _cpMissedPaint();
+    }
+    function _cpMissedPaint() {
+        _cpMissedDraw?.();
+        const html = svMissedSentHtml();
+        document.querySelectorAll('.tk-miss-sent').forEach(b => { b.innerHTML = html; });
+    }
+    const svMissedSentHtml = () => (_cpMissedSent ? svMissedHtml(_cpMissedSent.id, false, _cpMissedSent.client).replace('for this video', 'for the last video') : '');
+    // The line of one post in the lists of the Post page; '' when its video is everywhere.
+    function svMissedHtml(id, posted, client) {
+        const f = _cpMissed.find(x => x.posts.includes(String(id)));
+        if (!f) return '';
+        const names = _cpSaidMissing(f.missing), first = _cpName({ name: f.missing[0] }), arg = _calEscAttr(JSON.stringify(String(id)));
+        return `<div class="tk-miss"><span>${_calEsc(posted ? "This video isn't on " + names : names + (f.missing.length > 1 ? " aren't" : " isn't") + ' scheduled for this video')}</span>`
+            + `<button type="button" onclick="svMissedAdd(${arg},${_calEscAttr(JSON.stringify(String(client)))})">Add ${_calEsc(first)}</button><button type="button" data-tip="${_calEscAttr('Left out on purpose, or posted by hand')}" onclick="svMissedSkip(${arg},this)">Skip</button></div>`;
+    }
+    function svMissedAdd(id, client) { const f = _cpMissed.find(x => x.posts.includes(id)); if (f) svMissedSchedule(f, client); }
+    function svMissedSkip(id, btn) {
+        const f = _cpMissed.find(x => x.posts.includes(id));
+        if (!f || btn.disabled) return;
+        btn.disabled = true;
+        svMissedLeave(f).then(ok => {
+            btn.disabled = false;
+            if (!ok) return;
+            _cpMissed = _cpMissed.filter(x => x !== f);
+            _cpMissedPaint();
+            svMissedLoad();
+        });
+    }
+    // The Post page on the first network that is missing, for that client, with the card picked and the same day and hour while they
+    // are still to come. A post made from a file has no card: its video is picked again by hand.
+    function svMissedSchedule(f, client) {
+        _cpMissedSent = null;
+        const n = f.nets.find(x => x.status !== 'posted' && Date.parse(x.due) > Date.now()), first = f.missing[0];
+        _cpWant = { client, cardId: f.card, side: first === 'tiktok' ? 'tiktok' : 'instagram', due: n ? n.due : '', tz: n ? n.tz : '', title: f.name };
+        _cpGoPost(client, { side: first === 'tiktok' ? 'tiktok' : 'instagram', name: first });
+    }
+    async function svMissedLeave(f) {
+        let j = null;
+        try { j = await _cpAsk({ action: 'skip_networks', side: f.key.side, id: f.key.id, networks: f.missing }); } catch (e) {}
+        if (!j) { _writeUiRecordFailure('tiktok', 'post_skip_networks', { message: 'the answer was not kept' }, {}); showNotify('That was not saved', 'The warning stays. Check your internet and press Skip again.'); }
+        return !!j;
+    }
+    // For a row of Today: what is missing, and where and when it did go out.
+    function svMissedWords(f) {
+        const s = svNotOutWords(f.nets.map(n => ({ ...n, due: n.posted || n.due }))), names = f.missing.map(name => _cpName({ name }));
+        return { not: 'not on ' + (names.length < 3 ? names.join(' or ') : names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1]), on: 'On ' + s.nets + (s.when ? ' since ' + s.when : ''), first: names[0] };
     }
     // The same news in words, for a list: which networks, when, and why.
     function svNotOutWords(nets) {
@@ -275,10 +339,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svCardPostPickWanted(ctx, src, cards, pick) {
         const want = _cpWant;
         if (!want || want.done || (want.side && want.side !== ctx.side)) return;
-        const mine = svCardPostWanted(ctx.client);
+        const mine = svCardPostWanted(ctx.client), same = ctx.client && calClientSlug(want.client) === calClientSlug(ctx.client);
+        if (want.title && !want.cardId && same && ctx.free()) {   // made from a file
+            want.done = true;
+            showNotify('Pick the video again', '"' + want.title + '" was made from a file, so choose that file here' + (want.due ? '. The day and time are filled in.' : '.'));
+            if (want.due) setTimeout(() => { ctx.onWhen(want.due, want.tz); ctx.rerender(); }, 0);
+            return;
+        }
         if (!mine || !ctx.free()) {
             want.done = true;
-            showNotify('A post is already started here', 'Finish it or clear it, then pick the ' + (globalThis.svPhoneNew?.() ? 'post' : 'card') + ' ' + (want.side ? 'that did not go out ' : 'you want ') + 'from the list.');
+            showNotify('A post is already started here', 'Finish it or clear it, then pick the ' + (globalThis.svPhoneNew?.() ? 'post' : 'card') + ' ' + (want.side && !want.title ? 'that did not go out ' : 'you want ') + 'from the list.');
             return;
         }
         if (!cards.some(c => c.id === mine)) {
@@ -288,14 +358,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         want.done = true;
         // After this draw: the pick draws the form again, and must not do so while its buttons are being wired.
-        setTimeout(() => { src.mode = 'card'; pick(mine); }, 0);
+        setTimeout(() => { src.mode = 'card'; pick(mine); if (want.due) { ctx.onWhen(want.due, want.tz); ctx.rerender(); } }, 0);
     }
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        svCardPostAgain, svCardPostStop
+        svCardPostAgain, svCardPostStop, svMissedAdd, svMissedSkip
     });
 export {
   SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
-  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
+  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
 };

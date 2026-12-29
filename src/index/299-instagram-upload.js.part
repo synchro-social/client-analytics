@@ -9,7 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksAny, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svPostFailedWanted } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -712,7 +712,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         } else {
             igState.error = sent + ' of ' + ticked.length + ' went. Press again to send the rest: the ones that went are not sent again.' + (unknown ? ' One answer was lost, so check the queue too.' : '');
         }
-        _igRenderForm(); _igRenderQueue(); _igSchedulePoll();
+        _igRenderForm(); _igRenderQueue(); _igSchedulePoll(); svMissedLoad();
     }
 
     // "Post to Instagram" as before; with the switch on, the one network's name, or "Post to 3 networks".
@@ -826,11 +826,11 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!client) return [];
         let posts = [];
         try { posts = _igCardSource(client).posts; } catch (e) { posts = []; }
-        const today = _igTodayIso();
+        const today = _igTodayIso(), wanted = svCardPostWanted(client);
         const byManual = (a, b) => Number(a.order || 0) - Number(b.order || 0);
         const cards = posts
             .filter(p => p && p.id && !p.archived && !_calIsSample(p) && String(p.id).indexOf('p_cal_settings') !== 0)
-            .filter(p => { let st = ''; try { st = computeOverallStatus(p); } catch (e) { st = String(p.status || ''); } return st === 'Approved' || st === 'Scheduled' || (all && st === 'Posted'); })
+            .filter(p => { let st = ''; try { st = computeOverallStatus(p); } catch (e) { st = String(p.status || ''); } return st === 'Approved' || st === 'Scheduled' || ((all || String(p.id) === wanted) && st === 'Posted'); })
             .map(p => {
                 const iso = String(p.scheduled_date || '').slice(0, 10);
                 return {
@@ -846,7 +846,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                     thumb: (function () { try { return _calDeriveThumb(p); } catch (e) { return ''; } })(),
                 };
             })
-            .filter(c => all || !c.date || c.date >= today || c.id === svCardPostWanted(client));   // "Try again" on a card whose day is over
+            .filter(c => all || !c.date || c.date >= today || c.id === wanted);   // "Try again" on a card whose day is over
         const dated = cards.filter(c => c.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byManual(a, b));
         const undated = cards.filter(c => !c.date).sort(byManual);
         return (all ? dated.reverse().concat(undated) : dated.concat(undated).slice(0, 80)).map(c => Object.assign(c, { label: c.name }));
@@ -1094,6 +1094,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         s.cardDay = day;
     }
     const svPostCardDayHtml = (id, s, day, src) => (s.cardDay && day === s.cardDay && src.mode === 'card' && src.cardId ? `<div class="tk-step-note" id="${id}">From the card. Change it here if it should go out on another day.</div>` : '');
+    /* The day and hour of the same video on another network, as "YYYY-MM-DDTHH:MM" where it was scheduled, in the steps of five
+       minutes this page has. '' when that is over. `zones`: the ones this page offers. */
+    function svPostSameHour(iso, tz, zones) {
+        const t = Math.floor(Date.parse(iso) / 300000) * 300000;
+        if (!(t > Date.now()) || !zones.includes(tz)) return '';
+        const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(t).map(x => [x.type, x.value]));
+        return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+    }
     // Wires the controls drawn above. ctx: { client, side, rerender, onDone, onLeave, onDay, onFiles }. onLeave: another card,
     // no card or another source is chosen, so what the one before it filled in goes with it (OPEN_REPAIRS 908).
     function svPostSourceBind(prefix, src, ctx) {
@@ -1721,6 +1729,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 </div>
             </div>
             <div class="tk-submit-bar">
+                <div class="tk-miss-sent">${svMissedSentHtml()}</div>
                 <button type="button" class="tk-submit-btn" id="igSubmit" ${can ? '' : 'disabled'}>${igState.submitting ? 'Uploading…' : trialVersions ? _igTrialButtonLabel() : _igButtonLabel()}</button>
                 ${igState.submitting
                     ? `<div class="tk-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="tk-progress-bar" id="igProgress" style="width:${igState.progress}%"></div></div>${igState.phase === 'creating' ? '<span class="tk-step-note">Finishing…</span>' : '<button type="button" class="tk-mini-btn" id="igAbort">Cancel</button>'}`
@@ -1808,7 +1817,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         }
         document.querySelectorAll('[data-ig-car-idx]').forEach(b => b.addEventListener('click', () => _igCarouselAction(Number(b.getAttribute('data-ig-car-idx')), b.getAttribute('data-action'))));
         $('igCapFillUndo')?.addEventListener('click', () => { _igDropCaptionFill(); _igRenderForm(); $('igTitle')?.focus(); });
-        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onDay: _igCardDay, onFiles: () => _igTryCaptionFill(igState.file),
+        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onDay: _igCardDay, onWhen: _igSameHour, onFiles: () => _igTryCaptionFill(igState.file),
             free: () => !igState.submitting && !igState.file && !igState.items.length && (!igState.title.trim() || igState.title === igState.titleFromCard) });
         $('igCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(igState); igState.titleFromCard = igState.title; _igRenderForm(); _igRenderPreview(); });
         $('igSubmit')?.addEventListener('click', () => _igSubmit());
@@ -1939,6 +1948,10 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        picked in its video go with it. Until 23 Dec 2026 the caption stayed, so the next card's video could be posted
        with it (OPEN_REPAIRS 908). What a person typed, or a cover they chose, stays. */
     const _igCardDay = (card) => svPostCardDay(igState.schedule, () => igState.schedule.date, (d) => { igState.schedule.date = d; }, card);
+    function _igSameHour(iso, tz) {
+        const at = svPostSameHour(iso, tz, _igDeps.timezones), h = Number(at.slice(11, 13));
+        if (at) Object.assign(igState.schedule, { postNow: false, date: at.slice(0, 10), hour: String(h % 12 || 12), minute: at.slice(14), ampm: h < 12 ? 'AM' : 'PM', tz });
+    }
     function _igCardLeaves() {
         _igDropCaptionFill();
         igState.captionKept = null;
@@ -2103,7 +2116,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 : (utc ? 'Scheduled. It will appear in the queue.' : 'Sent to ' + names[0] + '. It will show as Posted here once ' + names[0] + ' confirms.');
             igState.yt = { title: '', edited: false, format: igState.yt.format, fromCard: '' }; igState.videoDims = null;
             igState.queueTab = 'upcoming';
-            _igRenderForm(); _igRenderQueue(); _igSchedulePoll();
+            _igRenderForm(); _igRenderQueue(); _igSchedulePoll(); svMissedLoad(null, row && !trial ? { id: row.id, client: igState.client } : null);
         } catch (e) {
             const inCreate = igState.phase === 'creating';
             _igActiveXhr = null; _igAbort = null;
@@ -2190,7 +2203,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 ? (utc ? 'Scheduled for Instagram and Facebook. It will appear in the queue.' : 'Sent to Instagram and Facebook. Each shows as Posted here once it confirms.')
                 : (utc ? 'Scheduled. It will appear in the queue.' : 'Sent to Instagram. It will show as Posted here once Instagram confirms.');
             igState.queueTab = 'upcoming';
-            _igRenderForm(); _igRenderQueue(); _igSchedulePoll();
+            _igRenderForm(); _igRenderQueue(); _igSchedulePoll(); svMissedLoad();
         } catch (e) {
             const inCreate = igState.phase === 'creating';
             _igAbort = null;
@@ -2302,6 +2315,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                                <div class="tk-q-nets">${nets.map(n => _igNetworkHtml(n.name, n.status, n.error)).join('')}</div>`
                             : `<div class="tk-q-meta"><span class="tk-st ${_igEsc(status)}">${_igEsc(IG_STATUS_LABELS[status] || status)}</span><span>${kindLabel}${nets[0].name === 'Instagram' ? '' : ' · ' + nets[0].name}</span></div>
                         ${svPostFailedHtml(nets[0].name, r.error)}`}
+                        ${['cancelled', 'failed', 'noresult'].includes(status) ? '' : svMissedHtml(r.id, status === 'posted', r.client)}
                     </div>
                     ${actions.length ? `<div class="tk-queue-actions">${actions.join('')}</div>` : ''}
                 </div>`;
@@ -2343,6 +2357,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 igState.uploads = igState.uploads.map(x => x.id === id ? r.json.row : x);
                 _igRenderQueue();
                 svCardPostCancelled(r.json.row.client, 'instagram', id);
+                svMissedLoad();
             } catch (e) { showNotify('Could not cancel', (e && e.message) || 'The cancel did not go through.'); }
         });
     }
@@ -2406,6 +2421,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         _igRenderForm();
         _igRenderPreview();
         _igRenderQueue();
+        svMissedLoad(_igRenderQueue);
         Promise.resolve(_igFetchQueue()).finally(_igSchedulePoll);
     }
     // Called when the person switches back to TikTok or leaves the tab. The chosen video stays in memory.
@@ -2535,7 +2551,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 export {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
-  svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
+  svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus
 };

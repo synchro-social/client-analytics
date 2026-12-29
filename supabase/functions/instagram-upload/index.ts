@@ -25,6 +25,11 @@
 //                                                    changed: [...], those with a newer change request whose post still goes out
 //                                                    loose: [...], posts made from a file that did not go out. A post
 //                                                    nobody ever answered for counts as one (_shared/posts-told.mjs)
+//                                                    missed: [...], videos that went out while a network the client uses
+//                                                    was left out (_shared/missed-networks.mjs)
+//   POST { action: "missed_networks" }              { ok, missed: [...] }   the same for the lists of the Post page, the
+//                                                    ones still to go out too
+//   POST { action: "skip_networks", side, id, networks }  { ok }            "Skip": left out on purpose, not told again
 //   POST { action: "post_seen", side, id }           { ok }   "Done": that post without a card is not told again
 //   POST { action: "let_go", cardClient, cardId }   { ok, posts }           those posts go out as they are: not told again
 //   POST { action: "card_scheduled", side, id }      { ok, moved, why? }    that post's card: Approved parts to Scheduled
@@ -51,6 +56,7 @@ import {
   alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, noteSeen, rowNets, SAMPLE_BODY,
 } from "../_shared/card-upload.mjs";
 import { looseFailed, LOOSE_DAYS, sayNoAnswer, unansweredFilter, worthAsking } from "../_shared/posts-told.mjs";
+import { missedNetworks, skipNetworks, USED_DAYS, withCards } from "../_shared/missed-networks.mjs";
 import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
 import { refreshCandidates as tiktokCandidates } from "../_shared/tiktok-queue.mjs";
@@ -150,6 +156,28 @@ Deno.serve(withStaffPass(async (req) => {
     for (const r of [ig, tk, profiles]) if (r.error) throw r.error;
     const [instagram, tiktok] = await Promise.all([settled(ig.data || [], "instagram", now), settled(tk.data || [], "tiktok", now)]);
     return looseFailed({ instagram, tiktok }, profiles.data || [], rowNets, now);
+  };
+
+  // Videos that left out a network their client uses (_shared/missed-networks.mjs), each with its card. `settle`: a post past its
+  // time is asked for first, as the lists of the Post page do by themselves.
+  const missedOnes = async (now: number, settle = false) => {
+    const from = new Date(now - USED_DAYS * 86400000).toISOString();
+    const [ig, tk, profiles] = await Promise.all([
+      ...["instagram_uploads", "tiktok_uploads"].map((table) => db.from(table).select("*")
+        .or(`scheduled_for.gte.${from},created_at.gte.${from}`).order("created_at", { ascending: false }).limit(1000)),
+      db.from("client_profiles").select("slug,display_name,postforme_account_id,extra").is("archived_at", null),
+    ]);
+    for (const r of [ig, tk, profiles]) if (r.error) throw r.error;
+    const rows = settle ? await Promise.all([settled(ig.data || [], "instagram", now), settled(tk.data || [], "tiktok", now)]) : [ig.data || [], tk.data || []];
+    const found = missedNetworks({ instagram: rows[0], tiktok: rows[1].map((r: any) => ({ ...r, media: r.post_body?.media })) }, profiles.data || [], now);
+    const clients = [...new Set(found.map((f: any) => f.client))], cards: any[] = [];
+    for (let at = 0; clients.length; at += 1000) {
+      const { data, error } = await db.from("calendar_posts").select("client,id,name,status,sample,caption,caption_alt").in("client", clients).order("id").range(at, at + 999);
+      if (error) throw error;
+      cards.push(...(data || []));
+      if ((data || []).length < 1000) break;
+    }
+    return withCards(found, cards);
   };
 
   // For Today: posts still to go out from cards on which a change was asked after the post was made (changedCards).
@@ -330,13 +358,14 @@ Deno.serve(withStaffPass(async (req) => {
         if (error) throw error;
         return (data || []).filter((r: any) => Math.max(Date.parse(r.scheduled_for) || 0, Date.parse(r.created_at) || 0) > due);
       })));
-      // Two lists of their own: when one cannot be read, the failed posts are told all the same, and the page keeps what it knew.
-      const [changed, loose] = await Promise.all([
+      // Three lists of their own: when one cannot be read, the failed posts are told all the same, and the page keeps what it knew.
+      const [changed, loose, missed] = await Promise.all([
         stillGoingOut(now).catch((e) => { console.error("still going out not read", e?.message || e); return undefined; }),
         looseOnes(now).catch((e) => { console.error("posts without a card not read", e?.message || e); return undefined; }),
+        missedOnes(now, true).then((list) => list.filter((f: any) => f.out)).catch((e) => { console.error("missed networks not read", e?.message || e); return undefined; }),
       ]);
       const ids = [...new Set(failed.flatMap((rows, i) => rows.map((r: any) => clean(r[QUEUES[i][1]].card_id))))].slice(0, 200);
-      if (!ids.length) return json({ ok: true, cards: [], changed, loose });
+      if (!ids.length) return json({ ok: true, cards: [], changed, loose, missed });
       // Every try from those cards: one that went out after the failed one ends it.
       const [cards, ...tries] = await Promise.all([
         db.from("calendar_posts").select("client,id,name,status,scheduled_date").in("id", ids),
@@ -345,7 +374,19 @@ Deno.serve(withStaffPass(async (req) => {
       for (const r of [cards, ...tries]) if (r.error) throw r.error;
       // "Failed" on a post whose answer got lost is not known yet: it is asked for first, as the Calendar does.
       const [ig, tk] = await Promise.all(tries.map((r, i) => settled(r.data || [], i ? "tiktok" : "instagram", now)));
-      return json({ ok: true, cards: failedCards(ig, tk, cards.data || [], now), changed, loose });
+      return json({ ok: true, cards: failedCards(ig, tk, cards.data || [], now), changed, loose, missed });
+    }
+
+    if (action === "missed_networks") return json({ ok: true, missed: await missedOnes(Date.now()) });
+
+    if (action === "skip_networks") {
+      const id = clean(body.id), table = body.side === "tiktok" ? "tiktok_uploads" : "instagram_uploads";
+      if (!id) return json({ ok: false, error: "id required" }, 400);
+      const { data: row, error } = await db.from(table).select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!row) return json({ ok: false, error: "not found" }, 404);
+      const kept = await skipNetworks(db, row, body.networks);
+      return kept ? json({ ok: true }) : json({ ok: false, error: "networks required" }, 400);
     }
 
     if (action === "post_seen") {

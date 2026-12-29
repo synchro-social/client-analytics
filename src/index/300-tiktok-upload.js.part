@@ -17,12 +17,12 @@ import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
-  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSourceActive, svPostSourceBind,
+  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svPostFailedWanted } from './198-card-posts.js';
+import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
     /* ============================================================
        TIKTOK UPLOAD MODULE
@@ -456,6 +456,18 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         .tk-q-more { display: block; width: 100%; margin-top: 8px; min-height: 36px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; font-family: inherit; font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); cursor: pointer; }
         .tk-q-more:hover { color: var(--text-primary); border-color: var(--sv-border-aaa); }
         .tk-q-more span { font-weight: 600; color: var(--text-muted); }
+        /* A network this client uses that the video leaves out (198 svMissedHtml). */
+        .tk-miss { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 6px; font-size: 0.72rem; line-height: 1.45; color: var(--sv-fg-92400e); }
+        .tk-miss span { flex: 1 1 100%; font-weight: 600; }
+        .tk-miss button { padding: 3px 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+        .tk-miss button + button { font-weight: 600; color: var(--text-secondary); }
+        .tk-miss button:disabled { opacity: 0.5; cursor: default; }
+        .tk-submit-bar:has(.tk-miss) { flex-wrap: wrap; }
+        .tk-miss-sent { flex: 1 1 100%; }
+        .tk-miss-sent:empty { display: none; }
+        .tk-miss-sent .tk-miss { margin: 0; font-size: 0.8rem; }
+        .tk-miss-sent .tk-miss span { flex: 0 1 auto; margin-right: auto; }
+        @media (hover: none), (max-width: 640px) { .tk-miss button { min-height: 40px; } }
         .tk-queue-empty { padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 0.82rem; }
         .tk-queue-error { font-size: 0.72rem; color: var(--sv-fg-991b1b); margin-top: 6px; padding: 6px 8px; background: var(--sv-bg-fee2e2); border-radius: 6px; white-space: normal; }
         /* Instagram + Facebook in one post: each network's own status, one line each (OPEN_REPAIRS 620). */
@@ -894,6 +906,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             });
         } else {
             teardownInstagramPanel();
+            svMissedLoad(_tkRenderQueue);
             if (_tkMounted) Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
         }
     }
@@ -1212,6 +1225,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             ${errorBlock}
 
             <div class="tk-submit-bar">
+                <div class="tk-miss-sent">${svMissedSentHtml()}</div>
                 <button class="tk-submit-btn" id="tkSubmit" ${submittable ? '' : 'disabled'}>
                     ${tkState.submitting ? 'Uploading…' : svPostButtonLabel('tiktok', tkState.schedule.postNow)}
                 </button>
@@ -1346,7 +1360,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         const $ = (id) => document.getElementById(id);
 
         _tkWireClientSearch();
-        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied, onLeave: _tkCardLeaves, onDay: _tkCardDay, onFiles: () => _tkTryCaptionFill(tkState.file),
+        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied, onLeave: _tkCardLeaves, onDay: _tkCardDay, onWhen: _tkSameHour, onFiles: () => _tkTryCaptionFill(tkState.file),
             free: () => !tkState.submitting && !tkState.file && !tkState.photos.length && (!tkState.title.trim() || (!!tkState.captionFill && tkState.title === tkState.captionFill.text)) });
         $('tkCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(tkState); _tkSaveDraft(); _tkRenderForm(); _tkRenderPreview(); });
 
@@ -1496,6 +1510,11 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         svPostCardDay(s, () => _tkParseAt(s.at).date || s.day || '', (d) => { s.at = d && s.at ? d + s.at.slice(10) : ''; s.day = d; }, card);
         _tkSaveDraftSoon();
     };
+    function _tkSameHour(iso, tz) {
+        const at = svPostSameHour(iso, tz, TK_TIMEZONES);
+        if (at) Object.assign(tkState.schedule, { postNow: false, at, day: at.slice(0, 10), tz });
+        _tkSaveDraftSoon();
+    }
     // The card (or the file) before this one is left: its caption goes with it, as on the Instagram side.
     function _tkCardLeaves() {
         _tkDropCaptionFill();
@@ -1904,6 +1923,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         _tkRenderForm();
         _tkRenderQueue();
         showNotify('Upload queued', scheduledAtWall ? `Scheduled for ${_tkFormatScheduledLong(scheduledAtWall, target.tz)}.` : 'The post is uploading to TikTok now.');
+        svMissedLoad(null, { id: row.id, client: row.client });
         Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);   // pick up the server-side row + (re)start polling
     }
 
@@ -2579,6 +2599,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                         ${r.title ? `<div class="tk-queue-title">${_tkEscape(r.title)}</div>` : ''}
                         <div class="tk-q-meta"><span class="tk-st ${_tkEscape(status)}">${_tkEscape(TK_STATUS_LABELS[status] || status)}</span><span>${_tkEscape(when.rel)}${tz}</span></div>
                         ${svPostFailedHtml('TikTok', r.error)}
+                        ${['cancelled', 'canceled', 'failed', 'noresult'].includes(status) ? '' : svMissedHtml(r.id, status === 'posted', r.client)}
                     </div>
                     ${actions.length ? `<div class="tk-queue-actions">${actions.join('')}</div>` : ''}
                 </div>`;
@@ -2620,6 +2641,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             if (r.ok && j && j.ok) {
                 _tkSavePending(_tkLoadPending().filter(p => p.id !== id));
                 svCardPostCancelled((tkState.uploads.find(x => x.id === id) || {}).client, 'tiktok', id);
+                svMissedLoad();
             } else if (j && j.code === 'already_posted') {
                 showNotify('Already posted, could not cancel', 'Post For Me has already published this upload, or is publishing it now.');
             } else {
@@ -2794,6 +2816,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             // The Instagram panel has its own queue and its own polling; TikTok's stays quiet until the switch is flipped back.
             _tkApplyPlatform(tkState.platform, false);
         } else {
+            svMissedLoad(_tkRenderQueue);
             // Fetch once on mount, then let the adaptive scheduler decide whether
             // (and how often) to keep polling based on what's in the queue.
             Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
