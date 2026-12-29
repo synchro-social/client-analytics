@@ -641,7 +641,7 @@ Commas/FanBasis, §14**), Roam, Telegram, Gmail (all client
 email, sender name "Synchro Social", **sent from
 house@synchrosocial.com** through the "House gmail" n8n credential: the
 onboarding email since 2026-12-26, everything else since 2026-12-29. The
-hello@ account is retired),
+hello@ login is no longer used to send),
 Google Drive/Docs, Sandcastles (content research), Post For Me +
 TikTok API (auto-posting), Wistia/YouTube (site videos), Meta Pixel/CAPI,
 Apify + Replicate + Gemini + Anthropic + OpenAI Whisper (metrics + AI
