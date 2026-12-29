@@ -10,7 +10,7 @@
 //    A video from before the first of those does not count;
 //  - no post of the video is there: not out, not scheduled, not failed ("Didn't go out" tells that one);
 //  - nobody said it is skipped.
-// Trial reels and photo posts are left out. A video posted by hand has no post here, so nothing is said about it.
+// Trial reels and photo posts are left out: a trial with the same words does not stand in for the video on Instagram. A video posted by hand has no post here, so nothing is said about it.
 import { noteOn, rowNets } from "./card-upload.mjs";
 import { findClientProfile } from "./tiktok-queue.mjs";
 import { NETWORK_SLOTS } from "./postforme-accounts.mjs";
@@ -67,7 +67,7 @@ export function missedNetworks(rows, profiles, nowMs, from = MISSED_FROM) {
   const byClient = new Map(), sideOf = new Map();
   for (const side of ["instagram", "tiktok"]) for (const row of rows[side] || []) {
     const profile = findClientProfile(profiles, optionsOf(row).card_client || row.client) || findClientProfile(profiles, row.client);
-    if (!profile || GONE.includes(clean(row.status)) || dueOf(row) < nowMs - USED_DAYS * DAY) continue;
+    if (!profile || isTrial(row) || GONE.includes(clean(row.status)) || dueOf(row) < nowMs - USED_DAYS * DAY) continue;
     sideOf.set(row, side);
     const mine = byClient.get(profile.slug) || { profile, rows: [] };
     mine.rows.push(row);
@@ -81,7 +81,7 @@ export function missedNetworks(rows, profiles, nowMs, from = MISSED_FROM) {
       return {
         rows: v.rows, lines, good, on: new Set(lines.map((n) => n.name)), went: new Set(good.map((n) => n.name)),
         skipped: new Set(v.rows.flatMap((row) => optionsOf(row).skipped || [])),
-        at: Math.min(...v.rows.map(dueOf)), counts: !v.rows.every(isTrial) && !v.rows.some(isPhoto),
+        at: Math.min(...v.rows.map(dueOf)), counts: !v.rows.some(isPhoto),
       };
     }).filter((v) => v.counts);
     const uses = (network, but) => {

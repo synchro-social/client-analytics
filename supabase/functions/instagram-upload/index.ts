@@ -162,13 +162,23 @@ Deno.serve(withStaffPass(async (req) => {
   // time is asked for first, as the lists of the Post page do by themselves.
   const missedOnes = async (now: number, settle = false) => {
     const from = new Date(now - USED_DAYS * 86400000).toISOString();
+    // Every post of the window: a queue cut short would lose the other half of a video, and warn about it.
+    const queue = async (table: string) => {
+      const all: any[] = [];
+      for (let at = 0; ; at += 1000) {
+        const { data, error } = await db.from(table).select("*").or(`scheduled_for.gte.${from},created_at.gte.${from}`)
+          .order("created_at", { ascending: false }).order("id").range(at, at + 999);
+        if (error) throw error;
+        all.push(...(data || []));
+        if ((data || []).length < 1000) return all;
+      }
+    };
     const [ig, tk, profiles] = await Promise.all([
-      ...["instagram_uploads", "tiktok_uploads"].map((table) => db.from(table).select("*")
-        .or(`scheduled_for.gte.${from},created_at.gte.${from}`).order("created_at", { ascending: false }).limit(1000)),
+      queue("instagram_uploads"), queue("tiktok_uploads"),
       db.from("client_profiles").select("slug,display_name,postforme_account_id,extra").is("archived_at", null),
     ]);
-    for (const r of [ig, tk, profiles]) if (r.error) throw r.error;
-    const rows = settle ? await Promise.all([settled(ig.data || [], "instagram", now), settled(tk.data || [], "tiktok", now)]) : [ig.data || [], tk.data || []];
+    if (profiles.error) throw profiles.error;
+    const rows = settle ? await Promise.all([settled(ig, "instagram", now), settled(tk, "tiktok", now)]) : [ig, tk];
     const found = missedNetworks({ instagram: rows[0], tiktok: rows[1].map((r: any) => ({ ...r, media: r.post_body?.media })) }, profiles.data || [], now);
     const clients = [...new Set(found.map((f: any) => f.client))], cards: any[] = [];
     for (let at = 0; clients.length; at += 1000) {

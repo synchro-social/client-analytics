@@ -59,6 +59,8 @@ const same = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(!find({ tiktok: both().tiktok, instagram: both(meta).instagram }, IG).length, 'one post to Instagram and Facebook counts for both');
   const trial = both(meta); trial.instagram.push(ig(-2, 'A trial', { trial_reel_type: 'manual' }));
   ok(!find(trial, IG).length, 'a trial reel');
+  const twin = both(meta); twin.tiktok.push(tk(-2, 'Also a trial')); twin.instagram.push(ig(-2, 'Also a trial', { trial_reel_type: 'manual' }));
+  same(find(twin, IG).map((f) => [f.name, f.missing]), [['Also a trial', ['instagram', 'facebook']]], 'a trial with the same words is not the video on Instagram');
   same(find({ ...both(meta), instagram: both(meta).instagram.concat(ig(-2, 'No Facebook')) }, IG)[0].missing, ['tiktok', 'facebook'], 'Facebook unticked, and TikTok forgotten');
   const failed = withOne(tk(-2, 'The one')); failed.instagram.push(li(-2, 'The one', {}, { status: 'failed', posted_at: null }));
   ok(!find(failed).length, "a failed try is under Didn't go out");
