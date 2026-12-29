@@ -366,6 +366,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        file a change by it, so the page puts it in front of the note ("Version A, thumbnail: ...") and takes it off again
        wherever the client reads it. */
     const TRL_NAMED = /^\s*(?:Video|Version) ([A-G])(?:, (?:thumbnail|caption))?:\s*/;
+    // Kasper's one change for the whole card (194): it is about every version.
+    const TRL_WHOLE = /^\s*Whole card:/;
     const _trlPartOf = comp => ({ video: 'video', graphic: 'thumbnail', caption: 'caption' })[comp] || '';
     const svTrialNoteName = (letter, part) => 'Version ' + letter + (part === 'video' ? '' : ', ' + part) + ': ';
     const _trlClientEntry = post => _trlTagCards[_trlSlug(post.client || calState.client)] || { cards: {} };
@@ -4316,6 +4318,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svTrialNotesIsFor(letter, note, post) {
         const hit = TRL_NAMED.exec(String(note.body || ''));
+        if (TRL_WHOLE.test(note.body || '')) return true;
         if (!letter || !hit) return !letter || note.role === 'client';
         if (hit[1] === letter) return true;
         // A shared thumbnail or caption has its notes under the version it follows: they are this one's too.
@@ -4722,7 +4725,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialEnded, svTrialDay, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
-  svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
+  TRL_WHOLE, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialAlfredOn, svTrialPostWord, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialTabReset, svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesCopy, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,

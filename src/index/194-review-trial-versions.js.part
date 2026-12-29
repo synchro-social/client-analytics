@@ -4,7 +4,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
-import { svTrialAttachBack, svTrialCall, svTrialClientDraw, svTrialClientList, svTrialRead, svTrialErrorText, svTrialHash, svTrialListShared, svTrialMoveCard, svTrialOnChange, svTrialTakeCard, svTrialDropLentCard, svTrialSaved, svTrialV2Waits } from './189-trial-reels-card.js';
+import { TRL_WHOLE, svTrialAttachBack, svTrialCall, svTrialClientDraw, svTrialClientList, svTrialRead, svTrialErrorText, svTrialHash, svTrialListShared, svTrialMoveCard, svTrialOnChange, svTrialTakeCard, svTrialDropLentCard, svTrialSaved, svTrialV2Waits } from './189-trial-reels-card.js';
 import { svTrialClientDropped, svTrialClientOwn, svTrialClientPlace, svTrialClientState } from './194-review-trial-client.js';
 import { svTrialAnswer, svTrialAnswersOpen, svTrialAnswersOver, svTrialAnswersUse, svTrialNoteSend } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -215,6 +215,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     /* Is the change a note asks for still open? The version it names, and the part, say so (part by part rules). Kasper's
        "Tweaks are on Frame" names none: it is open while the video of any version is. */
     function svTrialReviewNoteOpen(m, text) {
+        if (TRL_WHOLE.test(text || '')) return m.trial.versions.some(v => Object.values(v.part_words || v.parts || {}).includes('Tweaks Needed'));
         const hit = /^(?:Video|Version) ([A-G])(?:, (thumbnail|caption))?:/.exec(String(text || '').trim());
         return m.trial.versions.some(v => (!hit || v.letter === hit[1]) && ((v.part_words || v.parts) || {})[(hit && hit[2]) || 'video'] === 'Tweaks Needed');
     }
@@ -460,7 +461,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
        naming this version and this part. */
     function _trvChangeNote(m, v) {
         if (v.change_note || !v.waits) return String(v.change_note || '');
-        const p = _trvChangePart(v), re = new RegExp('^(?:Video|Version) ' + v.letter + (p && p !== 'video' ? ', ' + p : '') + ':\\s*');
+        const p = _trvChangePart(v), re = _trvPartNoteRe(v.letter, p);
         const last = (m.thread || []).filter(t => t.change && re.test(t.text)).slice(-1)[0];
         return last ? last.text.replace(re, '') : '';
     }
@@ -611,7 +612,9 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     }
     function _trvTabs(m) { return svTrialReviewFieldsOn(m) && m.trial.versions.length > 1; }
     // A change note names its version: "Video C: …" before the switch, "Version C: …" with it, either with a part.
-    const _trvNoteRe = l => new RegExp('^(?:Video|Version) ' + l + '(?:, (?:thumbnail|caption))?:\\s*');
+    // His one change for the whole card is every version's, on every part, so the latest of the two is what was asked.
+    const _trvNoteRe = l => new RegExp('^(?:(?:Video|Version) ' + l + '(?:, (?:thumbnail|caption))?|Whole card):\\s*');
+    const _trvPartNoteRe = (l, part) => new RegExp('^(?:(?:Video|Version) ' + l + (part && part !== 'video' ? ', ' + part : '') + '|Whole card):\\s*');
     const TRV_NAMED = /^(?:Video|Version) [A-G](?:, (?:thumbnail|caption))?:/;
     const TRV_SAY = { ok: 'approved', chg: 'change asked', wait: 'waiting for you', team: 'with the team', pass: 'not this one', cpass: 'client dropped' };
     // The segmented control: one segment per live version, the selected one raised, each coloured by its answer here.
@@ -665,7 +668,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         const of = _trvPartOwner(m, v, part), a = _trvAnswer(v, stage);
         const st = a === 'pass' || a === 'cpass' ? '' : _trvPartState(m, of, part, stage) || 'team';
         const shared = vs.filter(x => _trvLive(x) && _trvPartOwner(m, x, part) === of).map(x => x.letter);
-        const re = new RegExp('^(?:Video|Version) ' + of.letter + (part === 'video' ? '' : ', ' + part) + ':\\s*');
+        const re = _trvPartNoteRe(of.letter, part);
         const last = st === 'chg' ? (m.thread || []).filter(t => t.change && re.test(t.text)).slice(-1)[0] : null;
         return { letter: v.letter, of: of.letter, part, st, whole: a === 'ok', open: a === 'wait', who: (of.part_words || of.parts || {})[part] === 'Alfred Review' ? 'Alfred' : 'the SMM', shared: shared.length > 1 ? shared : [], note: last ? last.text.replace(re, '') : '' };
     }
@@ -713,19 +716,23 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     const TRV_PARTS = [['video', 'Video'], ['thumbnail', 'Thumbnail'], ['caption', 'Caption']];
     const _trvPart = p => (TRV_PARTS.some(x => x[0] === p) ? p : 'video');
     // The parts a change on a version can be about, above the change box ('' with the switch off).
-    function svTrialReviewPartPickHtml(m, mode, letter, picked, forHtml) {
+    function svTrialReviewPartPickHtml(m, mode, letter, picked, forHtml, whole) {
         if (!svTrialReviewFieldsOn(m)) return '';
         const v = (letter && m.trial.versions.find(x => x.letter === letter)) || _trvCurOf(m, mode), p = _trvPart(picked);
         return '<div class="trv-parts" role="group" aria-label="Which part of ' + _trvW(m) + _calEscAttr(v.letter) + ' should change?">' + (forHtml || '<span class="lbl">' + _trvW(m) + _calEsc(v.letter) + '</span>')
-            + TRV_PARTS.map(([k, w]) => '<button type="button" class="trv-pt" data-trv-part="' + k + '" aria-pressed="' + (k === p) + '">' + w + '</button>').join('') + '</div>';
+            + (whole ? [] : TRV_PARTS).map(([k, w]) => '<button type="button" class="trv-pt" data-trv-part="' + k + '" aria-pressed="' + (k === p) + '">' + w + '</button>').join('') + '</div>';
     }
     /* ONE CHANGE FOR ALL VERSIONS (Kasper, 28 Dec 2026: he gave the same feedback on every version). Who gets a change asked
        on `letter`'s part when he picks All versions: every live version with a video, also one that is still with the team
        or already has a change, but not one he approved on that part, nor one the client dropped. A shared thumbnail or
-       caption is changed once, where it belongs. null: there is no second one to send it to.
+       caption is changed once, where it belongs. null: there is nothing else to send it to.
          letters  the versions the change goes on
+         many     is there a second version to send this part's change to? Without it only Whole card is offered
          one      what the change is about without it, as the button says: "Version B"
-         says     who gets it, and who does not */
+         says     who gets it, and who does not
+         card, cardSays  the same for "Whole card" (29 Dec 2026: his changes were in a video message and the card had to go
+                  back whole): every part of those versions, each asked where it belongs, so one press takes the card off his
+                  list. What he approved stays approved here too. */
     const _trvList = l => (l.length > 1 ? 'Versions ' : 'Version ') + (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' : '') + l[l.length - 1];
     function svTrialReviewAllOf(m, mode, comp, letter) {
         const here = mode === 'kasper' && m && m.trial && !m.trial.winner ? svTrialReviewPartOf(m, mode, comp, letter) : null;
@@ -733,15 +740,20 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         const of = v => _trvPartOwner(m, v, here.part), live = m.trial.versions.filter(v => _trvLive(v) && _trvText(v.frame_url));
         const passed = v => v.client_pass_at && v.status === 'waiting', ok = v => _trvPartState(m, of(v), here.part, _trvStage(mode)) === 'ok';
         const gets = live.filter(v => of(v).letter === here.of || (!passed(v) && !ok(v)));
+        const own = p => live.filter(v => !passed(v) && _trvPartOwner(m, v, p) === v), done = p => v => _trvPartState(m, v, p, _trvStage(mode)) === 'ok';
+        const card = TRV_PARTS.map(([p]) => ({ part: p, letters: own(p).filter(v => !done(p)(v)).map(v => v.letter).sort() })).filter(x => x.letters.length);
+        const kept = TRV_PARTS.some(([p]) => own(p).some(done(p)));
         const letters = [...new Set(gets.map(v => of(v).letter))].sort();
-        if (letters.length < 2) return null;
+        // The whole card is a choice of its own: it needs another part to send back, not a second version for this one.
+        const many = letters.length > 1;
+        if (!many && (live.length < 2 || !card.some(x => x.part !== here.part || x.letters.some(l => l !== here.of)))) return null;
         const stay = live.filter(v => !gets.includes(v) && !passed(v)).map(v => v.letter);
-        return { letters, one: _trvList(here.shared.length ? here.shared : [here.letter]), says: 'Goes to ' + _trvList(gets.map(v => v.letter)) + (stay.length ? '. ' + _trvList(stay) + (stay.length > 1 ? ' stay approved' : ' stays approved') : '') };
+        return { letters, many, card, cardSays: kept ? 'Everything you have not approved goes back to the team' : 'Every video, thumbnail and caption goes back to the team', one: _trvList(here.shared.length ? here.shared : [here.letter]), says: 'Goes to ' + _trvList(gets.map(v => v.letter)) + (stay.length ? '. ' + _trvList(stay) + (stay.length > 1 ? ' stay approved' : ' stays approved') : '') };
     }
     // The choice itself, in the row of the box that says which version the change is about.
     function svTrialReviewAllPickHtml(all, on) {
-        const b = (k, w) => '<button type="button" class="trv-pt" data-trv-for="' + k + '" aria-pressed="' + ((k === 'all') === !!on) + '">' + w + '</button>';
-        return '<span class="trv-for" role="group" aria-label="Which versions is this for?">' + b('one', all.one) + b('all', 'All versions') + '</span>';
+        const b = (k, w) => '<button type="button" class="trv-pt" data-trv-for="' + k + '" aria-pressed="' + (k === (on === 'card' ? 'card' : on ? 'all' : 'one')) + '">' + w + '</button>';
+        return '<span class="trv-for" role="group" aria-label="Which versions is this for?">' + b('one', all.one) + (all.many ? b('all', 'All versions') : '') + b('card', 'Whole card') + '</span>';
     }
     // The card's part a version's change goes on as today's change request: the thumbnail's is the graphic part.
     function svTrialReviewPartComp(part) { return part === 'thumbnail' ? 'graphic' : part === 'caption' ? 'caption' : 'video'; }
@@ -1244,6 +1256,15 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
        on `comp`, the part of the card whose work item the change is for. For all versions (`all`, svTrialReviewAllOf) it is
        one answer on each, and the words under each one's name: that is how every page finds a version's own change. */
     function svTrialReviewAsk(m, mode, comp, o) {
+        // The whole card: one answer on each part, and the words once on each work item that has something to change (a
+        // caption is the video's). They stand under no version's name, for every version has them on its own change too.
+        if (o.whole) {
+            const at = Date.now(), has = c => m.parts.some(p => p.key === c);
+            const to = new Set(o.whole.map(x => { const c = svTrialReviewPartComp(x.part); return c === 'graphic' && has(c) ? c : has('video') ? 'video' : c; }));
+            o.whole.forEach(x => svTrialAnswer(m.trial.slug, m.id, _trvStage(mode), _trvCard(m.trial.slug, m.id), { kind: 'change', letters: x.letters, part: x.part, note: o.text, needs_client: o.needsClient === true }));
+            to.forEach(c => svTrialNoteSend(m.trial.slug, m.id, _trvStage(mode), { id: _calMintCommentId(), at, comp: c, body: 'Whole card: ' + o.text }));
+            return;
+        }
         if (o.all) {
             const part = _trvPart(o.part), at = Date.now();
             svTrialAnswer(m.trial.slug, m.id, _trvStage(mode), _trvCard(m.trial.slug, m.id), { kind: 'change', letters: o.all.letters, part, note: o.text, needs_client: o.needsClient === true });
