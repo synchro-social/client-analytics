@@ -2508,8 +2508,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 const wsD = wlParseISO(ws), weD = wlParseISO(we);
                 const sameMonth = wsD.getMonth() === weD.getMonth() && wsD.getFullYear() === weD.getFullYear();
                 titleEl.textContent = sameMonth
-                    ? window.svPhoneNew?.() ? wsD.getDate() + ' to ' + wlFormatShort(we) : wlFormatShort(ws) + ' – ' + weD.getDate() + ', ' + weD.getFullYear()
-                    : window.svPhoneNew?.() ? wlFormatShort(ws) + ' to ' + wlFormatShort(we) : wlFormatShort(ws) + ' – ' + wlFormatShort(we) + ', ' + weD.getFullYear();
+                    ? window.svPhoneNew?.() ? wsD.getDate() + ' to ' + wlFormatShort(we) : wsD.getDate() + ' – ' + wlFormatShort(we) + ' ' + weD.getFullYear()
+                    : window.svPhoneNew?.() ? wlFormatShort(ws) + ' to ' + wlFormatShort(we) : wlFormatShort(ws) + ' – ' + wlFormatShort(we) + ' ' + weD.getFullYear();
             } else {
                 titleEl.textContent = new Date(wlState.year, wlState.month, 1)
                     .toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
