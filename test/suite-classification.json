@@ -2007,6 +2007,14 @@
       "ci": "representative"
     },
     {
+      "file": "post-upload-leave-warning-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks on the TikTok and Instagram sides that leaving during an upload asks first, that staying or opening another SyncView page lets the post go out once, that a new version does not reload the tab over an upload or a post that did not go, and that nothing asks before, after, on Cancel or on a failure.",
+      "reproduce": "node test/post-upload-leave-warning-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "tiktok-press-key-reload-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
