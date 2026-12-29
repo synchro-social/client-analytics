@@ -4714,7 +4714,7 @@ import { svCardPostState } from './198-card-posts.js';
         const w = _calWaitingElsewhere(iso => days.includes(iso));
         if (!w) return '';
         const words = _calEsc(w.text).replace(/(posts? (?:is|are) |for you )/g, '<span class="cal-elsewhere-long">$1</span>');
-        return ` <button type="button" class="cal-elsewhere" title="${_calEsc(w.text)}" onclick="calGoWaiting('${view}','${w.iso}')">${words} <span aria-hidden="true">→</span></button>`;
+        return ` <button type="button" class="cal-elsewhere" data-tip="${_calEsc(w.text)}" onclick="calGoWaiting('${view}','${w.iso}')">${words} <span aria-hidden="true">→</span></button>`;
     }
     function calGoWaiting(view, iso) {
         if (view === 'week') calState.weekCursor = _calIsoMondayOf(_calParseIso(iso));
