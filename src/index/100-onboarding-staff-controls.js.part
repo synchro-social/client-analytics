@@ -2390,6 +2390,32 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         value = String(value || '').toLowerCase();
         return ['wellness', 'sick', 'floating', 'unpaid'].includes(value) ? value : '';
     }
+    /* opts.search { placeholder, find(words) -> items, none, empty }: a search box on top of the list. The list shows `items` until
+       something is typed, then what find() answers, so a find can reach further than the list (the Post tab's posted cards). */
+    const _svSelectFinds = new Map();   // id -> { find, none, rest: the list as it was drawn }
+    function _svSelectFindInput(id, words) {
+        const f = _svSelectFinds.get(id), rows = document.getElementById(id + 'Rows'), box = document.getElementById(id + 'Find');
+        if (!f || !rows) return;
+        if (f.rest == null) f.rest = rows.innerHTML;
+        const typed = String(words || '').trim(), items = typed ? f.find(typed) : null;
+        if (!items) rows.innerHTML = f.rest;
+        else if (!items.length) rows.innerHTML = '<div class="sv-select-none" role="status">' + _ptoEsc(f.none || 'No matches') + '</div>';
+        else {
+            const t = document.createElement('template');   // the same rows, drawn by the same function
+            t.innerHTML = _svSelectHtml(id, items, document.getElementById(id)?.value || '', '');
+            rows.innerHTML = t.content.querySelector('.sv-select-menu').innerHTML;
+        }
+        document.getElementById(id + 'Menu').scrollTop = 0;
+        if (box) delete box.dataset.svUnsavedEdit;   // a search is not unsaved work (350)
+    }
+    // The form was drawn again while somebody was searching: open, with the same words.
+    function _svSelectFindAgain(id, words) {
+        const box = document.getElementById(id + 'Find');
+        if (!box) return;
+        _svSelectOpen(id, false);
+        box.value = words;
+        _svSelectFindInput(id, words);
+    }
     function _svSelectHtml(id, items, selectedValue, placeholder, opts) {
         opts = opts || {};
         items = Array.isArray(items) ? items : [];
@@ -2398,15 +2424,19 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         const tone = _svTone(active && active.tone);
         const disabled = opts.disabled ? ' is-disabled' : '';
         const change = opts.onchange ? ' onchange="' + _ptoAttr(opts.onchange) + '"' : '';
-        const tag = item => item && item.tag ? '<b class="sv-option-tag">' + _ptoEsc(item.tag) + '</b>' : '';   // a word at the end of the row
+        const tag = item => item && item.tag ? '<b class="sv-option-tag' + (item.tagQuiet ? ' is-quiet' : '') + '">' + _ptoEsc(item.tag) + '</b>' : '';   // a word at the end of the row
         const options = items.length ? items.map((item, index) => {
             const on = !!active && String(item.value) === String(active.value);
             const itemTone = _svTone(item.tone);
             const dot = itemTone ? '<span class="sv-option-dot ' + itemTone + '" aria-hidden="true"></span>' : '';
             return '<button class="sv-select-option' + (on ? ' active' : '') + '" id="' + _ptoAttr(id) + 'Option' + index + '" type="button" role="option" aria-selected="' + (on ? 'true' : 'false') + '" aria-disabled="' + (item.disabled ? 'true' : 'false') + '" tabindex="-1" data-sv-select-option data-value="' + _ptoAttr(item.value) + '" data-label="' + _ptoAttr(item.label) + '" data-tone="' + itemTone + '" onclick="_svSelectPick(event,' + _jsAttrArg(id) + ',' + _jsAttrArg(item.value) + ',' + _jsAttrArg(item.label) + ',' + _jsAttrArg(itemTone) + ')">' + dot + '<span>' + _ptoEsc(item.label) + '</span>' + tag(item) + (on ? SV_ICON_CHECK : '') + '</button>';
-        }).join('') : '<div class="sv-select-option" aria-disabled="true">No options</div>';
+        }).join('') : opts.search ? '<div class="sv-select-none">' + _ptoEsc(opts.search.empty || 'No options') + '</div>' : '<div class="sv-select-option" aria-disabled="true">No options</div>';
+        const listbox = _ptoAttr(id) + (opts.search ? 'Rows' : 'Menu');
+        if (opts.search) _svSelectFinds.set(id, { find: opts.search.find, none: opts.search.none, rest: null });
+        const menu = !opts.search ? '<div class="sv-select-menu" id="' + listbox + '" role="listbox" aria-labelledby="' + _ptoAttr(id) + 'Btn">' + options + '</div>'
+            : '<div class="sv-select-menu has-find" id="' + _ptoAttr(id) + 'Menu"><div class="sv-select-find"><input type="search" id="' + _ptoAttr(id) + 'Find" data-sv-select-find="' + _ptoAttr(id) + '" autocomplete="off" spellcheck="false" placeholder="' + _ptoAttr(opts.search.placeholder || 'Search') + '" aria-label="' + _ptoAttr(opts.search.placeholder || 'Search') + '" aria-controls="' + listbox + '" oninput="_svSelectFindInput(' + _jsAttrArg(id) + ',this.value)"></div><div id="' + listbox + '" role="listbox" aria-labelledby="' + _ptoAttr(id) + 'Btn">' + options + '</div></div>';
         const triggerDot = tone ? '<span class="sv-option-dot ' + tone + '" aria-hidden="true"></span>' : '';
-        return '<div class="sv-select' + disabled + '" id="' + _ptoAttr(id) + 'Wrap" data-sv-select onkeydown="_svSelectKeydown(event,' + _jsAttrArg(id) + ')"><button class="sv-select-trigger" type="button" role="combobox" id="' + _ptoAttr(id) + 'Btn" aria-haspopup="listbox" aria-controls="' + _ptoAttr(id) + 'Menu" aria-expanded="false"' + (opts.disabled ? ' disabled' : '') + ' onclick="_svSelectToggle(event,' + _jsAttrArg(id) + ')">' + triggerDot + '<span id="' + _ptoAttr(id) + 'Label">' + _ptoEsc(label) + '</span>' + tag(active) + SV_ICON_CHEV + '</button><input type="hidden" id="' + _ptoAttr(id) + '" value="' + _ptoAttr(active ? active.value : '') + '" data-label="' + _ptoAttr(label) + '" data-tone="' + tone + '"' + change + '><div class="sv-select-menu" id="' + _ptoAttr(id) + 'Menu" role="listbox" aria-labelledby="' + _ptoAttr(id) + 'Btn">' + options + '</div></div>';
+        return '<div class="sv-select' + disabled + '" id="' + _ptoAttr(id) + 'Wrap" data-sv-select onkeydown="_svSelectKeydown(event,' + _jsAttrArg(id) + ')"><button class="sv-select-trigger" type="button" role="combobox" id="' + _ptoAttr(id) + 'Btn" aria-haspopup="listbox" aria-controls="' + listbox + '" aria-expanded="false"' + (opts.disabled ? ' disabled' : '') + ' onclick="_svSelectToggle(event,' + _jsAttrArg(id) + ')">' + triggerDot + '<span id="' + _ptoAttr(id) + 'Label">' + _ptoEsc(label) + '</span>' + tag(active) + SV_ICON_CHEV + '</button><input type="hidden" id="' + _ptoAttr(id) + '" value="' + _ptoAttr(active ? active.value : '') + '" data-label="' + _ptoAttr(label) + '" data-tone="' + tone + '"' + change + '>' + menu + '</div>';
     }
     function _svSelectOptions(id) {
         const menu = document.getElementById(id + 'Menu');
@@ -2432,6 +2462,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         }
         _svSelectTypeahead = '';
         if (_svSelectTypeaheadTimer) { clearTimeout(_svSelectTypeaheadTimer); _svSelectTypeaheadTimer = 0; }
+        const find = document.getElementById(id + 'Find');
+        if (find && find.value) { find.value = ''; _svSelectFindInput(id, ''); }
     }
     function _svSelectOutside(event) {
         if (!event.target.closest || !event.target.closest('[data-sv-select]')) _svSelectClose();
@@ -2464,7 +2496,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         }
         const below = Math.max(0, bottom - rect.bottom - edge - gap);
         const above = Math.max(0, rect.top - top - edge - gap);
-        const naturalHeight = menu.scrollHeight;
+        const naturalHeight = document.getElementById(id + 'Find') ? 270 : menu.scrollHeight;   // a search can fill the list
         const openUp = below < Math.min(naturalHeight, 180) && above > below;
         wrap.classList.toggle('open-up', openUp);
         const available = openUp ? above : below;
@@ -2490,6 +2522,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             holdRefresh: false,
             close: () => _svSelectClose(id),
         });
+        // Straight to the search box, except where that would bring up a keyboard over the list.
+        const find = document.getElementById(id + 'Find');
+        if (find && !window.matchMedia('(pointer: coarse)').matches) { find.focus({ preventScroll: true }); return; }
         if (focusMode) {
             const options = _svSelectOptions(id);
             const selected = options.findIndex(option => option.getAttribute('aria-selected') === 'true');
@@ -2518,10 +2553,17 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             _svSelectFocus(id, focused < 0 ? (key === 'ArrowUp' ? options.length - 1 : 0) : focused + (key === 'ArrowUp' ? -1 : 1));
             return;
         }
+        // In the search box the keys are for typing; Enter takes the first card found.
+        if (event.target.id === id + 'Find') {
+            if (key === 'Enter') { event.preventDefault(); if (!event.isComposing && event.target.value.trim()) options[0]?.click(); }
+            return;
+        }
         if ((key === 'Home' || key === 'End') && open) { event.preventDefault(); _svSelectFocus(id, key === 'Home' ? 0 : options.length - 1); return; }
         if ((key === 'Enter' || key === ' ') && open && focused >= 0) { event.preventDefault(); options[focused].click(); return; }
         if ((key === 'Enter' || key === ' ') && event.target.id === id + 'Btn') { event.preventDefault(); _svSelectOpen(id, 'first'); return; }
         if (open && key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            const find = document.getElementById(id + 'Find');
+            if (find) { find.focus(); return; }   // the letter lands in the search box
             _svSelectTypeahead += key.toLowerCase();
             if (_svSelectTypeaheadTimer) clearTimeout(_svSelectTypeaheadTimer);
             _svSelectTypeaheadTimer = setTimeout(() => { _svSelectTypeahead = ''; }, 650);
@@ -2631,7 +2673,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _svSelectKeydown, _svSelectPick, _svSelectToggle, _svStepNumber, _svSyncStepper,
+        _svSelectFindInput, _svSelectKeydown, _svSelectPick, _svSelectToggle, _svStepNumber, _svSyncStepper,
         _syncviewOpenStaffAccount, _syncviewOpenStaffGate, _syncviewToggleStaffRoleKey
     });
 export {
@@ -2649,7 +2691,7 @@ export {
   _ptoNextOverviewGeneration, _ptoNextQuoteGeneration, _ptoOverviewGeneration, _ptoQuoteGeneration,
   _ptoRefreshAfterConflict, _ptoSetFlagChannel, _ptoSetFlagPromise, _ptoShowToast, _ptoState,
   _ptoStateConflict, _ptoStoreFlagValue, _ptoUnknownWrite, _svBootFlagRows, _svDateHtml, _svEarlyFlagRead,
-  _svExplainLabel, _svSelectClose, _svSelectHtml, _svSelectShow, _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone,
+  _svExplainLabel, _svSelectClose, _svSelectFindAgain, _svSelectHtml, _svSelectShow, _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone,
   _syncviewCloseStaffAccount, _syncviewCreativeMe, _syncviewOfferStaffSignIn,
   _syncviewOpenStaffAccount, _syncviewOpenStaffGate, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
   _syncviewStaffCan, _syncviewStaffEligible, _syncviewStaffGateRequired,

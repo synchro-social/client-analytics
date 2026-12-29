@@ -26,6 +26,9 @@
 //  13. (24 Dec, repairs/2026-12-24-approved-to-published.md) a card that already has a post is not sent again without asking:
 //      Instagram went out and Facebook did not, so the press offers Facebook only; TikTok asks "Post it again"; Cancel in
 //      that box sends nothing. A scheduled post cancelled in either queue sends its card back;
+//  15. (29 Dec, repairs/2026-12-29-find-posted-cards-in-post) the list has a search box, on both sides: it finds a card by any part
+//      of its name, also one already Posted (it says so) or whose day is over, never one still in the works; the posted card can
+//      be sent, and nothing about it changes;
 //   7. (Codex on #2555) a copy still on its way when the person goes back to "From files" never fills the caption or
 //      cover; Cancel while an old copy is made again creates nothing; a TikTok retry after a lost answer copies an old
 //      card again, under the same key.
@@ -616,6 +619,46 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       assert.deepEqual(at, { id: 'tkTitle', caret: 5, value: 'Typed while the cards load' }); checks++;
       await page.keyboard.type('X');
       ok(await page.$eval('#tkTitle', el => el.value) === 'TypedX while the cards load', 'typing after the redraw goes on at the same place');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 15. a posted card is found by its name
+    for (const side of ['tk', 'ig']) {
+      const { context, page, log, errors } = await newPage(browser);
+      const posted = { id: 'p_card_out', name: 'Breathwork Reel 4', scheduled_date: iso(-6), order_index: 6, status: 'Posted', asset_url: 'https://f.io/out', caption: 'Words that went out', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted' };
+      await openTikTok(page, base, { posts: POSTS.concat(posted) });
+      if (side === 'ig') { await page.click('#tkPlatInstagram'); await page.waitForSelector('#igFormCol:not([hidden])'); if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT); }
+      const card = side + 'SrcCard';
+      await page.waitForSelector(`#${card}Btn`);
+      await page.click(`#${card}Btn`);
+      assert.deepEqual(await options(page, card), ['p_card_a']); checks++;   // the list itself is as it was
+      ok(await page.evaluate(id => document.activeElement && document.activeElement.id === id, card + 'Find'), side + ': the search box has the caret');
+      await page.keyboard.type('video');
+      assert.deepEqual(await options(page, card), ['p_card_a', 'p_card_old']); checks++;   // newest day first, not the one in progress
+      await page.fill(`#${card}Find`, 'nothing like it');
+      ok(/^No card with that name/.test(await textOf(page, `#${card}Rows`)), side + ': says when nothing has that name');
+      await page.fill(`#${card}Find`, 'REEL breath');
+      assert.deepEqual(await options(page, card), ['p_card_out']); checks++;
+      ok(await textOf(page, `#${card}Rows .sv-option-tag`) === 'Posted', side + ': the found card says Posted');
+      // A redraw nobody asked for keeps the search as it is.
+      await page.evaluate(() => window.dispatchEvent(new Event('sv-post-cards')));
+      ok(await page.evaluate(id => document.activeElement.id === id + 'Find' && document.activeElement.value === 'REEL breath' && document.getElementById(id + 'Wrap').classList.contains('open'), card), side + ': a redraw keeps the search open');
+      assert.deepEqual(await options(page, card), ['p_card_out']); checks++;
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${side}-search.png` });
+      await page.keyboard.press('Enter');
+      await page.waitForSelector(`#${side}SrcReady`);
+      ok(log.copies.length === 1 && log.copies[0].post_id === 'p_card_out', side + ': Enter picks it and copies its video');
+      ok(/^Breathwork Reel 4/.test(await textOf(page, `#${card}Label`)) && await textOf(page, `#${card}Btn .sv-option-tag`) === 'Posted', side + ': picked, it still says Posted');
+      ok(await page.inputValue(`#${side}Title`) === 'Words that went out', side + ': its caption fills the box');
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${side}-picked.png` });
+      await page.click(`#${card}Btn`);
+      assert.deepEqual(await options(page, card), ['p_card_out', 'p_card_a']); checks++;
+      await page.keyboard.press('Escape');
+      await page.click(`#${side}Submit`);
+      await page.waitForFunction(() => !tkState.submitting && !igState.submitting && !tkState.source?.cardId && !igState.source?.cardId);
+      ok(log.creates.length === 1 && (log.creates[0].cardId || log.creates[0].options.card_id) === 'p_card_out', side + ': the post carries the posted card');
+      assert.deepEqual(await page.evaluate(() => { const p = calState.posts.find(x => x.id === 'p_card_out'); return p; }), posted); checks++;   // status, day and link as they were
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }
