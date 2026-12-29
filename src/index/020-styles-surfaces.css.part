@@ -3353,6 +3353,10 @@
         .cal-month-none { margin-left: 8px; font-size: 0.82rem; font-weight: 500; color: var(--text-secondary); }
         /* The client's month in one line (180 _calMonthSumHtml): beside its name on a computer, a row of its own under it on
            a tablet or a phone. */
+        .cal-elsewhere { display: inline; margin-left: 14px; padding: 0; border: 0; background: none; font-family: inherit; font-size: 0.82rem; font-weight: 700; line-height: 20px; color: var(--text-primary); cursor: pointer; text-align: left; }
+        .cal-elsewhere::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--cal-status-client-approval-bg); }
+        .cal-elsewhere:hover { text-decoration: underline; text-underline-offset: 3px; }
+        @media (max-width: 767px) { .cal-elsewhere { display: none; } }   /* phones have their own line (470) */
         .cal-month-sum { display: flex; align-items: center; justify-content: flex-end; gap: 6px 16px; min-width: 412px; min-height: 20px; margin-left: auto; font-size: 0.82rem; font-weight: 500; line-height: 20px; color: var(--text-secondary); white-space: nowrap; }
         .cal-month-sum b { font-weight: 700; color: var(--text-primary); }
         .cal-month-sum-i::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--border); }

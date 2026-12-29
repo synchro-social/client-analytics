@@ -81,6 +81,9 @@
         #svp .svp-c-row em.is-bad { color: var(--svp-bad); }
         #svp .svp-c-row.is-plan > .svp-pic { height: 48px; }
         #svp .svp-c-row.is-plan .svp-tag { background: var(--svp-second); color: var(--svp-soft); }
+        #svp .svp-c-else { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin: 0 14px 8px; padding: 6px 10px 6px 14px; border-radius: var(--svp-r2); background: var(--svp-card); font-size: var(--svp-t5); font-weight: 700; color: var(--svp-ink); text-align: left; }
+        #svp .svp-c-else[hidden] { display: none; }
+        #svp .svp-c-else span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 3px; background: var(--cal-status-client-approval-bg); }
         #svp .svp-c-head { padding: 18px 18px 6px; }
         #svp .svp-c-head h2 { font-size: var(--svp-t3); font-weight: 700; letter-spacing: -.01em; }
         #svp .svp-c-head p { font-size: var(--svp-t5); color: var(--svp-soft); }

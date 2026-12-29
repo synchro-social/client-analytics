@@ -7,7 +7,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
 import { _calAwaitCardSave, _calClientMayEditText, _calClientPartLocked, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-new-posts.js';
-import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
+import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit } from './185-client-review-queue.js';
 import { svRsHelpUrl } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
@@ -532,9 +532,14 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const say = svpOne('.svp-c-none', v), rows = svpOne('.svp-c-rows', v), days = svpOne('.svp-c-days', v), put = (el, html) => { if (el._was !== html) { el._was = html; el.innerHTML = html; } };
         days.hidden = !grid || wait;
         if (wait || (C.error && !all.length)) {
+            svpOne('.svp-c-else', v).hidden = true;
             svpCRows(rows, []);
             return put(say, wait ? window.svpCSkel() : `<div class="svp-say"><b>Your posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-c="again">Try again</button></div>`);
         }
+        // Posts that wait for them in another month (180): one line, and a tap goes to the first of them.
+        const far = svpOne('.svp-c-else', v), w = _calWaitingElsewhere(x => x.startsWith(month));
+        far.hidden = !w;
+        if (w) { far.dataset.day = w.iso; put(far, `<span>${svpEsc(w.text)}</span>${svpIcon('right', 20)}`); }
         const feed = all.filter(p => !svTrialOffCalendar(p)), here = feed.filter(p => svpDay(p).startsWith(month)).sort(svpCByDay), plans = _calPhRows().filter(r => String(r.scheduled_date || '').startsWith(month));
         const post = p => ['p' + p.id, svpCRow(p), p], plan = r => ['r' + r.id, svpCPlan(r)], head = (k, words, text) => [k, `<div class="svp-c-head"><h2>${words}</h2>${text ? `<p>${text}</p>` : ''}</div>`];
         const on = (day, list) => list.map(p => [svpDay(p), post(p)]).concat(plans.filter(r => !day || String(r.scheduled_date).slice(0, 10) === day).map(r => [String(r.scheduled_date).slice(0, 10), plan(r)])).sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
@@ -649,7 +654,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpView('calendar', {
             make(v) {
                 _svpC.root = v;
-                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden><header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
+                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden><header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><button type="button" class="svp-c-else" data-c="else" hidden></button><div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
                 document.documentElement.classList.add('svp-client');
                 svpCSlide(v);
             },
@@ -708,6 +713,11 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             if (a === 'prev' || a === 'next') svpCTo(svpCShift(a === 'next' ? 1 : -1));
             else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id);
             else if (a === 'day') { _svpC.day = b.dataset.day; svpCPaint(); }
+            else if (a === 'else') {      // to the month where posts wait, on the first of them
+                const at = b.dataset.day;
+                svpCMonth(at.slice(0, 7) + '-01'); _svpC.day = at; svpCTop(); svpCPaint();
+                svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => svpDay(svpPost(x.dataset.id)) === at)?.scrollIntoView({ block: 'center' });
+            }
             else if (a === 'again') { svpAll('.svp-stale', _svpC.root).forEach(x => { x.hidden = true; }); loadCalendarPosts({ background: !!calState.posts.length, skipCache: true }); svpCPaint(); }
         });
     }

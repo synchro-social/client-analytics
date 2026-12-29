@@ -289,6 +289,19 @@ async function onPhone(browser, origin) {
   await t.ctx.close();
 }
 
+// A post waiting for them in another month or week is said on the one shown, and a press goes there (180).
+async function elsewhere(browser, origin, view) {
+  const far = iso(new Date(new Date().getFullYear(), new Date().getMonth() + 2, 15));
+  const t = await visit(browser, origin, view, { state: { cards: cards().concat(card('w_far', 6, 'Waits in two months', ['Client Approval', 'Client Approval', 'Client Approval'], { scheduled_date: far })), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } }), at = view + ': ';
+  const line = t.page.locator('#calBody .cal-elsewhere');
+  expect(/^1 more post is waiting for you in [A-Z][a-z]+( \d{4})?/.test(await line.innerText()), at + 'a post waiting in another month is named');
+  await line.click();
+  await t.page.waitForSelector('#calBody [data-preview-post="w_far"]');
+  expect(!/two months/.test(await line.innerText()) && /waiting for you in/.test(await line.innerText()), at + 'a press goes to it, and the line now counts the ones left behind');
+  expect(!t.errors.length, at + 'no page errors (' + t.errors.join(' | ') + ')');
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -297,6 +310,7 @@ async function onPhone(browser, origin) {
     await Promise.all([review(browser, origin, 'month'), review(browser, origin, 'week')]);
     await Promise.all([notTheirs(browser, origin), finishedOnly(browser, origin), onPhone(browser, origin)]);
     await Promise.all([onlyWhatIsTheirs(browser, origin), trialWaits(browser, origin)]);
+    await Promise.all([elsewhere(browser, origin, 'month'), elsewhere(browser, origin, 'week')]);
     await Promise.all([1440, 1024, 768].map(width => around(browser, origin, width)));
     await Promise.all(['closed', 'other tab', 'refreshed'].map(how => kept(browser, origin, how)));
   } finally {
