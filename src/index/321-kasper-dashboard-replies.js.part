@@ -2046,10 +2046,17 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true"><div class="cal-import-head"><button class="cal-import-x" type="button" onclick="_ccCloseModal()">×</button><h3>${_ccEsc(clientName)} credentials</h3><p>View, copy, and update this client's account access.</p></div><div class="cal-import-body" id="ccModalBody"></div><div class="cal-import-foot"><button class="cal-import-btn-primary" type="button" onclick="_ccOpenEdit('', 'modal')">Add credential</button></div></div>`;
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) _ccCloseModal(); };
         _ccPaintModal(); _ccLoadModal(false); _ccRevEnsureSubscribed('modal');
+        // Escape closes the list, like every other window. The add and history boxes on top of it, and a question
+        // being asked, keep it open. The click beside it is the overlay's own, above.
+        svLayerOverlay('client-creds', '#ccOverlay', '#ccOverlay .cal-import-modal', _ccCloseModal, {
+            outside: false,
+            escape: () => !!document.querySelector('.cc-sensitive-overlay.open:not(#ccOverlay), #confirmOverlay.active'),
+        });
     }
 
     function _ccCloseModal() {
         const ov = document.getElementById('ccOverlay'); if (ov) ov.remove();
+        svLayerRelease('client-creds', { focus: true });
         _ccState.modal.open = false; _ccRevTeardown('modal');
         _ccState.modal.seq = (_ccState.modal.seq || 0) + 1; _ccState.modal.loading = false;
     }

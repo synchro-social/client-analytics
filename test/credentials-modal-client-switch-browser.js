@@ -103,6 +103,17 @@ const row = (id, client, slug, password) => ({ id, client_slug: slug, client_nam
     await page.waitForTimeout(300);
     await page.evaluate(() => _ccCloseModal());
 
+    // Escape closes the list, and only the box on top stays in the way of it.
+    await page.evaluate(b => { _ccOpenModalNow(b); }, B);
+    await page.waitForFunction(() => (_ccState.modal.credentials || []).length === 1);
+    await page.evaluate(() => _ccOpenEdit('cred_b1', 'modal'));
+    await page.keyboard.press('Escape');
+    ok(await page.evaluate(() => !!document.getElementById('ccOverlay')), 'Escape with the edit box open leaves the list');
+    await page.click('#ccEditCancel');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('ccOverlay'), null, { timeout: 3000 });
+    ok(true, 'Escape closes the list');
+
     // 2. The Kasper store holds an older copy of B's row; the dialog holds the fresh one.
     upserts.length = 0;
     await page.evaluate(([b, slug]) => {
