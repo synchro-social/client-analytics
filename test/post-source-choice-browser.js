@@ -111,7 +111,7 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       const { context, page, errors } = await newPage(browser);
       await openTikTok(page, base, []);
       await page.waitForSelector('#tkSrcEmpty');
-      assert.equal((await page.textContent('#tkSrcEmpty')).trim(), 'No Approved or Scheduled cards from today on. Choose From files to drop the file instead.'); checks++;
+      assert.equal((await page.textContent('#tkSrcEmpty')).trim(), 'No Approved, Scheduled or Posted cards. Choose From files to drop the file instead.'); checks++;
       ok(!errors.length, 'no cards: no page errors');
       await context.close();
     }
