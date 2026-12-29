@@ -26,6 +26,9 @@
  *      Kasper reads "With the team: Alfred looks at", the SMM's Approve goes to Alfred or past him. Off: as before.
  *  17. The wide page has every part's buttons on screen: two parts approved one right after the other both count, a double
  *      click counts once, and Approve all is there only on a version whose parts are all its own.
+ *  20. One change for All versions: who gets it is named before it goes, each version is asked once (a double click, a
+ *      reload half way), an approved or dropped one is left alone, a shared thumbnail is asked where it belongs, and the
+ *      versions that did not take it are named in one message.
  * No page errors, nothing scrolls sideways. TRIAL_TABS_ENGINE=webkit runs it in WebKit.
  */
 const path = require('node:path');
@@ -591,6 +594,111 @@ const T0 = '2026-12-20T10:00:00.000Z';
       for (let i = 0; i < 60 && card().video_status !== 'For SMM Approval'; i++) await sleep(100);
       ok(card().video_status === 'For SMM Approval' && !T.calls.length, what + ': Approve sends the card to the SMM and answers no version (' + card().video_status + ', ' + T.calls.length + ')');
       await done(t, what);
+    }
+    /* ---- 20: one change for all versions ---- */
+    const pick = (page, k) => press(page, '[data-trv-for="' + k + '"]');
+    const forRow = page => inStage(page, r => { const c = r.querySelector('#compose'), b = [...r.querySelectorAll('[data-trv-for]')]; return { opts: b.map(x => x.textContent.trim() + (x.getAttribute('aria-pressed') === 'true' ? ' (on)' : '')).join(', '), says: c ? (c.querySelector('.why') || {}).textContent || '' : '', text: (r.querySelector('#ta') || {}).value || '' }; });
+    const openBox = async (t, words, sel) => { await press(t.page, sel || '[data-trk-chg], [data-chg="video"], [data-chg]'); await sleep(350); await press(t.page, '#ta'); await t.page.keyboard.type(words); };
+    const settled = (t, n) => until(t.page, x => x.kept === 0 && t.T.of('answer').length >= n, 20000);
+    const approved = l => version(l, DONE(), DONE(), DONE());
+    for (const width of [1440, 390]) {
+      const gone = Object.assign(waiting('E'), { status: 'dropped' });
+      const t = await kasper([waiting('A'), waiting('B'), version('C', V.emptyPart(), V.emptyPart(), V.emptyPart()), approved('D'), gone], { width }), { page, T } = t, at_ = width + ': ';
+      T.delay = 400;
+      await openBox(t, 'Cut the first three seconds');
+      let f = await forRow(page);
+      ok(f.opts === 'Version A (on), All versions' && !/Goes to/.test(f.says), at_ + 'the box is for the version on screen until he says otherwise (' + JSON.stringify(f) + ')');
+      await pick(page, 'all'); await sleep(250);
+      f = await forRow(page);
+      ok(f.opts === 'Version A, All versions (on)' && f.says === 'Goes to Versions A, B and C. Version D stays approved' && f.text === 'Cut the first three seconds', at_ + 'All versions says who gets it and who does not, and keeps his words (' + JSON.stringify(f) + ')');
+      if (width === 1440) {
+        await sleep(300); await t.go(); await until(page, s => !!s.on, 20000); await sleep(900);
+        f = await forRow(page);
+        ok(/All versions \(on\)/.test(f.opts) && f.text === 'Cut the first three seconds', 'after a refresh the words are back, still for all versions (' + JSON.stringify(f) + ')');
+      }
+      await press(page, '#sendBtn', { clickCount: 2, delay: 20 });
+      const s = await until(page, x => /Versions A, B and C: Cut the first/.test(x.chat), 1500);
+      ok(!s.late, at_ + 'it shows at once, as one message (' + s.chat.slice(-160) + ')');
+      await settled(t, 3); await sleep(300);
+      ok(T.of('answer').map(b => b.letter + b.part[0] + b.kind[0]).join() === 'Avc,Bvc,Cvc' && new Set(T.of('answer').map(b => b.request_id)).size === 3, at_ + 'a double click asks it once on each version (' + T.of('answer').map(b => b.letter + ' ' + b.kind).join() + ')');
+      ok(['A', 'B', 'C'].every(l => T.words(l).startsWith('Tweaks Needed')) && T.words('D') === 'Approved, Approved, Approved' && T.words('E') === 'dropped', at_ + 'the approved and the dropped version are left alone (' + 'ABCDE'.split('').map(T.words).join(' | ') + ')');
+      ok(notes(t).sort().join('|') === ['A', 'B', 'C'].map(l => 'Version ' + l + ': Cut the first three seconds').join('|'), at_ + 'his words are on the card once under each version (' + notes(t).join('|') + ')');
+      const chat = (await look(page)).chat;
+      ok((chat.match(/Cut the first three seconds/g) || []).length === 1, at_ + 'and still one message once saved (' + chat.slice(-200) + ')');
+      await done(t, at_ + 'all versions');
+    }
+    {
+      // Just one version still works, and the next box starts from one version again.
+      const t = await kasper([waiting('A'), waiting('B'), waiting('C')], { width: 1440 }), { page, T } = t;
+      await openBox(t, 'Only here'); await pick(page, 'all'); await sleep(150); await pick(page, 'one'); await sleep(150);
+      await press(page, '#sendBtn'); await settled(t, 1); await sleep(400);
+      ok(T.of('answer').map(b => b.letter).join() === 'A' && notes(t).join() === 'Version A: Only here' && !/Tweaks/.test(T.words('B') + T.words('C')), 'back to one version: only that one is asked (' + T.of('answer').map(b => b.letter).join() + ')');
+      await press(page, '[data-trk-go="B"], [data-trv-go="B"]'); await until(page, s => s.on === 'B', 3000);
+      await openBox(t, 'x');
+      ok(/^Version B \(on\), All versions$/.test((await forRow(page)).opts), 'a new box starts on its own version (' + (await forRow(page)).opts + ')');
+      await done(t, 'one version');
+    }
+    {
+      // B follows Version A's thumbnail, C has its own: the shared one is asked once, on A.
+      const b = Object.assign(waiting('B'), { thumbnail_url: null, parts: { video: KASPER(), thumbnail: V.emptyPart(), caption: KASPER() } });
+      const t = await kasper([waiting('A'), b, waiting('C')], { width: 1440 }), { page, T } = t;
+      await openBox(t, 'Bigger title', '[data-chg="graphic"], [data-chg="thumbnail"]');
+      let f = await forRow(page);
+      ok(f.opts === 'Versions A and B (on), All versions', 'the box on a shared thumbnail names both versions (' + JSON.stringify(f) + ')');
+      await pick(page, 'all'); await sleep(200); f = await forRow(page);
+      ok(f.says === 'Goes to Versions A, B and C', 'and all versions names every one that shows it (' + f.says + ')');
+      await press(page, '#sendBtn'); await settled(t, 2); await sleep(300);
+      ok(T.of('answer').map(x => x.letter + ' ' + x.part).join() === 'A thumbnail,C thumbnail' && notes(t).sort().join('|') === 'Version A, thumbnail: Bigger title|Version C, thumbnail: Bigger title', 'a shared thumbnail is asked once, where it belongs (' + T.of('answer').map(x => x.letter + ' ' + x.part).join() + ' / ' + notes(t).join('|') + ')');
+      await done(t, 'shared thumbnail, all versions');
+    }
+    {
+      // Everything follows Version A: there is no choice to make.
+      const b = Object.assign(waiting('B'), { thumbnail_url: null, parts: { video: KASPER(), thumbnail: V.emptyPart(), caption: KASPER() } });
+      const t = await kasper([waiting('A'), b], { width: 1440 });
+      await openBox(t, 'x', '[data-chg="graphic"], [data-chg="thumbnail"]');
+      ok((await forRow(t.page)).opts === '', 'one thumbnail for every version: no choice');
+      await done(t, 'one thumbnail');
+    }
+    {
+      // B is dropped by somebody else as it goes out: A and C have it, and he is told about B alone.
+      const t = await kasper([waiting('A'), waiting('B'), waiting('C')], { width: 1440 }), { page, T } = t;
+      await openBox(t, 'Louder music'); await pick(page, 'all'); await sleep(150);
+      T.moved = () => { T.rows.find(v => v.letter === 'B').status = 'dropped'; };
+      await press(page, '#sendBtn');
+      const s = await until(page, x => /was not marked/.test(x.toast), 8000);
+      ok(/Version B was not marked as changed/.test(s.toast) && !/Version(s)? [AC]/.test(s.toast), 'one version that did not take it is named, once (' + s.toast + ')');
+      await until(page, x => x.kept === 0, 12000);
+      ok(T.words('A').startsWith('Tweaks') && T.words('C').startsWith('Tweaks') && T.words('B') === 'dropped', 'the others have it (' + 'ABC'.split('').map(T.words).join(' | ') + ')');
+      await done(t, 'one version moved');
+    }
+    {
+      // Two versions are refused for good (the server's own no): the third still goes, and he is told once, by name.
+      const t = await kasper([waiting('A'), waiting('B'), waiting('C')], { width: 1440 }), { page, T } = t;
+      await t.ctx.route('**/functions/v1/trial-reels', async route => {
+        const b = JSON.parse(route.request().postData() || '{}');
+        if (b.action === 'answer' && ['A', 'B'].includes(b.letter)) return route.fulfill({ status: 400, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'note_too_long' }) });
+        return route.fallback();
+      });
+      await openBox(t, 'Softer colours'); await pick(page, 'all'); await sleep(150); await press(page, '#sendBtn');
+      const s = await until(page, x => /marked as changed/.test(x.toast), 8000);
+      ok(/Versions A and B were not marked as changed/.test(s.toast) && !/ \/ .*marked/.test(s.toast), 'two refused versions are named in one message (' + s.toast + ')');
+      await until(page, x => x.kept === 0, 12000);
+      ok(T.words('C').startsWith('Tweaks') && !/Tweaks/.test(T.words('A') + T.words('B')), 'and the third has it (' + 'ABC'.split('').map(T.words).join(' | ') + ')');
+      await done(t, 'two versions refused');
+    }
+    {
+      // The page is reloaded after the first version's answer, with the second one's lost on the line.
+      const t = await kasper([waiting('A'), waiting('B'), waiting('C')], { width: 1440 }), { page, T } = t;
+      await openBox(t, 'Tighter ending'); await pick(page, 'all'); await sleep(150);
+      T.delay = 700; await press(page, '#sendBtn');
+      for (let i = 0; i < 60 && T.of('answer').length < 2; i++) await sleep(50);
+      await t.go(); await until(page, s => !!s.on, 20000);
+      T.delay = 0;
+      await until(page, x => x.kept === 0 && ['A', 'B', 'C'].every(l => T.words(l).startsWith('Tweaks')), 45000); await sleep(500);
+      const revs = T.rows.map(v => v.parts.video.rev);
+      ok(['A', 'B', 'C'].every(l => T.words(l).startsWith('Tweaks')) && new Set(revs).size === 1, 'a reload half way: every version is asked, each once (' + revs.join() + ')');
+      ok(notes(t).sort().join('|') === ['A', 'B', 'C'].map(l => 'Version ' + l + ': Tighter ending').join('|'), 'and his words are there once each (' + notes(t).join('|') + ')');
+      await done(t, 'all versions, reloaded');
     }
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + (failures.length + passed) + ' checks failed'); process.exit(1); }

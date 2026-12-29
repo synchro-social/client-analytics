@@ -21,7 +21,7 @@ import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-calendar-legacy-outbox.js';
 import { _calCrqClientWords, _calCrqHeld, _calCrqOwn, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _crqHeldNotes } from './185-client-review-queue.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calFmtCommentTime, _calHasMedia, _calMintCommentId, _calNoteAuthorName, _calShowUrgent, _kasperCompReviewable, _kasperPanelComps, _noteOutboxFor, _noteOutboxPut, _noteOutboxSend } from './190-calendar-approval-comments.js';
-import { _trvTook, svTrialReviewShow, svTrialReviewNear, svTrialReviewOneView, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen } from './194-review-trial-versions.js';
+import { _trvTook, svTrialReviewShow, svTrialReviewNear, svTrialReviewOneView, svTrialReviewScheduledV2, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, TRV_CSS, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles, svTrialReviewAllOf, svTrialReviewAllPickHtml, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewIsPartByPart, svTrialReviewIsV2, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialReviewOnAnswer, svTrialReviewVideoState, svTrialV2ChangeOpen } from './194-review-trial-versions.js';
 import { svTrialClientCanReopen, svTrialClientChange, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -1722,7 +1722,7 @@ ${RS_CORNERS}
     }
 
     /* ---------- state ---------- */
-    function _rsBlankNote() { return { text: '', part: null, where: 'chat', vis: 'team', aat: false, was: '', trialLetter: '', trialPart: '' }; }
+    function _rsBlankNote() { return { text: '', part: null, where: 'chat', vis: 'team', aat: false, was: '', trialLetter: '', trialPart: '', trialAll: false }; }
     // Step 8 (16.2): "Needs the client's OK again" ticked for this card's send-back (kept by card, beside the note).
     function _rsNcOn(m) { return !!(m && R.S && R.S.ncFor && R.S.ncFor[m.id]); }
     /* The client link is often the first page in the tab's history, so Back leaves SyncView: words typed in the change
@@ -1868,7 +1868,7 @@ ${RS_CORNERS}
             let stale = false;
             Object.keys(raw).forEach(id => {
                 const d = raw[id];
-                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box), fa: d.fa >= 0 ? Number(d.fa) : undefined, fw: typeof d.fw === 'boolean' ? d.fw : undefined };
+                if (d && typeof d.text === 'string' && d.text.trim() && now - Number(d.at || 0) < RS_DRAFT_TTL_MS) out[id] = { text: d.text, part: d.part || null, vis: d.vis === 'client' ? 'client' : 'team', was: ['wait', 'ok', 'chg', 'tweak'].indexOf(d.was) >= 0 ? d.was : '', aat: !!d.aat, at: Number(d.at), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), ta: d.ta === true, box: _rsWs(d.box), fa: d.fa >= 0 ? Number(d.fa) : undefined, fw: typeof d.fw === 'boolean' ? d.fw : undefined };
                 else stale = true;
             });
             // Words past their 7 days are removed from storage, not just left out of the answer.
@@ -1896,7 +1896,7 @@ ${RS_CORNERS}
         if (!_rsDraftStoreKey() || !pid) return;
         const all = _rsStoreRead();
         R.S.draftMine[pid] = d.text;
-        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box), fa: d.fa, fw: d.fw };
+        all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), ta: d.ta === true, box: _rsWs(d.box), fa: d.fa, fw: d.fw };
         _rsStoreWrite(all);
     }
     function _rsDraftDrop(pid) {
@@ -1930,7 +1930,7 @@ ${RS_CORNERS}
     function _rsPersistCur() {
         const S = R.S;
         if (!S || !S.curId || !_rsDraftStoreKey()) return;
-        if (String(S.note.text || '').trim()) _rsDraftPut(S.curId, { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: S.note.re, tl: S.note.part ? S.note.trialLetter : '', tp: S.note.part ? S.note.trialPart : '', box: S.note.where, fa: S.note.fnAt, fw: S.note.fnAll });
+        if (String(S.note.text || '').trim()) _rsDraftPut(S.curId, { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: S.note.re, tl: S.note.part ? S.note.trialLetter : '', tp: S.note.part ? S.note.trialPart : '', ta: !!S.note.part && S.note.trialAll, box: S.note.where, fa: S.note.fnAt, fw: S.note.fnAll });
         else _rsDraftDrop(S.curId);
     }
     /* Once the list has loaded: kept words come back from storage (once), and words for a post that is no longer on
@@ -5151,6 +5151,10 @@ ${RS_CORNERS}
         const { part, trialPart, aat } = R.S.note;
         return part === 'video' && trialPart && !aat && svTrialReviewFieldsOn(m) ? svTrialReviewPartComp(trialPart) : part;
     }
+    // Kasper's change on a trial card: who gets it when it is for all versions (194), null when that is not a choice here.
+    function _rsAllOf(m, k, nt) {
+        return k && !nt.aat && !nt.kit && _rsTrialOwn(m, k) ? svTrialReviewAllOf(m, R.mode, (k === 'video' && nt.trialPart) || k, nt.trialLetter) : null;
+    }
     function _rsComposer(m) {
         const S = R.S, nt = S.note, k = nt.part, chg = !!k, about = _rsChgPart(m), n = chg ? _rsLname(about) : '', typed = !!nt.text.trim();
         if (nt.kit) return _rsKitComposer(m, nt.kit);
@@ -5169,16 +5173,18 @@ ${RS_CORNERS}
             : R.mode === 'smm' ? (nt.vis === 'client' ? 'Leave a note the client will see too' : 'Leave a note for the team')
             : R.mode === 'kasper' ? (active || window.__svPartBoard ? 'Message the team' : 'Message the editor') : 'Message your team';
         const tpart = chg && R.mode !== 'client' && m.trial && !m.trial.winner ? svTrialReviewPartOf(m, R.mode, nt.trialPart || k, nt.trialLetter) : null;
-        const why = tpart && !nt.aat ? (tpart.shared.length ? 'The editor will change it for Versions ' + _re(tpart.shared.slice(0, -1).join(', ') + ' and ' + tpart.shared.slice(-1)) : tpart.st === 'ok' ? 'This takes back the approval' : 'The editor will change it')
+        const all = _rsAllOf(m, k, nt), toAll = !!all && nt.trialAll;
+        const why = toAll ? all.says : tpart && !nt.aat ? (tpart.shared.length ? 'The editor will change it for Versions ' + _re(tpart.shared.slice(0, -1).join(', ') + ' and ' + tpart.shared.slice(-1)) : tpart.st === 'ok' ? 'This takes back the approval' : 'The editor will change it')
             : nt.aat ? 'Approved once the editor fixes it' : reopenNote ? 'Your team will reopen it' : x && x.st === 'ok' ? 'This takes back the approval' : R.mode === 'client' ? 'Your team will edit it' : 'The editor will change it';
         const chip = chg ? '<span class="tochip">' + _rsDot(about) + (nt.where === 'chat' ? 'Change to: ' + RS_PART[about] + '<button class="x" type="button" id="chipX" aria-label="Make it a plain note" data-tip="Make it a plain note">' + RI.x + '</button>' : (nt.aat ? 'Approve the ' + n + ' after tweaks' : 'Change to the ' + n)) + '</span>' : '';
         // V4: a trial card's change on a version picks its part (Video, Thumbnail, Caption) under the chip (194).
-        const tparts = chg && k === 'video' && !nt.aat && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart) : '';
+        const tparts = chg && k === 'video' && !nt.aat && !reopenNote ? svTrialReviewPartPickHtml(m, R.mode, nt.trialLetter, nt.trialPart, all && svTrialReviewAllPickHtml(all, toAll))
+            : all ? '<div class="trv-parts">' + svTrialReviewAllPickHtml(all, toAll) + '</div>' : '';
         // Step 8 (16.2): a staff send-back on a Scheduled v2 trial card asks whether the client must approve again (off:
         // the team's fix ends at Approved; on: it ends at the client, who then sees Approve on that version only).
         const ncBox = chg && R.mode !== 'client' && m.trial && svTrialReviewScheduledV2(m)
             ? '<label class="nc-row"><input type="checkbox" id="ncBox"' + (_rsNcOn(m) ? ' checked' : '') + '> Needs the client\'s OK again</label>' : '';
-        const top = chg ? '<div class="cmp-top">' + (scope ? _rsScopeHtml(scope, false) : chip) + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + (cpst || (scope ? '' : '<span class="why">' + why + '</span>')) + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
+        const top = chg ? '<div class="cmp-top">' + (scope ? _rsScopeHtml(scope, false) : chip) + (R.cp ? '<span class="cp-stw" id="cpSt">' : '') + ((!toAll && cpst) || (scope && !toAll ? '' : '<span class="why">' + why + '</span>')) + (R.cp ? '</span>' : '') + '</div>' + tparts + ncBox : '';
         const seg = R.mode === 'smm' ? (chg
             ? '<div class="seg" role="group" aria-label="Who can see the change request"><button type="button" class="on" aria-pressed="true" disabled>' + RI.lock + 'Team only</button><button type="button" disabled data-tip="Change requests always stay with the team">' + RI.eye + 'Client can see</button></div>'
             : '<div class="seg" role="group" aria-label="Who can see the note"><button type="button" data-vis="team" class="' + (nt.vis === 'team' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'team') + '">' + RI.lock + 'Team only</button><button type="button" data-vis="client" class="' + (nt.vis === 'client' ? 'on' : '') + '" aria-pressed="' + (nt.vis === 'client') + '">' + RI.eye + 'Client can see</button></div>') : '';
@@ -5576,8 +5582,24 @@ ${RS_CORNERS}
         roots.forEach(r => { out.push(r); (kids.get(r.id) || []).forEach(k => out.push(Object.assign(k, { inChg: !!r.change, rootAud: r.aud }))); });
         return out;
     }
+    /* Kasper's change for all versions is a note under each version's name (194). To him it was one: his own notes that
+       say the same on several versions, sent together, show as one, "Versions A, B and C: ...", until one of them goes its
+       own way (a reply, done, not sent). */
+    function _rsOneAsk(list) {
+        if (R.mode !== 'kasper') return list;
+        const out = [];
+        list.forEach((t, i) => {
+            const x = t.you && t.change && !t.rep && !t.failed && !t.rx && !(list[i + 1] || {}).rep ? /^Version ([A-G])((?:, (?:thumbnail|caption))?: [^]*)$/.exec(t.text) : null, was = out[out.length - 1];
+            if (x && was && was.asks && was.words === x[2] && !was.asks.includes(x[1]) && was.part === t.part && was.done === t.done && was.past === t.past && Math.abs(Date.parse(t.at) - Date.parse(was.at)) < 120000) {
+                was.asks = was.asks.concat(x[1]).sort();
+                was.sending = was.sending || t.sending; was.spin = was.spin || t.spin;
+                was.text = 'Versions ' + was.asks.slice(0, -1).join(', ') + ' and ' + was.asks[was.asks.length - 1] + was.words;
+            } else out.push(x ? Object.assign({}, t, { asks: [x[1]], words: x[2] }) : t);
+        });
+        return out;
+    }
     function _rsThreadHtml(m) {
-        const S = R.S, all = R.cp ? _rsThreaded(m.thread) : m.thread;
+        const S = R.S, all = _rsOneAsk(R.cp ? _rsThreaded(m.thread) : m.thread);
         R.cpNewFrom = R.cp && R.mode === 'client' ? _rsCpSeenFrom(m) : null;
         // older, finished notes fold away; the newest four always show
         const cut = all.length > 6 ? all.length - 4 : 0;
@@ -5752,6 +5774,7 @@ ${RS_CORNERS}
         // Kept beside the note, by card: the note is rebuilt by redraws and draft restores, the tick must survive them.
         const ncb = q('ncBox'); if (ncb) ncb.addEventListener('click', () => { const id = _rsCur() && _rsCur().id; if (id) { R.S.ncFor = R.S.ncFor || {}; R.S.ncFor[id] = ncb.checked; } });
         root.querySelectorAll('[data-trv-part]').forEach(b => b.addEventListener('click', () => { R.S.note.trialPart = b.dataset.trvPart; _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); }));
+        root.querySelectorAll('[data-trv-for]').forEach(b => b.addEventListener('click', () => { R.S.note.trialAll = b.dataset.trvFor === 'all'; _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); }));
         const nb = q('noteBtn'); if (nb) nb.addEventListener('click', () => _rsSendNote(true));
         const rx = q('reX'); if (rx) rx.addEventListener('click', () => { S.note.re = null; _rsRender({ force: true }); _rsFocusTa(); });
         root.querySelectorAll('[data-pc]').forEach(b => b.addEventListener('click', () => { const S2 = R.S; S2.note.re = null; if (S2.note.part === b.dataset.pc) _rsClearChange(true, false); else { _rsClientSetPart(b.dataset.pc); _rsPersistCur(); _rsRender({ force: true }); _rsFocusTa(); } }));
@@ -6213,7 +6236,7 @@ ${RS_CORNERS}
         const own = svTrialReviewPartComp(part), comp = m.parts.some(p => p.key === own) ? own : 'video';
         ['video', own].forEach(c => S.acted.add(m.id + '|' + c));
         S.menu = ''; S.saved = null;
-        svTrialReviewAsk(m, R.mode, comp, { letter: o.trialLetter || (vw ? vw.letter : svTrialReviewLetter(m, R.mode)), part, text, frame, needsClient: o.needsClient === true });
+        svTrialReviewAsk(m, R.mode, comp, { letter: o.trialLetter || (vw ? vw.letter : svTrialReviewLetter(m, R.mode)), part, text, frame, all: frame ? null : o.trialAll, needsClient: o.needsClient === true });
         _rsRender({ force: true });
         return comp;
     }
@@ -6415,9 +6438,9 @@ ${RS_CORNERS}
         if (st === 'sending' && cur[letter] === 'sent') return;
         if (st) cur[letter] = st; else if (cur[letter] === 'sending') delete cur[letter];
     }
-    function _rsCpQueueChange(m, k, text, where, letter, part, nc, closes) {
+    function _rsCpQueueChange(m, k, text, where, letter, part, nc, closes, all) {
         const S = R.S, key = m.id + '|' + k;
-        if (_rsTrialOwn(m, k)) { _rsTrialChange(m, k, text, { trialLetter: letter, trialPart: part, needsClient: nc }); _rsPersistCur(); return; }
+        if (_rsTrialOwn(m, k)) { _rsTrialChange(m, k, text, { trialLetter: letter, trialPart: part, trialAll: all, needsClient: nc }); _rsPersistCur(); return; }
         // A trial card's change closes the box once sent, so the next version shows its own Approve and "Not this one";
         // a small "Change sent for Video C" says it went (Trialtest, 2026-10-29: the open box's Cancel read like taking
         // the change back).
@@ -6601,7 +6624,7 @@ ${RS_CORNERS}
         if (S.note.itemKey && !S.note.text) S.note.text = _rsStaffDraft(S.note.itemKey);
         // A trial card's change is about the version on screen as the box opens (Probe bugs 10 and 10b).
         S.note.trialLetter = key === 'video' || ((key === 'graphic' || key === 'caption') && svTrialReviewPartView(cm, R.mode)) ? svTrialReviewLetter(cm, R.mode) : '';
-        S.note.trialPart = '';
+        S.note.trialPart = ''; S.note.trialAll = false;
         S.note.was = cx ? cx.st : '';
         Object.assign(S.note, { fnAt: undefined, fnAll: undefined, fnPlay: false });
         if (R.l2 && _rsTimed(cm) && _rsBarOn(cm)) S.note.where = 'chat';   // the video keeps its size, the box is beside it
@@ -6661,6 +6684,7 @@ ${RS_CORNERS}
         const closes = S.note.fnSend, picked = S.note.part, k = asNote ? null : S.note.part, where = S.note.where, aat = S.note.aat, vis = S.note.vis, was = S.note.was;
         const trialLetter = k === 'video' ? (S.note.trialLetter || svTrialReviewLetter(m, R.mode)) : (k === 'graphic' || k === 'caption') ? String(S.note.trialLetter || '') : '';
         const trialPart = k === 'video' ? String(S.note.trialPart || '') : '';
+        const trialAll = k && S.note.trialAll ? _rsAllOf(m, k, S.note) : null;
         const reply = !k && S.note.re && S.note.re.part && m.parts.some(p => p.key === S.note.re.part) ? S.note.re.part : '';
         const replyTo = reply && (R.mode === 'client' || R.cp) ? String(S.note.re.id || '') : '';
         S.saved = null;
@@ -6698,8 +6722,8 @@ ${RS_CORNERS}
         const nc = _rsNcOn(m);
         if (S.ncFor) delete S.ncFor[m.id];
         if (k) _rsCountPress(aat ? 'after' : 'request', k);
-        if (k && R.cp && !aat) { _rsCpQueueChange(m, k, t, where, trialLetter, trialPart, nc, closes); return; }
-        if (k) { _rsSendChange(m, k, t, { where, aat, trialLetter, trialPart, needsClient: nc }); return; }
+        if (k && R.cp && !aat) { _rsCpQueueChange(m, k, t, where, trialLetter, trialPart, nc, closes, trialAll); return; }
+        if (k) { _rsSendChange(m, k, t, { where, aat, trialLetter, trialPart, trialAll, needsClient: nc }); return; }
         // a plain note goes on the part it is about, else the part on stage (every note belongs to a part on a card)
         const comp = (asNote && picked && m.parts.some(p => p.key === picked)) ? picked : reply || (stepAt && m.parts.some(p => p.key === stepAt) ? stepAt : m.parts.some(p => p.key === S.step) ? S.step : (m.parts[0] || { key: 'video' }).key);
         _rsSendNoteTo(m, comp, t, vis, comp === reply ? replyTo : '');
@@ -6788,7 +6812,7 @@ ${RS_CORNERS}
     function _rsStashDraft() {
         const S = R.S;
         if (!S || !S.curId) return;
-        if (String(S.note.text || '').trim()) { S.drafts[S.curId] = { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: _rsReOk(S.note.re), at: Date.now(), tl: S.note.part ? _rsTl(S.note.trialLetter) : '', tp: S.note.part ? _rsTp(S.note.trialPart) : '', box: _rsWs(S.note.where), fa: S.note.fnAt, fw: S.note.fnAll }; _rsDraftPut(S.curId, S.drafts[S.curId]); }
+        if (String(S.note.text || '').trim()) { S.drafts[S.curId] = { text: S.note.text, part: S.note.part, vis: S.note.vis, was: S.note.was, aat: S.note.aat, re: _rsReOk(S.note.re), at: Date.now(), tl: S.note.part ? _rsTl(S.note.trialLetter) : '', tp: S.note.part ? _rsTp(S.note.trialPart) : '', ta: !!S.note.part && S.note.trialAll, box: _rsWs(S.note.where), fa: S.note.fnAt, fw: S.note.fnAll }; _rsDraftPut(S.curId, S.drafts[S.curId]); }
         else _rsDraftDrop(S.curId);
     }
     function _rsRestoreDraft(m) {
@@ -6808,7 +6832,7 @@ ${RS_CORNERS}
             if (R.mode === 'kasper') S.step = d.part;
             // The version the words were written for comes back on screen with them (194 shows it once its versions
             // are read; one that is no longer there leaves the words on the version on screen, which the box names).
-            if (d.tl) { S.note.trialLetter = d.tl; S.note.trialPart = d.tp || ''; svTrialReviewShow(m.id, d.tl); }
+            if (d.tl) { S.note.trialLetter = d.tl; S.note.trialPart = d.tp || ''; S.note.trialAll = d.ta === true; svTrialReviewShow(m.id, d.tl); }
         }
         else if (R.cp && d.re && m.parts.some(p => p.key === d.re.part)) { S.note.re = _rsReOk(d.re); S.note.where = 'chat'; }
     }
