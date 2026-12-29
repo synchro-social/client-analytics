@@ -19,6 +19,8 @@ const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.
   ok(!/spc_|words/.test(JSON.stringify(many)), 'no account id and no caption goes to the page');
   const older = row({ status: 'failed', error: 'no' }), newer = row({ created_at: '2026-12-21T10:00:00Z', status: 'posted' });
   ok(U.cardPosts([older, newer]).c1[0].status === 'posted' && U.cardPosts([newer, older]).c1[0].status === 'posted', 'a retry that went out replaces the try that failed, in any order');
+  // A card already Posted, found by name on the Post page and sent to one more network: it stays exactly as it is.
+  same(U.planScheduled(row({ status: 'posted' }), { id: 'c1', status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted', video_deliverable_id: 'v' }, { v: { status: 'posted' } }), { skip: 'nothing_approved' }, 'a posted card is not moved by one more post');
   // What Today says did not go out: the newest try per network, of cards that still stand ready.
   {
     const NOW = Date.parse('2026-12-24T12:00:00Z'), card = (over) => ({ client: 'fixture', id: 'c1', name: ' Post one ', scheduled_date: '2026-12-24', status: 'Scheduled', ...over });

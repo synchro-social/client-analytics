@@ -670,8 +670,8 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
         for (const [id, [text, full]] of Object.entries(want)) {
           const s = m.short[id];
           expect(s.text === text, `${tag}: ${id} reads "${s.text}", expected "${text}"`);
-          // The Post tab's tooltip spells out both platforms; its accessible name is the label.
-          const title = id === 'navTiktokUpload' ? 'Post to TikTok or Instagram' : full;
+          // The Post tab's tooltip says what it is for; its accessible name is the label.
+          const title = id === 'navTiktokUpload' ? 'Post to social media' : full;
           expect(s.title === title && s.aria === full, `${tag}: ${id} title/aria-label should be "${title}" / "${full}" (got "${s.title}" / "${s.aria}")`);
         }
         await context.close();

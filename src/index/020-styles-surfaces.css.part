@@ -5329,8 +5329,15 @@
         .sv-select-option:hover, .sv-select-option:focus-visible { background: var(--bg); color: var(--text-primary); }
         .sv-select-option.active { background: var(--sv-bg-f5f3ff); color: var(--sv-fg-5b21b6); }
         .sv-select-option[aria-disabled="true"] { opacity: 0.42; cursor: not-allowed; }
+        .sv-select-menu.has-find { padding-top: 0; }
+        .sv-select-find { position: sticky; top: 0; z-index: 1; padding: 6px 0; background: var(--white); }
+        .sv-select-find input { width: 100%; height: 38px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); color: var(--text-primary); font: inherit; font-size: 0.8rem; font-weight: 500; }
+        .sv-select-find input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+        @media (pointer: coarse) { .sv-select-find input { height: 44px; font-size: 16px; } }
+        .sv-select-none { padding: 10px 12px 12px; color: var(--text-secondary); font-size: 0.78rem; line-height: 1.45; }
         .sv-option-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--text-muted); }
         .sv-option-tag { flex: 0 0 auto; font-size: .7rem; font-weight: 650; padding: 2px 7px; border-radius: 5px; background: var(--trl-only-bg); color: var(--trl-only-ink); white-space: nowrap; }
+        .sv-option-tag.is-quiet { background: var(--bg); color: var(--text-secondary); }
         .sv-option-dot.wellness { background: var(--sv-bg-7c3aed); }
         .sv-option-dot.sick { background: var(--dn); }
         .sv-option-dot.floating { background: var(--sv-bg-eab308); }

@@ -1,7 +1,7 @@
 import { clientMap, showConfirm, showNotify } from './040-shared-briefs.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
-import { CAL_SUPABASE_URL, _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { CAL_SUPABASE_URL, _svDateHtml, _svSelectFindAgain, _svSelectHtml, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calIsSample, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import.js';
@@ -129,12 +129,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const idx = a.getAttribute('data-photo-idx'), act = a.getAttribute('data-action');
         let sel = null;
         try { if (typeof a.selectionStart === 'number') sel = [a.selectionStart, a.selectionEnd, a.selectionDirection]; } catch (e) { sel = null; }
+        const find = a.getAttribute('data-sv-select-find'), words = a.value;   // searching in a list: it opens again
         draw();
         if (document.activeElement && document.activeElement !== document.body && document.activeElement !== a && document.contains(document.activeElement)) return;
         let el = null;
         if (id) el = document.getElementById(id);
         else if (idx != null && act) el = col.querySelector(`[data-photo-idx="${CSS.escape(idx)}"][data-action="${CSS.escape(act)}"]`);
         if (!el || el.disabled || !col.contains(el)) return;
+        if (find) _svSelectFindAgain(find, words);
         try { el.focus({ preventScroll: true }); } catch (e) { return; }
         if (sel) { try { el.setSelectionRange(sel[0], sel[1], sel[2] || 'none'); } catch (e) { /* not a text field */ } }
     }
@@ -580,7 +582,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!tv.isTrial) return '';
         const off = igState.submitting ? 'disabled' : '';
         const label = { copying: 'Copying from Frame…', posting: 'Posting…', done: 'Sent', failed: 'Failed' };
-        const card = _igCalendarCards(igState.client).find(c => c.id === tv.cardId);
+        const card = _igCardById(igState.client, tv.cardId);
         const rows = tv.versions.map(v => {
             const went = !!(igState.trialAttempt && igState.trialAttempt.cardId === tv.cardId && igState.trialAttempt.letters[v.letter] && igState.trialAttempt.letters[v.letter].done);
             const r = went ? { state: 'done' } : (tv.res[v.letter] || {});
@@ -818,7 +820,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         }
         return { posts: r.posts || [], read: r };
     }
-    function _igCalendarCards(client) {
+    /* The cards the list offers: Approved or Scheduled, from today on. `all`: every card a search can find, also one whose
+       day is over and one already Posted (Sidney, 29 Dec 2026: marked Posted, and TikTok was forgotten), newest day first. */
+    function _igCalendarCards(client, all) {
         if (!client) return [];
         let posts = [];
         try { posts = _igCardSource(client).posts; } catch (e) { posts = []; }
@@ -826,12 +830,13 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const byManual = (a, b) => Number(a.order || 0) - Number(b.order || 0);
         const cards = posts
             .filter(p => p && p.id && !p.archived && !_calIsSample(p) && String(p.id).indexOf('p_cal_settings') !== 0)
-            .filter(p => { let st = ''; try { st = computeOverallStatus(p); } catch (e) { st = String(p.status || ''); } return st === 'Approved' || st === 'Scheduled'; })
+            .filter(p => { let st = ''; try { st = computeOverallStatus(p); } catch (e) { st = String(p.status || ''); } return st === 'Approved' || st === 'Scheduled' || (all && st === 'Posted'); })
             .map(p => {
                 const iso = String(p.scheduled_date || '').slice(0, 10);
                 return {
                     id: String(p.id), date: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '', order: p.order_index,
                     name: String(p.name || '').replace(/\s+/g, ' ').trim() || 'Untitled card',
+                    posted: all ? computeOverallStatus(p) === 'Posted' : false,
                     caption: String(p.caption || '').trim(),
                     ytTitle: String(p.youtube_title || '').replace(/\s+/g, ' ').trim(),
                     captionAlt: String(p.caption_alt || '').trim(),
@@ -841,10 +846,29 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                     thumb: (function () { try { return _calDeriveThumb(p); } catch (e) { return ''; } })(),
                 };
             })
-            .filter(c => !c.date || c.date >= today || c.id === svCardPostWanted(client));   // "Try again" on a card whose day is over
+            .filter(c => all || !c.date || c.date >= today || c.id === svCardPostWanted(client));   // "Try again" on a card whose day is over
         const dated = cards.filter(c => c.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byManual(a, b));
         const undated = cards.filter(c => !c.date).sort(byManual);
-        return dated.concat(undated).slice(0, 80).map(c => Object.assign(c, { label: c.name }));
+        return (all ? dated.reverse().concat(undated) : dated.concat(undated).slice(0, 80)).map(c => Object.assign(c, { label: c.name }));
+    }
+    const _igCardById = (client, id) => (id ? _igCalendarCards(client, true).find(c => c.id === id) : undefined);
+    // One card as a row of the list: its name and day, and Posted when it already is.
+    function _igCardItem(client, x) {
+        const phone = globalThis.svPhoneNew?.();
+        const day = !x.date ? '' : phone ? ', ' + new Date(x.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') : ' · ' + x.date;
+        return { value: x.id, label: x.label + day, tag: x.posted ? 'Posted' : _igTrialWord(client, x.id), tagQuiet: x.posted };
+    }
+    // The search box of a card list: every word typed has to be in the card's name.
+    function _igCardSearch(client) {
+        const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), thing = globalThis.svPhoneNew?.() ? 'post' : 'card';
+        return {
+            placeholder: 'Search by name, posted ones too', none: `No ${thing} with that name is Approved, Scheduled or Posted.`,
+            empty: `Nothing Approved or Scheduled from today on. Type a name to find an older or posted ${thing}.`,
+            find: (words) => {
+                const want = plain(words).split(/\s+/).filter(Boolean);
+                return _igCalendarCards(client, true).filter(c => { const n = plain(c.name); return want.every(w => n.includes(w)); }).slice(0, 60).map(c => _igCardItem(client, c));
+            },
+        };
     }
     /* ---- From a card (both sides of the Post tab; plan row P1, part P1b, OPEN_REPAIRS 651) ----------------------
        Behind post_sources_v1 (188). The person picks one of the client's Approved or Scheduled cards
@@ -910,7 +934,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        change or Remove retires an answer still on its way (seq). onDone(card) runs once a copy is in, for the
        caller's caption and cover. */
     async function svPostSourcePick(src, opts) {
-        const card = (_igCalendarCards(opts.client) || []).find(c => c.id === opts.cardId);
+        const card = _igCardById(opts.client, opts.cardId);
         const seq = ++src.seq;
         Object.assign(src, { cardId: card ? card.id : '', cardName: card ? card.name : '', client: opts.client || '', data: null, message: '', previewUrl: '', copiedAt: 0, state: card ? 'copying' : '' });
         opts.rerender();
@@ -973,7 +997,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     // The card picker and what the copy has done so far.
     function svPostSourceCardHtml(prefix, src, client, disabled, under) {
         const cards = _igCalendarCards(client);
-        if (!cards.length) {
+        if (!cards.length && !_igCalendarCards(client, true).length) {
             let read = null;
             try { read = _igCardSource(client).read; } catch (e) { read = null; }
             if (read && read.state === 'loading') return `<div class="tk-step-note" id="${prefix}SrcLoading">${_svWait("Loading the Calendar's cards", ["64%", "48%"])}</div>`;
@@ -981,9 +1005,11 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 const again = (read.tries || 0) < SV_CARD_READ_TRIES ? 'This tries again on its own in a few seconds. ' : '';
                 return `<div class="tk-step-note" id="${prefix}SrcFailed" role="status">The Calendar's cards could not be read just now. ${again}Choose From files to drop the file instead.</div>`;
             }
-            return `<div class="tk-step-note" id="${prefix}SrcEmpty">No Approved or Scheduled cards from today on. Choose From files to drop the file instead.</div>`;
+            return `<div class="tk-step-note" id="${prefix}SrcEmpty">No Approved, Scheduled or Posted cards. Choose From files to drop the file instead.</div>`;
         }
-        const pick = _svSelectHtml(prefix + 'SrcCard', cards.map(x => ({ value: x.id, label: x.date ? x.label + (globalThis.svPhoneNew?.() ? ', ' + new Date(x.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') : ' · ' + x.date) : x.label, tag: _igTrialWord(client, x.id) })), src.cardId || '', globalThis.svPhoneNew?.() ? 'Pick a post' : 'Pick a card…', { disabled });
+        // A card found by search is not in the list, so it stands on top of it once picked.
+        const found = !cards.some(c => c.id === src.cardId) && _igCardById(client, src.cardId);
+        const pick = _svSelectHtml(prefix + 'SrcCard', (found ? [found] : []).concat(cards).map(x => _igCardItem(client, x)), src.cardId || '', globalThis.svPhoneNew?.() ? 'Pick a post' : 'Pick a card…', { disabled, search: _igCardSearch(client) });
         let body = '';
         if (src.state === 'copying') {
             body = `<div class="tk-step-note" role="status" id="${prefix}SrcStatus">Copying ${_igEsc(src.cardName)} from Frame… This takes a few seconds. Nothing is downloaded to this device.</div>`;
@@ -1026,7 +1052,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     function svPostCardFollow(state, src, platform, max) {
         const f = state.captionFill;
         if (!f || f.from || state.submitting || state.title !== f.text || !src || src.mode !== 'card' || src.client !== state.client || !svPostSourceReady(src)) return false;
-        const card = _igCalendarCards(state.client).find(c => c.id === src.cardId);
+        const card = _igCardById(state.client, src.cardId);
         const now = String(svPostSourceCaption(card, platform) || '').slice(0, max);
         if (!now || now === f.text) return false;
         Object.assign(state, { title: now, captionFill: { name: card.name, text: now } });
@@ -1077,14 +1103,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             if (src.mode === 'files' && src.state === 'copying') svPostSourceClear(src);
             ctx.onLeave();
             // Back to a card whose copy is still here, or to a file still here: its own caption again.
-            const card = src.mode === 'card' && svPostSourceReady(src) && _igCalendarCards(ctx.client).find(c => c.id === src.cardId);
+            const card = src.mode === 'card' && svPostSourceReady(src) && _igCardById(ctx.client, src.cardId);
             ctx.onDay(card || null);
             if (card) ctx.onDone(card, src.data);
             else if (src.mode === 'files') ctx.onFiles();
             ctx.rerender();
         }));
         const pick = (id) => { ctx.onLeave(); svPostSourcePick(src, { client: ctx.client, cardId: id, side: ctx.side, rerender: ctx.rerender, onDone: ctx.onDone }); };
-        const choose = (id) => { ctx.onDay(_igCalendarCards(ctx.client).find(c => c.id === id) || null); pick(id); };
+        const choose = (id) => { ctx.onDay(_igCardById(ctx.client, id) || null); pick(id); };
         svCardPostPickWanted(ctx, src, _igCalendarCards(ctx.client), choose);
         document.getElementById(prefix + 'SrcCard')?.addEventListener('change', (e) => { choose(e.target.value); });
         document.getElementById(prefix + 'SrcRetry')?.addEventListener('click', () => { pick(src.cardId); });
@@ -1232,7 +1258,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     async function _igUseCalendarCard(cardId) {
         const c = _igCover();
         if (!cardId) { if (c.source === 'calendar') _igCoverClear(true); c.cardId = ''; c.note = ''; _igRenderForm(); _igRenderPreview(); return; }
-        const card = _igCalendarCards(igState.client).find(x => x.id === cardId);
+        const card = _igCardById(igState.client, cardId);
         if (!card) return;
         c.cardId = cardId;
         // The card's caption fills the caption box, but only while that box is empty: typed text is never overwritten.
