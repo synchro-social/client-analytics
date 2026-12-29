@@ -3353,7 +3353,7 @@
         .cal-month-none { margin-left: 8px; font-size: 0.82rem; font-weight: 500; color: var(--text-secondary); }
         /* Posts waiting in another month (180 _calElsewhereHtml): one row beside the month's name, never a second one (the
            weekday names stick at this header's height). On a narrower window it says it in fewer words. */
-        .cal-month-label:has(> .cal-elsewhere) { display: flex; align-items: baseline; white-space: nowrap; }
+        @media (min-width: 768px) { .cal-month-label:has(> .cal-elsewhere) { display: flex; align-items: baseline; white-space: nowrap; } }
         @media (max-width: 1279px) { .cal-elsewhere-long { display: none; } }
         @media (min-width: 1024px) and (max-width: 1279px) {
             .cal-month-header:has(.cal-elsewhere) .cal-month-sum { min-width: 0; column-gap: 8px; }
