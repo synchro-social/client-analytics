@@ -834,3 +834,33 @@ Undo: restore the "before" versions in n8n's workflow history and publish.
 - Tested: one asked resend went out once from house@ (run 736316); an address already emailed from house@, run without `resend`, was skipped (run 736317).
 - Checked the same day, unchanged: the two automatic onboarding emails (`I6EES5l97h2fCims`, `z9Rt1Np00nfvFe6J`) still send with the house@ login.
 Undo: restore the "before" version in n8n's workflow history.
+
+## 2026-12-29, every other email goes out from house@ too (owner's yes, 29 Dec 14:30 UTC)
+
+Google stopped accepting the "Hello email" login and a booking confirmation failed (run 736449). The owner no longer wants the hello@ account used, so do not ask for it to be reconnected.
+
+In these 16 published workflows, every Gmail step moved from "Hello email" to "House gmail". In the two hiring ones the reply address also changed from hello@ to house@. Nothing else changed. Published 29 Dec, about 14:35 UTC.
+
+| Workflow | id | before | after |
+|---|---|---|---|
+| AI Sales, Post-Call Next Steps | `XM70AtHSrsCsfd3k` | `fc4dc063-583b-4ec3-a30e-0c6747edb4a7` | `197aac80-13a3-45a0-b6e8-ac9d5b845de0` |
+| AI Sales, Pre-Call Nurture | `GaYgLJy8NCPUUfw5` | `6be68c03-4aa8-456a-887e-11d00e804fd2` | `34b02e5a-4c7b-4bca-8b0c-e35228aa982b` |
+| Clients, Content Ready Notify | `II3sJbSLrptmtWLR` | `e65371dd-8e8a-4a46-b70f-3f9d5823e17c` | `f206266b-1e5a-4d55-8b10-5bd08443438c` |
+| Clients, Monthly Check-in | `alZ87zcRVKgcGVY7` | `c0e3387c-6931-4014-9179-72214f8f7d7f` | `a804f8c6-b6f4-4b16-89cd-0aa208afdfa9` |
+| Educators Sales, Pre-Call Nurture | `lU5RlPUBsmlMsFSf` | `67de0830-7d80-44ae-9574-6dd64f45a32f` | `ba61c6aa-dd0a-4bc8-8ec6-b5c78702b867` |
+| Experts page: after booking | `uoy85AtPwqjLR3A5` | `0399e746-b80a-4bc9-9c2b-b6c21f8ee505` | `0d8a077e-40cf-4cd9-9b3e-8b99fcbfb0eb` |
+| Experts page: form and follow-up | `wul7vHEPSmZqhkoC` | `96f2f09c-b7f8-4571-ba1f-417ab1a2289f` | `ea636988-88bc-43da-ad77-2d6c4ef48987` |
+| Hiring, Interview Invite Dispatch | `su5afuhg17V2xhgh` | `70ad91e5-c2b2-4ced-bc80-f62944823ca2` | `ca1a6b49-204c-42ea-924e-c4a356b0cdfd` |
+| Hiring, Practical Test Dispatch | `eiisSbHsD1OnnNdQ` | `7ac5bf41-ee0f-4580-a1cb-8fe041944247` | `609e2f19-022f-4096-af31-741568518ac9` |
+| Normal Sales, Booking Handler | `ghpbQQJizAnR6p2b` | `4f6abea8-c253-424a-ad16-c4be2f6756ba` | `7a66189a-1280-420a-bb82-fb72d3a54c12` |
+| Normal Sales, Pre-Call Nurture | `310kO3OnG1yytE2D` | `88be039d-5b59-44d0-b95d-8eece091613e` | `8ad8f078-0fc8-4406-8ceb-ec21b6e2cf03` |
+| Sales, Booking Recovery Dispatch | `nQ4vnZ8bmG3E3Lor` | `f25e3e80-423c-419b-8690-e3dad11c1bfe` | `a0454b8b-ad49-48d3-828b-1f8d152be735` |
+| Sales, Call Booked (iClosed) | `xoPqojySDriQ8Mzh` | `9c81b4a2-3898-4094-96aa-b471d3bc50bf` | `2ea6c7df-cb0f-467b-a80e-46b27630d971` |
+| Sales, Doctors Instant Booking Link | `cM3G9REliKpwicnR` | `4732fb51-dc03-4f6a-860a-01ba76d2d236` | `9b9b3966-1d3d-40ba-98e7-4734eb530296` |
+| Sales, Niche Booking Emails | `WnBHfv8AZQtvKE7D` | `206ae53f-9907-4db7-ba81-fb1dd99c1dbf` | `b65c65b8-f235-4f36-b265-0b2b8361a34a` |
+| Sales Intake, Submit | `K8eriMC5r8sudLDB` | `8fdd5eea-cd14-4ae3-9198-8a5b5ebe474e` | `11221eea-10aa-4813-ba68-f47ab7ebd018` |
+
+Checked: n8n lists no published workflow on the hello@ login any more, and the before and after versions of all 16 were compared and differ only in the login (and the hiring reply address). Not tested with a real send from each: the house@ login itself sent an email on 29 Dec (run 736462), but the first real send from each workflow is still to be seen.
+Also, Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, run by hand): before `83b32904-c70e-45e9-82df-976b9b2224bb`, after `c40b07f3-ba0c-4887-bd93-c07563274f2c` (owner's yes, 29 Dec 14:39 UTC). The step that searched the hello@ Sent folder is gone; it still skips when house@ already sent one. It can no longer see onboarding emails sent from hello@ before 26 Dec. Tested with the owner's own test addresses: an address already emailed was skipped (run 736461), a fresh one got one email (run 736462).
+Left as is, the owner's choice: the website still shows hello@ as the contact address. Two switched off workflows (`VAqlVLk8wczPq6DQ`, `kI7M7R5UTJupOsFv`) still hold the old login: change it before ever switching them on. The descriptions of the two hiring workflows still say hello@.
+Undo: restore the "before" versions in n8n's workflow history and publish (the fallback stays unpublished). That only helps if hello@ is connected again.

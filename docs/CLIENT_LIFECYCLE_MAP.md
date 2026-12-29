@@ -639,9 +639,9 @@ new-booking alerts only (§2).
 (contracts), Stripe (payment links + invoice webhook — **being replaced by
 Commas/FanBasis, §14**), Roam, Telegram, Gmail (all client
 email, sender name "Synchro Social", **sent from
-hello@synchrosocial.com** through the "Hello email" n8n credential since
-2026-07-17, **except the onboarding email, which goes out from
-house@synchrosocial.com** through "House gmail" since 2026-12-26),
+house@synchrosocial.com** through the "House gmail" n8n credential: the
+onboarding email since 2026-12-26, everything else since 2026-12-29. The
+hello@ login is no longer used to send),
 Google Drive/Docs, Sandcastles (content research), Post For Me +
 TikTok API (auto-posting), Wistia/YouTube (site videos), Meta Pixel/CAPI,
 Apify + Replicate + Gemini + Anthropic + OpenAI Whisper (metrics + AI
@@ -838,19 +838,15 @@ table are all slated to become automated/Supabase-native.
     is only for consumers matching the id string rather than reading
     `hs_is_closed_won`.
 16. **Gmail sending is a single-credential dependency** (2026-07-17): every
-    client email sends through the one **"Hello email"** n8n credential
-    (hello@synchrosocial.com). Google revokes an OAuth credential's token
-    whenever that account's password changes — this is exactly what took the
-    sales emails down for ~2 days in July (the house@ password was changed
-    while the nurture/booking/onboarding emails were still on the "House
-    gmail" credential; sends failed silently with *"credential needs to be
-    reconnected"*). **Fix in place:** all email workflows now (a) send from
-    the Hello credential and (b) have their **Error Workflow** set to
-    *SyncView — Error Alerts → DM Sidney*, so any future send failure DMs
-    Sidney on Slack within seconds instead of failing silently. If the Hello
-    password is ever changed, reconnect the "Hello email" credential in n8n
-    (Credentials → Hello email → Reconnect). Since 2026-12-26 the onboarding email is on the
-    "House gmail" credential again (owner's choice): after a house@ password change, reconnect that one too.
+    client email sends through one n8n credential, **"House gmail"**
+    (house@synchrosocial.com), since 2026-12-29. "Hello email" is retired.
+    Google revokes an OAuth credential's token whenever that account's
+    password changes — a house@ password change took the sales emails down
+    for ~2 days in July, and the hello@ login died on 2026-12-29. **Fix in
+    place:** all email workflows have their **Error Workflow** set to
+    *SyncView — Error Alerts → DM Sidney*, so a send failure DMs Sidney on
+    Slack within seconds. If the house@ password is ever changed, reconnect
+    "House gmail" in n8n (Credentials → House gmail → Reconnect).
     ⚠️ **Planned regression:** the booking-recovery emails (§2b) are due to
     move to Kasper's own mailbox. That re-splits the credential surface, so
     his credential must carry the same **Error Workflow** or a password

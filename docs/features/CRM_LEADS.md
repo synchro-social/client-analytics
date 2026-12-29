@@ -318,7 +318,7 @@ Once a workflow calls `ingest`, mark its row `logged: true` in
 1. Set the `CRM_SENDER_KEY` secret (Edge Function secrets).
 2. Every few minutes: POST `{ action: "due", dry_run: false }` with the key;
    for each `send` row fill the `needs` links, send by `channel` (email from
-   hello@ signed Kasper, texts from the toll-free number), then POST
+   house@ signed Kasper, texts from the toll-free number), then POST
    `log_send` with the result.
 3. Switch a sequence on in the Sequences tab only once its steps are approved.
 4. Mark the matching row in `crm-automations.mjs` `logged: true` once an n8n

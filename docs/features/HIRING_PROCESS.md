@@ -107,7 +107,7 @@ delivery, all of the following must remain true:
 1. A representative iClosed application-status payload has been captured and mapped privately.
 2. The additive private migration, the corrective pre-send authorization migration, and exact Edge
    Function sources have been applied/deployed and read back.
-3. The approved sender/reply-to mailbox (`hello@synchrosocial.com`) and a dedicated isolated dispatcher are confirmed.
+3. The approved sender/reply-to mailbox (`house@synchrosocial.com`) and a dedicated isolated dispatcher are confirmed.
 4. A synthetic end-to-end test proves complete/fresh source capture, state-version conflict handling,
    flag checks immediately before claim/send, provider-receipt-only invitation state, stale-dispatch
    containment, and one email/job outcome without contacting a real applicant.
@@ -147,7 +147,7 @@ Video Editor gets a third stage in between:
    email), never accepted from the browser — the same link and instructions
    go out to every Video Editor applicant. The email
    asks the applicant to upload their finished cut to a Drive folder with link
-   sharing on and reply to the email (same `hello@synchrosocial.com` mailbox
+   sharing on and reply to the email (same `house@synchrosocial.com` mailbox
    the interview invite sends from) with that link; Kasper reads that reply
    manually and records the verdict himself — there is no automated capture
    of the finished edit.
