@@ -160,7 +160,7 @@ export async function letGo(db, ref, nowMs) {
   return kept;
 }
 // `status`: only while the row still has it, so a result saved the moment a post goes out is never written over.
-async function noteOn(db, row, note, status) {
+export async function noteOn(db, row, note, status) {
   const [table, key] = row.options_json ? ["tiktok_uploads", "options_json"] : ["instagram_uploads", "options"];
   // Read again right before: a network's result may have been saved on it while the card was moving.
   const now = await db.from(table).select(key).eq("id", row.id).maybeSingle();

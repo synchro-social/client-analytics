@@ -181,7 +181,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
       const _igCoverClear = () => { igState.coverCleared = true; };
       const document = { getElementById: () => null };
       const _igDraftBack = () => {};   // the kept draft: test/words-stay-in-forms-browser.js
-      const _igRenderForm = () => {}, _igRenderPreview = () => {}, _igRenderQueue = () => {}, _igFetchQueue = () => {}, _igSchedulePoll = () => {};
+      const _igRenderForm = () => {}, _igRenderPreview = () => {}, _igRenderQueue = () => {}, _igFetchQueue = () => {}, _igSchedulePoll = () => {}, svMissedLoad = () => {};
       ${lift('_igLeaveClient')}
       ${lift('mountInstagramPanel')}
       mountInstagramPanel({});

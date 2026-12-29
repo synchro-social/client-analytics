@@ -15,7 +15,7 @@ import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
-import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFailed, svPostStillGoes } from './198-card-posts.js';
+import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMissedSchedule, svMissedWords, svNotOutWords, svPostSeen, svPostShowFailed, svPostStillGoes } from './198-card-posts.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
      * One summary page per person: what is waiting on YOU right now, pulled
@@ -704,7 +704,14 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
             _tdyPaint();
         });
     }
-    const _tdyPosts = (d, still) => ((_tdyNotOut.who && _tdyNotOut.who === tdyState.who && _tdyNotOut.list) || d.notOut || []).filter(f => !!f.still === still && (d.scope || []).includes(f.client));
+    const _tdyPosts = (d, still) => ((_tdyNotOut.who && _tdyNotOut.who === tdyState.who && _tdyNotOut.list) || d.notOut || []).filter(f => !f.missed && !!f.still === still && (d.scope || []).includes(f.client));
+    // It went out, but not to one of the client's networks (198 svMissedLoad): newest first.
+    const _tdyMissed = d => ((_tdyNotOut.who && _tdyNotOut.who === tdyState.who && _tdyNotOut.list) || d.notOut || []).filter(f => f.missed && (d.scope || []).includes(f.client)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    function _tdyMissedRow(f, d) {
+        const name = d.names[f.client] || f.client || '', title = f.name || 'Untitled post', s = svMissedWords(f), arg = _calEscAttr(JSON.stringify(String(f.client))) + ',' + _calEscAttr(JSON.stringify(String(f.key.id)));
+        const btn = (act, word, tip) => `<button type="button" class="tdy-b" aria-label="${_calEscAttr(word + ': ' + title + ', ' + name)}"${tip ? ` data-tip="${_calEscAttr(tip)}"` : ''} onclick="_tdyGoAct(event,'${act}',${arg})">${word}</button>`;
+        return `<div class="tdy-rw" data-k="m:${_calEscAttr(f.client + '|' + f.key.id)}">${_tdyAvatar(f.client, name)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(title)}</div><div class="tdy-cn">${_calEsc(name)} <span class="tdy-dp amber">Posted, but ${_calEsc(s.not)}</span></div><div class="tdy-cn">${_calEsc(s.on)}</div></div><div class="tdy-pair">${btn('missadd', 'Add ' + _calEsc(s.first))}${btn('missskip', 'Skip', 'Left out on purpose, or posted by hand')}</div></div>`;
+    }
     const _tdyFailed = d => _tdyPosts(d, false);
     // One whose hour has passed while the page was open is not going out any more: it went.
     const _tdyStill = d => _tdyPosts(d, true).filter(f => f.nets.some(n => Date.parse(n.due) > Date.now())).sort((a, b) => String(a.nets[0].due).localeCompare(String(b.nets[0].due)));
@@ -794,10 +801,11 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
         const post = p => ({ kind: 'post', p, at: p.scheduled_date || '' });
         const up = (d.upload) || {};
         const failed = _tdyFailed(d).sort((a, b) => String(b.nets[0].due || b.nets[0].made).localeCompare(String(a.nets[0].due || a.nets[0].made)));
-        const still = _tdyStill(d), past = _tdyPastList(d);
+        const still = _tdyStill(d), past = _tdyPastList(d), missed = _tdyMissed(d);
         return [
             ...(still.length ? [{ key: 'still', label: 'Still going out', rows: still.map(f => ({ kind: 'still', f })) }] : []),
             ...(failed.length ? [{ key: 'failed', label: "Didn't go out", rows: failed.map(f => ({ kind: 'failed', f })) }] : []),
+            ...(missed.length ? [{ key: 'missed', label: 'Missed a platform', rows: missed.map(f => ({ kind: 'missed', f })) }] : []),
             ...(past.length ? [{ key: 'past', label: 'Day went by', rows: past }] : []),
             { key: 'approve', label: 'To approve', rows: _tdySortByDate(d.open.filter(r => r.status === 'smm_approval').map(r => ({ kind: 'del', r, at: up[String(r.id)] || '' }))) },
             { key: 'links', label: 'Missing links', rows: _tdySortByDate(d.posts.filter(p => liveCal(p) && _calSmmMediaGap(p)).map(post)) },
@@ -834,6 +842,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
     function _tdySmmRow(x, d) {
         if (x.kind === 'past') return _tdyGoRow(x, d);
         if (x.kind === 'failed') return _tdyFailedRow(x.f, d);
+        if (x.kind === 'missed') return _tdyMissedRow(x.f, d);
         if (x.kind === 'still') return _tdyStillRow(x.f, d);
         if (x.kind === 'del') {
             const r = x.r, name = d.names[r.client_slug] || r.client_slug || '';
@@ -957,6 +966,12 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
     // The one button of a Going out row. Nothing is sent from here: the reminder and the ping each open their own box first.
     function _tdyGoAct(ev, act, client, id) {
         const d = tdyState.data, failed = d && _tdyFailedFor(d, { id, client }), still = d && _tdyStillFor(d, { id, client });
+        if (act === 'missadd' || act === 'missskip') {
+            const f = d && _tdyMissed(d).find(x => x.key.id === id && x.client === client);
+            if (f && act === 'missadd') svMissedSchedule(f, d.names[client] || client);
+            else if (f) svMissedLeave(f).then(ok => { if (ok) { _tdyNotOut.at = 0; _tdyNotOutRead(_tdyIdentity()); } });
+            return;
+        }
         const p = d && (d.posts.concat(d.past || []).find(x => x.id === id && x.client === client) || failed || still);
         if (!p) return;
         const name = d.names[client] || client;

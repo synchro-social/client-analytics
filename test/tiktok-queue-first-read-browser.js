@@ -41,7 +41,8 @@ const rows = [{ id: 'queued-fixture', client: 'Fixture account', title: 'Recover
         }
         return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(rows) });
       }
-      if (request.method() !== 'GET') throw new Error('unexpected write: ' + url);
+      const asksMissed = /\/instagram-upload$/.test(url) && /"action":"missed_networks"/.test(request.postData() || '');   // a read: which videos left out a network
+      if (request.method() !== 'GET' && !asksMissed) throw new Error('unexpected write: ' + url);
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: /\/rest\/v1\//.test(url) ? '[]' : '{}' });
     });
     await seedStaffIdentity(context, OPERATOR);

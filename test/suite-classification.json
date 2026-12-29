@@ -276,6 +276,7 @@
     "calendar-card-deep-link.js",
     "card-upload.js",
     "posts-told.js",
+    "missed-networks.js",
     "post-once.js",
     "calendar-card-write-jobs.js",
     "calendar-client-links-after-sheet.js",
@@ -1787,6 +1788,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
       "reproduce": "node test/calendar-link-box-keys-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "missed-networks-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the line about a left-out network on the Post page and on Today, and that Add and Skip work from both.",
+      "reproduce": "node test/missed-networks-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
