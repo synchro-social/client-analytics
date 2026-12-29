@@ -654,11 +654,11 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await done(t, 'shared thumbnail, all versions');
     }
     {
-      // Everything follows Version A: there is no choice to make.
+      // The thumbnail follows Version A: there is no second one to change, only the rest of the card.
       const b = Object.assign(waiting('B'), { thumbnail_url: null, parts: { video: KASPER(), thumbnail: V.emptyPart(), caption: KASPER() } });
       const t = await kasper([waiting('A'), b], { width: 1440 });
       await openBox(t, 'x', '[data-chg="graphic"], [data-chg="thumbnail"]');
-      ok((await forRow(t.page)).opts === '', 'one thumbnail for every version: no choice');
+      ok((await forRow(t.page)).opts === 'Versions A and B (on), Whole card', 'one thumbnail for every version: only the whole card is a choice (' + (await forRow(t.page)).opts + ')');
       await done(t, 'one thumbnail');
     }
     {
@@ -740,6 +740,32 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await press(page, '#sendBtn'); await settled(t, 8); await sleep(300);
       ok(T.words('A') === 'Tweaks Needed, Approved, Tweaks Needed' && !T.of('answer').some(x => x.letter === 'A' && x.part === 'thumbnail'), 'and that part is left alone (' + T.words('A') + ')');
       await done(t, 'whole card, one part approved');
+    }
+    {
+      // B shows Version A's thumbnail and caption, and A's video is approved: no other version for any part, still a whole card.
+      const b = Object.assign(waiting('B'), { thumbnail_url: null, caption: null, cta: null, parts: { video: KASPER(), thumbnail: V.emptyPart(), caption: V.emptyPart() } });
+      const t = await kasper([version('A', DONE(), KASPER(), KASPER()), b], { width: 1440 }), { page, T } = t;
+      await press(page, '[data-trk-go="B"], [data-trv-go="B"]'); await until(page, s => s.on === 'B', 3000);
+      await openBox(t, WORDS); let f = await forRow(page);
+      ok(f.opts === 'Version B (on), Whole card', 'shared parts and one approved video: the whole card is still a choice (' + JSON.stringify(f) + ')');
+      await pick(page, 'card'); await sleep(200); await press(page, '#sendBtn'); await settled(t, 3); await sleep(300);
+      ok(T.of('answer').map(x => x.letter + x.part[0]).sort().join() === 'Ac,At,Bv' && T.words('A').startsWith('Approved'), 'and sends back what is left (' + T.of('answer').map(x => x.letter + x.part[0]).join() + ')');
+      await done(t, 'whole card, shared parts');
+    }
+    {
+      // A part that had a change with its own words shows the newer words of the whole card, on every part.
+      const t = await kasper([waiting('A'), waiting('B')], { width: 390 }), { page } = t; // the phone page quotes the words beside each part
+      const banner = () => inStage(page, r => [...r.querySelectorAll('.dq')].filter(x => x.getBoundingClientRect().width > 0).map(x => x.textContent.trim()).join('|'));
+      await openBox(t, 'Old words'); await press(page, '#sendBtn'); await settled(t, 1); await sleep(400);
+      await press(page, '[data-trk-go="B"], [data-trv-go="B"]'); await until(page, s => s.on === 'B', 3000);
+      await openBox(t, WORDS); await pick(page, 'card'); await sleep(200); await press(page, '#sendBtn'); await settled(t, 7); await sleep(500);
+      for (const l of ['A', 'B']) {
+        if (!(await look(page)).on) await press(page, '[data-id="rs1"]').catch(() => {});
+        await press(page, '[data-trk-go="' + l + '"], [data-trv-go="' + l + '"]').catch(() => {}); await sleep(400);
+        const q = await banner();
+        ok(q.includes(WORDS) && !q.includes('Old words'), 'Version ' + l + ' shows the words for the whole card, not older ones (' + q + ')');
+      }
+      await done(t, 'whole card, newer words');
     }
     {
       // The page is reloaded while the answers are still going out.

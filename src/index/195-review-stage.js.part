@@ -5157,6 +5157,8 @@ ${RS_CORNERS}
     function _rsAllOf(m, k, nt) {
         return k && !nt.aat && !nt.kit && _rsTrialOwn(m, k) ? svTrialReviewAllOf(m, R.mode, (k === 'video' && nt.trialPart) || k, nt.trialLetter) : null;
     }
+    // What he picked there, as long as it is still a choice: false (this version), true (all versions) or 'card'.
+    const _rsToAll = (all, picked) => !!all && (picked === 'card' || all.many) && picked;
     function _rsComposer(m) {
         const S = R.S, nt = S.note, k = nt.part, chg = !!k, about = _rsChgPart(m), n = chg ? _rsLname(about) : '', typed = !!nt.text.trim();
         if (nt.kit) return _rsKitComposer(m, nt.kit);
@@ -5169,7 +5171,7 @@ ${RS_CORNERS}
         // An approved part on a client link cannot be reopened from the page: "Change my mind" is a note to the team.
         // A trial card's version the client approved is the exception: it reopens as a change (194).
         const reopenNote = R.mode === 'client' && x && x.st === 'ok' && !_rsReopens(m, k, nt.trialLetter);
-        const all = _rsAllOf(m, k, nt), toAll = !!all && nt.trialAll;
+        const all = _rsAllOf(m, k, nt), toAll = _rsToAll(all, nt.trialAll);
         const ph = paused ? 'Finish the edit first'
             : cpst && S.cpSent[m.id + '|' + k] ? 'Another change to the ' + n + '?'
             : toAll === 'card' ? 'What should change? A link to a video message is fine too'
@@ -6694,7 +6696,7 @@ ${RS_CORNERS}
         const closes = S.note.fnSend, picked = S.note.part, k = asNote ? null : S.note.part, where = S.note.where, aat = S.note.aat, vis = S.note.vis, was = S.note.was;
         const trialLetter = k === 'video' ? (S.note.trialLetter || svTrialReviewLetter(m, R.mode)) : (k === 'graphic' || k === 'caption') ? String(S.note.trialLetter || '') : '';
         const trialPart = k === 'video' ? String(S.note.trialPart || '') : '';
-        const trialAll = k && S.note.trialAll ? _rsAllOf(m, k, S.note) : null, whole = S.note.trialAll === 'card';
+        const allOf = k && S.note.trialAll ? _rsAllOf(m, k, S.note) : null, trialAll = _rsToAll(allOf, S.note.trialAll) ? allOf : null, whole = S.note.trialAll === 'card';
         const reply = !k && S.note.re && S.note.re.part && m.parts.some(p => p.key === S.note.re.part) ? S.note.re.part : '';
         const replyTo = reply && (R.mode === 'client' || R.cp) ? String(S.note.re.id || '') : '';
         S.saved = null;

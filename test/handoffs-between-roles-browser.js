@@ -138,7 +138,9 @@ async function samplesApprove(browser, origin) {
 }
 
 async function whoAsked(browser, origin, where) {
-  const t = await start(browser, origin, where, { video_status: 'For SMM Approval', graphic_status: 'For SMM Approval', asset_url: VIDEO, thumbnail_url: COVER });
+  // The save is answered as the live server does. Unanswered, the page takes the note back, and this passed only when it looked in time.
+  const t = await start(browser, origin, where, { video_status: 'For SMM Approval', graphic_status: 'For SMM Approval', asset_url: VIDEO, thumbnail_url: COVER },
+    { work: { id: 'v-1', card_id: 'c1', client_slug: SLUG, team: 'video', status: 'smm_approval', updated_at: CLOCK } });
   await t.page.evaluate(where => {
     if (where === 'samples') { _sxrReviewState.drafts['c1|video'] = 'Shorter intro'; sxrState.view = 'smmreview'; _sxrReviewRequestTweak('c1', 'video'); }
     else { _calReviewState.drafts['c1|video'] = 'Shorter intro'; calState.view = 'smmreview'; _calReviewRequestTweak('c1', 'video'); }
@@ -149,6 +151,7 @@ async function whoAsked(browser, origin, where) {
     return c ? { id: c.author_member_id, tweak: c.is_tweak, name: _calNoteAuthorName(c, 'Team') } : null;
   }, where);
   await until(async () => !!(await note()));
+  await sleep(1500);   // and it stays
   const n = await note();
   expect(!!n && n.tweak && n.id === SMM.id && n.name === SMM.name, 'H4 ' + where + ': the change says who asked for it (' + JSON.stringify(n) + ')');
   await t.done('H4 ' + where);

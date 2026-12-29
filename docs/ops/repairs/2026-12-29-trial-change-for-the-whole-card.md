@@ -15,3 +15,11 @@
 - **Known and left:** deleting that note does not take the changes back (a note under one version's name does). The SMM's and the
   client's review do not offer the choice; the SMM has "Set all versions to..." on the calendar card.
 - Guards: `test/trial-kasper-answers-browser.js`, case 21. No migration. Undo: revert the merge.
+
+29 Dec, after the Codex review: Whole card is now offered whenever another part can go back, also when the part on screen has no
+second version to change (shared thumbnail, or every other video approved). The words beside a part and the "Change asked" line
+now show the newest of the version's own words and the whole card's, not only the version's own.
+
+Same PR: `test/handoffs-between-roles-browser.js` H4 failed by chance, on main too. Its fake server never answered the save, so
+the page took the note back and the check passed only when it looked in time. The server now answers as the live one does, and
+the check waits to see that the note stays.
