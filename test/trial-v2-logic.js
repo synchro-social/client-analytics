@@ -747,6 +747,8 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(words(one), ['Client Approval, Approved, Approved', 'Approved, Approved, Approved'], 'asked by hand: only the part that was picked waits on the client, also after the card\'s own Trial only rule is applied');
     const shape = (vs, client) => V.readShapeV2({ versions: vs.map((x) => ({ id: x.id, letter: x.letter, status: x.status })) }, vs, { client, cardLetter: 'A', card: {}, mainLink: '' }).versions;
     eq([shape(one, true)[0].asked, shape(one, true)[0].waits.client, shape(one, true)[1].asked, shape(one, true)[1].ready], [['video'], true, undefined, false], 'asked by hand: the client\'s page is told which version and part');
+    eq([shape(one, true).map((x) => x.own), 'own' in shape(one, false)[1]], [[V.PARTS, V.PARTS], false], 'a client\'s read names the parts a version has of its own');
+    eq(shape([one[0], v('B', { parts: at() })], true)[1].own, ['video'], 'and not the ones it shares with Version A');
     const cut = Object.assign({}, one[0], { parts: V.restartPart(one[0].parts, 'video') });
     eq([V.skipClientStep([cut], '')[0].parts.video.client_needed, V.skipClientStep([cut], '')[0].parts.caption.client_needed], [true, false], 'asked by hand: after a fix the client is asked again, about that part only');
     const back = V.feedPatchV2(one, { cardLetter: 'A', trialOnly: true });
