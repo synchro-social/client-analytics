@@ -9,7 +9,7 @@ const http = require('http');
 const path = require('path');
 const zlib = require('node:zlib');
 const { chromium } = require('playwright');
-const { seedStaffIdentity } = require('../staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReadAnswer, clientsFromTable, tableLines } = require('../staff-gate-seed.js');
 
 /* FINCH_ROOT serves another checkout (the "before" pictures use a clean copy of the base branch). */
 const root = process.env.FINCH_ROOT ? path.resolve(process.env.FINCH_ROOT) : path.resolve(__dirname, '..', '..');
@@ -102,6 +102,21 @@ async function open(opts) {
     const name = u.pathname.split('/').pop();
     let body = null;
     try { body = JSON.parse(req.postData() || 'null'); } catch (e) {}
+    // The client list and the numbers: a read sent as a POST, answered from the scenario's tables (o.csv).
+    if (!isRest && name === 'analytics-read' && !(o.fn && o.fn[name])) {
+      const sheet = key => { const v = (o.csv || {})['sheet=' + key]; return typeof v === 'function' ? v() : v; };
+      const used = body && body.scope === 'extras' ? ['TopVideos'] : ['Metrics', 'Clients%20Info'];
+      if (used.some(key => sheet(key) && sheet(key).hold)) return new Promise(() => {});
+      const broken = used.map(sheet).find(v => v && typeof v === 'object');
+      if (broken) return route.fulfill(broken);
+      const clients = sheet('Clients%20Info');
+      if (!clients) return json(route, { ok: false, error: 'offline_harness' }, 403);
+      const answer = analyticsReadAnswer(body, clientsFromTable(clients));
+      const rows = key => { const [columns, ...lines] = tableLines(sheet(key)); return { columns, rows: lines }; };
+      if (body && body.scope === 'overview') answer.data.metrics = rows('Metrics');
+      if (body && body.scope === 'extras') answer.data.top_videos = rows('TopVideos');
+      return json(route, answer);
+    }
     const table = isRest ? (o.rest || {}) : (o.fn || {});
     const src = table[name];
     // Table reads (GET) and Edge Function calls with a hook are answered from

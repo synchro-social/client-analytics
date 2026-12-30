@@ -202,17 +202,22 @@ function analyticsReadAnswer(body, clients) {
 }
 // For a suite that answers every address itself and keeps its clients, with their posting accounts, as a small table
 // (a heading line, then one line per client): the same clients as this function's answer.
-function analyticsReplyFromTable(request, table, headers) {
-  const lines = String(table).trim().split(/\r?\n/).map(line => (line.match(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g) || [])
+function tableLines(table) {
+  return String(table).trim().split(/\r?\n/).map(line => (line.match(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g) || [])
     .map(cell => cell.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')));
-  const clients = lines.slice(1).map(cells => {
+}
+function clientsFromTable(table) {
+  const lines = tableLines(table);
+  return lines.slice(1).map(cells => {
     const extra = {};
     lines[0].forEach((key, i) => { if (key && key !== 'client_name') extra[key] = cells[i] || ''; });
     const name = cells[lines[0].indexOf('client_name')];
     return { slug: normalizeClient(name), name, extra };
   });
+}
+function analyticsReplyFromTable(request, table, headers) {
   return { status: 200, contentType: 'application/json', headers: headers || { 'access-control-allow-origin': '*' },
-    body: JSON.stringify(analyticsReadAnswer(request.postDataJSON(), clients)) };
+    body: JSON.stringify(analyticsReadAnswer(request.postDataJSON(), clientsFromTable(table))) };
 }
 async function answerStubKeyAnalyticsRead(target, clients) {
   await target.route('**/functions/v1/analytics-read', route => {
@@ -353,4 +358,4 @@ async function signCalendarCardWrites(target, staffKey) {
   return true;
 }
 
-module.exports = { seedStaffGate, signCalendarCardWrites, refuseStubKeyProductionWrite, answerStubKeyTrialReelsReads, markProductionWriteMocked, answerStubKeyStaffReads, STAFF_READ_FUNCTIONS, answerStubKeyAnalyticsRead, analyticsReadAnswer, analyticsReplyFromTable, isStubKeyProductionWrite, isFakeStaffKey, seedStaffIdentity, dropVerificationAfterBoot, staffGateIdentityJson, STAFF_GATE_KEY, STAFF_GATE_MEMBER };
+module.exports = { seedStaffGate, signCalendarCardWrites, refuseStubKeyProductionWrite, answerStubKeyTrialReelsReads, markProductionWriteMocked, answerStubKeyStaffReads, STAFF_READ_FUNCTIONS, answerStubKeyAnalyticsRead, analyticsReadAnswer, analyticsReplyFromTable, clientsFromTable, tableLines, isStubKeyProductionWrite, isFakeStaffKey, seedStaffIdentity, dropVerificationAfterBoot, staffGateIdentityJson, STAFF_GATE_KEY, STAFF_GATE_MEMBER };
