@@ -46,7 +46,7 @@
 **SYNCVIEW Google Sheet** (`10QQ…QqAU8`)
 - [ ] **Clients Info** → add a row (name, handles, competitors, keywords, content_description, …; **leave both Slack channel ids empty**, the finalizer writes them). → [§4](#4-clients-info-row-the-big-one)
 - [ ] **Social Media Managers** → add a row (who's their SMM). → [§5](#5-social-media-managers-row)
-- [ ] *(owner/Kasper opt-in only)* **Monthly Checkup** → add a row only after approval. → [§6j](#6j-monthly-check-in-email)
+- [ ] *(owner/Kasper opt-in only)* **Monthly check-in email** → add a row to the database list only after approval. → [§6j](#6j-monthly-check-in-email)
 
 **Filming plans source of truth**
 - [ ] Create/move the client's master filming Google Doc inside **Client Filming Plans / <client display name>** — **not** their general **Clients / <client>** folder — and **share it "Anyone with the link → Editor"**. SyncView stores the URL; it does not grant access. → [§6a](#6a-filming-plan)
@@ -887,11 +887,11 @@ New-to-Sandcastles channels are submitted automatically and finish scraping with
   distinguish valid empty from provider failure, and preserve last-good data with visible staleness.
 
 ### 6j. Monthly check-in email
-**Where:** SYNCVIEW sheet → tab **`Monthly Checkup`** — columns `client_name | email`.
+**Where:** Supabase table **`monthly_checkin_list`** (since 2026-12-30; the Sheet's `Monthly Checkup` tab is an old copy nobody reads).
 
-The n8n workflow **"Clients — Monthly Check-in"** (`alZ87zcRVKgcGVY7`) runs on the **1st of every month at 8 AM** and emails **every opted-in row of this tab** a friendly check-in from the privately configured workspace sender with the iClosed booking link. Adding the row is the only wiring — the workflow reads the tab live on each run, no n8n change needed. Do not publish workspace account addresses (F64).
+The n8n workflow **"Clients — Monthly Check-in"** (`alZ87zcRVKgcGVY7`) runs on the **1st of every month at 8 AM New York** and emails **every client the view `monthly_checkin_send_v1` returns** a friendly check-in from the privately configured workspace sender with the iClosed booking link. Adding the row is the only wiring: `insert into public.monthly_checkin_list (client_slug, wants_email) values ('<slug>', true)`; set `wants_email` to false to stop. The address comes from `client_profiles.email`, and `greet_as` holds the name to greet by when the first word of the client's name is wrong (a title, a brand). Archived, inactive and test clients drop out by themselves. The CC and Slack columns are not used yet: both switches stay off. Do not publish workspace account addresses (F64).
 
-This is never an automatic onboarding step. Add a row only after explicit approval from Sidney or Kasper; absence from this tab means no monthly check-in email.
+This is never an automatic onboarding step. Add a row only after explicit approval from Sidney or Kasper; absence from this list means no monthly check-in email.
 
 ### 6k. Review token (the "Share with client" link)
 
@@ -1012,7 +1012,7 @@ After that, new client calls and SyncView's "Send a change" button keep the fold
 
 **Locations (identifiers stay in private operator config)**
 - Primary workspace Sheet: tabs `Clients Info`, `Social Media Managers`,
-  `CaptionPrompts`, `Video Editors`, `Monthly Checkup`, and analytics data tabs. The old
+  `CaptionPrompts`, `Video Editors`, and analytics data tabs. The old `Monthly Checkup`,
   `FilmingPlans` and `Templates` tabs are historical only (not a fallback); Supabase is current truth.
 - Legacy Calendar Sheet: `Calendar_<slug>`, `Samples_<slug>`, `TikTokUploads`; optional mirror only.
 - Supabase: `filming_plans`, `calendar_posts`, `sample_reviews`, plus protected onboarding/client
@@ -1031,7 +1031,7 @@ After that, new client calls and SyncView's "Send a change" button keep the fold
 | TOP VIDEOS | `DyVPx0neUZ94R0hJ` | Daily top videos (reads handles) |
 | COMPETITOR RESEARCH / MARKET RESEARCH | `0KMfHmYqVdlr5EhG` / `FD2QUIOlobkdLOgs` | Reads competitors/keywords |
 | Weekly Slack – Top Reel | `BTxic5NSaCMtZMh6` | Posts to `slack_channel_id` |
-| Clients — Monthly Check-in | `alZ87zcRVKgcGVY7` | 1st of month 8 AM — emails every opted-in row of the **Monthly Checkup** tab |
+| Clients — Monthly Check-in | `alZ87zcRVKgcGVY7` | 1st of month 8 AM — emails every client in the database view `monthly_checkin_send_v1` |
 | Filming Plan Tabs | `5S4JyVVR2CpHEv9b` | Reads filming‑Doc month tabs |
 | Calendar / Samples Provision Missing Tabs | `gB17L9M5yYxxk6GT` / `7Pdp6qnkBzwXP3YG` | Legacy Sheet‑tab mirror |
 
