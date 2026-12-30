@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * A file of the page that the host answers "not found" for (30 Dec 2026). Four publishes in a row had it: for some
  * seconds one script of the new page was not there yet. The page read itself again once, at once, and then stayed broken.
