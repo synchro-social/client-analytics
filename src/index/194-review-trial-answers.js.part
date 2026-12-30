@@ -115,11 +115,11 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         return next;
     }
     /* Where an approval sends a part. After Kasper only the card's own version goes to the client, and not on a card that is
-       only for trials (Sidney, 8 and 21 Dec 2026). A guess for the half second until the server's own answer is in. */
-    function _trvaNextWord(card, v, job) {
+       only for trials (Sidney, 8 and 21 Dec 2026), unless the team sent that part to them by hand. A guess for the half second until the server's own answer is in. */
+    function _trvaNextWord(card, v, job, p) {
         if (job.stage === 'smm') return job.alfred ? 'Alfred Review' : 'Kasper Approval';
         if (job.stage === 'alfred') return 'Kasper Approval';
-        return job.stage === 'kasper' && v.letter === (card.card_letter || 'A') && card.trial_only !== true ? 'Client Approval' : 'Approved';
+        return job.stage === 'kasper' && ((v.letter === (card.card_letter || 'A') && card.trial_only !== true) || (v.asked || []).includes(p)) ? 'Client Approval' : 'Approved';
     }
     // One entry laid over a card. A part that moved since the press is left as it is, so nothing is shown that was not asked.
     function _trvaLay(card, job) {
@@ -140,7 +140,7 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
                 if (_trvaRev(v, p) !== asked[p] || _trvaFollows(card, v, p)) continue;
                 if (job.kind === 'change') { words[p] = TRVA_TWEAKS; revs[p] = asked[p] + 1; }
                 else if (job.kind === 'undo') { if (!_trvaPast(words[p], job.stage)) continue; words[p] = TRVA_WAIT[job.stage]; }
-                else if (TRVA_TAKES[job.stage].includes(words[p])) words[p] = _trvaNextWord(card, v, job);
+                else if (TRVA_TAKES[job.stage].includes(words[p])) words[p] = _trvaNextWord(card, v, job, p);
                 else continue;
                 mine = true;
             }
