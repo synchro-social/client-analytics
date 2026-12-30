@@ -239,7 +239,8 @@ export async function openLink(link, headers, d, trusted, timeoutMs = RANGE_TIME
     }
     if (!res.ok || !res.body) {
       await res.body?.cancel?.();
-      return `Could not download that link (${res.status}). Make sure it is shared as "anyone with the link".`;
+      const lead = res.status === 403 || res.status === 404 ? "If it came from get_upload_link, upload the file first, then try again. Otherwise make" : "Make";
+      return `Could not download that link (${res.status}). ${lead} sure it is shared as "anyone with the link".`;
     }
     return res;
   }

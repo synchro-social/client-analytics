@@ -53,3 +53,34 @@ export function pendingRecapNote(rows, clientName) {
     ? `RECAP STILL MISSING for ${clientName}: before anything else, save a short recap with vault_save (area context, sessions/YYYY-MM-DD-<who>-<topic>.md: what was asked, done, decided, open, and ## Lasting facts), then tell the person in one line.\n\n`
     : "";
 }
+
+// A recap can list lasting facts that no chat then saved: nothing else reads that section, so the answer to the save
+// repeats the lines and asks for them to be saved where the next job looks.
+export const MAX_FACT_LINES = 10;
+// Only a whole "nothing to report" line: a rule such as "Nothing may cover the logo" stays.
+const NOTHING = /^(?:-+|n\/a|(?:none|nothing|no new(?: lasting)? facts?)(?: new| lasting)?(?: facts?)?(?: about [\w'’ -]{1,40}| today| this time| to add)?)\s*(?:\([^)]*\))?[.!]?$/i;
+
+export function lastingFacts(text) {
+  const out = [];
+  let on = false;
+  for (const line of String(text == null ? "" : text).split(/\r?\n/)) {
+    const head = /^\s*#{1,6}\s+(.*)$/.exec(line);
+    if (head) { on = /^lasting facts\b/i.test(head[1].trim()); continue; }
+    const fact = on ? line.replace(/^\s*(?:[-*+]|\d+[.)])\s*/, "").trim() : "";
+    if (fact && !NOTHING.test(fact)) out.push(fact.slice(0, 300));
+  }
+  return out.slice(0, MAX_FACT_LINES);
+}
+
+// "" unless a recap was just saved for one client and its Lasting facts section says something.
+export function lastingFactsNote(tool, args, replied) {
+  const a = args && typeof args === "object" ? args : {};
+  const action = String(a.action || "").trim().toLowerCase();
+  const inner = a.args && typeof a.args === "object" ? a.args : {};
+  if (tool !== "studio_action" || !replied || !isRecapSave(action, inner) || !String(inner.client || "").trim()) return "";
+  const facts = lastingFacts(inner.text);
+  if (!facts.length) return "";
+  return `SAVE THESE NOW: a recap is not read by the next job, and it lists lasting facts:\n${facts.map((f) => `> ${f}`).join("\n")}\n`
+    + "Without asking, check each against studio_profile and client_brain and save what is missing: a look or editing rule with studio_profile_save, a fact about the client with brain_change. "
+    + "Skip what is already saved and anything meant for one video only. If a line goes against what is saved, do not overwrite it: ask the person which is right. Then say in one line what you saved.";
+}

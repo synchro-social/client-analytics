@@ -192,7 +192,7 @@ export async function trialReels(deps, args) {
   }
   if (step === "list") {
     const client = text(args.client, 81);
-    if (!client) return "Give client.";
+    if (!client) return "Give client: whose trial reels? This step lists one client at a time (review_queue shows everything waiting for review).";
     const res = await deps.list({ client, batch: args.batch == null ? null : text(args.batch, 81), video: args.video == null ? null : text(args.video, 41) });
     if (res && res.missing) return "The trial reels log is not switched on yet.";
     return res.length ? res.map(show).join("\n") : `No trial versions logged for ${client}${args.video ? " video " + args.video : ""}.`;

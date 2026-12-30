@@ -180,6 +180,9 @@ function withRecapMark(summary, isRecap) {
   return isRecap ? `${summary.slice(0, SUMMARY_MAX - RECAP_MARK.length - 1).trim()} ${RECAP_MARK}` : summary;
 }
 
+const MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)";
+const FOLDER_NAME = new RegExp(`^(?:(?:\\d{1,2}[ .-]+)?${MONTH}\\.?(?:[ ,-]+\\d{4})?|\\d{4}-\\d{2}(?:-\\d{2})?|video \\d+)$`, "i");
+
 // The row for one tool call. "who" is kept only on the team link; personal
 // links already carry the person's name in member_name.
 export function activityRow({ member, tool, args, ok, error }) {
@@ -190,7 +193,9 @@ export function activityRow({ member, tool, args, ok, error }) {
   const action = tool === "studio_action" ? cleanLine(typeof a.action === "string" ? a.action : "", 40).toLowerCase().replace(/[\s-]+/g, "_") : "";
   // plan_log: a fixed-words summary built from its own args, so the report can read it back (planlog.mjs).
   const said = action === "plan_log" && planLogSummary(inner) ? planLogSummary(inner) : cleanSummary(a.summary);
-  const client = cleanLine(a.client, 120) || cleanLine(inner.client, 120) || cleanLine(inner.client_slug, 120) || null;
+  const named = cleanLine(a.client, 120) || cleanLine(inner.client, 120) || cleanLine(inner.client_slug, 120) || null;
+  // frame_finish is told the folder's own name, which can be a month or a date: that is not a client.
+  const client = action === "frame_finish" && named && FOLDER_NAME.test(named) ? null : named;
   const guessed = said || !args || typeof args !== "object" || Array.isArray(args) ? "" : fallbackSummary(tool, action, a, inner, client);
   return {
     member_name: cleanLine(String(member ?? ""), 80),

@@ -53,6 +53,7 @@ import { vault } from "./vault.mjs";
 import { storageNote } from "./storagereport.mjs";
 import { activityTarget, logActivity as logVaultActivity } from "./vaultlog.mjs";
 import { pendingRecapNote } from "./recap.mjs";
+import { lastingFactsNote } from "./recap.mjs";
 import { asLink, LINK_SECONDS, wantsLink } from "./aslink.mjs";
 import { withScriptLinks } from "./syncexplain.mjs";
 import { alreadyReminded, nudgeFor, replyOk, savedPlaces, withNudge } from "./savenudge.mjs";
@@ -1302,7 +1303,9 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   // Automatic saving, piece 1: an answer about one client ends with a SAVE CHECK (savenudge.mjs). HF_SAVE_NUDGE=off turns it off.
   // Piece 2: a save also files a dated copy in the client's Vault (savecopy.mjs), and ends with an END OF JOB CHECK.
   try { background(copyToVault(name, rawArgs, member, passOf, text)); } catch { /* the copy must never break a call */ }
-  const body = withNudge(text, await saveCheckNote(name, rawArgs, text, member));
+  let body = withNudge(text, await saveCheckNote(name, rawArgs, text, member));
+  // A saved recap that lists lasting facts asks for them to be saved where the next job reads (recap.mjs).
+  body = withNudge(body, lastingFactsNote(name, { action: actionName(rawArgs?.action), args: actionArgs(rawArgs?.args) }, replyOk(text)));
   if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return recap + body;
   return recap + body + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
 }

@@ -262,6 +262,7 @@ const fullName = (v) => `"${clean((v.item && v.item.title) || (v.card && v.card.
 
 export async function videoCards(deps, args) {
   const a = args && typeof args === "object" ? args : {};
+  if (!clean(a.client)) return "Give client: whose video notes? Send the client's name as SyncView shows it.";
   const found = await deps.findClient(clean(a.client));
   if (!found.plan) return `Which client? ${found.choices && found.choices.length ? "Options: " + found.choices.join(", ") : "No match."}`;
   const slug = found.plan.client_slug, name = found.plan.client_name;

@@ -113,7 +113,9 @@ export async function watchVideo(d, args) {
       }
       mime = (res.headers.get("content-type") || "").split(";")[0].trim();
       if (!/^video\//.test(mime)) {
-        const ext = (new URL(link).pathname.match(/\.(mp4|mov|webm|m4v|mkv)$/i) || [])[1] || (frame ? "mp4" : "");
+        // The link can sit inside other text, so only the address itself is read for its ending.
+        const address = (String(link).match(/https?:\/\/[^\s?#]+/i) || [""])[0];
+        const ext = (address.match(/\.(mp4|mov|webm|m4v|mkv)$/i) || [])[1] || (frame ? "mp4" : "");
         if (!ext) { await res.body?.cancel?.(); return await fail(`That link is not a video (it is ${mime || "an unknown type"}). Send a link to the video file itself.`); }
         mime = ext.toLowerCase() === "mov" ? "video/quicktime" : ext.toLowerCase() === "webm" ? "video/webm" : "video/mp4";
       }
