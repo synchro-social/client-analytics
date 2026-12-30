@@ -10,7 +10,7 @@ import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit } from './185-client-review-queue.js';
 import { svRsHelpUrl } from './188-review-stage-switch.js';
-import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
+import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
@@ -85,7 +85,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         let st = own !== undefined ? (own ? own.st : 'make')
             : s === 'N/A' ? '' : s === 'Client Approval' ? (api?.waits(p, part) === false ? 'ok' : 'wait') : s === 'Tweaks Needed' ? 'chg'
             : ['Approved', 'Scheduled', 'Posted'].includes(s) ? 'ok' : _calCompLinked(p, part) ? 'make' : '';
-        if (st === 'wait' && svTrialOffCalendar(p)) st = 'ok';            // a trial of its own is never theirs to sign off
+        if (st === 'wait' && svTrialSkipsClient(p)) st = 'ok';            // a trial of its own is not theirs to sign off, unless they were asked
         if (st === 'wait' && _calCrqEntry(String(p.id), part)?.kind === 'request') st = 'chg';      // asked already, and kept until the team has it
         return st === 'wait' && _calReviewBlockReason(p, part, 'Approved') ? 'make' : st;      // sent, but there is nothing in it yet
     }
@@ -106,7 +106,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCTag(p) {
         const st = svpCParts(p).map(x => x[1]);
         if (svTrialEnded(p)) return svpTag('Trial ended', 'N/A');
-        if (svTrialOffCalendar(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
+        if (svTrialSkipsClient(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
         if (st.includes('wait')) return svpTag('Waiting for you', 'Client Approval');
         if (svpOut(p)) return svpTag('Posted', 'Posted');
         if (st.includes('chg')) return svpTag('Changes in progress', 'Tweaks Needed');

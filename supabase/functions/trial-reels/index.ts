@@ -223,7 +223,7 @@ async function readListed(supabase: SupabaseClient, rows: JsonMap[], flags: Flag
     const key = listedKey(sw.client, sw.post_id), card = cards.get(key);
     if (!card) continue;
     const on = onFor(flags, clean(sw.client, 80)), stored = versionsOf.get(key) || [], video = items.get(clean(card.video_deliverable_id, 80)), graphic = items.get(clean(card.graphic_deliverable_id, 80));
-    out.set(key, { versions: versionsSeen(stored, sw, on), card, link: clean(video?.file_url, 2048) || clean(card.asset_url, 2048),
+    out.set(key, { versions: versionsSeen(stored, sw, on, card), card, link: clean(video?.file_url, 2048) || clean(card.asset_url, 2048),
       seen: JSON.stringify([on, sw, card, video, graphic, stored.map((v) => [v.id, v.updated_at, v.bot_made]).sort()]) });
   }
   return out;
@@ -415,14 +415,16 @@ const versionsStored = (rows: Version[], sw: JsonMap | null | undefined) =>
   settleWinner(oneRowPerLetter(rows.filter((v) => LETTERS.includes(String(v.letter)))) as Version[], sw?.winner_letter) as Version[];
 /* The versions as every rule and reader sees them: only those the client is asked about ever wait on the client. While
    clients do not review trials that is the card's own version alone, and on a card marked Trial only no version at all
-   (Sidney, 21 Dec 2026: "skip the client"): the SMM, Kasper, then ready. And nothing waits on Alfred while his step is off. */
-function versionsSeen(rows: Version[], sw: JsonMap | null | undefined, { review, alfred }: { review: boolean; alfred: boolean }): Version[] {
-  const all = versionsStored(rows, sw), stored = alfred ? all : V2.skipAlfredStep(all) as unknown as Version[];
+   (Sidney, 21 Dec 2026: "skip the client"): the SMM, Kasper, then ready. A part somebody sent to the client by hand is the
+   exception to both. Nothing waits on Alfred while his step is off, nor on anybody for a thumbnail the card marks N/A. */
+function versionsSeen(rows: Version[], sw: JsonMap | null | undefined, { review, alfred }: { review: boolean; alfred: boolean }, card: JsonMap | null): Version[] {
+  const kept = versionsStored(rows, sw), all = isV2(sw) ? V2.skipUnusedThumbnail(kept, card, clean(sw?.card_letter, 1) || "A") as unknown as Version[] : kept;
+  const stored = alfred ? all : V2.skipAlfredStep(all) as unknown as Version[];
   if (sw?.trial_only !== true && review) return stored;
   return V2.skipClientStep(stored, sw?.trial_only === true ? "" : clean(sw?.card_letter, 1) || "A") as unknown as Version[];
 }
-async function readVersions(supabase: SupabaseClient, client: string, postId: string, sw: JsonMap | null | undefined, on: On): Promise<Version[]> {
-  return versionsSeen(await readVersionRows(supabase, client, postId), sw, on);
+async function readVersions(supabase: SupabaseClient, client: string, postId: string, sw: JsonMap | null | undefined, on: On, card: JsonMap | null): Promise<Version[]> {
+  return versionsSeen(await readVersionRows(supabase, client, postId), sw, on, card);
 }
 
 /* Posted starts the trial (logic.mjs autoTrialPatches): on any request that reads a card whose video is Posted and
@@ -462,7 +464,7 @@ async function startIfPosted(supabase: SupabaseClient, client: string, postId: s
   if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
   announce(client, postId);
   const winner = r.winner || winnerLetter;
-  return { versions: await readVersions(supabase, client, postId, { ...sw, winner_letter: winner }, on), winner };
+  return { versions: await readVersions(supabase, client, postId, { ...sw, winner_letter: winner }, on, card), winner };
 }
 
 /* SPEED (session Swift, 2026-10-27, OPEN_REPAIRS 554): every read a request may need starts at once and each answer
@@ -563,7 +565,7 @@ async function startIfMorning(supabase: SupabaseClient, client: string, postId: 
   const { error } = await supabase.from("calendar_post_events").insert(ledgerRows(client, postId, r.patches as Change[], SYSTEM, now, "trial_start"));
   if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
   announce(client, postId);
-  return await readVersions(supabase, client, postId, sw, on);
+  return await readVersions(supabase, client, postId, sw, on, card);
 }
 
 /* Kasper and Clear, Schedule, Unschedule, Start (decided 10 Nov): refused by roster member id (v2.mjs kasperMemberIds),
@@ -665,7 +667,7 @@ async function decideIfDue(supabase: SupabaseClient, client: string, postId: str
   if (!data) return versions;
   if (data === d.rules) { sw.rules = d.rules; sw.card_letter = d.card_letter; }
   else { const fresh = await readSwitch(supabase, client, postId); if (fresh) Object.assign(sw, { rules: fresh.rules, card_letter: fresh.card_letter }); }
-  return Object.keys(d.parts || {}).length ? await readVersions(supabase, client, postId, sw, on) : versions;
+  return Object.keys(d.parts || {}).length ? await readVersions(supabase, client, postId, sw, on, card) : versions;
 }
 /* The card's own four fields, which the card's version reads (v2.mjs effectiveField). */
 const v2Card = (card: JsonMap) => ({ thumbnail_url: card.thumbnail_url ?? null, caption: card.caption ?? null, cta: card.cta ?? null });
@@ -915,12 +917,12 @@ async function writeCard(supabase: SupabaseClient, client: string, postId: strin
 }
 /* A part with no work item takes the versions' word (the caption always; the thumbnail or the video of a card made without one):
    on its value as the reader saw it, with the history line that says it was this function (route.mjs judgeWord). */
-async function followVersions(supabase: SupabaseClient, client: string, postId: string, component: string, from: string, to: string): Promise<boolean> {
+async function followVersions(supabase: SupabaseClient, client: string, postId: string, component: string, from: string, to: string, words?: string): Promise<boolean> {
   const column = component + "_status";
   if (!(await writeCard(supabase, client, postId, (row) => ((clean(row[column], 40) || "In Progress") === from ? { [column]: to } : null)))) return false;
   const name = component === "graphic" ? "thumbnail" : component;
   const { error } = await supabase.from("calendar_post_events").insert({ client, post_id: postId, ts: new Date().toISOString(), actor: SYSTEM.actor, role: SYSTEM.role,
-    action: Route.FOLLOWS, component, from_status: from, to_status: to, source: FN, payload: { words: "The " + name + " follows the trial versions to " + to } });
+    action: Route.FOLLOWS, component, from_status: from, to_status: to, source: FN, payload: { words: words || "The " + name + " follows the trial versions to " + to } });
   if (error) console.warn(JSON.stringify({ fn: FN, ledger: "insert_failed", post_id: postId }));
   announce(client, postId);
   return true;
@@ -948,7 +950,7 @@ async function settleAfterEnd(supabase: SupabaseClient, client: string, postId: 
   try {
     const [sw, rows, card] = await Promise.all([readSwitch(supabase, client, postId), readVersionRows(supabase, client, postId), readCard(supabase, client, postId)]);
     if (!sw || !isV2(sw) || !sw.trial_closed_at || archived(card)) return;
-    const versions = versionsSeen(rows, sw, on), cardLetter = clean(sw.card_letter, 1) || "A", v = versions.find((x) => x.letter === cardLetter);
+    const versions = versionsSeen(rows, sw, on, card), cardLetter = clean(sw.card_letter, 1) || "A", v = versions.find((x) => x.letter === cardLetter);
     if (!v) return;
     const current = currentOf(versions, card, cardLetter, await mainLink(supabase, card)), ended = Date.parse(String(sw.trial_closed_at)) || 0;
     const since = (move: JsonMap | null) => !!move && Date.parse(String(move.ts || "")) > ended;
@@ -1010,7 +1012,7 @@ const nonce = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.
  */
 type Move = { letter: string; part: string; how: string; word: string; by: string };
 async function carry(supabase: SupabaseClient, client: string, postId: string, versions: Version[], moves: Move[],
-  o: { receipt: string; actor: string | null; component: string; cardLetter: string; card: JsonMap; link: string; alfred: boolean }): Promise<boolean> {
+  o: { receipt: string; actor: string | null; component: string; cardLetter: string; card: JsonMap; link: string; alfred: boolean; trialOnly: boolean }): Promise<boolean> {
   const { data: seen, error: seenError } = await supabase.from("calendar_post_events").select("id").eq("client", client).eq("post_id", postId)
     .eq("action", "trial_carried").eq("payload->>receipt_id", o.receipt).limit(1);
   if (seenError) return false;
@@ -1021,7 +1023,7 @@ async function carry(supabase: SupabaseClient, client: string, postId: string, v
   for (const m of moves) {
     const r = m.how === "cut" ? V2.newCutPatchV2(work, m.letter, m.part, { cardLetter: o.cardLetter })
       : m.how === "client_ok" ? V2.answerPatchesV2(work, { stage: "client", kind: "approve", letter: m.letter, part: m.part, ...ctx }, now)
-      : V2.statusPatchV2(work, { letter: m.letter, part: m.part, status: m.word, by: m.by, needsClient: true, alfred: o.alfred, ...ctx }, now);
+      : V2.statusPatchV2(work, { letter: m.letter, part: m.part, status: m.word, by: m.by, needsClient: true, alfred: o.alfred, trialOnly: o.trialOnly, ...ctx }, now);
     const patch = (r.patches ? r.patches[0]?.patch : r.patch) as JsonMap | null | undefined;
     if (r.error || !patch) continue;
     const v = work.find((x) => x.letter === m.letter)!, from = V2.ownPartWord(v, m.part) as unknown as string;
@@ -1059,7 +1061,7 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
   // the card itself still finishes.
   if (!own && archived(card)) return { pushed: false, again: false };
   const cardLetter = clean(sw.card_letter, 1) || "A";
-  let versions = versionsSeen(rows, sw, on);
+  let versions = versionsSeen(rows, sw, on, card);
   // A card with a winner, or whose trial ended, is an ordinary card: only the pick's or Clear's own step moves it (2.2 item 7), and
   // while a swap is pending nothing else does (round 18 L1; step 5).
   const one = Route.mirrorsOne(sw, versions) as boolean;
@@ -1083,8 +1085,8 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
   const reached = async (component: string, person: JsonMap, receipt: string): Promise<boolean> => {
     const moves = own ? [] : Route.carried(person, versions, component, { one, placed, cardLetter, alfred: on.alfred, current: current() }) as Move[];
     if (!moves.length) return true;
-    if (!(await carry(supabase, client, postId, versions, moves, { receipt, actor: person.actor as string | null, component, cardLetter, card, link, alfred: on.alfred }))) return false;
-    versions = await readVersions(supabase, client, postId, sw, on);
+    if (!(await carry(supabase, client, postId, versions, moves, { receipt, actor: person.actor as string | null, component, cardLetter, card, link, alfred: on.alfred, trialOnly: sw.trial_only === true }))) return false;
+    versions = await readVersions(supabase, client, postId, sw, on, card);
     return true;
   };
 
@@ -1240,7 +1242,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
     outcome = "already";
     const done = { ok: true, already: true, changed: [], ...(action === "card_scrap" ? { scrapped: true } : {}) };
     if (!sw || sw.enabled !== true) return json({ ...done, enabled: false });
-    return json({ ...done, ...wholeCard(versionsSeen(rows, sw, on!), { who: principal!, link: await mainLink(supabase, card), card, sw, on: on! }) });
+    return json({ ...done, ...wholeCard(versionsSeen(rows, sw, on!, card), { who: principal!, link: await mainLink(supabase, card), card, sw, on: on! }) });
   };
   /* Did this press land while its copy was on the way? Its history line says so, or the version rows it added. */
   const landedMeanwhile = async (): Promise<boolean> => {
@@ -1416,7 +1418,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
         if (await setFeed(trialOnly)) throw new Refusal(500, "write_failed");
         sw.trial_only = trialOnly;
         for (let again = 2; isV2(sw); again--) {
-          const stored = versionsStored(rows, sw);
+          const stored = V2.skipUnusedThumbnail(versionsStored(rows, sw), card, clean(sw.card_letter, 1) || "A") as unknown as Version[];
           const locked = V2.isScheduled(sw, card) as unknown as boolean || !!clean(sw.winner_letter, 1) || stored.some((v) => v.status === "on trial");
           changes = V2.feedPatchV2(stored, { cardLetter: clean(sw.card_letter, 1) || "A", trialOnly, locked, review: on.review }) as unknown as Change[];
           try { await applyChanges(supabase, stored, changes, now); break; }
@@ -1433,7 +1435,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
       }
       outcome = "ok";
       return json({ ok: true, ...(trialOnly === was ? { already: true } : {}), changed: changes.map((c) => c.letter),
-        ...wholeCard(versionsSeen(rows, sw, on), { who: principal, link: await linkP!, card, sw, on }) });
+        ...wholeCard(versionsSeen(rows, sw, on, card), { who: principal, link: await linkP!, card, sw, on }) });
     }
 
     /*
@@ -1500,7 +1502,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
     // Everything else is about the versions of a card whose switch is on.
     if (!sw || sw.enabled !== true) throw new Refusal(409, "trial_reels_off");
     const link = await linkP!;
-    const read = await decideIfDue(supabase, client, postId, sw, versionsSeen(await rowsP!, sw, on), card, link, on);
+    const read = await decideIfDue(supabase, client, postId, sw, versionsSeen(await rowsP!, sw, on, card), card, link, on);
     if (principal.kind === "staff" && !V2.swapPending(sw)) await healMain(supabase, client, postId, read, link, principal, isV2(sw) ? clean(sw.card_letter, 1) || "A" : null);
     const auto = isV2(sw) ? { versions: await startIfMorning(supabase, client, postId, read, card, sw, link, on), winner: sw.winner_letter }
       : await startIfPosted(supabase, client, postId, read, card, principal, sw, on, link);
@@ -1571,7 +1573,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
         }
         Object.assign(sw, swPatch);
       }
-      const [after] = await Promise.all([readVersions(supabase, client, postId, sw, on), say(starts.length ? ledgerRows(client, postId, starts, principal, now, "trial_start") as JsonMap[]
+      const [after] = await Promise.all([readVersions(supabase, client, postId, sw, on, card), say(starts.length ? ledgerRows(client, postId, starts, principal, now, "trial_start") as JsonMap[]
         : Object.keys(swPatch).length ? line(action === "schedule" ? "trial_schedule" : "trial_unschedule", { scheduled_date: clean(card.scheduled_date, 10) || null }) : [])]);
       outcome = "ok";
       if (starts.length || Object.keys(swPatch).length) announce(client, postId);
@@ -1674,7 +1676,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
       if (fresh) Object.assign(sw!, fresh);
       outcome = "ok";
       announce(client, postId);
-      return json({ ok: true, changed: [], ...answer(await readVersions(supabase, client, postId, sw, on)) });
+      return json({ ok: true, changed: [], ...answer(await readVersions(supabase, client, postId, sw, on, card)) });
     }
 
     if (v2 && (action === "winner_set" || action === "winner_undo")) {
@@ -1705,7 +1707,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
       if (fresh) Object.assign(sw!, fresh);
       outcome = "ok";
       announce(client, postId);
-      return json({ ok: true, changed: changes.map((c) => c.letter), ...answer(await readVersions(supabase, client, postId, sw, on)) });
+      return json({ ok: true, changed: changes.map((c) => c.letter), ...answer(await readVersions(supabase, client, postId, sw, on, card)) });
     }
 
     // An ended trial takes no new versions: nothing would ever review or run them (it runs again once it is switched off and on).
@@ -1723,10 +1725,10 @@ Deno.serve(withStaffPass(async (req: Request) => {
         catch (e) {
           // Somebody added a version at the same moment and took the letter: this one takes the next.
           if (!again || !(e instanceof Refusal) || e.code !== "conflict") throw e;
-          seen = await readVersions(supabase, client, postId, sw, on);
+          seen = await readVersions(supabase, client, postId, sw, on, card);
           continue;
         }
-        const [after] = await Promise.all([readVersions(supabase, client, postId, sw, on), ledger]);
+        const [after] = await Promise.all([readVersions(supabase, client, postId, sw, on, card), ledger]);
         outcome = "ok";
         announce(client, postId);
         return json({ ok: true, changed: [r.letter], ...answer(after) });
@@ -1765,7 +1767,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
         }
       }
       const added = inserts.map((x) => ({ id: "", letter: x.letter, from: "", patch: { status: "waiting" } }));
-      const [after] = await Promise.all([readVersions(supabase, client, postId, sw, on), say(ledgerRows(client, postId, [...updates, ...added], principal, now, "versions_import") as JsonMap[])]);
+      const [after] = await Promise.all([readVersions(supabase, client, postId, sw, on, card), say(ledgerRows(client, postId, [...updates, ...added], principal, now, "versions_import") as JsonMap[])]);
       outcome = "ok";
       if (updates.length || added.length) announce(client, postId);
       return json({ ok: true, changed: [...updates, ...added].map((c) => c.letter), restarted: plan.replacesAnswered || [], ...answer(after) });
@@ -1784,7 +1786,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
         routeAfter = "";
         const [sw2, card2, rows2] = await Promise.all([readSwitch(supabase, client, postId), readCard(supabase, client, postId), readVersionRows(supabase, client, postId)]);
         if (!sw2 || sw2.enabled !== true) { outcome = "ok"; return json({ ok: true, enabled: false }); }
-        Object.assign(out, wholeCard(versionsSeen(rows2, sw2, on), { who: principal, link, card: card2, sw: sw2, on }));
+        Object.assign(out, wholeCard(versionsSeen(rows2, sw2, on, card2), { who: principal, link, card: card2, sw: sw2, on }));
       }
       if (principal.kind === "staff" && body.probe === true) {
         const rows = out.versions as JsonMap[];
@@ -1884,7 +1886,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
           settle(r, false, ["status_follows_card"]);
           return { changes: r.patches as Change[] };
         }
-        const pick = { status: body.status, ...ctx, needsClient, alfred: on!.alfred };
+        const pick = { status: body.status, ...ctx, needsClient, alfred: on!.alfred, trialOnly: sw!.trial_only === true };
         const words = { from_word: null, to_word: clean(body.status, 40) };
         // Every part of every version, or one part of one version: a press that names both is not guessed at.
         if (body.all === true && (cp.error || cp.part)) throw new Refusal(400, "part_invalid");
@@ -1967,7 +1969,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
       try { await applyChanges(supabase, base, todo.changes, now); break; }
       catch (e) {
         if (!again || !(e instanceof Refusal) || e.code !== "conflict") throw e;
-        const seen = await readVersions(supabase, client, postId, sw, on);
+        const seen = await readVersions(supabase, client, postId, sw, on, card);
         // A rule that refuses it now did not refuse it on what they saw: somebody else moved it, they did nothing wrong.
         let next: ReturnType<typeof plan> | null = null;
         try { next = plan(seen); } catch (_no) { /* said below */ }
@@ -1983,11 +1985,26 @@ Deno.serve(withStaffPass(async (req: Request) => {
       outcome = "already";
       return json({ ok: true, already: true, changed: [], ...(todo.extra || {}), ...answer(base) });
     }
+    // The thumbnail of the card's own version was set to N/A, or has a word again: the card's column says which (v2.mjs
+    // skipUnusedThumbnail). Before the history line, so a press that stopped here is done in full when it is sent again.
+    if (v2 && (action === "version_status_set" || action === "answer")) {
+      const at = clean(card.graphic_status, 40) || "In Progress", mine = changes.find((c) => c.letter === cardLetter), was = base.find((x) => x.letter === cardLetter);
+      const none = body.all !== true && cp.part === "thumbnail" && clean(body.status, 40) === Route.NOT_USED && action === "version_status_set";
+      const next = mine && was ? { ...was, ...mine.patch } as Version : null;
+      const back = !none && at === Route.NOT_USED && !!next && (cp.part === "thumbnail" || JSON.stringify(V2.partRecord(next, "thumbnail")) !== JSON.stringify(V2.partRecord(was, "thumbnail")));
+      const after = next ? base.map((x) => (x === was ? next : x)) : base;
+      const to = none ? Route.NOT_USED : back ? Route.computedFor(after, sw, "graphic", currentOf(after, card, cardLetter, link)) as string | null : null;
+      if (to && to !== at) {
+        const said = none ? "The thumbnail is N/A: this post has none" : "The thumbnail is used again: " + to;
+        if (!(await followVersions(supabase, client, postId, "graphic", at, to, said))) throw new Refusal(409, "conflict");
+        card.graphic_status = to;
+      }
+    }
     // Read back what the page should now show, while the card's winner and the ledger are written. The ledger still
     // waits for the card's winner, so a refused winner write leaves no ledger line, as before.
     const picks = action === "winner_set" || action === "winner_undo";
     if (picks) sw.winner_letter = action === "winner_set" ? letter : null;
-    const afterP = begun(readVersions(supabase, client, postId, sw, on));
+    const afterP = begun(readVersions(supabase, client, postId, sw, on, card));
     if (picks) {
       const { error } = await supabase.from("trial_reel_cards").update({ winner_letter: sw.winner_letter, updated_at: now, updated_by: principal.actor })
         .eq("client", client).eq("post_id", postId);

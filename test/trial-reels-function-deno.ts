@@ -1630,6 +1630,45 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     ok(failed.status === 500 && swOf("va").trial_only === true, "a version that could not be written leaves the card marked as it was (" + why(failed) + ")");
   }
 
+  /* 5b. ASKED BY HAND, AND A POST WITH NO THUMBNAIL (Sidney, 30 Dec 2026): Trial only skips the client unless somebody picks
+     the client's approval; N/A on the thumbnail is the card's own column, and nobody is asked about it. */
+  {
+    const pick = (id: string, letter: string, p: string, status: string) => ask(id, { action: "version_status_set", letter, part: p, status });
+    const kinds = (body: Row, letter: string) => ((body.versions as Row[]) || []).find((x) => x.letter === letter) || {};
+    trial("vb", { A: "kasper kasper kasper", B: "kasper kasper kasper" }, { sw: { trial_only: true } });
+    const one = await pick("vb", "B", "video", "Client Approval");
+    const page = await asClient("vb", { action: "read" });
+    ok(one.body.ok === true && word(one.body, "B", "video") === "Client Approval" && JSON.stringify(kinds(page.body, "B").asked) === '["video"]' && kinds(page.body, "B").ready === true && kinds(page.body, "A").ready === false,
+      "Trial only: the client is asked about the one version that was sent to them (" + word(one.body, "B", "video") + ", " + why(page) + ")");
+    const yes = await asClient("vb", { action: "answer", kind: "approve", letter: "B", part: "video", expected: { B: { video: (kinds(page.body, "B").revs as Row)?.video } } });
+    ok(yes.body.ok === true && !!partOf("vb", "B", "video").client_ok_at, "and their approval lands (" + why(yes) + ")");
+    const all = await ask("vb", { action: "version_status_set", all: true, status: "Client Approval" });
+    ok(all.body.ok === true && ["A", "B"].every((l) => word(all.body, l, "caption") === "Client Approval") && swOf("vb").trial_only === true, "Set all asks them about every version; the card stays Trial only (" + why(all) + ")");
+    trial("vd", { A: "smm smm smm", B: "smm smm smm", C: "smm smm smm" }, { card: { thumbnail_url: null } });
+    ver("vd", "B").thumbnail_url = null;
+    const na = await pick("vd", "A", "thumbnail", "N/A");
+    ok(na.body.ok === true && cardOf("vd").graphic_status === "N/A" && ["A", "B"].every((l) => JSON.stringify(kinds(na.body, l).unused) === '["thumbnail"]') && word(na.body, "C", "thumbnail") === "For SMM Approval",
+      "N/A on the thumbnail: the card says it, the versions that show it follow, one with its own does not (" + why(na) + ", " + cardOf("vd").graphic_status + ")");
+    const naB = await pick("vd", "B", "thumbnail", "N/A"), naV = await pick("vd", "A", "video", "N/A");
+    ok(naB.status >= 400 && naV.status >= 400, "only for a thumbnail, on the version that owns it (" + why(naB) + ", " + why(naV) + ")");
+    const twice = await pick("vd", "A", "thumbnail", "N/A");
+    ok(twice.status === 200 && cardOf("vd").graphic_status === "N/A", "asked twice, done once (" + why(twice) + ")");
+    const every = await ask("vd", { action: "version_status_set", all: true, status: "Approved" }); await calm();
+    ok(every.body.ok === true && cardOf("vd").graphic_status === "N/A" && word(every.body, "B", "video") === "Approved", "Set all leaves N/A alone (" + why(every) + ", " + cardOf("vd").graphic_status + ")");
+    const again = await pick("vd", "A", "thumbnail", "Kasper Approval"); await calm();
+    ok(again.body.ok === true && !kinds(again.body, "A").unused && word(again.body, "A", "thumbnail") === "Kasper Approval" && cardOf("vd").graphic_status === "Kasper Approval",
+      "another word: the thumbnail is used again (" + word(again.body, "A", "thumbnail") + ", " + cardOf("vd").graphic_status + ")");
+    // The card's column could not be written after the version was: the same press again finishes it, both ways.
+    trial("ve", { A: "done kasper done", B: "done done done" });
+    for (const to of ["N/A", "Client Approval"]) {
+      await calm(); refuse.calendar_posts = 1;
+      const half = await pick("ve", "A", "thumbnail", to);
+      refuse.calendar_posts = 0;
+      const stuck = String(cardOf("ve").graphic_status), done = await pick("ve", "A", "thumbnail", to);
+      ok(half.status >= 400 && stuck !== to && done.body.ok === true && cardOf("ve").graphic_status === to, to + ", saved on the version only: the same press again finishes the card (" + why(half) + ", " + stuck + " to " + cardOf("ve").graphic_status + ")");
+    }
+  }
+
   /* 6. ALFRED (Sidney, 21 Dec 2026): SMM, Alfred, Kasper, each version on its own, behind trial_alfred_review. Off until
      SyncMate's half is live, and then the bot reads what waits through "waiting" and answers with the numbers it got. */
   {
@@ -2000,6 +2039,30 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     save("p7a", "caption", "Approved", "client");
     await look("p7a"); await look("p7a");
     ok(!!partOf("p7a", "A", "caption").client_ok_at && wordOf("p7a", "caption") === "Approved" && lines("p7a", "trial_carried").length === 1, "the client's OK on the caption reaches the card's version and is not put back (" + wordOf("p7a", "caption") + ")");
+
+    // A card with one version shows the card's own pills. On Trial only the client is skipped, but a person who picks their approval there means it.
+    trial("p7a2", { A: "kasper kasper kasper" }, { sw: { trial_only: true }, card: on("Kasper Approval, Kasper Approval, Kasper Approval") });
+    await look("p7a2");
+    save("p7a2", "video", "Client Approval");
+    await look("p7a2"); const handed = await look("p7a2");
+    ok(word(handed.body, "A", "video") === "Client Approval" && partOf("p7a2", "A", "video").client_asked === true && wordOf("p7a2", "video") === "Client Approval" && word(handed.body, "A", "caption") === "Kasper Approval",
+      "Trial only, the client's approval picked on the card's own pill: they are asked, and it is not put back (" + word(handed.body, "A", "video") + ", " + wordOf("p7a2", "video") + ")");
+
+    // N/A is no approval (review of PR 349): a thumbnail task nobody looked at is never pushed to Approved once the N/A is taken off, however it was picked.
+    for (const [n, id, pic, menu] of [[91, "p7n1", null, false], [92, "p7n2", "https://e.example/pic.jpg", false], [93, "p7n3", null, true], [94, "p7n4", "https://e.example/pic.jpg", true]] as [number, string, string | null, boolean][]) {
+      const task = work(n, "in_progress"), item = () => tables.deliverables.find((d) => d.id === task)!;
+      trial(id, { A: "smm smm done" }, { card: { ...on("For SMM Approval, In Progress, Approved"), thumbnail_url: pic, graphic_deliverable_id: task } });
+      partOf(id, "A", "thumbnail").held = true;
+      await look(id);
+      if (menu) await ask(id, { action: "version_status_set", letter: "A", part: "thumbnail", status: "N/A" }); else save(id, "graphic", "N/A");
+      await look(id);
+      const won = await ask(id, { action: "version_status_set", letter: "A", part: "video", status: "Approved" }); await calm();
+      const during = ver(id, "A").status;
+      save(id, "graphic", "In Progress");
+      await look(id); const after = await look(id);
+      ok(won.body.ok === true && during === "approved" && word(after.body, "A", "thumbnail") === "In Progress" && item().status === "in_progress" && wordOf(id, "graphic") === "In Progress",
+        "N/A" + (menu ? " from the version's menu" : " on the card's pill") + (pic ? ", with a picture" : "") + ", video approved, N/A off again: the thumbnail is In Progress, its task too (" + [during, word(after.body, "A", "thumbnail"), item().status, wordOf(id, "graphic")].join(", ") + ")");
+    }
 
     trial("p7b", { A: "kasper done smm", B: "smm done smm" }, { card: on("For SMM Approval, Approved, For SMM Approval") });
     await look("p7b");
