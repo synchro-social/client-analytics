@@ -286,7 +286,7 @@ export const STUDIO_ACTIONS = {
       downloads_from: "start the 10 download links at this item number, to get the rest of a long list (optional, default 0)",
       downloads: "false for a quicker answer with no download links (optional)",
       parts: "false to leave out the thumbnails, titles, captions and card-only videos waiting on Kasper (optional)",
-      versions_from: "start the 10 download links of trial_versions at this number (optional, default 0). Cards on trial are listed there, one line per version, once SyncView has that step on",
+      versions_from: "start the 10 download links of trial_versions at this number (optional, default 0). Cards on trial are listed there, one line per version",
       include_old: "true to also list old items with no card that have waited over 60 days (hidden by default; optional)",
     },
     run: (deps, args) => reviewQueue(deps.queue(), args),

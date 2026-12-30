@@ -1,8 +1,8 @@
 // The review bot and trial cards (21 Dec 2026). A card on trial has several versions (A to E), each with its own video,
 // thumbnail and caption, so one link per card is not enough: review_queue lists every waiting version, and review_decide
 // saves on one version, both through SyncView's trial-reels function (actions "waiting" and "answer").
-// Switched off until SyncView turns the step on: "waiting" answers on false (or 400 unknown_action, from a trial-reels that
-// does not have it yet), and then both tools behave exactly as before. Plain JavaScript with no Deno parts
+// On for every client. Should "waiting" answer on false (or 400 unknown_action, from a trial-reels that does not have the
+// step), both tools behave as they did before trial cards. Plain JavaScript with no Deno parts
 // (test/higgsfield-trial-review.js).
 // deps.trials(body) -> { status, json } for a POST to trial-reels. A deps object without it is the old behaviour.
 import { SYNCVIEW, firstLink, isFrame } from "./videocards.mjs";

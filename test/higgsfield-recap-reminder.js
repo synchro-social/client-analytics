@@ -75,5 +75,21 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   for (const m of src.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s+from/gm)) for (const part of m[1].split(',')) { const n = part.trim().split(/\s+as\s+/).pop().trim(); if (n) seen.set(n, (seen.get(n) || 0) + 1); }
   assert.deepStrictEqual([...seen].filter(([, c]) => c > 1).map(([n]) => n), [], 'index.ts imports a name twice (the connector would not boot)');
 
+  // Lasting facts in a saved recap are repeated back to be saved; nothing lasting, another file or a failed save: quiet.
+  const recapArgs = (text, extra = {}) => ({ action: 'vault_save', args: { client: 'fixture-co', area: 'context', name: 'sessions/2026-12-11-pat-test.md', text, ...extra } });
+  const facts = '# Recap\n\nDone: a thing.\n\n## Lasting facts\n- No faces of the audience on screen.\n- None new.\n2. Captions stay white.\n\n## Open\n- not a fact\n';
+  assert.deepStrictEqual(rc.lastingFacts(facts), ['No faces of the audience on screen.', 'Captions stay white.']);
+  const note = rc.lastingFactsNote('studio_action', recapArgs(facts), true);
+  assert.ok(note.startsWith('SAVE THESE NOW') && note.includes('> Captions stay white.') && note.includes('do not overwrite it') && note.includes('one video only') && !note.includes('not a fact'), note);
+  for (const quiet of [recapArgs('## Lasting facts\n- None new.'), recapArgs('no section'), recapArgs(facts, { name: 'notes.md' }), recapArgs(facts, { area: 'smm' }), recapArgs(facts, { client: '' }), { action: 'vault_read', args: recapArgs(facts).args }]) {
+    assert.strictEqual(rc.lastingFactsNote('studio_action', quiet, true), '', JSON.stringify(quiet));
+  }
+  assert.strictEqual(rc.lastingFactsNote('studio_action', recapArgs(facts), false), '', 'a failed save asks nothing');
+  assert.ok(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8').includes('lastingFactsNote(name, rawArgs, replyOk(text))'), 'index.ts adds the note to the answer');
+
+  // frame_finish is told a folder's own name: a month or date is not logged as the client.
+  for (const folder of ['16 December', 'November', '11. November 2026', '29 Dec', 'Video 4']) assert.strictEqual(sa('frame_finish', { client: folder }, 's').client, null, folder);
+  assert.strictEqual(sa('frame_finish', { client: 'Fixture Co' }, 's').client, 'Fixture Co');
+
   console.log('higgsfield-recap-reminder: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
