@@ -135,8 +135,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         return n && !_calCaptionEditOf(n) ? svpShort(svTrialClientWords(p, n), 400) : '';
     }
     function svpCItem(p) {
+        // _trvAskLink: the server then plays this version's video (187); without it, the card's own.
         const turn = svpCTrial()?.turn(p);
-        p = Object.assign({}, p, turn?.main === false ? { asset_url: turn.asset_url, thumbnail_url: turn.thumbnail_url, caption: turn.caption, cta: turn.cta, caption_alt: '' } : null);          // as it was: a post that left their list stays on screen (455), and what the server says of it later is not theirs
+        p = Object.assign({}, p, turn?.main === false ? { asset_url: turn.asset_url, thumbnail_url: turn.thumbnail_url, caption: turn.caption, cta: turn.cta, caption_alt: '', _trvAskLink: true } : null);          // as it was: a post that left their list stays on screen (455), and what the server says of it later is not theirs
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svpCTrial(), parts = [], open = {};
         const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
         for (const [part, is] of svpCParts(p)) {

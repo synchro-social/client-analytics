@@ -507,6 +507,7 @@ parts['several versions, no thumbnail on this post'] = async (ok, go) => {
 parts['several versions, on the new phone interface'] = async (ok, go) => {
   const two = ['video', 'caption'], C = await go({ view: '', width: 390, height: 664, context: { isMobile: true, hasTouch: true }, trials: { rs1: { letters: 'ABC', only: true, hand: { A: two, B: two, C: ['video'] } } } });
   await C.page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+  const films = []; C.page.on('request', r => { if (/\/frameio-view$/.test(r.url()) && r.method() === 'POST') try { films.push(JSON.parse(r.postData())); } catch (e) {} });
   await C.page.goto(C.url('review'), { waitUntil: 'domcontentloaded' });
   const CARD = '#svp .svp-rvc:not([inert]) ', at = () => C.page.evaluate(q => { const c = document.querySelector(q); return c ? c.dataset.id + ' ' + c.dataset.part + ' ' + ((c.innerText.match(/Version ([A-Z]) ·/) || [])[1] || 'none') : ''; }, CARD);
   const tap = sel => C.page.locator(CARD + sel).tap(), is = w => C.until(async () => await at() === w, 8000);
@@ -516,6 +517,8 @@ parts['several versions, on the new phone interface'] = async (ok, go) => {
   await tap('[data-r=yes]'); ok(await is('rs1 caption A'), 'then its caption (' + await at() + ')'); await sleep(1200);
   await tap('[data-r=yes]'); ok(await is('rs1 video B'), 'then version B, on its video (' + await at() + ')'); await sleep(1200);
   ok(!/changed this/.test(await C.page.locator(CARD).innerText()), 'which is not called a change of the first one');
+  await tap('[data-r=play]');
+  ok(await C.until(() => films.some(b => b.card_id === 'rs1' && b.link === C.version('rs1', 'B').frame_url), 6000), 'and plays its own video: the server is asked for that link, not only for the card (' + JSON.stringify(films.slice(-1)) + ')'); await sleep(600);
   await tap('[data-r=no]'); await sleep(500);
   await C.page.locator('.svp-askc textarea').fill('Slower, please.'); await C.page.locator('.svp-askc .svp-main1').tap();
   ok(await is('rs1 caption B') && /Version B own words/.test(await C.page.locator(CARD + '.svp-rvt').innerText()), 'a change goes on version B, and its own caption comes (' + await at() + ')');
