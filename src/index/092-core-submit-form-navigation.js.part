@@ -529,6 +529,9 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
                     if (header) {
                         const sib = new ResizeObserver(() => _navFitSchedule());
                         [...header.children].forEach(ch => { if (ch !== nav) sib.observe(ch); });
+                        // The bar itself: a page scrollbar coming or going (Month to Sheet) changes its width with no
+                        // window resize, and an icons-only row would otherwise keep its icons.
+                        sib.observe(header);
                     }
                 }
             };
