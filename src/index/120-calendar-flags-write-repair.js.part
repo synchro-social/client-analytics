@@ -2112,7 +2112,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        normally. A note still there when the same tab opens SyncView again means that the page before ended abruptly, and
        that is reported then: the page, the view, the last button's function, how long it was open, the browser.
        Not seen: a tab nobody opens again, and one that died in the background (browsers drop those to save memory).
-       A copied tab copies the note, so each page also holds a lock, which the browser frees when the page dies. */
+       A copied tab copies the note too. It cannot keep the tab's name (_writeUiTab: the first page still holds that name's
+       lock), and a tab opened again after its page died can, so only a page that kept the name reports the note. */
     const SV_TAB_NOTE_KEY = 'syncview_tab_open_v1';
     const SV_TAB_NOTE_MAX_AGE = 10 * 60000;   // later than this it was more likely a sleeping or restarted computer
     let _svTabNote = null;
@@ -2139,7 +2140,10 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         // Its own sign-in is still being checked when a page opens: a short wait puts the person's name on the report.
         let tries = 0;
         const send = () => {
-            if (!_isClientLink && !_syncviewStaffIdentityForHeaders() && ++tries < 12) { setTimeout(send, 250); return; }
+            // On a slow line the part that says whether this is a client link (260) is not here yet: reading it throws.
+            let ready = true;
+            try { ready = _isClientLink || !!_syncviewStaffIdentityForHeaders() || tries >= 12; } catch (e) { ready = false; }
+            if (!ready) { if (++tries < 240) setTimeout(send, 250); return; }
             const secs = Math.max(0, Math.round((old.beat - old.open) / 1000));
             _writeUiReviewEvent('unknown', _writeUiReviewCode(old.page).slice(0, 24) + '_tab_died', 'tab_died', { board: '' },
                 'Tab died' + (old.view ? ' on ' + _writeUiReviewCode(old.view).slice(0, 16) : '') + (old.press ? ' after ' + String(old.press).replace(/[^\w$]/g, '').slice(0, 23) : '')
@@ -2153,15 +2157,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             if (window.top !== window) return;
             let old = null;
             try { old = JSON.parse(sessionStorage.getItem(SV_TAB_NOTE_KEY) || 'null'); } catch (e) {}
-            const locks = navigator.locks, id = Math.random().toString(36).slice(2, 12);
-            if (old && (!old.id || Date.now() - old.beat > SV_TAB_NOTE_MAX_AGE)) old = null;
-            if (old && locks) {
-                const held = (await locks.query()).held || [];
-                if (held.some(l => l.name === 'sv-tab-' + old.id)) old = null;   // a copy of a tab that is still open
-            }
-            if (locks) locks.request('sv-tab-' + id, () => new Promise(() => {})).catch(() => {});
+            _writeUiTab();
+            await _writeUiTabReady;
+            if (old && (!old.tab || old.tab !== _writeUiTabId || Date.now() - old.beat > SV_TAB_NOTE_MAX_AGE)) old = null;
             // Dying again before the report could leave keeps the count for the next opening.
-            _svTabNote = { id, open: Date.now(), owed: old ? (Number(old.owed) || 0) + 1 : 0 };
+            _svTabNote = { tab: _writeUiTabId, open: Date.now(), owed: old ? (Number(old.owed) || 0) + 1 : 0 };
             _svTabKeep();
             setInterval(_svTabKeep, 5000);
             document.addEventListener('visibilitychange', _svTabKeep);

@@ -213,16 +213,20 @@ async function laterParts(page) {
       // A copied tab starts with the first one's note while the first is still open.
       const copied = await note(page);
       const copy = await S.newPage();
-      await copy.addInitScript(n => { if (!window.name) { window.name = 'x'; sessionStorage.setItem('syncview_tab_open_v1', n); } }, copied);
-      await S.openCalendar(copy); await copy.waitForFunction(n => { const now = sessionStorage.getItem('syncview_tab_open_v1'); return now && JSON.parse(now).id !== JSON.parse(n).id; }, copied, { timeout: 15000 });
+      await copy.addInitScript(n => { if (!window.name) { window.name = 'x'; sessionStorage.setItem('syncview_tab_open_v1', n); sessionStorage.setItem('sv_typed_tab', JSON.parse(n).tab); } }, copied);
+      await S.openCalendar(copy); await copy.waitForFunction(n => { const now = sessionStorage.getItem('syncview_tab_open_v1'); return now && JSON.parse(now).tab !== JSON.parse(n).tab; }, copied, { timeout: 15000 });
       await sleep(3500);
       assert.equal(died().length, 0, 'a copied tab is not a dead tab');
       await copy.close();
       ok('a copied tab reports nothing');
-      // A page that is killed never takes its note away.
+      // A page that is killed never takes its note away. Its report also waits for the split build's later parts, held
+      // back here: one of them says whether this is a client link.
+      const later = await laterParts(page); let held = 0;
+      if (later.length) await page.route(u => later.some(f => u.pathname.endsWith('/' + f)), async route => { held++; await sleep(1500); try { await route.fallback(); } catch (e) {} });
       await page.evaluate(() => { Storage.prototype.removeItem = () => {}; });
       await S.openCalendar(page);
       const r = await until(() => died()[0], 'the dead tab is reported');
+      assert(!later.length || held > 0, 'the later parts were held back');
       assert.equal(r.operation, 'calendar_tab_died');
       assert.equal(r.env && r.env.code, 'tab_died');
       assert.match(r.message, /^Tab died on \w+( after \w+)?, open \d+ s, (Chrome \d+|other browser)$/);
