@@ -2149,17 +2149,18 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         look();
     }
     /* A FILE OF THE PAGE THAT WAS NOT THERE (30 Dec 2026), as in the first moment after a publish. Reported once the page is
-       whole: which file, for how long, how many readings it took, and whether the page had given up and asked for a tap.
+       whole: which file, for how long, how many readings it took, whether the page had given up and asked for a tap, and whether the file was
+       there but did not run to its end.
        The page's own files: noted by the loader (scripts/index-split.js). A tab's file: 040. */
-    function _svPartMissing(file, from, n, gave) {
+    function _svPartMissing(file, from, n, gave, there) {
         _svWhenNamed(() => {
             const secs = Math.max(0, Math.round((Date.now() - from) / 1000));
             _writeUiReviewEvent('unknown', 'part_missing', 'part_missing', { board: '' },
-                'File ' + String(file).replace(/^js\/|-[0-9a-f]{12}\.js$/g, '').replace(/[^\w-]/g, '').slice(0, 30) + ' missing, ' + (secs < 600 ? secs + ' s' : Math.round(secs / 60) + ' min')
+                'File ' + String(file).replace(/^js\/|-[0-9a-f]{12}\.js$/g, '').replace(/[^\w-]/g, '').slice(0, 30) + (there ? ' there but did not run, ' : ' missing, ') + (secs < 600 ? secs + ' s' : Math.round(secs / 60) + ' min')
                 + (n ? ', read ' + n + ' more' : '') + (gave ? ', gave up' : '') + ', ' + _svTabBrowser());
         });
     }
-    addEventListener('load', () => { const m = self.__svPartMissed; if (m && m.file) _svPartMissing(m.file, Number(m.at) || Date.now(), Number(m.n) || 0, !!m.gave); });
+    addEventListener('load', () => { const m = self.__svPartMissed; if (m && m.file) _svPartMissing(m.file, Number(m.at) || Date.now(), Number(m.n) || 0, !!m.gave, !!m.there); });
     function _svTabDied(old) {
         _svWhenNamed(() => {
             const secs = Math.max(0, Math.round((old.beat - old.open) / 1000));
@@ -4558,5 +4559,5 @@ export {
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
 export { CALENDAR_CARD_WRITE_EF_URL, _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh };
 export { _writeUiOtherTabSaving, _writeUiTabNames, _writeUiTab, _writeUiTabIsMine, _writeUiWatchErrors };
-export { _writeUiUnlinkedStatusRefused };
+export { _svPartMissing, _writeUiUnlinkedStatusRefused };
 export { CAL_PRIORITY, _prodCommentProvenanceKey, _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };

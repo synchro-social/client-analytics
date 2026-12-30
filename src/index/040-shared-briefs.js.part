@@ -1,5 +1,5 @@
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _svPartMissing, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
 import {
   _tplFollowClientId, render, renderChart, renderMRTab_angles, renderMRTab_gap, renderMRTab_hooks, renderMRTab_niche,
@@ -57,7 +57,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         for (const pause of [0, 2, 5, 10, 20]) {
             if (pause) await new Promise(go => setTimeout(go, pause * 1000));
             let there;
-            try { const a = await fetch('/' + file); there = a.ok; await a.arrayBuffer(); } catch (e) { return false; }
+            const cut = new AbortController(), late = setTimeout(() => cut.abort(), 30000);      // an answer that hangs: Retry
+            try { const a = await fetch('/' + file, { signal: cut.signal }); there = a.ok; await a.arrayBuffer(); } catch (e) { return false; } finally { clearTimeout(late); }
             if (there) { if (pause) _svPartMissing(file, from, 0, false); return true; }
         }
         _svPartMissing(file, from, 0, true);

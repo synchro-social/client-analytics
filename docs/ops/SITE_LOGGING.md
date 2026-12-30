@@ -63,7 +63,8 @@ that was switched off with the page in view, and a browser that brings its tabs 
 
 For some seconds after a publish the host can answer "not found" for a new script. The page waits for it (`scripts/index-split.js`, 040
 `_svAreaAwait`, 030 `svpEarly.lost`) and, once it is whole, reports it as `part_missing` (since 30 Dec 2026): "File sv-11-core missing,
-9 s, read 2 more, Chrome 143". "gave up" means that the person saw "This page could not be loaded" with a button. The time runs until
+9 s, read 2 more, Chrome 143". "gave up" means that the person saw "This page could not be loaded" with a button. "there but
+did not run" means that the file came and broke (an old browser, an extension): the page opened with what ran. The time runs until
 the page was whole, so it is long for somebody who came back later. Not seen: somebody who never opened SyncView again in that browser.
 
 ## Rules

@@ -9,7 +9,7 @@
  *      one report (part_missing) leaves with the file's name;
  *   2. missing once: read again at once, nothing is said;
  *   3. missing for good: a bounded number of readings, then "could not be loaded" with a button, which works later;
- *   4. a file that answers when asked for and still never runs: no endless reloading;
+ *   4. a file that is there and still does not run to its end: the page opens with what ran, no endless reloading;
  *   5. a form, which gets the whole script as one file;
  *   6. a tab whose own file is missing for some seconds keeps its grey shape and opens; one that never comes says so;
  *   7. the new phone interface.
@@ -42,7 +42,10 @@ async function open(browser, dir, address, rule, opt = {}) {
       }
       res.setHeader('Cache-Control', opt.noStore ? 'no-store' : 'public, max-age=31536000, immutable');
     } else res.setHeader('Cache-Control', 'no-cache');
-    http.get({ port: inner.address().port, host: '127.0.0.1', path: req.url }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }).on('error', () => res.destroy());
+    http.get({ port: inner.address().port, host: '127.0.0.1', path: req.url }, r => {
+      const change = opt.change && /^\/js\//.test(name) ? text => opt.change(name, text) : null;
+      if (change) { const all = []; r.on('data', d => all.push(d)).on('end', () => { const text = Buffer.concat(all).toString('utf8'); res.writeHead(r.statusCode, r.headers); res.end(change(text) ?? text); }); return; }
+      res.writeHead(r.statusCode, r.headers); r.pipe(res); }).on('error', () => res.destroy());
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -128,11 +131,33 @@ const CASES = {
       await t.close();
     }));
   },
-  '4. a file that answers and still never runs: no endless reloading': async (b, dir) => {
-    const t = await open(b, dir, '/calendar', (name, script) => script && /sv-11-/.test(name), { noStore: true });
-    await t.page.locator('.sv-toast-action', { hasText: 'Try again' }).waitFor({ timeout: 40000 });
+  '4. a file that is there and does not run to its end: the page opens with what ran, and does not keep reloading': async (b, dir) => {
+    // Breaks at its very end, before the line that says it ran.
+    const breaks = (name, text) => /sv-24-/.test(name) ? text.replace(/\n;\(self\.__svParts/, '\n;throw new Error("synthetic");$&') : null;
+    await Promise.all([{}, { phone: true }].map(async opt => {
+      const t = await open(b, dir, '/calendar', () => false, { ...opt, change: breaks });
+      await until(() => missed(t.seen).length, 'the report', 40000);
+      const readings = t.seen.documents;
+      assert(readings <= 4, readings + ' readings');
+      assert.match(JSON.stringify(missed(t.seen)[0]), /sv-24-core there but did not run/);
+      await sleep(3000);
+      assert.equal(t.seen.documents, readings, 'it went on reloading');
+      assert.equal(await t.page.locator('.sv-toast').count(), 0);
+      assert.equal(await t.page.evaluate(() => typeof navTo), 'function', 'the app did not start');
+      assert(await t.page.evaluate(() => ![...document.querySelectorAll('.boot-skeleton-variant')].some(e => e.offsetParent)), 'the page never opened');
+      // The next opening in this tab starts at once.
+      await t.page.reload({ waitUntil: 'load' });
+      await sleep(3000);
+      assert.equal(t.seen.documents, readings + 1);
+      assert.equal(missed(t.seen).length, 1, 'said once');
+      await t.close();
+    }));
+  },
+  '4b. a script that is refused only as a script: no endless reloading': async (b, dir) => {
+    const t = await open(b, dir, '/calendar', (name, script) => script && /sv-24-/.test(name), { noStore: true });
+    await until(() => missed(t.seen).length, 'the report', 40000);
     const readings = t.seen.documents;
-    assert(readings <= 9, readings + ' readings');
+    assert.equal(readings, 4);
     await sleep(3000);
     assert.equal(t.seen.documents, readings, 'it went on reloading');
     await t.close();

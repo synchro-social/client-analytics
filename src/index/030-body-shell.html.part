@@ -1129,7 +1129,11 @@ window.svpEarly = (function () {
         const here = got === 2 || got === 1 && !onward && (!self || !n);
         if (here) try { sessionStorage.setItem(AGAIN, self ? n + 1 : 0); } catch (e) {}
         if (here && (!self || n < 3)) {
-            if (!onward) return location.reload();
+            if (!onward) {
+                // The file is there: if it does not run in the next reading either, that is not for want of it (scripts/index-split.js).
+                if (got === 2 && gone !== PROBE) try { const k = 'syncview_split_reload', was = JSON.parse(sessionStorage.getItem(k)); if (was?.file === gone) sessionStorage.setItem(k, JSON.stringify({ ...was, wait: false, there: 1 })); } catch (e) {}
+                return location.reload();
+            }
             const then = onward; onward = null; gone = ''; return then();
         }
         if (!self || tries) look();       // a file lost once is often there a second later: nothing is said yet

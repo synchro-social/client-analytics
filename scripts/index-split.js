@@ -54,7 +54,8 @@
  * no script at all: the grey shape of the page stays, the files are asked for
  * after 2, 5, 10 and 20 seconds, and the page is read again only when all of
  * them answer. Three such waits at most, then "could not be loaded" with a
- * button (30 Dec 2026).
+ * button. A file that is there and still does not run to its end is not waited
+ * for again: the page starts with what ran, as before (30 Dec 2026).
  */
 const fs = require('fs');
 const path = require('path');
@@ -270,6 +271,19 @@ function loaderSource({ full, parts, lazy, clients, force }) {
                 var want = self.__svLoad.files, ran = self.__svParts || [], key = 'syncview_split_reload';
                 for (var i = 0; i < want.length; i++) {
                     if (ran.indexOf(want[i]) === -1) {
+                        var was = null;
+                        try { was = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
+                        // It was waited for, it is there, and it still did not run to its end (an old browser, an extension):
+                        // the page goes on with what ran, as in every later opening of this tab. Said once in the log.
+                        if (was && was.there && was.file === want[i]) {
+                            if (!was.said) {
+                                was.said = 1; sessionStorage.setItem(key, JSON.stringify(was));
+                                self.__svPartMissed = JSON.parse(localStorage.getItem('syncview_part_missing_v1')) || { file: want[i], at: Date.now(), n: 0 };
+                                self.__svPartMissed.there = 1;
+                                localStorage.removeItem('syncview_part_missing_v1');
+                            }
+                            return;
+                        }
                         // Kept for the report (120, part_missing), which leaves once the page is whole.
                         try {
                             var told = JSON.parse(localStorage.getItem('syncview_part_missing_v1')) || { file: want[i], at: Date.now(), n: 0 };
@@ -279,8 +293,6 @@ function loaderSource({ full, parts, lazy, clients, force }) {
                         // The new phone interface has drawn its first screen already: it says so there, asks for the file
                         // again, and reads the page again only when that can be had (030, svpEarly.lost).
                         // Once at once; from the second time on the next reading waits for the file (waitForParts).
-                        var was = null;
-                        try { was = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
                         var n = was && Date.now() - was.at < 120000 ? was.n + 1 : 1;
                         var phone = self.svpEarly && self.svPhoneNew && self.svPhoneNew();
                         try { sessionStorage.setItem(key, JSON.stringify({ n: n, file: want[i], wait: phone ? n === 1 : n > 1, at: Date.now() })); } catch (e) { if (!phone) return; }
@@ -332,7 +344,7 @@ function waitForParts(files, missed) {
     })).then(function (got) {
       clearTimeout(t); asking = false;
       if (got.indexOf(false) >= 0) return later();
-      try { sessionStorage.setItem(KEY, JSON.stringify({ n: missed.n, file: missed.file, wait: false, at: Date.now() })); } catch (e) { return stop(); }
+      try { sessionStorage.setItem(KEY, JSON.stringify({ n: missed.n, file: missed.file, wait: false, there: 1, at: Date.now() })); } catch (e) { return stop(); }
       location.reload();
     });
   }
