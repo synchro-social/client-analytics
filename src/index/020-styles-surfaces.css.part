@@ -7573,7 +7573,8 @@
         :where(.tdy-ls > .tdy-rw:first-child) { border-top-left-radius: 13px; border-top-right-radius: 13px; }
         :where(.tdy-ls > .tdy-rw:last-child) { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
         .tdy-open::after { content: ''; position: absolute; inset: 0; }
-        .tdy-open ~ *, .tdy-rw > .tdy-b, .tdy-rw > .tdy-pair { position: relative; z-index: 1; }
+        /* Named, never "~ *": that restyled the whole page at every row added to SyncLinear (1 second freezes on a long list). */
+        .tdy-open ~ .tdy-cn, .tdy-rw > .tdy-b, .tdy-rw > .tdy-pair { position: relative; z-index: 1; }
         .tdy-open ~ .tdy-cn { pointer-events: none; }
         .tdy-go-t:hover { text-decoration: underline; text-underline-offset: 3px; }
         .tdy-go-t:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
