@@ -11270,6 +11270,12 @@ html .cal-comments-modal .sv-car-more:focus-visible { outline: 2px solid var(--f
         html .sv-pm-lab.ghost { background: transparent; color: var(--text-muted); font-weight: 600; border: 1px dashed var(--border); opacity: 0; }
         .cal-month-cell:hover .sv-pm-lab.ghost, .cal-week-col:hover .sv-pm-lab.ghost, html .sv-pm-lab.ghost.show { opacity: 1; }
         @media (hover: none) { html .sv-pm-lab.ghost { opacity: .7; } }
+        /* Narrow month cells have room for the word, not the "+ " in front of it ("+ L..."). */
+        @media (min-width: 768px) and (max-width: 900px) {
+            .cal-month-cellhead { gap: 2px; }
+            .cal-month-cellhead .sv-pm-lab.ghost { margin-left: 0; padding: 0 2px; font-size: 0; }
+            .cal-month-cellhead .sv-pm-lab.ghost::before { content: "Label"; font-size: 0.58rem; }
+        }
         /* On a phone the label stands above the day's cards: a small tag, inside a touch area of 44px. */
         .sv-pm-lab.ph { position: relative; z-index: 0; align-self: flex-start; height: 44px; margin: -11px 0; padding: 0 9px; background: none; font-size: 12px; }
         .sv-pm-lab.ph::before { content: ""; position: absolute; inset: 11px 0; z-index: -1; border-radius: 5px; background: var(--sv-promo-soft-bg); }
