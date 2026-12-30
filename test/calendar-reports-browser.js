@@ -15,6 +15,7 @@
  *   4. an uncaught error while the Calendar is open is reported by kind and place, never by its message;
  *   6. on a page without a report of its own (Templates) an error is reported once under that page's name; a browser
  *      extension's error and a read that found no connection are not;
+ *   7. a tab that died is reported when it opens again, and a plain reload or a copied tab is not;
  *   5. no report carries the card's title or any words (ids and the client slug only).
  * Case 2 holds back the split build's later parts on the reload: the reload check once ran before the part that says
  * whether this is a client link, and the report was dropped.
@@ -198,5 +199,38 @@ async function laterParts(page) {
     } finally { await S.close(); }
   }
   ok('no report carries the card\'s title or any words');
+  // 7. A tab that died is reported when it opens again; a plain reload and a copied tab are not (30 Dec 2026).
+  {
+    const { S, page, reports } = await env();
+    try {
+      const note = pg => pg.evaluate(() => sessionStorage.getItem('syncview_tab_open_v1'));
+      const died = () => reports.filter(r => /_tab_died$/.test(r.operation || ''));
+      const ready = pg => pg.waitForFunction(() => sessionStorage.getItem('syncview_tab_open_v1'), null, { timeout: 15000 });
+      await ready(page);
+      await S.openCalendar(page); await ready(page); await sleep(3500);
+      assert.equal(died().length, 0, 'a plain reload is not a dead tab');
+      ok('a plain reload reports nothing');
+      // A copied tab starts with the first one's note while the first is still open.
+      const copied = await note(page);
+      const copy = await S.newPage();
+      await copy.addInitScript(n => { if (!window.name) { window.name = 'x'; sessionStorage.setItem('syncview_tab_open_v1', n); } }, copied);
+      await S.openCalendar(copy); await copy.waitForFunction(n => { const now = sessionStorage.getItem('syncview_tab_open_v1'); return now && JSON.parse(now).id !== JSON.parse(n).id; }, copied, { timeout: 15000 });
+      await sleep(3500);
+      assert.equal(died().length, 0, 'a copied tab is not a dead tab');
+      await copy.close();
+      ok('a copied tab reports nothing');
+      // A page that is killed never takes its note away.
+      await page.evaluate(() => { Storage.prototype.removeItem = () => {}; });
+      await S.openCalendar(page);
+      const r = await until(() => died()[0], 'the dead tab is reported');
+      assert.equal(r.operation, 'calendar_tab_died');
+      assert.equal(r.env && r.env.code, 'tab_died');
+      assert.match(r.message, /^Tab died on \w+( after \w+)?, open \d+ s, (Chrome \d+|other browser)$/);
+      ok('a tab that died is reported once it opens again: ' + r.message);
+      await S.openCalendar(page); await ready(page); await sleep(3500);
+      assert.equal(died().length, 1, 'and only once');
+      noWords(reports);
+    } finally { await S.close(); }
+  }
   console.log('calendar-reports-browser: the Calendar reports refused saves that recovered, reloads mid-save, dropped presses and uncaught errors, with no words ✅');
 })().catch(e => { console.error(e); process.exit(1); });
