@@ -966,6 +966,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .sdate .sdn.flag{color:var(--urgent)}
 .sdate .sdn.flag svg{width:12px;height:12px;opacity:1}
 .rs.in-kasper .sdate{max-width:34%;overflow:hidden}
+/* A narrow window: the round drops under the date instead of being cut off ("Back after"). */
+@media (min-width:861px) and (max-width:1199px){.rs.in-kasper .card:not(.sd-stack)>.sdate{flex-wrap:wrap;align-content:center;row-gap:0;column-gap:6px;line-height:1.25}.rs.in-kasper .card:not(.sd-stack)>.sdate .sdn::before{content:none}}
 .rs.in-kasper .card.sd-stack>.sdate{max-width:100%}
 .rs.in-kasper .stage .sd-t{width:100%;min-width:0}
 .rs.in-kasper .stage .sd-t h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
