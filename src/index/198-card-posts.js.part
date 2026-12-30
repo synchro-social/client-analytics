@@ -29,9 +29,67 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         body: JSON.stringify(body),
     }).then(r => r.json().then(j => (r.ok && j && j.ok ? j : null)));
 
+    /* THE LIVE LINK (Sidney, 30 Dec 2026). SyncView looks at the client's public Instagram and TikTok once a day and finds the
+       post of each card by its caption and day (supabase/functions/_shared/posts-live.mjs). The networks on the date line of the
+       card open the post itself, for a post made by hand too, and its numbers stand on the card. The client's link has both as
+       well: posts-live-read hands out one client's links and numbers and nothing else. A card that more than one post fits has
+       neither. A read that fails shows nothing and says nothing: the cards look as they did. */
+    const POSTS_LIVE_READ_URL = CAL_SUPABASE_URL + '/functions/v1/posts-live-read';
+    const _cpLive = new Map();        // slug -> { at, live, stats, busy }
+    const _cpLiveKept = () => (calState.client && _cpLive.get(calClientSlug(calState.client))) || {};
+    async function _cpLiveLoad(slug) {
+        const kept = _cpLive.get(slug) || { at: 0, live: {}, stats: {}, busy: false };
+        if (kept.busy || Date.now() - kept.at < CP_TTL_MS) return;
+        Object.assign(kept, { busy: true, at: Date.now() });
+        _cpLive.set(slug, kept);
+        let j = null;
+        try {
+            const res = await fetch(POSTS_LIVE_READ_URL, { method: 'POST', headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, POSTS_LIVE_READ_URL), body: JSON.stringify({ client: slug }) });
+            j = res.ok ? await res.json() : null;
+        } catch (e) {}
+        kept.busy = false;
+        if (!j || !j.ok || !j.live || JSON.stringify([j.live, j.stats]) === JSON.stringify([kept.live, kept.stats])) return;
+        Object.assign(kept, { live: j.live, stats: j.stats || {} });
+        if (calState.client && calClientSlug(calState.client) === slug) _calRepaintWhenFree();
+    }
+    const _cpLiveOf = (p) => {
+        const all = _cpLiveKept().live;
+        const mine = (p && p.id && all && Object.hasOwn(all, p.id) && all[p.id]) || {};
+        return Object.fromEntries(Object.entries(mine).filter(([n, url]) => /^https:\/\/(www\.)?(instagram|tiktok)\.com\//.test(url) && CAL_PLATFORM_BY_KEY[n]));
+    };
+    /* The numbers of the posts found: views, likes and comments, the networks added up. A number a network does not give is left
+       out, never shown as 0; the words on hover say each network's own. */
+    const _CP_STAT = [['views', 'view', '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/>'],
+        ['likes', 'like', '<path d="M8 13.4S2 9.9 2 5.9A3.1 3.1 0 0 1 8 4.8a3.1 3.1 0 0 1 6 1.1c0 4-6 7.5-6 7.5Z"/>'],
+        ['comments', 'comment', '<path d="M14 7.6c0 2.9-2.7 5.1-6 5.1-.8 0-1.6-.1-2.3-.4L2.5 13.5l.9-2.6A4.7 4.7 0 0 1 2 7.6C2 4.7 4.7 2.5 8 2.5s6 2.2 6 5.1Z"/>']];
+    const _cpShort = n => n < 1000 ? String(n) : n < 999500 ? (n < 9950 ? (n / 1000).toFixed(1).replace('.0', '') : Math.round(n / 1000)) + 'K' : (n / 1e6).toFixed(1).replace('.0', '') + 'M';
+    function svCardStats(p) {
+        const live = _cpLiveOf(p), all = _cpLiveKept().stats, mine = (p && p.id && all && Object.hasOwn(all, p.id) && all[p.id]) || {}, on = Object.keys(live).filter(n => mine[n]);
+        const sums = _CP_STAT.map(([k, word, ico]) => { const has = on.map(n => mine[n][k]).filter(Number.isFinite); return has.length ? { n: has.reduce((a, b) => a + b, 0), word, ico } : null; }).filter(Boolean);
+        const say = on.map(n => _cpName({ name: n }) + ': ' + _CP_STAT.map(([k, w]) => Number.isFinite(mine[n][k]) ? mine[n][k].toLocaleString('en-US') + ' ' + w + (mine[n][k] === 1 ? '' : 's') : k === 'views' ? 'no view count' : '').filter(Boolean).join(', ')).join('. ');
+        return { sums, say };
+    }
+    const svCardStatsHtml = (p, cls = 'cp-stats') => { const { sums, say } = svCardStats(p); return !sums.length ? '' : `<span class="${cls}" tabindex="0" data-tip="${_calEscAttr(say)}" aria-label="${_calEscAttr(say)}">${sums.map(s => `<span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s.ico}</svg>${_cpShort(s.n)}</span>`).join('')}</span>`; };
+    // On the client's link the numbers stand outside the card, on the free page: each with its word, and the doors to the post.
+    function svCardResultHtml(p) {
+        const live = _cpLiveOf(p), nets = Object.keys(live);
+        if (!nets.length) return '';
+        const { sums, say } = svCardStats(p), word = s => s.word + (s.n === 1 ? '' : 's');
+        return `<div class="cp-result"><div class="cp-result-nums"${say ? ` tabindex="0" data-tip="${_calEscAttr(say)}" aria-label="${_calEscAttr(say)}"` : ''}>${sums.map(s => `<span><b>${_cpShort(s.n)}</b><small>${word(s)}</small></span>`).join('')}</div><div class="cp-result-doors">${nets.map(n => `<a href="${_calEscAttr(live[n])}" target="_blank" rel="noopener" data-tip="Open it on ${_cpName({ name: n })}" aria-label="Open it on ${_cpName({ name: n })}">${CAL_PLATFORM_BY_KEY[n].icon}</a>`).join('')}</div></div>`;
+    }
+    // On a phone: the doors alone, each the size of a finger.
+    const svPhoneLiveHtml = p => Object.entries(_cpLiveOf(p)).map(([n, url]) => `<a class="svp-live" href="${_calEscAttr(url)}" target="_blank" rel="noopener" aria-label="Open it on ${_cpName({ name: n })}">${CAL_PLATFORM_BY_KEY[n].icon}</a>`).join('');
+    // The small card of Month and Week: Month has room for one number (views, or likes when there are none), Week for all.
+    function svTileStatsHtml(p, week) {
+        const live = _cpLiveOf(p), nets = Object.keys(live), { sums, say } = svCardStats(p), show = sums.slice(0, week ? 2 : 1);
+        const icon = s => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s.ico}</svg>`;
+        return !nets.length ? '' : `<span class="cp-tile" onclick="event.stopPropagation()">${show.length ? `<span class="cp-tile-nums" data-tip="${_calEscAttr(say)}">${show.map(s => `<span>${icon(s)}${_cpShort(s.n)}</span>`).join('')}</span>` : ''}<span class="cp-tile-doors">${nets.map(n => `<a href="${_calEscAttr(live[n])}" target="_blank" rel="noopener" data-tip="Open it on ${_cpName({ name: n })}" aria-label="Open it on ${_cpName({ name: n })}">${CAL_PLATFORM_BY_KEY[n].icon}</a>`).join('')}</span></span>`;
+    }
     // After the Calendar's cards are in. A read that fails changes nothing: the cards keep what they showed.
     async function svCardPostsLoad(slug) {
-        if (_isClientLink || !slug) return;
+        if (!slug) return;
+        _cpLiveLoad(slug);
+        if (_isClientLink) return;
         const kept = _cpKept.get(slug) || { at: 0, cards: {}, busy: false };
         if (kept.busy || Date.now() - kept.at < CP_TTL_MS) return;
         Object.assign(kept, { busy: true, at: Date.now() });
@@ -286,7 +344,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        not take it. */
     function svCardPostState(p) {
         const nets = p && p.id ? _cpNets(p) : [];
-        if (!nets.length) return null;
+        const live = _cpLiveOf(p), found = Object.keys(live);
+        // Made by hand: nothing is known but where it stands now.
+        if (!nets.length) return !found.length ? null : { text: '', failed: [], stuck: false, lead: null, at: null, some: true, live, nets: found.map(name => ({ name })), tip: 'It is on ' + _cpList(found.map(name => _cpName({ name }))) };
         const posted = String(p.status || '').toLowerCase() === 'posted';
         const failed = posted ? [] : nets.filter(n => n.status === 'failed'), fine = nets.filter(n => n.status !== 'failed');
         if (!failed.length && !fine.length) return null;
@@ -301,14 +361,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const lead = failed[0] || fine.find(n => n.status !== 'posted') || fine[0];
         const w = _cpWhen(lead.status === 'posted' ? lead.posted || lead.due : lead.due || lead.made, lead.tz), day = String(p.scheduled_date || '').slice(0, 10);
         const text = stuck ? 'Instagram signed out' : failed.length ? (fine.length ? _cpName(lead) + " didn't go out" : _cpLine(lead)) : !w || !day || w.day === day ? _cpLine(lead) : '';
-        return { text, failed, stuck: !!stuck, lead, at: w, some: fine.length > 0, nets: failed.length ? [] : fine, tip: (stuck ? 'It cannot go out until this Instagram is connected again in Post for Me.\n' : '') + nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
+        return { text, failed, stuck: !!stuck, lead, at: w, some: fine.length > 0, live, nets: failed.length ? [] : fine, tip: (stuck ? 'It cannot go out until this Instagram is connected again in Post for Me.\n' : '') + nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
     }
     // What stands at the right end of that line: the networks, or the way back to the Post page.
     function svCardPostEndHtml(s, pid) {
         if (s.failed.length) return `<button type="button" class="cp-again" data-pid="${pid}" onclick="event.stopPropagation();svCardPostAgain(this.dataset.pid)">Try again</button>`;
         if (s.changed) return `<button type="button" class="cp-again" data-pid="${pid}" onclick="event.stopPropagation();svCardPostStop(this.dataset.pid)">Cancel</button>`;
         if (s.stuck) return `<a class="cp-again" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Reconnect</a>`;
-        return `<span class="cp-nets" aria-label="${_calEscAttr(s.nets.map(_cpName).join(', '))}">${s.nets.map(n => (CAL_PLATFORM_BY_KEY[n.name] || {}).icon || _calEsc(_cpName(n))).join('')}</span>`;
+        return `<span class="cp-nets" aria-label="${_calEscAttr(s.nets.map(_cpName).join(', '))}">${s.nets.map(n => {
+            const icon = (CAL_PLATFORM_BY_KEY[n.name] || {}).icon || _calEsc(_cpName(n)), url = s.live && s.live[n.name], say = 'Open it on ' + _cpName(n);
+            return url ? `<a class="cp-live" href="${_calEscAttr(url)}" target="_blank" rel="noopener" data-tip="${_calEscAttr(say)}" aria-label="${_calEscAttr(say)}" onclick="event.stopPropagation()">${icon}</a>` : icon;
+        }).join('')}</span>`;
     }
     // "Try again": the Post page, on the side that failed, with this card picked. Nothing is posted by this press.
     function svCardPostAgain(pid) {
@@ -367,5 +430,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
-  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
+  svCardPostSent, svCardPostState, svCardStatsHtml, svCardResultHtml, svPhoneLiveHtml, svTileStatsHtml, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
 };

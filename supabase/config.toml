@@ -355,3 +355,7 @@ verify_jwt = false
 # Looks whether posted cards show on the public pages, called by the database timer: checks MONITORING_WATCHDOG_KEY itself.
 [functions.robot-posts-live]
 verify_jwt = false
+
+# The live links and numbers of one client's cards: checks the staff key or that client's own link itself.
+[functions.posts-live-read]
+verify_jwt = false

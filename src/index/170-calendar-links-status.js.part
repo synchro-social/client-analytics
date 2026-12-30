@@ -62,7 +62,7 @@ import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-re
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialRouted, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
-import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
+import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState, svCardStatsHtml, svCardResultHtml } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
 import { svTweakBox } from './199-ask-tweak.js';
@@ -318,7 +318,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             ? `<div class="cal-client-status">${_calClientStatusHtml(p)}</div>`
             : trialStatus !== null && !svTrialOneVersionOn(p) ? trialStatus
             : (setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${winnerFix || setAllHtml}${subStatusHtml}</div>` : '';
-        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && (sent.failed.length || sent.changed) ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
+        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && (sent.failed.length || sent.changed) ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${_isClientLink && !isBlank && svCardResultHtml(p) ? ' has-result' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
             ${selectable ? _calSelectionOverlayHtml(pid) : ''}
             ${isBlank ? '' : `<span class="cal-card-grip${autoSorted ? ' is-locked' : ''}" data-tip="${autoSorted ? 'Cards are sorted by date. Switch Order to Manual to drag them.' : 'Drag to reorder'}"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
             ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="svCopyLinkMenu(event,'cal','${pid}')" aria-haspopup="menu" aria-expanded="false" aria-label="Copy a link to this card" data-tip="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
@@ -339,10 +339,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 ${restored || conflict ? `<div class="cal-recovery">${restored}${conflict}</div>` : ''}
                 <div class="cal-card-foot">
                     ${_calCommentsBtnHtml(p, pid)}
+                    ${_isClientLink ? '' : svCardStatsHtml(p)}
                     ${_calSaveChipHtml(p)}
                 </div>
                 <div class="cal-card-status-row">${statusHtml}</div>
             </div>
+            ${_isClientLink && !isBlank ? svCardResultHtml(p) : ''}
         </div>`;
     }
 
@@ -1166,6 +1168,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         if (!measured && !ta.getClientRects().length) return;
         const wrap = ta.closest('.cal-cap-wrap');
         const expanded = !!(wrap && wrap.classList.contains('expanded'));
+        if ((focused || expanded) && _isClientLink) _calClientCardsHold(ta);
         // While editing a desktop Sheet caption the browser can grow the
         // field between the same two limits. Shrinking it to zero first
         // costs two extra layouts per key and moves the inner scroll.
@@ -1214,6 +1217,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         ta.style.overflowY = scrolls ? 'auto' : 'hidden';   // collapsed clips; expanded grows to fit, scrolling only past the screen cap
         if (scrolls && keepTop && ta.scrollTop !== keepTop) ta.scrollTop = keepTop;
         _calCaptionControls(wrap, expanded || focused, overflowing);
+    }
+    // The client's cards are all as high as the tallest one. A caption opened to read makes only its own card taller: the others
+    // keep the height they had just before (020 #calStrip:has(.is-expanded)).
+    function _calClientCardsHold(ta) {
+        const strip = ta.closest('#calStrip'), other = strip && !strip.querySelector('.cal-cap-toggle.is-expanded') && [...strip.children].find(c => c.matches('.cal-card') && !c.contains(ta));
+        if (other) strip.style.setProperty('--cal-card-h', other.offsetHeight + 'px');
     }
     function _calCaptionControls(wrap, open, overflowing) {
         if (!wrap) return;

@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 93 |
-| Main-push plus manual-dispatch paths | 88 |
+| Deployable function slugs | 94 |
+| Main-push plus manual-dispatch paths | 89 |
 | Manual-dispatch-only paths | 0 |
 | No CI deploy path | 5 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -79,6 +79,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `pipeline-social` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `frameio-view/logic.mjs`<br>`pipeline-google/pass.mjs`<br>`pipeline-google/users.mjs`<br>`pipeline-social/own-reads.mjs`<br>`pipeline-social/rules.mjs` |
 | `post-media-refresh` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | `post-media-refresh/logic.mjs` |
 | `post-source` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | `frameio-view/logic.mjs`<br>`instagram-upload/logic.mjs`<br>`post-source/handler.mjs`<br>`trial-reels/logic.mjs` |
+| `posts-live-read` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/posts-live-read.mjs`<br>`_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `production-archive` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `production-comments` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/time-off-cover.mjs` | `production-comments/chunks.mjs`<br>`production-comments/feedback.mjs`<br>`production-comments/inbox.mjs`<br>`production-comments/pictures.mjs`<br>`production-comments/policy.mjs` |
 | `production-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/client-take-back.mjs`<br>`_shared/linear-create-id.mjs`<br>`_shared/native-brief-media.mjs`<br>`_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/title-name-rule.mjs`<br>`_shared/write-refusal-codes.mjs`<br>`_shared/write-refusal-diagnostics.mjs` | `production-write/card-link.mjs`<br>`production-write/policy.mjs`<br>`production-write/selected-label-pages.mjs` |

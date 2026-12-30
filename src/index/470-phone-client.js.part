@@ -1,3 +1,4 @@
+import { svCardStatsHtml, svPhoneLiveHtml } from './198-card-posts.js';
 import { hideToast, svArea, svAreaApi, toggleSyncViewTheme } from './040-shared-briefs.js';
 import { _calIsSample, _calNormStatus, _calReadFreshCardStamp } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calPendingEdits, _calPostInMonthFilter, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -151,7 +152,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '' };
+        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -486,7 +487,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCMonth(iso) { calState.monthCursor = iso; _svpC.day = ''; _calSaveClientFilters(); }
     const svpCShift = n => { const d = svpAt(calState.monthCursor || svpIso(new Date())); return svpIso(new Date(d.getFullYear(), d.getMonth() + n, 1, 12)); };
 
-    const svpCRow = p => `<button type="button" class="svp-c-row" data-c="open" data-id="${svpEsc(p.id)}"><span class="svp-pic">${svpIcon('graphic', 24)}</span><span><small>${svpEsc(svpCDay(p))}</small><b>${svpEsc(svpName(p))}</b>${svpCTag(p)}${svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message</em>' : ''}</span></button>`;
+    const svpCRow = p => `<button type="button" class="svp-c-row" data-c="open" data-id="${svpEsc(p.id)}"><span class="svp-pic">${svpIcon('graphic', 24)}</span><span><small>${svpEsc(svpCDay(p))}</small><b>${svpEsc(svpName(p))}</b><span class="svp-tagline">${svpCTag(p)}${svCardStatsHtml(p, 'svp-rownums')}</span>${svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message</em>' : ''}</span></button>`;
     const svpCPlan = r => `<div class="svp-c-row is-plan"><span class="svp-pic">${svpIcon('cal', 24)}</span><span><small>${svpEsc(svpWhen(String(r.scheduled_date).slice(0, 10)))}</small><b>${svpEsc(String(r.title || '').trim() || r.kind || 'Post')}</b><span class="svp-tag">Planned</span></span></div>`;
     // Rows stay the same elements while a post stays, so a picture never blinks.
     function svpCRows(box, items) {

@@ -2145,6 +2145,47 @@
         .cp-line .cal-date-chip, .cp-line:hover .cal-date-chip { flex: 1; width: auto; min-width: 0; background: none; }
         .cp-nets { display: flex; align-items: center; gap: 6px; padding-right: 9px; color: var(--text-primary); }
         .cp-nets svg { width: 14px; height: 14px; flex-shrink: 0; }
+        .cp-live { display: grid; place-items: center; margin: -5px; padding: 5px; border-radius: 6px; color: inherit; }
+        .cp-live:hover { background: var(--surface-hover); }
+        .cp-live:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
+        /* The client's Sheet: every card as high as the tallest one, the caption takes the room, and the numbers of a post stand under it. */
+        @media (min-width: 768px) {
+            html.boot-client #calStrip { align-items: stretch; }
+            html.boot-client #calStrip > .cal-card > .cal-card-body { flex: 1 1 auto; display: flex; flex-direction: column; }
+            html.boot-client #calStrip .cal-capblock { flex: 1 1 auto; display: flex; flex-direction: column; }
+            html.boot-client #calStrip .cal-capblock :is(.cal-cap-wrap, .cal-cap-box) { flex: 1 1 auto; display: flex; flex-direction: column; }
+            html.boot-client #calStrip .cal-client-status { min-height: 41px; align-content: center; }
+            html.boot-client #calStrip .cal-client-review { min-height: 41px; }
+            html.boot-client #calStrip .cal-capblock textarea { flex: 1 1 auto; }
+            /* One caption opened to read: only its card grows (170 _calClientCardsHold kept the height). */
+            html.boot-client #calStrip:has(.cal-cap-toggle.is-expanded) > .cal-card { align-self: flex-start; height: var(--cal-card-h, auto); }
+            html.boot-client #calStrip:has(.cal-cap-toggle.is-expanded) > .cal-card:has(.cal-cap-toggle.is-expanded) { height: auto; min-height: var(--cal-card-h, 0); }
+            html.boot-client #calStrip:has(> .has-result) { padding-bottom: 74px !important; }
+            html.boot-client #calStrip > .cal-card { content-visibility: visible; contain: none; }
+            html.boot-client #calStrip > .cal-card.has-result { overflow: visible; }
+            html.boot-client #calStrip > .cal-card.has-result > .cal-card-thumb { border-radius: 13px 13px 0 0; }
+        }
+        .cp-result { position: absolute; left: 6px; right: 6px; top: calc(100% + 14px); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .cp-result-nums { display: flex; gap: 20px; border-radius: 6px; }
+        .cp-result-nums span { display: flex; flex-direction: column; gap: 3px; }
+        .cp-result-nums b { font-size: 1.2rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: var(--text-primary); }
+        .cp-result-nums small { font-size: 0.7rem; font-weight: 600; line-height: 1; color: var(--text-secondary); }
+        .cp-result-doors { display: flex; gap: 6px; }
+        .cp-result-doors a { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--white); border: 1px solid var(--border); color: var(--text-primary); }
+        .cp-result-doors a:hover { border-color: var(--sv-border-888); }
+        .cp-result-doors svg { width: 17px; height: 17px; }
+        .cp-tile + .cal-tile-notes:not(.is-on) { display: none; }
+        .cp-tile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 4px; flex: 1 0 100%; min-height: 20px; }
+        .cp-tile-nums { display: inline-flex; align-items: center; gap: 8px; font-size: 0.68rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
+        .cp-tile-nums span { display: inline-flex; align-items: center; gap: 3px; }
+        .cp-tile-nums svg { width: 12px; height: 12px; }
+        .cp-tile-doors { display: inline-flex; gap: 6px; }
+        .cp-tile-doors a { display: grid; place-items: center; color: var(--text-primary); }
+        .cp-tile-doors svg { width: 14px; height: 14px; }
+        .cp-stats { display: flex; align-items: center; gap: 10px; margin-left: auto; padding-right: 9px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
+        .cp-stats span { display: inline-flex; align-items: center; gap: 4px; }
+        .cp-stats svg { width: 13px; height: 13px; flex-shrink: 0; }
+        .cal-card-foot:has(.cp-stats) .svu-foot { flex: 0 1 auto; width: auto; }
         .cp-failed .cal-date-txt { color: var(--sv-fg-b91c1c); }
         .cp-again { border: 0; background: none; padding: 0 9px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 0.73rem;
             font-weight: 600; color: var(--sv-fg-b91c1c); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
