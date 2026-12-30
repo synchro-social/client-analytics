@@ -476,6 +476,9 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     // post does not have (its word is Approved for every rule, and the page shows N/A).
     const byHand = own.filter((p) => partRecord(v, p).client_asked === true), of = inherits(v, "thumbnail", cardLetter) ? followed(vs, cardLetter) : v;
     if (byHand.length) out.asked = byHand;
+    // Which parts are its own. The client link does not read a version's own fields, so without this the page took a version's
+    // own caption for Version A's.
+    if (client) out.own = own;
     if (of && isUnused(of, "thumbnail")) out.unused = ["thumbnail"];
     return out;
   });

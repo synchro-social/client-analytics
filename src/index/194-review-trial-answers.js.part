@@ -65,9 +65,10 @@ import { svTrialCall, svTrialErrorText } from './189-trial-reels-card.js';
         return a && a.status !== 'dropped' ? a : main && main.status !== 'dropped' ? main : a;
     }
     /* Does this part follow another version's, having nothing of its own (trial-reels v2.mjs inherits)? A client's read
-       does not say what a version has of its own: there a part follows when it shows what that version shows. */
+       names the parts a version has of its own (`own`); without that a part follows when it shows what that version shows. */
     function _trvaFollows(card, v, part) {
         if (part === 'video' || v.letter === 'A' || v.letter === card.card_letter) return false;
+        if (Array.isArray(v.own)) return !v.own.includes(part);
         const of = _trvaFollowed(card);
         if (!of) return false;
         if (v.part_words) return part === 'caption' ? !_trvaText(v.caption) && !_trvaText(v.cta) : !_trvaText(v.thumbnail_url);

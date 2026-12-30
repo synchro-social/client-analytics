@@ -470,6 +470,63 @@ parts['Trial only, two versions asked by hand'] = async (ok, go) => {
   const seen = await words(C, 'button');
   ok(/Version A/.test(seen) && /Version B/.test(seen) && !/Version C/.test(seen), 'they see the two versions they were sent, not the third'); clean(ok, C);
 };
+// Found on the live site, 30 Dec 2026: with several versions sent to them, one press on the video also approved a caption they had not opened.
+for (const width of [1440, 390]) parts['several versions, the video is approved alone, ' + width] = async (ok, go) => {
+  const all3 = ['video', 'caption'], C = await go({ width, trials: { rs1: { letters: 'ABC', only: true, hand: { A: all3, B: all3, C: ['video'] } } } });
+  await C.until(() => C.calls.filter(b => b.action === 'list').length > 1); await sleep(500); if (width > 600) await pick(C);
+  const btn = () => words(C, '[data-ok], [data-okp]');
+  ok(await btn() === "Approve Version A's video", 'the button says what it approves (' + await btn() + ')');
+  await S(C).locator('[data-ok="video"]').click();
+  ok(await C.until(() => C.part('rs1', 'video') === 'Approved'), 'the video is approved (' + place(C, 'rs1') + ')'); await sleep(1500);
+  ok(C.part('rs1', 'caption') === 'Client Approval' && C.part('rs1', 'video', 'B') === 'Client Approval', 'its caption and the next version still ask');
+  ok(answers(C).length === 1 && answers(C)[0].part === 'video', 'one answer, for the video');
+  ok(await onStep(C, 'caption') && /Approve (Version )?A('s caption)?$/.test(await btn()), 'the caption of the same version comes next (' + await btn() + ')');
+  await S(C).locator('[data-okp="caption"]').click();
+  ok(await C.until(() => C.part('rs1', 'caption') === 'Approved'), 'then the caption, by its own press'); await sleep(1500);
+  ok(await onStep(C, 'video') && await btn() === "Approve Version B's video", 'then version B, on its video (' + await btn() + ')');
+  await S(C).locator('[data-ok="video"]').click(); await sleep(1500);
+  await S(C).locator('[data-okp="caption"]').click(); await sleep(1500);
+  ok(await btn() === 'Approve Version C', 'a version with only its video to answer keeps the short words (' + await btn() + ')');
+  await S(C).locator('[data-ok="video"]').click();
+  ok(await C.until(() => C.part('rs1', 'video', 'C') === 'Approved') && answers(C).length === 5, 'and all of it is answered, once each (' + answers(C).map(b => b.letter + ' ' + b.part).join(', ') + ')');
+  await sleep(900); await C.go('review');
+  ok(!(await chips(C)).split(',').includes('rs1'), 'nothing of it is left on their list (' + await chips(C) + ')'); clean(ok, C);
+};
+parts['several versions, no thumbnail on this post'] = async (ok, go) => {
+  const C = await go({ view: '', trials: { rs1: { letters: 'AB', only: true, hand: { A: ['video'], B: ['video'] } } }, prep: (state, card) => { card('rs1').graphic_status = 'N/A'; } }), M = C.models.rs1;
+  M.versions = C.rules.V.skipUnusedThumbnail(M.versions, C.card('rs1'), 'A');   // as every read of the function does
+  await C.go('review');
+  await C.until(() => C.calls.filter(b => b.action === 'list').length > 1); await sleep(500); await pick(C);
+  const v = C.shape('rs1').versions[0];
+  await S(C).locator('[data-chg="video"]').click(); await sleep(300);
+  const picks = await words(C, '.trv-pt');
+  ok(JSON.stringify(v.unused) === '["thumbnail"]' && picks === 'Video | Caption', 'a change is never offered on a thumbnail the post does not have (' + picks + ')'); clean(ok, C);
+};
+// The new phone interface shows a post's own video, so an answer about several versions was saved on the card alone and lost
+// (found 30 Dec 2026). It asks about one version at a time instead.
+parts['several versions, on the new phone interface'] = async (ok, go) => {
+  const two = ['video', 'caption'], C = await go({ view: '', width: 390, height: 664, context: { isMobile: true, hasTouch: true }, trials: { rs1: { letters: 'ABC', only: true, hand: { A: two, B: two, C: ['video'] } } } });
+  await C.page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+  await C.page.goto(C.url('review'), { waitUntil: 'domcontentloaded' });
+  const CARD = '#svp .svp-rvc:not([inert]) ', at = () => C.page.evaluate(q => { const c = document.querySelector(q); return c ? c.dataset.id + ' ' + c.dataset.part + ' ' + ((c.innerText.match(/Version ([A-Z]) ·/) || [])[1] || 'none') : ''; }, CARD);
+  const tap = sel => C.page.locator(CARD + sel).tap(), is = w => C.until(async () => await at() === w, 8000);
+  await C.page.locator(CARD + '[data-r=yes]').waitFor({ timeout: 20000 });
+  for (let i = 0; i < 9 && !(await at()).startsWith('rs1'); i++) { await tap('[data-r=on]'); await sleep(900); }
+  ok(await is('rs1 video A'), 'the first version comes first, by its name (' + await at() + ')'); await sleep(1200);
+  await tap('[data-r=yes]'); ok(await is('rs1 caption A'), 'then its caption (' + await at() + ')'); await sleep(1200);
+  await tap('[data-r=yes]'); ok(await is('rs1 video B'), 'then version B, on its video (' + await at() + ')'); await sleep(1200);
+  ok(!/changed this/.test(await C.page.locator(CARD).innerText()), 'which is not called a change of the first one');
+  await tap('[data-r=no]'); await sleep(500);
+  await C.page.locator('.svp-askc textarea').fill('Slower, please.'); await C.page.locator('.svp-askc .svp-main1').tap();
+  ok(await is('rs1 caption B') && /Version B own words/.test(await C.page.locator(CARD + '.svp-rvt').innerText()), 'a change goes on version B, and its own caption comes (' + await at() + ')');
+  ok(!await C.page.locator('.svp-c-pen').count(), 'which they do not rewrite here: that would change the first one'); await sleep(1200);
+  await tap('[data-r=yes]'); ok(await is('rs1 video C'), 'then version C (' + await at() + ')'); await sleep(1200);
+  await tap('[data-r=yes]');
+  ok(await C.until(() => C.part('rs1', 'video', 'C') === 'Approved'), 'and every answer reached its own version');
+  const got = answers(C).map(b => b.letter + ' ' + b.part + ' ' + b.kind).join(', ');
+  ok(got === 'A video approve, A caption approve, B video change, B caption approve, C video approve', 'once each (' + got + ')');
+  ok(C.part('rs1', 'video', 'B') === 'Tweaks Needed' && notes(C, 'rs1', 'video').join() === 'Version B: Slower, please.', 'the team reads which version the words are about (' + notes(C, 'rs1', 'video').join(' ; ') + ')'); clean(ok, C);
+};
 parts['a trial that is over'] = async (ok, go) => {
   const C = await go({ trials: { rs1: { letters: 'AB', closed: true } } });
   await approve(C, 'graphic');
@@ -606,7 +663,7 @@ for (const fails of [false, true]) parts['a plain card' + (fails ? ', the list o
 };
 
 // CLIENT_TRIALS_QUICK=1 takes one part of each kind, for an ordinary pull request; the night run and a careful change take all.
-const QUICK = /^(Trial only, asked by hand, 1440|Trial only, two versions asked by hand|looks, 390|approve the graphic, 1440|ask for a change on the caption, 390|a lost line, the answer was lost, approve|their own words in the caption|closed right after .*|from the Notes box, Trial only, with Kasper, video|not asked for: Trial only|a plain card beside a trial|the window from month, 390|the window on a Trial only card, ready)$/;
+const QUICK = /^(several versions, .*|Trial only, asked by hand, 1440|Trial only, two versions asked by hand|looks, 390|approve the graphic, 1440|ask for a change on the caption, 390|a lost line, the answer was lost, approve|their own words in the caption|closed right after .*|from the Notes box, Trial only, with Kasper, video|not asked for: Trial only|a plain card beside a trial|the window from month, 390|the window on a Trial only card, ready)$/;
 
 (async () => {
   const srv = await serveStatic(), origin = 'http://127.0.0.1:' + srv.address().port;

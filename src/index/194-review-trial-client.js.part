@@ -37,8 +37,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = _isClientLink ? _ctcCard(post) : null;
         if (!shape || !shape.enabled || shape.rules !== 'v2' || shape.winner_letter || shape.trial_closed || !Array.isArray(shape.versions)) return null;
         const live = shape.versions.filter(_trvLive), v = live.find(x => x.letter === (shape.card_letter || 'A')) || live.find(x => x.on_card);
-        if (!v || v.client_pass_at || (!any && live.some(x => x !== v && x.waits && x.waits.client && !x.client_pass_at))) return null;
-        return { slug: _trvSlug(post.client || calState.client), v };
+        const slug = _trvSlug(post.client || calState.client), asks = any ? [] : live.filter(x => x.waits && x.waits.client && !x.client_pass_at), more = asks.some(x => x !== v);
+        if (more && _ctcTurns) return { slug, v: asks.includes(v) ? v : asks[0] };
+        return !v || v.client_pass_at || more ? null : { slug, v };
+    }
+    /* THE PHONE ASKS ABOUT ONE VERSION AT A TIME (30 Dec 2026). The new phone interface (470) shows a post's own video, so with
+       several versions waiting an answer there was saved on the card alone and lost. There the version whose turn it is
+       stands in for the card: the card's own first, then by letter. */
+    let _ctcTurns = false;
+    // The version on show when it is not simply the card: { letter, of, asset_url, thumbnail_url, caption, cta }, else null.
+    function svTrialClientTurn(post) {
+        const own = svTrialClientOwn(post), all = own ? _ctcCard(post).versions.filter(_trvLive) : [], v = own && own.v, eff = (v && v.effective) || {};
+        if (!v || !(v.waits && v.waits.client) || (v.on_card && !all.some(x => x !== v && x.waits && x.waits.client && !x.client_pass_at))) return null;
+        return Object.assign({ letter: v.letter, main: !!v.on_card }, v.on_card ? {} : { asset_url: v.frame_url || '', thumbnail_url: eff.thumbnail_url || '', caption: eff.caption || '', cta: eff.cta || '' });
     }
     const _ctcWordOf = (v, part) => (v.part_words && v.part_words[part]) || (v.parts && v.parts[part]) || '';
     // What the client did on this part here and the server has not confirmed yet: 'approve', 'change' or ''.
@@ -247,7 +258,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        down in this browser until the server has it, so the next visit sends again what did not land. */
     const _ctcLeaving = () => { if (_isClientLink) _trvAllNow(); };
     // The new phone interface (470) asks the same questions.
-    svAreaRegister('trialclient', { state: svTrialClientState, waits: (post, comp) => svTrialV2PartWaits(post, comp, 'client', true), change: svTrialClientChange, canReopen: svTrialClientCanReopen, takeBack: svTrialClientTakeBack, resume: svTrialClientResume });
+    svAreaRegister('trialclient', { state: svTrialClientState, waits: (post, comp) => svTrialV2PartWaits(post, comp, 'client', true), byTurn: () => { _ctcTurns = true; }, turn: svTrialClientTurn, change: svTrialClientChange, canReopen: svTrialClientCanReopen, takeBack: svTrialClientTakeBack, resume: svTrialClientResume });
     // First in line on this event: 260 forgets the client on it.
     window.addEventListener('pagehide', _ctcLeaving, true);
     // A phone may never say more than this before it stops the page.

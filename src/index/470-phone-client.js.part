@@ -79,9 +79,11 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     /* ---- a post, in the client's words ---- */
     const SVP_C_NAME = { video: 'Video', graphic: 'Visual', caption: 'Caption', title: 'Title' };
     const svpCName = (p, part) => part === 'graphic' && svCarouselFolderOf(p) ? 'Carousel' : SVP_C_NAME[part];
+    // Trial versions that wait for them come one at a time here (194-review-trial-client).
+    const svpCTrial = () => { const api = svAreaApi('trialclient'); api?.byTurn(); return api; };
     // Where one part stands: 'wait' (for them), 'ok', 'chg' (a change was asked), 'make' (with the team), '' (no such part).
     function svpCState(p, part) {
-        const api = svAreaApi('trialclient'), own = api?.state(p, part), s = _calNormStatus(_calClientAsked(p)[part + '_status'] || 'In Progress');
+        const api = svpCTrial(), own = api?.state(p, part), s = _calNormStatus(_calClientAsked(p)[part + '_status'] || 'In Progress');
         let st = own !== undefined ? (own ? own.st : 'make')
             : s === 'N/A' ? '' : s === 'Client Approval' ? (api?.waits(p, part) === false ? 'ok' : 'wait') : s === 'Tweaks Needed' ? 'chg'
             : ['Approved', 'Scheduled', 'Posted'].includes(s) ? 'ok' : _calCompLinked(p, part) ? 'make' : '';
@@ -133,8 +135,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         return n && !_calCaptionEditOf(n) ? svpShort(svTrialClientWords(p, n), 400) : '';
     }
     function svpCItem(p) {
-        p = Object.assign({}, p);          // as it was: a post that left their list stays on screen (455), and what the server says of it later is not theirs
-        const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};
+        const turn = svpCTrial()?.turn(p);
+        p = Object.assign({}, p, turn?.main === false ? { asset_url: turn.asset_url, thumbnail_url: turn.thumbnail_url, caption: turn.caption, cta: turn.cta, caption_alt: '' } : null);          // as it was: a post that left their list stays on screen (455), and what the server says of it later is not theirs
+        const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svpCTrial(), parts = [], open = {};
         const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
         for (const [part, is] of svpCParts(p)) {
             const K = pid + '|' + part, noted = is === 'ok' && svpCNoted(p, part), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) || is === 'chg';        // asked for a change: from that moment it is with the team, before the status has moved too
@@ -147,7 +150,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), sub: _calIsSample(p) ? 'Sample, not posted' : svpCDay(p), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '' };
+        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -166,6 +169,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const full = svpRoom(words ? svpRoomFor(words, _calCommentsFor(p, part)) : SVP_ROOM_YES);
         if (full) return full;
         const had = _svpC.acted.has(K);
+        const turn = svpCTrial()?.turn(p)?.letter;
         _svpC.acted.add(K); svpCWords(K + '|noted', ''); _svpC.now.add(K); S.errors[K] = '';
         if (run(p, K, S) === false || !(S.saving[K] || S.errors[K])) { _svpC.now.delete(K); if (!had) _svpC.acted.delete(K); const why = off(p); svpCPaint(); return why; }
         let held = false;
@@ -176,7 +180,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpCPaint();
         if (S.errors[K]) return svpCWhy(S.errors[K]);
         const now = svpPost(pid);
-        return !held && now && svpCState(now, part) === 'wait' ? SVP_C_MOVED : '';
+        return !held && now && svpCState(now, part) === 'wait' && svpCTrial()?.turn(now)?.letter === turn ? SVP_C_MOVED : '';      // the same part of the next version waits: that one is new
     }
     const SVP_C_GONE = 'Your team changed this post';
     // Not theirs to answer any more: approved already is what they wanted, and a change that was asked meanwhile stands.
@@ -215,7 +219,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     async function svpCChange(pid, part, text) {
         const was = svpPost(pid), after = !!was && svpCAfter(was, part);
         const why = await svpCAnswer(pid, part, (p, K, S) => {
-            const api = svAreaApi('trialclient');
+            const api = svpCTrial();
             api?.takeBack(p, part);
             if (S.saving[K]) return false;
             const named = api?.change(p, part, text) || '', words = named || text;
@@ -243,7 +247,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const pen = svpOne('.svp-c-pen', box), may = part === 'caption' && p && svpCMayWrite(p);
         if (!may) pen?.remove(); else if (!pen) svpOne('.svp-rvs', box).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the caption</button>`);
     }
-    const svpCMayWrite = p => !_calIsSample(p) && (svpCState(p, 'caption') === 'wait' || !svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
+    const svpCMayWrite = p => !_calIsSample(p) && svpCTrial()?.turn(p)?.main !== false && (svpCState(p, 'caption') === 'wait' || !svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
     const svpCMoved = (p, words, over, gone) => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(p.id)) return gone(); svpCNote(p.id, 'caption', 'I would write the caption like this:\n\n' + words().trim(), true); over('Your words go to your team as a message'); } });
     // The same for one that had waited for the internet (413). Their words stay in the box they were written in.
     function svpCTaken(pid, words) {

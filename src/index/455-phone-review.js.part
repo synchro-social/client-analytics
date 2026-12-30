@@ -76,6 +76,8 @@ import { svpName } from './415-phone-edit.js';
         function read() {
             const list = (o.list() || []).filter(it => !S.gone.has(String(it.id)));
             S.live = new Map(list.map(it => [String(it.id), it]));
+            // The next version of a trial takes the place of the one they answered (470): what was pressed was about that one.
+            list.forEach(it => { const id = String(it.id), was = S.kept.get(id); if (was && was.turn !== it.turn) { [...S.did.keys()].filter(k => k.startsWith(id + '|')).forEach(k => S.did.delete(k)); if (S.cur?.id === id) S.turned = id; } });
             list.forEach(it => { const id = String(it.id); S.kept.set(id, it); if (!S.ids.includes(id) && (it.parts.some(p => p.st === 'wait') || id === String(o.at))) S.ids.push(id); });
             // Gone before the person saw it (answered elsewhere): nothing to show for it.
             S.ids = S.ids.filter(id => S.live.has(id) || id === S.cur?.id || S.told.has(id));
@@ -493,6 +495,10 @@ import { svpName } from './415-phone-edit.js';
         function paint() {
             if (!S.open) return;
             read();
+            if (S.turned && S.cur?.id === S.turned) {
+                S.turned = ''; S.cur.saw = {}; S.cur.news.clear();
+                if (waits(S.cur.id)) { S.done = ''; show(opens(S.cur.id)); return hush(); }
+            }
             const to = !full && S.cur && taken(S.cur.id, S.part) && nextPart(S.cur.id, S.part);
             if (to) { still(SVP_RV_LOOK); show(to); return svpSay(o.gone || 'Someone else answered this one'); }
             if (S.cur) return draw();

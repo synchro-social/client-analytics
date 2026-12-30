@@ -229,11 +229,11 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     const _TRV_V2_STAGE = { smm: 1, alfred: 2, kasper: 3, client: 4 };
     /* A thumbnail or caption this version has none of its own for is Version A's (trial-reels v2.mjs inherits): it follows
        Version A's answer, so it says nothing about this version. Before, a version just approved read "with the team"
-       while Version A's thumbnail still waited, and "change asked" when only Version A's was. A client's read does not say
-       what a version has of its own, so there every part counts. */
+       while Version A's thumbnail still waited, and "change asked" when only Version A's was. A client's read carries no
+       version's own fields: it names the parts instead (`own`). */
     const _trvText = s => String(s || '').trim();
     const _trvFollowsA = (v, part) => !!v.part_words && part !== 'video' && v.letter !== 'A' && !v.on_card
-        && (part === 'thumbnail' ? !_trvText(v.thumbnail_url) : !_trvText(v.caption) && !_trvText(v.cta));
+        && (Array.isArray(v.own) ? !v.own.includes(part) : part === 'thumbnail' ? !_trvText(v.thumbnail_url) : !_trvText(v.caption) && !_trvText(v.cta));
     const _trvOwnWords = v => ['video', 'thumbnail', 'caption'].filter(p => !_trvFollowsA(v, p)).map(p => (v.parts || {})[p]).filter(Boolean);
     // A change is open on this version itself.
     const _trvChanged = v => v.waits && v.parts ? _trvOwnWords(v).includes('Tweaks Needed') : v.status === 'change asked';
@@ -322,6 +322,8 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
             if (shape.trial_closed) return null;   // an ordinary card again
             const own = svTrialClientState(post, comp);
             if (own !== undefined) return !!own && own.st === 'wait';
+            // The client's video step is the video alone (svTrialReviewVideoAlone): a caption that waits is asked for on its own.
+            if (comp === 'video') return shape.versions.some(v => _trvLive(v) && !v.client_pass_at && v.waits && v.waits.client && _trvClientVideo(v));
         }
         const stage = _trvStage(mode), part = _TRV_V2_PART[comp];
         if (stage === 'alfred' && shape.alfred !== true) return null;   // his step is off for this client: the card's status says, as before
@@ -567,9 +569,16 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     }
     // Part by part rules: a change is asked on one of its parts, and what is left to approve is the rest of it.
     const _trvPartly = v => !!(v && v.waits && _trvChanged(v));
+    /* The client approves what they have seen: on a card with several versions for them, the video step approves that
+       version's video and leaves its thumbnail and caption to their own steps (found 30 Dec 2026: one press on the video
+       also approved a caption they had not opened). The team's one Approve still covers the whole version. A version whose
+       parts all read one other word (sent back while on trial) is asked for on the video, whole. */
+    const _trvClientVideo = v => { const w = v.part_words || v.parts || {}; return w.video === 'Client Approval' || ![w.thumbnail, w.caption].includes('Client Approval'); };
+    function svTrialReviewVideoAlone(m, mode) { return mode === 'client' && _trvV2(m) && _trvPartState(m, _trvCurOf(m, mode), 'video', 'client') === 'wait'; }
     function svTrialReviewApproveWord(m, mode) {
         if (!m || !m.trial || m.trial.winner) return '';
         const v = _trvCurOf(m, mode);
+        if (svTrialReviewVideoAlone(m, mode)) return 'Approve ' + _trvW(m) + v.letter + (_trvPartly(v) || _trvRest(m, v, 'client', 'video').length ? "'s video" : '');
         return 'Approve ' + (_trvPartly(v) ? 'the rest of ' : '') + _trvW(m) + v.letter;
     }
 
@@ -720,7 +729,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         if (!svTrialReviewFieldsOn(m)) return '';
         const v = (letter && m.trial.versions.find(x => x.letter === letter)) || _trvCurOf(m, mode), p = _trvPart(picked);
         return '<div class="trv-parts" role="group" aria-label="Which part of ' + _trvW(m) + _calEscAttr(v.letter) + ' should change?">' + (forHtml || '<span class="lbl">' + _trvW(m) + _calEsc(v.letter) + '</span>')
-            + (whole ? [] : TRV_PARTS).map(([k, w]) => '<button type="button" class="trv-pt" data-trv-part="' + k + '" aria-pressed="' + (k === p) + '">' + w + '</button>').join('') + '</div>';
+            + (whole ? [] : TRV_PARTS.filter(([k]) => !(v.unused || []).includes(k))).map(([k, w]) => '<button type="button" class="trv-pt" data-trv-part="' + k + '" aria-pressed="' + (k === p) + '">' + w + '</button>').join('') + '</div>';
     }
     /* ONE CHANGE FOR ALL VERSIONS (Kasper, 28 Dec 2026: he gave the same feedback on every version). Who gets a change asked
        on `letter`'s part when he picks All versions: every live version with a video, also one that is still with the team
@@ -1518,5 +1527,5 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 export {
   _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook,
   svTrialReviewShow, svTrialReviewNear, svTrialReviewOneView, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles,
-  svTrialReviewAllOf, svTrialReviewAllPickHtml, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
+  svTrialReviewAllOf, svTrialReviewVideoAlone, svTrialReviewAllPickHtml, svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };
