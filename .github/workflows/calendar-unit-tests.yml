@@ -1118,18 +1118,6 @@ jobs:
     if: needs.gate.outputs.skip != 'true' && (contains(github.event.head_commit.message || '', 'F27') || github.event_name == 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17.11
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       PGHOST: localhost
       PGPORT: 5432
@@ -1138,6 +1126,30 @@ jobs:
       PGDATABASE: postgres
     steps:
       - uses: actions/checkout@v4
+      # Started in a step, not under `services:`, because a service has one address only: when that store refused
+      # the download ("Data limit exceeded", 30 Dec 2026), the whole job went red before it began. Both addresses
+      # are pinned to the same digest, so the database is the same, byte for byte, whichever one answers.
+      - name: Start PostgreSQL 17 (a second store if the first refuses)
+        run: |
+          pin='17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f'
+          image=''
+          for try in 1 2 3; do
+            for store in public.ecr.aws/docker/library/postgres mirror.gcr.io/library/postgres; do
+              if timeout 90 docker pull --quiet "$store:$pin"; then image="$store:$pin"; break 2; fi
+              echo "::warning::Try $try: $store did not give the database image."
+            done
+            sleep $((try * 5))
+          done
+          if [[ -z "$image" ]]; then echo "::error::Neither store gave the database image."; exit 1; fi
+          docker run --detach --name f27-postgres --env POSTGRES_PASSWORD=postgres --publish 5432:5432 "$image"
+          # Over the network, not inside the container: the image runs a private first start that must not count.
+          for _ in $(seq 1 60); do
+            if pg_isready --quiet; then echo "PostgreSQL is ready, from $image"; exit 0; fi
+            sleep 1
+          done
+          docker logs f27-postgres
+          echo "::error::PostgreSQL did not start within a minute."
+          exit 1
       - name: Build index.html and js/ from src/index/ (build output, not committed)
         uses: ./.github/actions/build-index
       - name: Detect F27 proof source
