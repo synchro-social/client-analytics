@@ -3955,6 +3955,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 if (CAL_TEXT_FIELDS.includes(f)) _svDraftSave('cal', calClientSlug(calState.client), pid, f, rec.fields[f].mine, { aside: true, owner: _writeUiPrincipalKey(), platform: rec.fields[f].platform });
             });
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            // They may have saved again since the question was asked: theirs is what they have now.
+            _calReadAgain(post);
             // The decision button just disappeared. Keep the accepted
             // caption visible and the next Tab on this card. Focus the
             // explanation so another Enter cannot undo the decision.

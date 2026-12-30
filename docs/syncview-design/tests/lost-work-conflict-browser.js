@@ -123,6 +123,19 @@ async function twoTabs() {
     check(B.errors.length === 0 && A.errors.length === 0, 'T1/' + choice + ': no page errors ' + JSON.stringify(B.errors.concat(A.errors)));
     await S.close();
   }
+  // ---------------- T9: they save again while the question is open ----------------
+  {
+    const { S, A, B } = await twoTabs();
+    await typeCaption(A, 'Their first words'); await blurCaption(A); await sleep(3000);
+    await typeCaption(B, 'Mine'); await blurCaption(B); await sleep(3500);
+    check(/Their first words/.test(await banner(B)), 'T9: tab B is asked');
+    await typeCaption(A, 'Their second words'); await blurCaption(A); await sleep(3000);
+    await B.click(CARD + ' [data-cal-conflict] [data-conflict-theirs]'); await sleep(4000);
+    check((await capBox(B)) === 'Their second words' && S.card('p_t1').caption === 'Their second words',
+      'T9: Use theirs ends on what they have now, not on what the question showed (' + await capBox(B) + ')');
+    check(B.errors.length === 0, 'T9: no page errors ' + JSON.stringify(B.errors));
+    await S.close();
+  }
   // ---------------- T8: they wrote over words this page had just saved ----------------
   {
     const { S, A } = await twoTabs();
