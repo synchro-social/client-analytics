@@ -1,0 +1,14 @@
+# Once a day: does a posted card really show on the public page?
+
+- **Why:** the owner, 30 Dec 2026. A card says Posted because somebody, or a timer, said so. Nothing looked at the client's page.
+- `robot-posts-live` reads each active client's public Instagram and TikTok once a day (14:00 to 15:59 UTC, a few accounts per call) and compares it with the cards of the last ten days. A post fits when 70% of its public words are in the card's words and it is within five days. One post answers one card.
+- **Numbers.** The same read gives views, likes and comments, kept with each found post and brought up to date while its card is looked at (about ten days). Null means the page did not say: Instagram gives no views for some posts.
+- **More than one fits.** When another post or card had the same words, the nearest post is kept with the reason `more_than_one_fits`. The card did go out, but that link is never to be shown: it can be the wrong video.
+- **Silent.** It writes only `post_live_reads` and `post_live_checks`. No card is touched, Today says nothing, nobody is written to. It stays so for two weeks, to see how often it is wrong. Showing it is a later change, after the owner has seen the look.
+- **Off until** `posts_live_check` is `{"on": true}`. Undo: set it to `{"on": false}`.
+- **Cost.** One paid read per account, about 53 a day, about $3 a month. `post_live_claim` counts each read before it happens and hands out none past 80 a day (under $5 a month), whatever the switch says. An account is read again once, and only for a failure that can pass by itself.
+- **What was learned first**, on December's cards: the paid source leaves out some public TikToks, so a TikTok is called missing only when TikTok's own embed page agrees. Clients delete posts, so the words are "not on the page now", never "was not posted". A page that does not reach back far enough, a rewritten caption and two cards with the same words are `unsure`, and nobody is told about those.
+- **December's links** (the owner, 30 Dec 2026): `{"action":"run","december":true}` matches the cards of 1 to 31 December with the posts the Monday numbers already stored, so it costs no paid read. It adds only posts it finds. An old post that is not found is not written down, so it can never become a line on Today.
+- **Known and left:** stories, trial reels and cards without words are not checked; TikTok only for what SyncView sent there; LinkedIn, Facebook and YouTube not at all.
+- **Reading it** (SQL editor): `select network, state, reason, count(*) from public.post_live_checks group by 1, 2, 3 order by 1, 4 desc;` and, for the reads, `select day, state, error_class, count(*), sum(attempts) paid from public.post_live_reads group by 1, 2, 3 order by 1 desc;`
+- Guards: `test/posts-live.js` (the rules, and the function against made-up pages). The SQL was run twice, with its limit and its grants, on a real Postgres 16. Undo: revert the merge and run the ROLLBACK file.

@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 92 |
-| Main-push plus manual-dispatch paths | 87 |
+| Deployable function slugs | 93 |
+| Main-push plus manual-dispatch paths | 88 |
 | Manual-dispatch-only paths | 0 |
 | No CI deploy path | 5 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -90,6 +90,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `robot-crm-calls` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/crm-call-marks.mjs`<br>`_shared/crm-leads-core.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `robot-frameio-space` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/frameio-space.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `robot-n8n-quota` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/n8n-quota-watchdog.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
+| `robot-posts-live` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/analytics-weekly-followers.mjs`<br>`_shared/analytics-weekly-posts.mjs`<br>`_shared/posts-live.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/sheets-mirror.mjs`<br>`_shared/staff-role-auth.ts`<br>`_shared/tiktok-queue.mjs` | - |
 | `roster-read` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
 | `roster-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
 | `sample-review-reorder` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | - |
