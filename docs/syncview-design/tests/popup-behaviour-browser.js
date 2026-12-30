@@ -479,6 +479,27 @@ async function lateListCheck(browser, origin) {
   await t.ctx.close();
 }
 
+// Same page, another late answer (30 Dec 2026): the client list is refused after the person opened the Calendar.
+// Its failure belongs to the page that was loading, so the Calendar must stay, not turn into the "Could not load" card.
+async function refusedClientListCheck(browser, origin) {
+  const t = await newPage(browser, origin, { width: 1280, height: 900 });
+  try {
+    let refuse; const opened = new Promise(r => { refuse = r; });
+    await t.page.route('**/functions/v1/analytics-read', async route => {
+      await opened;
+      await route.fulfill({ status: 503, headers: CORS, contentType: 'application/json', body: '{"ok":false}' }).catch(() => {});
+    });
+    const answered = t.page.waitForResponse(r => /analytics-read/.test(r.url()) && r.request().method() === 'POST', { timeout: 30000 });
+    await gotoCalendar(t.page, origin);
+    refuse(); await answered; await t.page.waitForTimeout(1500);
+    const state = await t.page.evaluate(() => ({ card: !!document.querySelector('.cal-card[data-pid="pb1"]'), error: !!document.querySelector('#content .error-state') }));
+    expect(state.card && !state.error, '[client list refused] the open Calendar stays on screen ' + JSON.stringify(state));
+  } catch (e) {
+    expect(false, '[client list refused] raised: ' + String(e && e.message || e).slice(0, 240));
+  }
+  await t.ctx.close();
+}
+
 function summary(name) {
   if (process.env.POPUP_TABLE) fs.writeFileSync(process.env.POPUP_TABLE, JSON.stringify(table, null, 1));
   console.log(failures.length
@@ -495,6 +516,7 @@ if (require.main === module) (async () => {
     await pass(browser, origin, 'desktop', { width: 1280, height: 1500 });
     await pass(browser, origin, 'phone', { width: 390, height: 844 });
     await lateListCheck(browser, origin);
+    await refusedClientListCheck(browser, origin);
   } finally {
     await browser.close();
     server.close();
