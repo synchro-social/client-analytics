@@ -61,6 +61,7 @@ import { copyPlan, saveCopy } from "./savecopy.mjs";
 import { liveLook, saveLook, savedProfileText, studioProfile, studioProfileSave } from "./studioprofile.ts";
 import { learnLooks } from "./lookauto.mjs";
 import { postTrialMessage } from "./trialslack.mjs";
+import { makeReader } from "./slackread.mjs";
 import { pipelinePass } from "./pipelinepass.ts";
 import { GEMINI_ROW_MODEL } from "./watchvideo.mjs";
 import { STT_MODEL, STT_TOOL, studioTranscribe, transcribeCheck } from "./transcribe.mjs";
@@ -1635,7 +1636,7 @@ async function runTool(name: string, rawArgs: JsonMap, member: string, advisorOk
   }
 
   if (name === "client_record") return await clientRecord(recordDeps(), String(args.client || ""));
-  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), calendarEdit: () => calendarEditDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), watchOrder: watchOrderDeps, changes: () => changeHistoryDeps(() => frameAccessFor(member, args.who, passOf)), cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who, member), storage: () => storageDeps(), looks: () => lookDeps(author) }, args.action, args.args)));
+  if (name === "studio_action") return await withPendingSaveNote(member, args, await withActionCard(db(), args, await studioAction({ hookBrief: hookBriefDeps, reviewNotes: videoCardDeps, calendar: calendarDeps, calendarRead: () => calendarReadDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), slackRead: () => slackReadDeps(member, args.who), calendarEdit: () => calendarEditDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarMarks: () => calendarMarksDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), calendarTrial: () => calendarTrialDeps(member, isTeamLink(member), args.who, () => frameAccessFor(member, args.who, passOf)), watchOrder: watchOrderDeps, changes: () => changeHistoryDeps(() => frameAccessFor(member, args.who, passOf)), cardEdit: () => cardEditDeps(member, args.who, () => frameAccessFor(member, args.who, passOf)), frameWrite: () => frameWriteDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), sounds: () => soundDeps(), queue: () => reviewQueueDeps(member, isTeamLink(member), () => frameAccessFor(member, args.who, passOf)), gaps: () => saveGapsDeps(member, isTeamLink(member)), reviewDecide: () => reviewDecideDeps(member), graphicBot: () => graphicBotDeps(), editBot: editBotDeps, graphicKit: () => graphicKitDeps(), pizarra: () => pizarraDeps(member, author), tools: () => sharedToolDeps(author), guides: () => guideSaveDeps(), checkins: (a: JsonMap) => checkinDeps(callerName(member, args.who, a?.name)), trials: () => trialDeps(author, member, isTeamLink(member)), trialRequests: () => trialRequestDeps(author), watch: () => watchDeps(author), vidiq: () => vidiqDeps(author), music: () => musicDeps(author), vault: () => vaultDeps(passOf, args.who, member), storage: () => storageDeps(), looks: () => lookDeps(author) }, args.action, args.args)));
   if (name === "feedback_note") return await feedbackNote(recordDeps(), args, author);
   if (name === "feedback_notes") return await feedbackNotes(recordDeps(), args, { member, teamLink: isTeamLink(member) });
 
@@ -2296,6 +2297,37 @@ function calendarReadDeps(member: string, teamLink: boolean, teamOk: () => Promi
       if (error) throw new Error(`Could not read the day labels: ${error.message || "no answer"}`);
       return data || [];
     },
+  };
+}
+
+// studio_action "client_slack" (slackread.mjs): read only, the two Slack channels on a client's record, through the
+// team's Slack bot. Bots are refused, the review bot too; the person is matched to SyncView's team list like a change is.
+function slackReadDeps(member: string, typed: unknown) {
+  const log = changeLogDeps(member, typed);
+  const rows = async (table: string, columns: string) => {
+    const { data, error } = await db().from(table).select(columns).limit(2000);
+    if (error) throw new Error(`Could not read ${table}: ${error.message || "no answer"}`);
+    return (data || []) as unknown as JsonMap[];
+  };
+  const token = String(Deno.env.get("SLACK_BOT_TOKEN") || "");
+  return {
+    person: async () => (await reviewBotOn(member)) ? { error: "Bots cannot read Slack." } : await log.person(),
+    setting: () => fpSetting("slack_read"),
+    findClient: (q: string) => findClient(db(), q),
+    channels: async () => {
+      const [clients, profiles] = await Promise.all([rows("clients", "slug,active,slack_channel_id,creative_channel_id"), rows("client_profiles", "slug,slack_channel_id,creative_channel_id")]);
+      const by = new Map(profiles.map((p) => [String(p.slug), p]));
+      // Every client row, so a client left out stays left out even when archived.
+      return clients.map((c) => {
+        const p = by.get(String(c.slug)) || {};
+        return { slug: String(c.slug), client: String(p.slack_channel_id || c.slack_channel_id || ""), creative: String(p.creative_channel_id || c.creative_channel_id || "") };
+      });
+    },
+    people: async () => {
+      const [team, profiles] = await Promise.all([rows("team_members", "name,slack_user_id"), rows("client_profiles", "slack_mention_user_id")]);
+      return { teamIds: team.map((m) => String(m.slack_user_id || "")), teamNames: team.map((m) => String(m.name || "")), clientIds: profiles.map((p) => String(p.slack_mention_user_id || "")) };
+    },
+    slack: token ? makeReader(fetch, token) : async () => ({ ok: false, error: "no_token" }),
   };
 }
 

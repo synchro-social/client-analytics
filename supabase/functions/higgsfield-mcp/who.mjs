@@ -80,6 +80,8 @@ export const WHO_REQUIRED_ACTIONS = new Set([
   "review_decide", "calendar_move", "calendar_caption", "calendar_placeholder", "calendar_day_label", "calendar_trial_only", "card_edit",
   "frame_comment", "edit_bot_ask", "frame_upload_test", "frame_upload", "frame_version", "frame_finish", "look_learned",
   "vault_save", "vault_upload_link", "vault_link_videos", "vault_unlink_videos", "vault_delete",
+  // Reading client Slack: who read what is logged, so the shared link says who.
+  "client_slack",
   // Card and calendar reads: the shared link is let in by first name, so ask for it instead of answering "not allowed".
   "work_items", "calendar_read", "review_queue", "change_history",
   "plan_log",
