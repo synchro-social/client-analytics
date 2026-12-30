@@ -1,4 +1,5 @@
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
+import { _svPartMissing } from './120-calendar-flags-write-repair.js';
 import {
   _tplFollowClientId, render, renderChart, 
   renderViewsChart
@@ -45,6 +46,23 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     let _svAreaDrawSeq = 0;
     function svAreaRegister(name, api) { _svAreaApis[name] = api; }
     function svAreaApi(name) { return _svAreaApis[name] || null; }
+    /* A file the site answers "not found" for is often there seconds later: in the first moment after a publish the host
+       does not have every file everywhere (30 Dec 2026). So it is asked for again, at once and after 2, 5, 10 and 20
+       seconds, while the tab keeps its grey shape. No connection at all is said at once, as before, and so is a file that
+       is there and still does not run (waited: how often it was already found again). */
+    async function _svAreaAwait(file, waited) {
+        if (waited > 1) return false;
+        const from = Date.now();
+        for (const pause of [0, 2, 5, 10, 20]) {
+            if (pause) await new Promise(go => setTimeout(go, pause * 1000));
+            let there;
+            const cut = new AbortController(), late = setTimeout(() => cut.abort(), 30000);      // an answer that hangs: Retry
+            try { const a = await fetch('/' + file, { signal: cut.signal }); there = a.ok; await a.arrayBuffer(); } catch (e) { return false; } finally { clearTimeout(late); }
+            if (there) { if (pause) _svPartMissing(file, from, 0, false); return true; }
+        }
+        _svPartMissing(file, from, 0, true);
+        return false;
+    }
     function svArea(name) {
         if (_svAreaApis[name]) return Promise.resolve(_svAreaApis[name]);
         if (_svAreaLoads[name]) return _svAreaLoads[name];
@@ -58,12 +76,19 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
                 _svAreaApis[name] ? resolve(_svAreaApis[name]) : reject(new Error('SyncView area "' + name + '" is not available'))
             ), { once: true }));
         }
+        let waited = 0;
         const load = new Promise((resolve, reject) => {
             const start = () => {
                 const s = document.createElement('script');
                 s.src = '/' + file;
                 s.onload = () => (_svAreaApis[name] ? resolve(_svAreaApis[name]) : reject(new Error('SyncView area "' + name + '" did not start')));
-                s.onerror = () => { s.remove(); reject(new Error('SyncView area "' + name + '" could not be downloaded')); };
+                s.onerror = () => {
+                    s.remove();
+                    const lost = () => reject(new Error('SyncView area "' + name + '" could not be downloaded'));
+                    // The new phone interface asks again itself (030, svpEarly.lost).
+                    if (name === 'phone') return lost();
+                    _svAreaAwait(file, waited).then(there => { if (there) { waited++; start(); } else lost(); });
+                };
                 document.head.appendChild(s);
             };
             // An area's code uses always-loaded fragments that come later in the

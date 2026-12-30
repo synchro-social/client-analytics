@@ -2958,6 +2958,14 @@
       "ci": "representative"
     },
     {
+      "file": "part-missing-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium and the built page (npm run build:index); the site folder is served by a local server that answers 404 for one script for some seconds, every backend call answered locally, no hosted credentials and no live data. A page whose script is not there yet keeps its grey shape, waits and opens by itself, stops after a bounded number of readings, and reports part_missing; failed without the change.",
+      "reproduce": "npm run build:index && node test/part-missing-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-reports-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
