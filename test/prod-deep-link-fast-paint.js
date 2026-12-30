@@ -154,6 +154,8 @@ function newHarness(opts) {
       s.deepLink = null;
     },
     _prodLoadTerminalTail: async () => {},
+    // Added 2026-12-30: an admin's second row on the team list; this fixture has none.
+    svEditingRowId: () => '', svEditingRowRead: () => Promise.resolve(''),
     _prodWarmAssigneeOptions() {},
     _prodLoadBriefs() {},
   };

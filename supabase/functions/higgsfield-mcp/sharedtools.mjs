@@ -103,7 +103,10 @@ export async function toolSave(deps, args) {
 
 export async function toolList(deps, args) {
   const client = text(args.client, 80);
-  const rows = await deps.list(client || null);
+  // Matched without case, spaces or hyphens, so "First Last" finds a kit saved for "first-last".
+  const squash = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const all = await deps.list(null);
+  const rows = client ? all.filter((r) => squash(r.client) === squash(client)) : all;
   if (!rows.length) return client ? `No shared tools for "${client}" yet.` : "No shared tools saved yet.";
   const offset = Math.max(0, Math.floor(Number(args.offset)) || 0);
   const shown = rows.slice(offset, offset + LIST_LIMIT);
