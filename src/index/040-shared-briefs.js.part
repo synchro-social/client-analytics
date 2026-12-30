@@ -1603,6 +1603,9 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             ? hold.promise.then(() => fetchExtras(clientEntryRun))
             : fetchExtras(clientEntryRun);
         const complete = Promise.all([essentials, extras]).then(() => undefined);
+        // Several landings read `complete` a while after it can fail, or read only `essentials`. Every reader still
+        // gets the failure; this only keeps it from also being reported as an error nobody handled.
+        complete.catch(() => {});
         return { essentials, complete };
     }
 
