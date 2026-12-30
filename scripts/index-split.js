@@ -48,8 +48,13 @@
  * step (plan step 4), since nothing is written while the switch is off.
  *
  * Every js/ file ends by recording its name in self.__svParts; the loader
- * checks that every file it asked for ran, and if one did not (a failed
- * download), reloads the page once.
+ * checks that every file it asked for ran. If one did not, the page is read
+ * again at once. Missing a second time (in the first moment after a publish
+ * the host does not have every file everywhere yet), the next reading starts
+ * no script at all: the grey shape of the page stays, the files are asked for
+ * after 2, 5, 10 and 20 seconds, and the page is read again only when all of
+ * them answer. Three such waits at most, then "could not be loaded" with a
+ * button (30 Dec 2026).
  */
 const fs = require('fs');
 const path = require('path');
@@ -211,6 +216,20 @@ function loaderSource({ full, parts, lazy, clients, force }) {
         }
         var list = useParts() ? PARTS : [FULL];
         self.__svLoad = { mode: list === PARTS ? 'parts' : 'full', files: list, lazy: list === PARTS ? LAZY : {}, client: list === PARTS && isClient };
+        // A file of this page was missing twice (the check at the end of this script wrote that down): wait for it.
+        var missed = null;
+        try { missed = JSON.parse(sessionStorage.getItem('syncview_split_reload')); } catch (e) {}
+        if (missed && missed.wait && list.indexOf(missed.file) >= 0 && Date.now() - missed.at < 120000) {
+            // The new phone interface waits in its own way (030); the reading after that one starts the app again.
+            if (self.svpEarly && self.svPhoneNew && self.svPhoneNew()) {
+                missed.wait = false;
+                try { sessionStorage.setItem('syncview_split_reload', JSON.stringify(missed)); } catch (e) {}
+                self.svpEarly.lost(missed.file);
+                return;
+            }
+            (${waitForParts})(list, missed);
+            return;
+        }
         // The desktop review list can already be loading from the head.
         // This is the first point that knows the matching script name and
         // the split choice. Download it now, leaving execution to svArea
@@ -251,18 +270,75 @@ function loaderSource({ full, parts, lazy, clients, force }) {
                 var want = self.__svLoad.files, ran = self.__svParts || [], key = 'syncview_split_reload';
                 for (var i = 0; i < want.length; i++) {
                     if (ran.indexOf(want[i]) === -1) {
+                        // Kept for the report (120, part_missing), which leaves once the page is whole.
+                        try {
+                            var told = JSON.parse(localStorage.getItem('syncview_part_missing_v1')) || { file: want[i], at: Date.now(), n: 0 };
+                            told.n++;
+                            localStorage.setItem('syncview_part_missing_v1', JSON.stringify(told));
+                        } catch (e) {}
                         // The new phone interface has drawn its first screen already: it says so there, asks for the file
                         // again, and reads the page again only when that can be had (030, svpEarly.lost).
-                        if (self.svpEarly && self.svPhoneNew && self.svPhoneNew()) { self.svpEarly.lost(want[i]); return; }
-                        if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); location.reload(); }
+                        // Once at once; from the second time on the next reading waits for the file (waitForParts).
+                        var was = null;
+                        try { was = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
+                        var n = was && Date.now() - was.at < 120000 ? was.n + 1 : 1;
+                        var phone = self.svpEarly && self.svPhoneNew && self.svPhoneNew();
+                        try { sessionStorage.setItem(key, JSON.stringify({ n: n, file: want[i], wait: phone ? n === 1 : n > 1, at: Date.now() })); } catch (e) { if (!phone) return; }
+                        if (phone) { self.svpEarly.lost(want[i]); return; }
+                        location.reload();
                         return;
                     }
                 }
                 sessionStorage.removeItem(key);
+                self.__svPartMissed = JSON.parse(localStorage.getItem('syncview_part_missing_v1'));
+                localStorage.removeItem('syncview_part_missing_v1');
             } catch (e) {}
         } + ')();<\\/script>');
     })();
 `;
+}
+
+/*
+ * A PAGE THAT WAITS FOR ITS FILES. Written into the page as it stands here (toString), so it may use nothing from this
+ * file. No script of the app has started: what is on screen is the page's first markup, its grey shape.
+ */
+function waitForParts(files, missed) {
+  var KEY = 'syncview_split_reload', PAUSES = [2, 5, 10, 20], tries = 0, due = 0, asking = false, over = false, note = null;
+  clearTimeout(self.__svKHoldT);      // the review's grey shape (030) would be taken away after 12 seconds
+  function say(words, button) {
+    if (!note) { note = document.createElement('div'); note.setAttribute('role', 'status'); document.body.appendChild(note); }
+    note.className = 'sv-toast show';
+    note.innerHTML = '<span class="sv-toast-msg">' + words + '</span>' + (button ? '<button type="button" class="sv-toast-action">Try again</button>' : '');
+    if (button) note.querySelector('button').onclick = function () { location.reload(); };
+  }
+  function stop() {
+    over = true;
+    // A new reading, by the button or by hand, starts from the beginning.
+    try { sessionStorage.removeItem(KEY); } catch (e) {}
+    try { var told = JSON.parse(localStorage.getItem('syncview_part_missing_v1')); told.gave = 1; localStorage.setItem('syncview_part_missing_v1', JSON.stringify(told)); } catch (e) {}
+    say('This page could not be loaded.', true);
+  }
+  function later() {
+    if (tries >= PAUSES.length) return stop();
+    if (tries === 2) say('One moment, this takes a little longer.');
+    due = setTimeout(ask, PAUSES[tries++] * 1000);
+  }
+  function ask() {
+    if (asking || over) return;
+    asking = true;
+    var cut = new AbortController(), t = setTimeout(function () { cut.abort(); }, 30000);
+    Promise.all(files.map(function (f) {
+      return fetch('/' + f, { signal: cut.signal }).then(function (a) { return a.ok ? a.arrayBuffer().then(function () { return true; }) : false; }).catch(function () { return false; });
+    })).then(function (got) {
+      clearTimeout(t); asking = false;
+      if (got.indexOf(false) >= 0) return later();
+      try { sessionStorage.setItem(KEY, JSON.stringify({ n: missed.n, file: missed.file, wait: false, at: Date.now() })); } catch (e) { return stop(); }
+      location.reload();
+    });
+  }
+  if (missed.n > 4) return stop();
+  addEventListener('online', function () { if (over) return; clearTimeout(due); tries = 0; ask(); });
+  later();
 }
 
 /*

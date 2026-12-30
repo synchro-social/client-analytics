@@ -1120,10 +1120,14 @@ window.svpEarly = (function () {
         asking = true; clearTimeout(due);
         if (!self) tell('One moment');
         const stop = new AbortController(), t = setTimeout(() => stop.abort(), gone ? 6e4 : 1e4);
-        const [here] = await Promise.all([fetch('/' + (gone || PROBE), { signal: stop.signal, cache: gone && gone !== PROBE ? 'default' : 'no-store' }).then(a => a.arrayBuffer()).then(() => true, () => false), nap(self ? 0 : 700)]);
+        // "Not found" is no file: after a publish the host may need a few seconds for it. The page is then read again at once
+        // the first time and on a tap (a newer page may name other files), and otherwise only when the file is there.
+        const [got] = await Promise.all([fetch('/' + (gone || PROBE), { signal: stop.signal, cache: gone && gone !== PROBE ? 'default' : 'no-store' }).then(a => a.arrayBuffer().then(() => a.ok ? 2 : 1)).catch(() => 0), nap(self ? 0 : 700)]);
         clearTimeout(t); asking = false;
         if (came) return;
-        let n = 9; try { n = +sessionStorage.getItem(AGAIN) || 0; if (here) sessionStorage.setItem(AGAIN, self ? n + 1 : 0); } catch (e) {}
+        let n = 9; try { n = +sessionStorage.getItem(AGAIN) || 0; } catch (e) {}
+        const here = got === 2 || got === 1 && !onward && (!self || !n);
+        if (here) try { sessionStorage.setItem(AGAIN, self ? n + 1 : 0); } catch (e) {}
         if (here && (!self || n < 3)) {
             if (!onward) return location.reload();
             const then = onward; onward = null; gone = ''; return then();
