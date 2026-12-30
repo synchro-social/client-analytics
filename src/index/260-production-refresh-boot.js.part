@@ -96,6 +96,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // refuses silent no-ops).
             _prodToast('Refreshing production data\u2026');
             _prodDeltaRefresh({ force: true, full: true });
+            // A label list that failed to load (a dropped connection) is read again too.
+            if (_prodState.labels) _prodState.labels.forEach((l, id) => { if (l.status === 'error') _prodEnsureLabels(id, true); });
             return false;
         }
         /* TYPING is a key in the last two seconds, not a cursor that rests in a

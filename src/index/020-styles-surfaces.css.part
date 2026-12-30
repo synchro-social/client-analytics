@@ -10575,6 +10575,14 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  .workload-view.wl-calm .wl-now-client-chip-count { color: var(--text-secondary); }
  .workload-view.wl-calm .workload-overview-status-clients:not(:has(.wl-now-client-chip:nth-child(2))) + .workload-overview-status-total { display: none; }
  .workload-view.wl-calm .workload-overview-status-total { background: transparent; color: var(--text-secondary); box-shadow: none; }
+/* Narrow windows and tablets keep one line per editor. The older rule under 901px stacked the three queues under each
+   name, with their words repeated on every empty row, while the column headings stayed above. */
+@media (min-width: 561px) and (max-width: 900px) {
+  html:not(.fph-on) .workload-view.wl-calm :is(.workload-overview-head, .workload-overview-row) { grid-template-columns: minmax(130px, 1.2fr) minmax(90px, 1fr) repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
+  html:not(.fph-on) .workload-view.wl-calm .workload-overview-capacity-head { display: block; }
+  html:not(.fph-on) .workload-view.wl-calm .workload-overview-status { grid-column: auto; display: flex; }
+  html:not(.fph-on) .workload-view.wl-calm .workload-overview-status::before { content: none; }
+}
  /* Calendar: only the day columns are shaded containers */
  /* The calendar: hairlines between the days and under the day names; today keeps a soft wash */
  .workload-view.wl-calm .workload-weekdays { gap: 0; margin-bottom: 0; border-bottom: 1px solid var(--wl-calm-hair); }
@@ -10660,6 +10668,11 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  /* Manager feedback 2026-10-21: names wrap instead of being cut, the over-capacity count is a solid pill again, the buffer reads at a glance, and "Use automatic plan" only shows when the video is pointed at (always on touch screens). */
  .workload-view.wl-calm .workload-day-card-name, .workload-view.wl-calm .workload-day-card-chip-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
  .workload-view.wl-calm .workload-day-card-chip-main { align-items: flex-start; min-width: 0; }
+/* Narrow week planner: the plan icons drop under the name instead of squeezing it mid-word. */
+@media (min-width: 768px) and (max-width: 1000px) {
+    .workload-view.wl-calm .workload-grid.week .workload-day-card-chip { flex-wrap: wrap; }
+    .workload-view.wl-calm .workload-grid.week .workload-day-card-chip-main { flex: 1 1 88px; }
+}
  .workload-view.wl-calm .workload-day-card-total { font-size: 0.66rem; }
  .workload-view.wl-calm .workload-day-card-total.over-capacity { background: var(--wl-overdue-accent); color: var(--wl-status-fg); border-radius: 6px; padding: 1px 8px; font-weight: 800; }
  .workload-view.wl-calm .workload-day-card-total.over-capacity:hover { background: var(--wl-overdue-accent-hover); color: var(--wl-status-fg); }
@@ -11262,6 +11275,12 @@ html .cal-comments-modal .sv-car-more:focus-visible { outline: 2px solid var(--f
         html .sv-pm-lab.ghost { background: transparent; color: var(--text-muted); font-weight: 600; border: 1px dashed var(--border); opacity: 0; }
         .cal-month-cell:hover .sv-pm-lab.ghost, .cal-week-col:hover .sv-pm-lab.ghost, html .sv-pm-lab.ghost.show { opacity: 1; }
         @media (hover: none) { html .sv-pm-lab.ghost { opacity: .7; } }
+        /* Narrow month cells have room for the word, not the "+ " in front of it ("+ L..."). */
+        @media (min-width: 768px) and (max-width: 900px) {
+            .cal-month-cellhead { gap: 2px; }
+            .cal-month-cellhead .sv-pm-lab.ghost { margin-left: 0; padding: 0 2px; font-size: 0; }
+            .cal-month-cellhead .sv-pm-lab.ghost::before { content: "Label"; font-size: 0.58rem; }
+        }
         /* On a phone the label stands above the day's cards: a small tag, inside a touch area of 44px. */
         .sv-pm-lab.ph { position: relative; z-index: 0; align-self: flex-start; height: 44px; margin: -11px 0; padding: 0 9px; background: none; font-size: 12px; }
         .sv-pm-lab.ph::before { content: ""; position: absolute; inset: 11px 0; z-index: -1; border-radius: 5px; background: var(--sv-promo-soft-bg); }
