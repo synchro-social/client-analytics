@@ -22,6 +22,7 @@ export const MAX_BOARD_CHARS = 1000000;
 export const UPLOAD_SECONDS = 7200;
 export const IMAGE_SECONDS = 3600;
 export const MAX_FILE_BYTES = 6 * 1024 * 1024;
+import { clientSlug } from "./clientslug.mjs";
 export const PREFIX = "pizarra/";
 export const FILE_TYPES = ["png", "jpg", "jpeg", "webp", "gif", "ttf", "otf", "woff", "woff2"];
 const clean = (v) => String(v == null ? "" : v).trim();
@@ -84,7 +85,9 @@ export function pizarraList(deps) {
 
 export function pizarraGet(deps, args) {
   return guard(deps, async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const b = await deps.latest(slug);
     if (missing(b)) return NOT_ON;
@@ -95,7 +98,9 @@ export function pizarraGet(deps, args) {
 
 export function pizarraSave(deps, args) {
   return guard(deps, async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const who = clean((args && (args.made_by || args.who)) || deps.author).slice(0, 80);
     if (!who) return NO_NAME;
@@ -118,7 +123,9 @@ export function pizarraSave(deps, args) {
 
 export function pizarraUploadLink(deps, args) {
   return guard(deps, async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const name = fileNameOf(args && args.name);
     if (!name) return { ok: false, error: `Give name: the file's name ending in one of ${FILE_TYPES.join(", ")} (letters, digits, dots and dashes).` };
@@ -155,7 +162,9 @@ const toBase64 = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i +=
 // Same path and file type rules as the upload link, but the bytes come in the call (for pages that cannot reach a link).
 export function pizarraUpload(deps, args) {
   return guard(deps, async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const name = fileNameOf(args && args.name);
     if (!name) return { ok: false, error: `Give name: the file's name ending in one of ${FILE_TYPES.join(", ")} (letters, digits, dots and dashes).` };

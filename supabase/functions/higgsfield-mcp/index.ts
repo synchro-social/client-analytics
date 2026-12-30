@@ -3026,6 +3026,16 @@ function graphicKitDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const chk = (what: string, e: { code?: string; message?: string } | null) => { if (gone(e)) throw { missing: true }; if (e) throw fail(what, e); };
   return {
+    stored: async () => {
+      const { data, error } = await db().from("graphic_kits").select("client_slug").limit(2000);
+      if (error) throw new Error("Could not read the saved clients.");
+      return ((data || []) as JsonMap[]).map((r) => String(r.client_slug));
+    },
+    roster: async () => {
+      const { data, error } = await db().from("clients").select("slug,display_name").eq("active", true);
+      if (error) throw new Error("Could not read the client list.");
+      return (data || []) as Array<{ slug: string; display_name: string }>;
+    },
     current: async (slug: string) => {
       const { data, error } = await db().from("graphic_kits").select("kit,updated_at,updated_by").eq("client_slug", slug).maybeSingle();
       chk("read the kit", error); return data;
@@ -3253,6 +3263,16 @@ function pizarraDeps(member: string, author: string) {
   return {
     allowed: () => pizarraAllowed(member),
     author,
+    stored: async () => {
+      const { data, error } = await db().from("pizarra_boards").select("client_slug").limit(2000);
+      if (error) throw new Error("Could not read the saved clients.");
+      return ((data || []) as JsonMap[]).map((r) => String(r.client_slug));
+    },
+    roster: async () => {
+      const { data, error } = await db().from("clients").select("slug,display_name").eq("active", true);
+      if (error) throw new Error("Could not read the client list.");
+      return (data || []) as Array<{ slug: string; display_name: string }>;
+    },
     id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
     list: async () => {
       const { data, error } = await db().from("pizarra_boards").select("client_slug").limit(2000);
