@@ -192,9 +192,9 @@ const CASES = {
   },
   '7. the new phone interface: a late file is waited for, without a run of reloads': async (b, dir) => {
     const t = await open(b, dir, '/calendar', forSeconds(/sv-11-/, 5), { phone: true });
-    await t.page.waitForFunction(() => window.svPhoneNew, null, { timeout: 10000 });
-    assert.equal(await t.page.evaluate(() => !!window.svPhoneNew()), true, 'the phone interface is not on');
-    await sleep(2500);
+    // The second reading, the one that waits: it stands for nine seconds, the first one for a moment.
+    await t.page.waitForFunction(() => { try { return svPhoneNew() && svpEarly && JSON.parse(sessionStorage.getItem('syncview_split_reload')).wait === false && document.readyState === 'complete'; } catch (e) { return false; } }, null, { timeout: 10000 });
+    await sleep(1000);
     assert.equal(await t.page.evaluate(() => (self.__svParts || []).filter(f => self.__svLoad.files.includes(f)).length), 0, 'the app was half started');
     await shot(t.page, 'phone');
     await whole(t.page);
