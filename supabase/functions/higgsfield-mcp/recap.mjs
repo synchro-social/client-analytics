@@ -5,6 +5,7 @@
 
 // who.mjs adds this to the summary of a vault_save into context/sessions/, so the recap can be told from other saves.
 import { safeName, typedName } from "./vault.mjs";
+import { ASK_ONLY_ODD } from "./profile.mjs";
 
 export const RECAP_MARK = "(recap)";
 
@@ -69,7 +70,7 @@ export function lastingFacts(text) {
     const head = /^\s*#{1,6}\s+(.*)$/.exec(line);
     if (head) { on = /^lasting facts\b/i.test(head[1].trim()); continue; }
     const fact = on ? line.replace(/^\s*(?:[-*+]|\d+[.)])\s*/, "").trim() : "";
-    if (fact && !NOTHING.test(fact)) out.push(fact.slice(0, 300));
+    if (fact && !NOTHING.test(fact)) out.push(fact);
   }
   return out.slice(0, MAX_FACT_LINES);
 }
@@ -82,8 +83,8 @@ export function lastingFactsNote(tool, args, replied) {
   if (tool !== "studio_action" || !replied || !isRecapSave(action, inner) || !String(inner.client || "").trim()) return "";
   const facts = lastingFacts(inner.text);
   if (!facts.length) return "";
-  return `SAVE THESE NOW: this recap lists lasting facts, and saving a recap does not put them in the video profile:\n${facts.map((f) => `> ${f}`).join("\n")}\n`
-    + "Without asking, check each against studio_profile and client_brain and save what is missing: a look or editing rule with studio_profile_save, a fact about the client with brain_change. "
-    + "Skip what is already saved and anything meant for one video only. If a line goes against what is saved, do not overwrite it: ask the person which is right. Then say in one line what you saved."
-    + (facts.every((f) => SAID_BY.test(f)) ? "" : " Also end each line under Lasting facts with who said it, (client), (Kasper), (account manager) or (other), and save the recap again.");
+  return `SAVE THESE NOW: this recap lists lasting facts, and saving a recap does not put them in the video profile:\n${facts.map((f) => `> ${f.slice(0, 300)}`).join("\n")}\n`
+    + "Check each against studio_profile and client_brain and save what is missing: a look or editing rule with studio_profile_save, a fact about the client with brain_change. "
+    + "Skip what is already saved and anything clearly meant for one video only. " + ASK_ONLY_ODD + " If a line goes against what is saved, do not overwrite it before they answer. Then say in one line what you saved."
+    + (facts.every((f) => SAID_BY.test(f)) ? "" : " Also end each line under Lasting facts with who said it, (client), (Kasper), (account manager) or (other), and save the recap again: only lines marked (client), (Kasper) or (account manager) can become a saved look rule on their own.");
 }

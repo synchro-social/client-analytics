@@ -124,7 +124,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(draft.startsWith('Test Client has no video profile yet.'));
   assert.ok(draft.includes("From the brief's Look section:\n- Subtitles: white, no box."));
   assert.ok(draft.includes('- Subtitle spec: font=Cardo; main=#ffffff'));
-  assert.ok(draft.includes('- colours:') && draft.includes('studio_profile_save only after they agree'));
+  assert.ok(draft.includes('- colours:') && draft.includes('studio_profile_save without asking') && draft.includes(p.ASK_ONLY_ODD));
   assert.strictEqual(who.outcomeOf('studio_profile', draft).ok, true, 'no profile yet is an answer, not a failure');
   assert.ok(p.draftReply('Test Client', [], []).includes('no Look notes'));
 
