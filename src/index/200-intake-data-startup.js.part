@@ -2129,7 +2129,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
 
     async function _runNativeIntakeJob(job, by) {
         _linearIntakeRequireActor(job);
-        // The gateway keeps the raw submission itself, a refused one too (intake_raw_submissions, docs/ops/INTAKE_RAW_COPY.md).
+        // The gateway keeps the raw submission of every caller it accepts (docs/ops/INTAKE_RAW_COPY.md); before that, this browser's saved copy is the one.
         let result = job.result;
         if (!result) {
             const response = await fetch(PROD_WRITE_EF_URL, {

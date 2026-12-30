@@ -187,9 +187,10 @@ async function refuseStubKeyProductionWrite(target) {
 // answered, since no harness key is real; a suite that tests this read itself
 // passes { keepAnalyticsRead: true } so its own mock answers, and one that needs
 // its own invented clients passes { analyticsClients: [{ slug, name }] }.
-const ANALYTICS_TEST_CLIENTS = [require('./test-client-entry').TEST_CLIENT];
+const { TEST_CLIENT, normalizeClient } = require('./test-client-entry');
+const ANALYTICS_TEST_CLIENTS = [TEST_CLIENT];
 function analyticsReadAnswer(body, clients) {
-  const list = (clients || ANALYTICS_TEST_CLIENTS).map(c => ({ slug: c.slug, display_name: c.name, extra: {} }));
+  const list = (clients || ANALYTICS_TEST_CLIENTS).map(c => ({ slug: c.slug, display_name: c.name, extra: c.extra || {} }));
   if (body && body.scope === 'overview') return { ok: true, principal: 'staff', scope: 'overview', latest_metrics_date: null, receipts: {},
     data: { metrics: { columns: ['date', 'client_name'], rows: [] }, client_profiles: list } };
   if (body && body.scope === 'extras') return { ok: true, principal: 'staff', scope: 'extras', receipts: {},
@@ -198,6 +199,20 @@ function analyticsReadAnswer(body, clients) {
   if (own) return { ok: true, slug: own.slug, principal: 'client', receipts: {},
     data: { metrics: [], top_videos: [], market_research_briefs: [], content_summaries: [], client_profile: own } };
   return { ok: false, error: 'invalid_staff_key' };
+}
+// For a suite that answers every address itself and keeps its clients, with their posting accounts, as a small table
+// (a heading line, then one line per client): the same clients as this function's answer.
+function analyticsReplyFromTable(request, table, headers) {
+  const lines = String(table).trim().split(/\r?\n/).map(line => (line.match(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g) || [])
+    .map(cell => cell.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')));
+  const clients = lines.slice(1).map(cells => {
+    const extra = {};
+    lines[0].forEach((key, i) => { if (key && key !== 'client_name') extra[key] = cells[i] || ''; });
+    const name = cells[lines[0].indexOf('client_name')];
+    return { slug: normalizeClient(name), name, extra };
+  });
+  return { status: 200, contentType: 'application/json', headers: headers || { 'access-control-allow-origin': '*' },
+    body: JSON.stringify(analyticsReadAnswer(request.postDataJSON(), clients)) };
 }
 async function answerStubKeyAnalyticsRead(target, clients) {
   await target.route('**/functions/v1/analytics-read', route => {
@@ -338,4 +353,4 @@ async function signCalendarCardWrites(target, staffKey) {
   return true;
 }
 
-module.exports = { seedStaffGate, signCalendarCardWrites, refuseStubKeyProductionWrite, answerStubKeyTrialReelsReads, markProductionWriteMocked, answerStubKeyStaffReads, STAFF_READ_FUNCTIONS, answerStubKeyAnalyticsRead, analyticsReadAnswer, isStubKeyProductionWrite, isFakeStaffKey, seedStaffIdentity, dropVerificationAfterBoot, staffGateIdentityJson, STAFF_GATE_KEY, STAFF_GATE_MEMBER };
+module.exports = { seedStaffGate, signCalendarCardWrites, refuseStubKeyProductionWrite, answerStubKeyTrialReelsReads, markProductionWriteMocked, answerStubKeyStaffReads, STAFF_READ_FUNCTIONS, answerStubKeyAnalyticsRead, analyticsReadAnswer, analyticsReplyFromTable, isStubKeyProductionWrite, isFakeStaffKey, seedStaffIdentity, dropVerificationAfterBoot, staffGateIdentityJson, STAFF_GATE_KEY, STAFF_GATE_MEMBER };

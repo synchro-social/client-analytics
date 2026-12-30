@@ -22,6 +22,7 @@ require('../../../test/helpers/closed-browser');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { analyticsReadAnswer } = require('../../../qa/staff-gate-seed');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
 
@@ -77,6 +78,8 @@ async function installFixture(ctx, origin, ROW, writes, surfaceName) {
       if (body.slug !== SLUG || body.token !== TOKEN) return json({ ok: true, valid: false, allowed: false, error: 'invalid_client_link' });
       return json({ ok: true, valid: true, allowed: true, slug: SLUG, display_name: CLIENT, view: body.view, strict: true, active: true, protocol: 'syncview-client-entry-v1' });
     }
+    // The page's numbers and client list are a read by POST (its only source since 2026-12-30).
+    if (u.pathname === '/functions/v1/analytics-read') return json(analyticsReadAnswer(r.postDataJSON(), [{ slug: SLUG, name: CLIENT }]));
     if (r.method() !== 'GET' && r.method() !== 'HEAD') {
       writes.push({ method: r.method(), path: u.pathname, body: r.postData() || '' });
       if (/\/rest\/v1\//.test(u.pathname)) return json([Object.assign({}, ROW)]);

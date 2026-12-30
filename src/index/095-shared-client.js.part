@@ -2,7 +2,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { setClientViewTab, svArea, svAreaApi } from './040-shared-briefs.js';
 import { _templatesSetSelected, selectClient } from './050-market-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient, wlShortName } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlRosterIsReady, wlRosterReady, wlShortName } from './070-core-client-names.js';
 import { _navFitSchedule, _navPillSync, navTo } from './092-core-submit-form-navigation.js';
 import { svClientRunBy, svCoverLabel, tdyMyClientNames, tdyRosterChanged } from './097-today.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
@@ -318,6 +318,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
     // Accessibility (review on #1782): each listbox holds options only. The
     // remove buttons sit beside their option, not inside it, and Clear recent
     // sits outside every listbox, so screen readers announce both.
+    let _svClientListAwaited = false;
     function _svClientRenderResults(keepChoice = false) {
         const input = document.getElementById('svClientSearch');
         const box = document.getElementById('svClientResults');
@@ -325,6 +326,11 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         const q = input.value.trim();
         const cur = svSharedClientGet();
         const sections = [];
+        // Typed before the client list arrived: search again, once, when it does.
+        if (q && !_svClientListAwaited && !wlRosterIsReady()) {
+            _svClientListAwaited = true;
+            wlRosterReady().then(() => { if (!document.getElementById('svClientPop')?.hidden) _svClientRenderResults(true); });
+        }
         if (q) sections.push({ key: 'match', label: '', names: _svClientMatches(q), removable: false });
         else {
             const mine = svMyClients();
