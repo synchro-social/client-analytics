@@ -11,8 +11,12 @@ this is a second, independent copy.
   signs (HMAC-SHA256) that slice, uploads it as `part-NNNN.jsonl.gz` into a new
   folder `syncview-weekly-<time>` in the "SyncView Backups" Shared Drive, then
   starts the next call itself. The last call writes `manifest.json` (each
-  part's size, SHA-256 and HMAC, rows per table). **A folder without
-  `manifest.json` is a failed run.** Tables are read minutes apart, so it is
+  part's size, SHA-256 and HMAC, rows per table). One read takes at most
+  32 table pages and about 4 MB of text (since 30 Dec 2026: on 27 Dec a few very big
+  rows filled the memory and the run stopped after 117 parts). **A folder without
+  `manifest.json` is a failed run.** The daily off-site check (synchro-pipelines
+  `offsite-backup/verify.py`, 14:00 UTC) goes red when the newest folder is over a
+  week old, has no manifest or misses a part. Tables are read minutes apart, so it is
   not one single-moment snapshot. Measured 15 Dec: about 2 s per part, the whole run about 13 minutes.
 - Keys live only in Edge Function secrets and the Worker. None in GitHub.
 
