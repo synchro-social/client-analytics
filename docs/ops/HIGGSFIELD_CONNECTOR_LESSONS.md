@@ -299,3 +299,6 @@ Rule to keep: "newest that exists" is a guess about the date. Work out the date,
 
 ## 2026-12-30 · A summary is not a save
 - A lasting client rule sat in a session recap and not in the video profile (a daily check copies recap facts to the knowledge page only). Before saying nothing reads something, search the team's supervisor files too. When SyncMate is given something that should outlast the chat, its answer must say where to save it, or save it itself.
+
+## 2026-12-30 · A name is not a card
+- "Video 2" exists once per batch, so linking footage by name linked five cards at once, with no way back. Resolve a name to one id before writing, ask when several fit, and ship the undo with the write.

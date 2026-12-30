@@ -888,3 +888,11 @@ Changed: "Monthly Check-in Email" takes its CC from `cc_list` in the view (empty
 Why: one client's team asked to be copied in. The same yes cut the list to one client; new clients stay off.
 Tested: the read step and the same To, CC and greeting expressions in a throwaway workflow with no email step (run 736650, since archived). No email was sent: the first real send is 4 January.
 Undo: restore version `ac2a0446-cea6-4e25-a98c-a5a615746f1d` and publish. The timer note in the entry above still holds.
+
+## 2026-12-30, a Slack reminder goes out with the monthly check-in email (owner's yes, 30 Dec 15:16 UTC)
+Workflow: Clients, Monthly Check-in (`alZ87zcRVKgcGVY7`)
+Version before: `6cca46f2-213d-4ee1-962a-040355adb0dd`      Version after: `976bcb5a-e101-4549-b27b-3f80c5fc9dd4`
+Changed: two steps added beside the email, fed by the same list: "Slack Reminder On" (only rows with a `slack_channel`) and "Monthly Check-in Slack" (the email's own words and link, as SyncView Bot). The timer, the list and the email step are the same. The description was rewritten.
+Why: a client's team was not seeing the email. On for one client.
+Tested: the same filter and text in a throwaway workflow with no Slack or email step (run 736663, since archived), and the bot login is in the channel and may post. Nothing was posted: the first real post is 4 January.
+Undo: restore version `6cca46f2-213d-4ee1-962a-040355adb0dd` and publish, or set `slack_reminder_on` to false.

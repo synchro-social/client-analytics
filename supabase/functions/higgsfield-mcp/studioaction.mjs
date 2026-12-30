@@ -22,7 +22,7 @@ import { trialReels } from "./trialreels.mjs";
 import { requestTrials, trialRequests, trialRunner } from "./trialrequests.mjs";
 import { watchVideo } from "./watchvideo.mjs";
 import { vidiq } from "./vidiq.mjs";
-import { vault } from "./vault.mjs";
+import { vault, vaultUnlink } from "./vault.mjs";
 import { makeMusic } from "./music.mjs";
 import { soundBank } from "./soundbank.mjs";
 import { frameComment } from "./framecomment.mjs";
@@ -532,7 +532,12 @@ Object.assign(STUDIO_ACTIONS, {
   vault_read: vaultAction("Client Vault: read a text file from the vault. Read only.", ["path"]),
   vault_upload_link: vaultAction("Client Vault: a 2 hour link to upload any file (up to 5 GB) to context, footage/<shoot> or your smm space. Ask the person which video numbers the footage is for, then vault_link_videos.", ["area", "client", "name", "shoot"]),
   vault_download_link: vaultAction("Client Vault: a 1 hour link to download one file.", ["path"]),
-  vault_link_videos: vaultAction("Client Vault: say which videos a shoot's footage is for (numbers like \"13\" or \"Video 14\", or card ids). Footage is deleted 30 days after the video posts.", ["client", "shoot", "videos"]),
+  vault_link_videos: vaultAction("Client Vault: say which videos a shoot's footage is for (numbers like \"13\" or \"Video 14\", or card ids). A name that fits several cards links nothing and lists their ids to pick from. Footage is deleted 30 days after the video posts.", ["client", "shoot", "videos"]),
+  vault_unlink_videos: {
+    does: "Client Vault: take cards off a shoot's footage folder when they were linked by mistake. Card ids only (vault_everything lists them). Logged, and undone with restore: true.",
+    args: { client: VAULT_ARGS.client, shoot: VAULT_ARGS.shoot, videos: "card ids to unlink", restore: "true puts those cards back (the undo)" },
+    run: (deps, args) => vaultUnlink(deps.vault(), args),
+  },
   vault_delete: vaultAction("Client Vault: delete a file (context, footage, or your own smm space only; brain and kits are read-only copies).", ["path"]),
   vault_usage: vaultAction("Client Vault: how much storage the vault uses. Read only.", []),
   storage_report: {

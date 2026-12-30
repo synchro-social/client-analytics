@@ -271,7 +271,9 @@ const PRESSES = {
         await cutOff(t, approve);
         expect(card(t)[part + '_status'] === at, '18: ' + board + ': the server has nothing yet');
         await goCalendar(t, origin);
-        const mine = () => t.page.evaluate(() => [history.length, localStorage.getItem('syncview_nav'), JSON.stringify(Object.entries(sessionStorage).sort())].join(' '));
+        // The note that tells a killed page (120, 30 Dec 2026) has a time in it that moves by itself: whose note it is must stay.
+        const mine = () => t.page.evaluate(() => [history.length, localStorage.getItem('syncview_nav'), JSON.stringify(Object.entries(sessionStorage)
+          .map(([k, v]) => k === 'syncview_tab_open_v1' ? [k, JSON.parse(v).tab, JSON.parse(v).open] : [k, v]).sort())].join(' '));
         await sleep(1500);
         const before = await mine();
         expect(await until(() => card(t)[part + '_status'] === next, 30000), '18: ' + board + ': the approval lands from there (' + card(t)[part + '_status'] + ')');
