@@ -1030,9 +1030,14 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             : !parts(post).length ? 'No part of it has a work item behind it.'
             : parts(post).every(c => _calNormStatus(post[c + '_status'] || '') === 'Posted') ? 'This post is already Posted.' : '';
         if (why) { showNotify('Nothing to mark as Posted', why); return; }
+        // What was on screen at the press: a live refresh can land while the question is open (see _calYtTitleRemove).
+        const seen = Object.assign({}, post);
         showConfirm('Mark this post as Posted?', 'The post moves to Posted.', () => {
             const now = find();
             if (!now || !_calSetAllStage(now, pid, parts(now), 'Posted')) return;
+            // So that a status somebody else set meanwhile is asked about, not written over.
+            const bases = _calEditBase[pid] || {};
+            CAL_COMPONENTS.forEach(c => { if (c + '_status' in bases) bases[c + '_status'] = seen[c + '_status']; });
             _calRenderBody({ preserveScroll: true });
             _calFlushCardSave(pid);
         }, 'Post it');

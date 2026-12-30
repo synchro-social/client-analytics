@@ -201,6 +201,19 @@ const cards = [
     await item.click();
     await x('c7').click();
     assert.equal(await tab('c7').count(), 0, 'and there the x takes it off again');
+    // "Post it" asks first too: a status that arrives while its question is open is asked about, not written over.
+    await page.evaluate(() => _calMarkPosted('c7'));
+    const post = page.getByRole('button', { name: 'Post it', exact: true });
+    await post.waitFor();
+    const pulled = { caption_status: 'Tweaks Needed', status: 'Tweaks Needed', updated_at: new Date(Date.now() + 1e8).toISOString() };
+    Object.assign(cards.find(c => c.id === 'c7'), pulled);
+    await page.evaluate(() => loadCalendarPosts({ background: true }));
+    await page.waitForFunction(() => calState.posts.find(p => p.id === 'c7').caption_status === 'Tweaks Needed');
+    const unposted = saves.length;
+    await post.click();
+    await card('c7').locator('.cal-conflict').waitFor();
+    assert(!saves.slice(unposted).some(s => s.post.id === 'c7' && s.post.caption_status === 'Posted'), 'their status is left alone');
+
     // A title typed while its own removal is still on the way is saved: the removal is not "somebody else".
     await page.evaluate(() => { calState.settings = { ...calState.settings, title_review: false }; _calRenderBody(); });
     await page.waitForFunction(() => !_calPendingEdits.c2 && !_calSaveInFlight.c2 && !_calSaveTimers.c2);

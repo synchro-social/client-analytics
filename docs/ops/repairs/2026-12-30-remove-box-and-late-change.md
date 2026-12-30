@@ -6,5 +6,8 @@
   seen, and the removal cleared them with no conflict notice.
 - The value is now noted at the press. The second caption's box is looked up again at the answer, so a redraw
   during the question no longer makes Remove do nothing.
-- **Known and left:** "Set all to" and Approve also note their base at the answer (read in the code, not tested).
+- "Post it" (Mark as Posted) had the same gap and now asks the same way.
+- **Known and left:** "Set all to" was tried the same way and already asks. The review page's "Approve without
+  your note?" checks again that the part is still waiting (read in the code). The Sheet's "Approve this post?"
+  is not reachable: its button is switched off.
 - Guards: `test/yt-title-add-browser.js`. Undo: revert the merge.
