@@ -1257,8 +1257,9 @@
             /* A desktop card has a fixed width. Let the browser skip the
                inside of distant cards until they approach the window. Keep
                their normal width, order, search and keyboard targets. The
-               fallback height must not retain the previous zoom's height. */
-            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip > .cal-card {
+               fallback height must not retain the previous zoom's height.
+               Not in the Claude app's browser, which crashes on it (188). */
+            html.sv-skip-far-cards:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip > .cal-card {
                 content-visibility: auto; contain-intrinsic-block-size: 1px; }
             /* Smallest card size: tighter side padding and gaps, same rows. */
             html:not(.boot-client):not(.sv-staff-phone) #calView[data-zoom="xs"]:not([data-pocket-staff-phone]) .cal-organizer-strip { gap: 10px; }

@@ -139,8 +139,8 @@ async function installRoSpy(ctx) {
 }
 
 // A staff page on the Sheet with the given switch value and saved card size.
-async function staffPage(browser, origin, { flag, zoom, viewport, mobile, reduced }) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport, isMobile: !!mobile, hasTouch: !!mobile, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+async function staffPage(browser, origin, { flag, zoom, viewport, mobile, reduced, userAgent }) {
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport, isMobile: !!mobile, hasTouch: !!mobile, reducedMotion: reduced ? 'reduce' : 'no-preference', ...(userAgent ? { userAgent } : {}) });
   if (zoom) await ctx.addInitScript(z => { try { localStorage.setItem('syncview_calendar_prefs', JSON.stringify({ zoom: z, view: 'organizer' })); } catch (e) {} }, zoom);
   await installRoSpy(ctx);
   const page = await ctx.newPage();
@@ -561,6 +561,22 @@ function boxes() {
     thumbVar: document.getElementById('calView').style.getPropertyValue('--cal-fit-thumb-h'),
   };
 }
+// The Claude app's built-in browser crashed on a Sheet of many cards when it could skip drawing the far ones
+// (30 Dec 2026), so there every card is drawn; every other browser keeps the shortcut, and the Sheet fits in both.
+async function claudeBrowserCase(browser, origin) {
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ';
+  for (const [label, userAgent, want] of [['Chrome', mac + 'Chrome/159.0.0.0 Safari/537.36', 'auto'],
+    ["the Claude app's browser", mac + 'Claude/20.10192.1 Chrome/156.0.8078.159 Safari/537.36', 'visible']]) {
+    const { ctx, page, errors } = await staffPage(browser, origin, { flag: { staff: [ME] }, zoom: 'xs', viewport: { width: 1440, height: 789 }, userAgent });
+    const r = await page.evaluate(() => ({ fit: document.documentElement.classList.contains('sv-sheet-fit'), inner: innerHeight, pageH: document.documentElement.scrollHeight,
+      cv: [...new Set([...document.querySelectorAll('#calStrip > .cal-card')].map(c => getComputedStyle(c).contentVisibility))] }));
+    expect(r.cv.length === 1 && r.cv[0] === want, `${label}: far cards are ${want === 'auto' ? 'skipped' : 'all drawn'} (${r.cv})`);
+    expect(r.fit && r.pageH <= r.inner, `${label}: the Sheet still fits the window (page ${r.pageH} of ${r.inner})`);
+    expect(errors.length === 0, `${label}: no page errors (${errors.join(' | ')})`);
+    await ctx.close();
+  }
+}
+
 async function offCases(browser, origin) {
   const variants = [['no row', undefined], ['empty', {}], ['someone else', { staff: ['someone-else'] }], ['staff not a list', { staff: ME }],
     ['a list', [ME]], ['a string', 'on'], ['clients only', { clients: [SLUG] }], ['all is not true', { all: 'true' }], ['star', { staff: ['*'] }]];
@@ -671,6 +687,7 @@ async function launchOptional(type, opts) {
     if (wk) await wheelCases('WebKit', wk, origin);
     await reviewStageCases('Chromium', classic, origin);
     if (wk) await reviewStageCases('WebKit', wk, origin);
+    await claudeBrowserCase(classic, origin);
     await offCases(classic, origin);
     await phoneCase(overlay, origin);
     await clientCases(classic);

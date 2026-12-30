@@ -509,6 +509,9 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
         return _rsStaffOn(_rsFlags.fitStaff);
     }
+    /* The Claude app's built-in browser (Chromium 156 inside) crashes when a Sheet of many cards lets it skip the far ones
+       (020, html.sv-skip-far-cards), so there every card is drawn. docs/ops/repairs/2026-12-30-claude-browser-sheet-crash.md */
+    const SV_SKIP_CARDS_OK = !/\bClaude\//.test(navigator.userAgent);
     /* Mark the page (html.sv-sheet-fit) for the Calendar's client. Every rule it switches on is in 020 under that class
        and a 768 px and up block; the wheel in 160 asks the same class. Called after the switch read, when the Calendar
        draws, and each second for up to 30 s while the server has not yet said who is signed in. */
@@ -516,6 +519,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     function svSheetFitSync() {
         let on = false;
         try { on = svSheetFitOn(typeof calState === 'object' && calState ? calState.client : ''); } catch (e) { on = false; }
+        document.documentElement.classList.toggle('sv-skip-far-cards', on && SV_SKIP_CARDS_OK);
         document.documentElement.classList.toggle('sv-sheet-fit', on);
         if (!on && !_isClientLink && _rsFlags.loaded && _rsStaffAny(_rsFlags.fitStaff) && _fitRetry < 30) {
             _fitRetry++;

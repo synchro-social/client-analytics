@@ -864,3 +864,19 @@ Checked: n8n lists no published workflow on the hello@ login any more, and the b
 Also, Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, run by hand): before `83b32904-c70e-45e9-82df-976b9b2224bb`, after `c40b07f3-ba0c-4887-bd93-c07563274f2c` (owner's yes, 29 Dec 14:39 UTC). The step that searched the hello@ Sent folder is gone; it still skips when house@ already sent one. It can no longer see onboarding emails sent from hello@ before 26 Dec. Tested with the owner's own test addresses: an address already emailed was skipped (run 736461), a fresh one got one email (run 736462).
 Left as is, the owner's choice: the website still shows hello@ as the contact address. Two switched off workflows (`VAqlVLk8wczPq6DQ`, `kI7M7R5UTJupOsFv`) still hold the old login: change it before ever switching them on. The descriptions of the two hiring workflows still say hello@.
 Undo: restore the "before" versions in n8n's workflow history and publish (the fallback stays unpublished). That only helps if hello@ is connected again.
+
+## 2026-12-30, the monthly check-in email reads the database, not the Sheet (owner's yes, 30 Dec 14:25 and 14:28 UTC)
+Workflow: Clients, Monthly Check-in (`alZ87zcRVKgcGVY7`)
+Version before: `a804f8c6-b6f4-4b16-89cd-0aa208afdfa9`      Version after: `ac2a0446-cea6-4e25-a98c-a5a615746f1d` (in between: `014baedf-0717-477a-9c2b-bf3a74e07ab9`, timer only)
+Changed: 1. "Monthly Schedule": nothing on 1 January 2027, one send on Monday 4 January at 8 AM New York, then the 1st of each month from February. 2. "Get Checkup Rows" (Google Sheets) replaced by "Get Check-in List" (Supabase view `monthly_checkin_send_v1`). The filter and the email step are the same. The description was rewritten.
+Why: the owner wants off Google Sheets, and an archived client was still on the Sheet's list.
+Tested: the same read step in a throwaway workflow with no email step (run 736626, since archived) returned the four active clients with the right greeting. No email was sent, so the first real send from the new list is still to be seen on 4 January.
+Undo: restore version `014baedf-0717-477a-9c2b-bf3a74e07ab9` (Sheet, held timer) in n8n and publish. After 4 January put the plain monthly timer back (`{"field":"months","triggerAtHour":8}`), or January 2028 also goes out on the 4th.
+
+## 2026-12-30, the monthly check-in email copies people in (owner's yes, 30 Dec 14:34 UTC)
+Workflow: Clients, Monthly Check-in (`alZ87zcRVKgcGVY7`)
+Version before: `ac2a0446-cea6-4e25-a98c-a5a615746f1d`      Version after: `6cca46f2-213d-4ee1-962a-040355adb0dd`
+Changed: "Monthly Check-in Email" takes its CC from `cc_list` in the view (empty when a client has none). Nothing else.
+Why: one client's team asked to be copied in. The same yes cut the list to one client; new clients stay off.
+Tested: the read step and the same To, CC and greeting expressions in a throwaway workflow with no email step (run 736650, since archived). No email was sent: the first real send is 4 January.
+Undo: restore version `ac2a0446-cea6-4e25-a98c-a5a615746f1d` and publish. The timer note in the entry above still holds.

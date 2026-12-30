@@ -6,6 +6,7 @@
 // Plain JavaScript with no Deno parts, so a unit test can run it. Fixed words only: the client's name comes from the call.
 import { activityTarget } from "./vaultlog.mjs";
 import { sameClient } from "./recap.mjs";
+import { ASK_ONLY_ODD } from "./profile.mjs";
 
 // What each place is called, and the tool that saves into it.
 export const PLACES = [
@@ -58,7 +59,7 @@ const WHERE = PLACES.map((p) => `${p.short} with ${p.tool}`).join(", ");
 
 // Piece 1: the reminder at the end of an answer that is about one client.
 export function readNudge(client) {
-  return `SAVE CHECK for ${client}: before you hand back, look through this chat for anything new and lasting about ${client} that is not saved yet (a rule, a preference, a fix, a decision, a fact). If there is, save it now without asking, into the right place (${WHERE}), and say so in one line. Nothing new: say nothing about this.`;
+  return `SAVE CHECK for ${client}: before you hand back, look through this chat for anything new and lasting about ${client} that is not saved yet (a rule, a preference, a fix, a decision, a fact). If there is, save it now without asking, into the right place (${WHERE}), and say so in one line. ${ASK_ONLY_ODD} Nothing new: say nothing about this.`;
 }
 
 // Piece 2: after a save, or when a job is finished. `justSaved` is the place just written (or null at a job's end),

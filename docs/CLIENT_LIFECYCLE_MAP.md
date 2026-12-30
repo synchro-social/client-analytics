@@ -442,7 +442,7 @@ automated today:
 | 7 | SYNCVIEW sheet → `Clients Info` | the **public, non-secret** row that puts the client live in SyncView (allowlist is sheet-driven): name, handles, competitors, keywords, `postforme_account_id` (the Slack channel ids are written by the finalizer, never typed) | ❌ manual |
 | 7a | Supabase `client_access` + authenticated link builder | service-role-only review token and the staff-authorized path that copies one exact client's link; **never put the token in Clients Info** (audit F33) | ❌ Track-B onboarding/distribution gap |
 | 8 | SYNCVIEW sheet → `Social Media Managers` | client → SMM assignment (+ per-SMM Linear key, Slack id) | ❌ manual |
-| 9 | SYNCVIEW sheet → `Monthly Checkup` | opt-in row for monthly check-in emails | ❌ manual |
+| 9 | Supabase → `monthly_checkin_list` (since 2026-12-30, was the Sheet's `Monthly Checkup` tab) | opt-in row for monthly check-in emails | ❌ manual |
 | 10 | Linear | **one project per client**, named exactly the client name, on Video (VID) + Graphics (GRA) teams (duplicate "Client Example"), SMM as lead, Slack channel linked, brand info in description | ❌ manual (→ replaced by Track B) |
 | 11 | Google Drive "Client Filming Plans" | client folder + **master filming Doc** (one Docs tab per month) | ❌ manual (Kasper) |
 | 12 | Supabase `filming_plans` | row linking the master Doc | ❌ manual (via Filming Plans tab, staff-key gated) |
@@ -552,7 +552,7 @@ completeness receipt.
 | CLIENTS METRICS | daily | IG (Apify) + TikTok (Apify) + YouTube stats per `Clients Info` row → appends `Metrics` / updates `PostTracking`. **F124:** source/prior-state failures can become ordinary zero/reset rows or stop later roster clients. One retained run failed on its first Metrics append after PostTracking work and skipped the other 25 clients; require per-client/platform coverage, roster isolation and last-good/degraded semantics. |
 | TOP VIDEOS / COMPETITOR RESEARCH / MARKET RESEARCH | scheduled | research briefs per client → sheets → SyncView Analytics tab. **F124:** Top Videos can treat provider errors as empty/old complete truth; in each of four green runs, 4–7 of 15 configured YouTube lanes used the same no-source branch as missing/empty input while all 29 client results were written. |
 | Weekly Slack – Top Reel | Mondays | **disabled 2026-09-03** (owner request) — was posting each client's top reel into their client Slack channel; workflow `BTxic5NSaCMtZMh6` unpublished in n8n, definition intact for re-enabling |
-| Clients — Monthly Check-in | 1st of month, 08:00 | emails every `Monthly Checkup` row a check-in with the iClosed **`check-in`** calendar link |
+| Clients — Monthly Check-in | 1st of month, 08:00 | emails every client in the database view `monthly_checkin_send_v1` a check-in with the iClosed **`check-in`** calendar link |
 | SMM Reports — Weekly Reminder | Mondays 09:00 | emails Kasper the SMM weekly-reports viewer link |
 | SMM Reports — Manager Sync | daily 06:00 | syncs `Social Media Managers` sheet → Supabase `social_media_managers` |
 | Workload — Reconcile | every 10 min | rebuilds `workload_issues` from Linear |
