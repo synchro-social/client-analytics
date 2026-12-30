@@ -19,14 +19,13 @@ assert(index.includes('_calLoadCaptionPromptsFromSupabase'), 'caption prompts Su
 assert(!index.includes('webhook/templates-get') && !index.includes('webhook/templates-save'), 'templates must not use the retired n8n sheet webhooks');
 assert(index.includes('const live = await _tplLoadFromSupabase();'), 'templates must load from Supabase only');
 assert(!index.includes('_tplLoadFromN8n'), 'templates must not keep an n8n loader');
-/* n8n exit PR 3: the table is the one source; n8n caption-prompts-get is an error-only fallback
-   after a browser last-known-good copy, and the flag no longer filters which rows are read. */
+/* The table is the one source, with this browser's last good copy behind it. The n8n
+   caption-prompts-get fallback is gone (2026-12-30): it read the old main Sheet. */
 assert(index.includes('prompts = await _calLoadCaptionPromptsFromSupabase();')
   && index.includes('prompts = _calCaptionPromptsLkgRead();')
-  && index.includes('prompts = await _calLoadCaptionPromptsFromN8n();')
-  && index.indexOf('prompts = await _calLoadCaptionPromptsFromSupabase();') < index.indexOf('prompts = _calCaptionPromptsLkgRead();')
-  && index.indexOf('prompts = _calCaptionPromptsLkgRead();') < index.indexOf('prompts = await _calLoadCaptionPromptsFromN8n();'),
-  'caption prompts must load from the table first, then the saved copy, then n8n only on error');
+  && index.indexOf('prompts = await _calLoadCaptionPromptsFromSupabase();') < index.indexOf('prompts = _calCaptionPromptsLkgRead();'),
+  'caption prompts must load from the table first, then the saved copy');
+assert(!index.includes('webhook/caption-prompts-get') && !index.includes('_calLoadCaptionPromptsFromN8n'), 'caption prompts must never be read through n8n');
 assert(!index.includes('_settingsUseEf'), 'caption prompt rows must no longer be gated by settings_ef_clients');
 assert(index.includes('const writeUrl = TEMPLATES_SAVE_EF_URL;'), 'templates write must always use the Edge Function');
 assert(index.includes('await _settingsAssertSavingOn(client);') && index.includes('const writeUrl = CAPTION_PROMPTS_SAVE_EF_URL;')

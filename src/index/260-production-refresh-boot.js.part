@@ -5,15 +5,15 @@ import {
   ANALYTICS_CACHE_KEY, _analyticsAppliedFp, _analyticsHoldExtras, _analyticsHydrateFromCache,
   _analyticsHydrateFromIdb, _analyticsIdbDelete, _analyticsLiveApplied,
   _analyticsRefreshCurrentView, _analyticsSyncCachedNote, _nextFetchExtrasAttempt, _setAllData,
-  _setBriefs, _setClientEssentialsLoad, _setClientMap, _setClientViewTab, _setContentSummaryState,
+  _setClientEssentialsLoad, _setClientMap, _setClientViewTab, _setContentSummaryState,
   _setCurrentClientHistory, _setFetchExtrasPromise, _setFetchExtrasState, _setGrowthChart,
-  _setMrBriefs, _setTabSummaryCache, _setTopVideos, _setViewsChart, _syncviewCancelBriefWork,
-  _syncviewClientAnalyticsData, _syncviewWatchClientExtras, activeBriefSection, activeBriefTab,
-  activeMRBriefTab, clientViewTab, fetchAll, fetchEssentials, growthChart, svArea, viewsChart,
+  _setTopVideos, _setViewsChart, 
+  _syncviewClientAnalyticsData, _syncviewWatchClientExtras, 
+  clientViewTab, fetchAll, fetchEssentials, growthChart, svArea, viewsChart,
   _syncviewApplyTheme, _syncviewStoredTheme
 } from './040-shared-briefs.js';
 import {
-  _autoSummaryAttempted, _templatesSelected, _templatesSetActiveTab, _templatesSetSelected,
+  _templatesSelected, _templatesSetActiveTab, _templatesSetSelected,
   loadTemplates, render
 } from './050-market-briefs.js';
 import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, _syncviewSetCurrentNav, currentNav } from './065-core-nav-intake-state.js';
@@ -2270,7 +2270,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // Every other staff fast-tab landing holds them until Analytics is
             // opened, with no timer (speed sweep 2026-10-17).
             /* Analytics hidden (188): a landing that ends on the Calendar anyway (Home, #home, a client's Analytics
-               address or history entry) has no use for TopVideos and the briefs either, so they wait for Analytics as on
+               address or history entry) has no use for TopVideos either, so they wait for Analytics as on
                every fast-tab landing. A client's Calendar or Brief profile is left alone. */
             const _staffProfileTab = !!(stateClient && (history.state.clientTab === 'calendar' || history.state.clientTab === 'brief'));
             const _landsOnCalendar = !_isClientLink && !qp.get('c') && !skipAwait && !_staffProfileTab && svStaffNoAnalytics();
@@ -2445,8 +2445,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 if (_paintWaitsOn !== dataPromise) dataPromise.catch(err => console.warn('[SyncView] background analytics extras failed:', err));
             }
             if(!_clientEntryStillCurrent())return;
-            // Content summaries now generate lazily — only when the user opens a specific client's profile.
-            // See buildContentSummarySection for the per-profile auto-trigger.
             // Load shared client templates from the Apps Script backend (non-blocking).
             if(!_isClientLink)loadTemplates();
             _applyAllDataDependentChrome();
@@ -2460,7 +2458,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 document.getElementById('pageSub').style.display='none';
                 document.getElementById('pageTitle').textContent='Your Analytics';
                 document.querySelector('header.header').style.display='none';
-                clientViewTab[clientEntry.client]=clientEntry.view==='brief'?'brief':'analytics';
+                clientViewTab[clientEntry.client]='analytics';
                 render(clientEntry.client,true);return;
             }
             // hash is hashRaw from the top of init() — alias kept for the
@@ -2482,11 +2480,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // On page refresh, restore exact state from history.state
             if(history.state&&history.state.client&&wlIsAllowedClient(history.state.client)){
                 const s=history.state,c=wlCanonicalClient(s.client);
-                const tab=s.clientTab||'analytics';
+                const tab=s.clientTab==='brief'?'calendar':s.clientTab||'analytics';   // the Brief tab is gone
                 clientViewTab[c]=tab;
-                if(s.briefSection)activeBriefSection[c]=s.briefSection;
-                if(s.briefTab)activeBriefTab[c]=s.briefTab;
-                if(s.mrBriefTab)activeMRBriefTab[c]=s.mrBriefTab;
                 render(c,false);return;
             }
             if(hash==='today'){navTo(hash,false);return;}
@@ -2645,8 +2640,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         let view = String(q.get('v') || 'analytics').trim().toLowerCase();
         if (!SYNCVIEW_CLIENT_ENTRY_VIEWS.includes(view)) return { ok: false, reason: 'unsupported_view' };
         // Clients no longer see Brief (owner, 2026-09-27): an old link that asks
-        // for it opens the Content Calendar instead, never an error. Staff
-        // client profiles keep Brief unchanged.
+        // for it opens the Content Calendar instead, never an error. The tab
+        // itself went away for staff too (30 Dec 2026).
         if (view === 'brief') view = 'calendar';
         const sxr = q.get('sxr');
         if (view === 'sample-reviews') {
@@ -2690,21 +2685,19 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
     }
     function _syncviewPurgeClientEntrySurface() {
         _writeUiCancelClientLegacyRetryTimers();
-        try { if (typeof _syncviewCancelBriefWork === 'function') _syncviewCancelBriefWork(); } catch (e) {}
         try { if (typeof _calV2Teardown === 'function') _calV2Teardown(); } catch (e) {}
         try { if (typeof _sxrAbortActiveLoad === 'function') _sxrAbortActiveLoad(); } catch (e) {}
         try { if (typeof _sxrV2Teardown === 'function') _sxrV2Teardown(); } catch (e) {}
         try { if (growthChart) { growthChart.destroy(); _setGrowthChart(null); } } catch (e) {}
         try { if (viewsChart) { viewsChart.destroy(); _setViewsChart(null); } } catch (e) {}
         try {
-            _setAllData([]); _setClientMap({}); _setTopVideos([]); _setBriefs([]); _setMrBriefs([]);
+            _setAllData([]); _setClientMap({}); _setTopVideos([]);
             _setCurrentClientHistory([]); _setClientViewTab({});
-            _setContentSummaryState({}); _setTabSummaryCache({});
+            _setContentSummaryState({});
             _setFetchExtrasPromise(null);
             _nextFetchExtrasAttempt();
             _setFetchExtrasState({ status: 'idle', run: null });
             _setClientEssentialsLoad({ promise: null, status: 'idle', run: null });
-            _autoSummaryAttempted.clear();
         } catch (e) {}
         try {
             _calNextLoadSeq();
@@ -2880,7 +2873,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         let kind = 'analytics-client';
         let label = 'Loading your analytics...';
         if (entry.view === 'calendar') { kind = 'calendar'; label = 'Loading content calendar...'; }
-        else if (entry.view === 'brief') { kind = 'client-brief'; label = 'Loading your brief...'; }
         else if (entry.view === 'samples' || entry.view === 'sample-reviews') { kind = 'review'; label = 'Loading sample reviews...'; }
         const extrasAttr=opts.extras?' data-client-extras-state="loading"':'';
         // A link painted on the review page's hint keeps that page's shape until the page draws (no swap to the old
@@ -2892,9 +2884,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         _syncviewRsVeilDrop(false);
         const content=document.getElementById('content');
         if(!content||!entry)return;
-        const subject=entry.view==='brief'?'brief':'analytics';
         content.innerHTML=`<div data-client-extras-state="error" data-client-extras-view="${entry.view}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;gap:14px;padding:40px;text-align:center;font-family:'Plus Jakarta Sans',sans-serif;">
-            <div style="font-size:1.15rem;font-weight:700;color:var(--sv-fg-111);">We could not load your ${subject}</div>
+            <div style="font-size:1.15rem;font-weight:700;color:var(--sv-fg-111);">We could not load your analytics</div>
             <div style="font-size:0.9rem;color:var(--sv-fg-777);max-width:420px;line-height:1.45;">Your data was not replaced with an empty result. Check your connection and try again.</div>
             <button type="button" class="share-btn" onclick="_syncviewRetryClientExtras()" style="margin-top:4px;">Try again</button>
         </div>`;

@@ -207,11 +207,10 @@ check('static boot skeleton has a Calendar Sheet card-strip variant',
 check('static boot skeleton has a neutral client verification variant',
   INDEX.includes('boot-skeleton-variant boot-skeleton-client-verify')
   && INDEX.includes('data-boot-surface="client-verify"'));
-check('static boot skeleton has client analytics and Brief variants',
+check('static boot skeleton has a client analytics variant, and no Brief one',
   INDEX.includes('boot-skeleton-variant boot-skeleton-client-profile')
   && INDEX.includes('data-boot-surface="client-analytics"')
-  && INDEX.includes('boot-skeleton-variant boot-skeleton-client-brief')
-  && INDEX.includes('data-boot-surface="client-brief"'));
+  && !INDEX.includes('client-brief'));
 check('client Calendar/Brief history state is predicted before paint',
   GATE.includes("de.setAttribute('data-boot-nav', 'client')")
   && GATE.includes("st.clientTab === 'calendar' || st.clientTab === 'brief'"));

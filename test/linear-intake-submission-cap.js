@@ -23,6 +23,7 @@
  *      a submission does not land — was only appended AFTER the gateway
  *      accepted. The one case that needs a fallback wrote nothing, so the only
  *      copy of the work was in the videographer's own browser.
+ *      (The Sheet log was retired 2026-12-30; section 5 says what replaced it.)
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -112,34 +113,28 @@ ok(/const publicIntake = !identity;/.test(preflight),
 ok(/String\(error && error\.code \|\| ''\) === 'public_intake_too_large'/.test(html),
   'a server refusal is recognised by code rather than falling into the generic message');
 
-// ---- 5. the fallback is written FIRST --------------------------------------
+// ---- 5. the copies that survive a refusal ----------------------------------
+/* Until 2026-12-30 the page also appended every request to the old main Sheet, through n8n.
+   What keeps the work now: this browser saves the exact request before anything is sent, and
+   the gateway stores the body as received before it builds anything (test/intake-raw-copy.js). */
+const submitSrc = html.slice(html.indexOf('async function _submitLinearFormRoutedOnce('));
+const savedAt = submitSrc.indexOf('pending = await _linearIntakeWithLock(() => _linearIntakePending(');
+const sentAt = submitSrc.indexOf('_runNativeIntakeJob(pending)');
+ok(savedAt > -1 && sentAt > savedAt, 'the browser saves the exact request BEFORE it is sent, so a refusal leaves the work there');
 const runStart = html.indexOf('async function _runNativeIntakeJob(');
 const runSrc = html.slice(runStart, html.indexOf('\n    }', runStart));
 ok(runStart > -1 && runSrc.includes('PROD_WRITE_EF_URL'),
   'the intake runner is findable and contains the gateway call (harness is not vacuous)');
-ok(runSrc.indexOf('_linearIntakeLogSubmissionRequest(job)') > -1
-  && runSrc.indexOf('_linearIntakeLogSubmissionRequest(job)') < runSrc.indexOf('fetch(PROD_WRITE_EF_URL'),
-  'the submission is logged to the sheet BEFORE the gateway is called — the only ordering that survives a refusal');
-
-const logStart = html.indexOf('function _linearIntakeLogSubmissionRequest(job)');
-const logSrc = html.slice(logStart, html.indexOf('\n    }', logStart));
-ok(/job\.request_logged/.test(logSrc),
-  'one row per job in a page session, so a retry does not append a second');
-ok(/\}\)\.catch\(\(\) => \{\}\);/.test(logSrc) && !/await fetch/.test(logSrc),
-  'fire-and-forget: the log can never delay or fail a submission that would otherwise succeed');
-ok(/try \{/.test(logSrc) && /catch \(error\) \{\}/.test(logSrc),
-  'and it is wrapped, so a broken log cannot throw into the submit path');
-ok(/items: payload\.items/.test(logSrc) && /batch: payload\.batch/.test(logSrc),
-  'the row carries the whole request — the point is that the work can be rebuilt by hand from it');
-ok(/request_id: payload\.request_id/.test(logSrc),
-  'and the request id, so a duplicate row is recognisable as one');
-/* The success telemetry row still follows; this adds a row, it does not
-   replace one. */
-ok(/source: 'production-write', request_id: job\.payload\.request_id/.test(html),
-  'the post-success telemetry row is untouched');
+const refusedAt = runSrc.indexOf('if (!response.ok');
+ok(refusedAt > -1 && !/_linearIntakeRemoveIfCurrent/.test(runSrc.slice(0, refusedAt)),
+  'and the saved request is not dropped on the way to a refusal');
+const createStart = gateway.indexOf('async function handleIntakeCreate(');
+ok(gateway.indexOf('await recordIntakeRaw(', createStart) > createStart,
+  'the gateway keeps its own raw copy of an accepted caller\'s request');
+ok(!/log-linear-submission|LOG_SUBMISSION_WEBHOOK/.test(html), 'nothing is sent to the old Sheet log');
 
 if (failures) {
   console.error(`\n${failures} intake submission-cap check(s) failed`);
   process.exit(1);
 }
-console.log('\nintake submission cap and sheet fallback checks passed');
+console.log('\nintake submission cap and saved-copy checks passed');

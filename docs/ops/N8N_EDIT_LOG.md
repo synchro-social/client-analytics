@@ -864,3 +864,11 @@ Checked: n8n lists no published workflow on the hello@ login any more, and the b
 Also, Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, run by hand): before `83b32904-c70e-45e9-82df-976b9b2224bb`, after `c40b07f3-ba0c-4887-bd93-c07563274f2c` (owner's yes, 29 Dec 14:39 UTC). The step that searched the hello@ Sent folder is gone; it still skips when house@ already sent one. It can no longer see onboarding emails sent from hello@ before 26 Dec. Tested with the owner's own test addresses: an address already emailed was skipped (run 736461), a fresh one got one email (run 736462).
 Left as is, the owner's choice: the website still shows hello@ as the contact address. Two switched off workflows (`VAqlVLk8wczPq6DQ`, `kI7M7R5UTJupOsFv`) still hold the old login: change it before ever switching them on. The descriptions of the two hiring workflows still say hello@.
 Undo: restore the "before" versions in n8n's workflow history and publish (the fallback stays unpublished). That only helps if hello@ is connected again.
+
+## 2026-12-30 Three client ideas workflows switched off (owner's go, 14:39 UTC)
+
+Workflows: Client Ideas, publish formatted tab (headers from payload) (`TMJFYCqgqhZUBQpl`), Client Ideas, append rows to an existing tab (`tSQZx390d98JlHda`), Client Ideas, publish formatted tab (`AWnfZXFbHFr43HuQ`).
+Changed: unpublished only; no step was edited and nothing was deleted.
+Why: the filming pipeline writes its Sheets through the `pipeline-google` function now, and nothing calls these.
+Tested: all three read back as not active.
+Undo: publish the workflow again in n8n.

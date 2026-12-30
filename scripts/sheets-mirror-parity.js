@@ -33,8 +33,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const SHEET_ID = (fs.readFileSync(path.join(__dirname, '..', 'src/index/040-shared-briefs.js.part'), 'utf8')
-  .match(/const SHEET_ID\s*=\s*'([^']+)'/) || [])[1];
+const SHEET_ID = require('./main-sheet-id.js');
 const arg = name => { const a = process.argv.find(x => x.startsWith(name + '=')); return a ? a.slice(name.length + 1) : null; };
 
 const ref = slug => crypto.createHash('sha256').update(String(slug)).digest('hex').slice(0, 12);
@@ -242,7 +241,6 @@ function dbGroupsFromDigests(all, dataset) {
 }
 
 async function main() {
-  if (!SHEET_ID) throw new Error('SHEET_ID not found in src/index/040-shared-briefs.js.part');
   const m = await import(pathToFileURL(path.join(__dirname, '..', 'supabase/functions/_shared/sheets-mirror.mjs')).href);
   const cutoff = m.topVideosCutoff();
   const digestsFile = arg('--db-digests');

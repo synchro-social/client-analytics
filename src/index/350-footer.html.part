@@ -1,21 +1,5 @@
 </script>
 
-<!-- Transcript preview modal -->
-<div id="transcriptOverlay" class="transcript-overlay" data-backdrop-dismiss onclick="closeTranscriptModal(event)">
-    <div class="transcript-modal" onclick="event.stopPropagation()">
-        <div class="transcript-modal-header">
-            <div>
-                <div class="transcript-modal-title" id="transcriptModalTitle">Transcript</div>
-                <div class="transcript-modal-meta" id="transcriptModalMeta"></div>
-            </div>
-            <button class="transcript-modal-close" onclick="closeTranscriptModal()">
-                <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            </button>
-        </div>
-        <div class="transcript-modal-body" id="transcriptModalBody"></div>
-    </div>
-</div>
-
 <!-- ── App auto-update nudge ──────────────────────────────────────────────
      SyncView is a single index.html on GitHub Pages with no build step, so a
      browser tab left open keeps running whatever version it loaded — a new

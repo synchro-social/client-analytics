@@ -20,9 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const SHEET_ID = (fs.readFileSync(path.join(__dirname, '..', 'src/index/040-shared-briefs.js.part'), 'utf8')
-  .match(/const SHEET_ID\s*=\s*'([^']+)'/) || [])[1];
-if (!SHEET_ID) throw new Error('SHEET_ID not found in src/index/040-shared-briefs.js.part');
+const SHEET_ID = require('./main-sheet-id.js');
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://uzltbbrjidmjwwfakwve.supabase.co';
 const APPLY = process.argv.includes('--apply');
 // The tab is an old copy since 2026-12-23 (OPEN_REPAIRS 926): applying it would switch the wrong clients on and off.

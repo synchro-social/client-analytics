@@ -38,7 +38,7 @@ const http = require('http');
 const path = require('path');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
-const { seedStaffIdentity, refuseStubKeyProductionWrite } = require('../../../qa/staff-gate-seed');
+const { seedStaffIdentity, refuseStubKeyProductionWrite, analyticsReadAnswer } = require('../../../qa/staff-gate-seed');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -82,6 +82,8 @@ async function open(browser, origin, role, viewport) {
     const r = route.request(); const u = new URL(r.url());
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     const json = (b, status) => route.fulfill({ status: status || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
+    // The page's own numbers read ({ scope }) is not the Clients page's list: every staff page sends it.
+    if (u.pathname === '/functions/v1/analytics-read' && JSON.parse(r.postData() || '{}').scope) return json(analyticsReadAnswer(JSON.parse(r.postData()), []));
     if (u.pathname === '/functions/v1/analytics-read' && ctl.fail) return json({ ok: false, error: 'read_failed' }, 503);
     if (u.pathname === '/functions/v1/analytics-read') { calls.push({ body: r.postData(), key: r.headers()['x-syncview-key'] }); return json({ ok: true, principal: 'staff', authority: { source: 'syncview' }, clients: ROWS }); }
     if (u.pathname === '/functions/v1/client-profile-write') {

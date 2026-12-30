@@ -17,9 +17,7 @@
  * still off. Prints timings and byte counts only, never row contents.
  */
 // The workbook the page reads, taken from the page source so there is one copy.
-const SHEET_ID = (require('fs').readFileSync(require('path').join(__dirname, '..', 'src/index/040-shared-briefs.js.part'), 'utf8')
-  .match(/const SHEET_ID\s*=\s*'([^']+)'/) || [])[1];
-if (!SHEET_ID) throw new Error('SHEET_ID not found in src/index/040-shared-briefs.js.part');
+const SHEET_ID = require('./main-sheet-id.js');
 const BASE = process.env.SYNCVIEW_SUPABASE_URL || 'https://uzltbbrjidmjwwfakwve.supabase.co';
 const TABS = ['Metrics', 'Clients Info', 'TopVideos', 'Market Research Briefs', 'ContentSummaries'];
 const arg = (n, d) => { const a = process.argv.find(x => x.startsWith(n + '=')); return a ? a.slice(n.length + 1) : d; };

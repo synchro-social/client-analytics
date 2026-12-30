@@ -1,10 +1,10 @@
 'use strict';
 /*
- * ONE RETRY FOR THE TWO BOOT READS THAT HAD NONE (session Retry, 2026-10-18). Fully offline: a fictional staff member,
+ * ONE RETRY FOR THE BOOT READS THAT HAD NONE (session Retry, 2026-10-18). Fully offline: a fictional staff member,
  * every backend call answered locally, and the three reads below answered the way each case says. The reads:
- *   - flags:  the page head's one public-flag read (the batch of seven keys),
+ *   - flags:  the page head's one public-flag read (the batch of six keys),
  *   - review: the review-stage switch read (188),
- *   - roster: the Google Sheets "Clients Info" read the Analytics boot makes.
+ *   - roster: the client list (analytics-read, "overview"), the only place it comes from since 2026-12-30.
  * For each: a first attempt that fails at the network level, or answers 5xx / 429, is tried once more about a second
  * later on the SAME address (so the read/console audit counts it as recovered), a 4xx is never retried, and when the
  * retry fails too the old fallback stands (the page still loads and nothing throws).
@@ -17,9 +17,9 @@ const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
 const READS = {
-  flags: u => u.pathname === '/rest/v1/syncview_runtime_flags' && u.searchParams.get('limit') === '7' && (u.searchParams.get('key') || '').includes('kasper_urgent_ping_enabled'),
+  flags: u => u.pathname === '/rest/v1/syncview_runtime_flags' && u.searchParams.get('limit') === '6' && (u.searchParams.get('key') || '').includes('kasper_urgent_ping_enabled'),
   review: u => u.pathname === '/rest/v1/syncview_runtime_flags' && (u.searchParams.get('key') || '').includes('review_stage_client_pages'),
-  roster: u => u.host === 'docs.google.com' && u.searchParams.get('sheet') === 'Clients Info',
+  roster: (u, r) => u.pathname === '/functions/v1/analytics-read' && /"scope":"overview"/.test(r.postData() || ''),
 };
 // What each attempt does, in order; after the list runs out the fixture's normal answer is used.
 const CASES = [
@@ -44,13 +44,13 @@ async function run(browser, origin, read, c) {
     let u; try { u = new URL(r.url()); } catch (e) { return; }
     if (r.method() !== 'GET' || u.pathname !== '/rest/v1/syncview_runtime_flags') return;
     const k = u.searchParams.get('key') || '';
-    if (/^eq\.(calendar_upsert_ef_clients|kasper_urgent_ping_enabled|settings_ef_clients|sample_review_ef_clients|analytics_mirror_read_enabled)$/.test(k) || k === 'in.(write_ui_reroute_clients,client_comment_gateway_enabled)') ownFlagReads.push(k);
+    if (/^eq\.(calendar_upsert_ef_clients|kasper_urgent_ping_enabled|settings_ef_clients|sample_review_ef_clients)$/.test(k) || k === 'in.(write_ui_reroute_clients,client_comment_gateway_enabled)') ownFlagReads.push(k);
   });
   // Registered after the fixture's catch-all, so it answers first.
   await t.ctx.route('**/*', async route => {
     const r = route.request();
     let u; try { u = new URL(r.url()); } catch (e) { return route.fallback(); }
-    if (r.method() !== 'GET' || !READS[read](u)) return route.fallback();
+    if (r.method() !== (read === 'roster' ? 'POST' : 'GET') || !READS[read](u, r)) return route.fallback();
     const step = c.plan[n++];
     seen.push({ at: Date.now(), step: step === undefined ? 'ok' : step });
     if (step === undefined) return route.fallback();

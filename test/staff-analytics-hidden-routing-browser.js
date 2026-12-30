@@ -214,23 +214,23 @@ let CLIENT_HASH = '';
       await t.ctx.close();
     }
 
-    // The heavy Analytics sheets (TopVideos, the briefs) are not downloaded for a landing that ends on the Calendar.
+    // The heavy Analytics answer (videos, summaries) is not downloaded for a landing that ends on the Calendar.
     for (const [label, go] of [['#home', load('#home')], ['a saved #<client> address', load(CLIENT_HASH)]]) {
-      console.log('--- hidden: ' + label + ' downloads no heavy Analytics sheet ---');
+      console.log('--- hidden: ' + label + ' asks for no videos or summaries ---');
       const t = await fx.open(browser, origin, { stage: 'smm', staff: fx.STAFF });
-      const sheets = [];
-      t.page.on('request', r => { const m = /[?&]sheet=([^&]+)/.exec(r.url()); if (/docs\.google\.com/.test(r.url()) && m) sheets.push(decodeURIComponent(m[1])); });
+      const reads = [];
+      t.page.on('request', r => { const m = /"scope":"(\w+)"/.exec(r.postData() || ''); if (/\/analytics-read$/.test(r.url()) && m) reads.push(m[1]); });
       await go(t.page, origin);
       await fx.sleep(1500);
-      expect(sheets.includes('Metrics') && sheets.includes('Clients Info'), label + ': the essentials are still read (' + sheets.join(', ') + ')');
-      expect(!sheets.some(n => /TopVideos|Market Research|ContentSummaries/.test(n)), label + ': TopVideos and the briefs are not (' + sheets.join(', ') + ')');
+      expect(reads.includes('overview'), label + ': the client list is still read (' + reads.join(', ') + ')');
+      expect(!reads.includes('extras'), label + ': the videos and summaries are not (' + reads.join(', ') + ')');
       await t.ctx.close();
     }
     // A browser that last saw Analytics shown, when the switch then reads hidden: Analytics moves to the Calendar once,
-    // but a client's Brief tab (not Analytics) is left where it is.
+    // and an old saved Brief tab (removed 2026-12-30) opens the client's Calendar.
     for (const [label, state, path, ok] of [
       ['Home', { nav: 'home', client: null }, '/index.html', w => w.calTab && !w.analytics],
-      ['a client\'s Brief tab', { nav: 'home', client: TEST_CLIENT, clientTab: 'brief' }, '/index.html' + CLIENT_HASH, w => !w.calTab && w.clientPage],
+      ['a client\'s Brief tab', { nav: 'home', client: TEST_CLIENT, clientTab: 'brief' }, '/index.html' + CLIENT_HASH, w => w.cal && !w.analytics],
     ]) {
       console.log('--- hidden answer in a browser that last saw it shown: ' + label + ' ---');
       const t = await fx.open(browser, origin, { stage: 'smm', staff: fx.STAFF, analytics: { hidden: true }, flagDelay: 1200 });
@@ -269,16 +269,16 @@ let CLIENT_HASH = '';
       expect(w.analytics, label + ': Analytics comes back once the late answer says shown (' + JSON.stringify(w) + ')');
       await t.ctx.close();
     }
-    // The heavy sheets were held for the Calendar landing; the late "shown" answer opens Analytics, which releases them.
+    // The heavy answer was held for the Calendar landing; the late "shown" answer opens Analytics, which releases it.
     for (const [label, go] of [['#home', load('#home', 5000)], ['a saved #<client> address', load(CLIENT_HASH, 5000)]]) {
-      console.log('--- shown late: ' + label + ' releases the held Analytics sheets ---');
+      console.log('--- shown late: ' + label + ' releases the held Analytics answer ---');
       const t = await fx.open(browser, origin, { stage: 'smm', staff: fx.STAFF, analytics: 'shownFresh', flagDelay: 1500 });
-      const sheets = [];
-      t.page.on('request', r => { const m = /[?&]sheet=([^&]+)/.exec(r.url()); if (/docs\.google\.com/.test(r.url()) && m) sheets.push(decodeURIComponent(m[1])); });
+      const reads = [];
+      t.page.on('request', r => { const m = /"scope":"(\w+)"/.exec(r.postData() || ''); if (/\/analytics-read$/.test(r.url()) && m) reads.push(m[1]); });
       await go(t.page, origin);
       const w = await where(t.page);
       expect(w.analytics, label + ': Analytics is back (' + JSON.stringify(w) + ')');
-      expect(sheets.includes('TopVideos'), label + ': the held TopVideos sheet is then read (' + sheets.join(', ') + ')');
+      expect(reads.includes('extras'), label + ': the held videos and summaries are then read (' + reads.join(', ') + ')');
       expect(!(await t.page.locator('#analyticsExtrasRetry').count()), label + ': no "could not load videos and briefs" card');
       expect(t.errors.length === 0, label + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
