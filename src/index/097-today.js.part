@@ -29,6 +29,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
      *     the next three days, who has it now, and the one thing to press.
      *   Video and graphics: their own queue (urgent, changes, to do) as a list
      *     or a deck. Editors work in SyncLinear, so rows only open SyncLinear.
+     *   An admin who still edits: the admin's page with their own queue as the first job.
      *
      * Client scope follows the one shared rule in 098-smm-clients (the same
      * rule the client dropdown's "My clients" uses): only current Clients Info
@@ -123,6 +124,40 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
         return out;
     }
     const _tdyIn = list => 'in.(' + list.join(',') + ')';
+    /* EDITOR AND ADMIN AT ONCE (owner, 30 Dec 2026). Somebody moving from editing to admin has two rows on the team list:
+       the admin row they sign in with, and the editor row their videos are assigned to. The two carry the same Slack
+       account, which is how the page knows. Then their edits are theirs on Today and in My issues too. Only an admin's
+       page asks; for everybody else the answer is nobody. It decides what is listed and grants nothing. */
+    const TDY_EDITING_KEY = 'syncview_editing_row', TDY_EDITING_MS = 600000;
+    let _tdyEditing = { me: '', at: 0, id: '', p: null };
+    function svEditingRowId() {
+        const me = _tdyIdentity();
+        if (!me || me.role !== 'admin') return '';
+        if (_tdyEditing.me !== me.id) {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(TDY_EDITING_KEY) || 'null'); } catch (e) {}
+            _tdyEditing = { me: me.id, at: 0, id: saved && saved.me === me.id ? String(saved.id || '') : '', p: null };
+        }
+        return _tdyEditing.id;
+    }
+    // Reads the team list (at most every ten minutes) and gives the id. A failed read keeps what was known.
+    function svEditingRowRead() {
+        const known = svEditingRowId(), me = _tdyIdentity();
+        if (!me || me.role !== 'admin') return Promise.resolve('');
+        const mine = _tdyEditing;
+        if (mine.p) return mine.p;
+        if (Date.now() - mine.at < TDY_EDITING_MS) return Promise.resolve(known);
+        mine.p = _tdyRest('team_members', 'select=id,role,team,slack_user_id&active=eq.true&order=id.asc').then(rows => {
+            const slack = String((rows.find(r => String(r.id) === me.id) || {}).slack_user_id || '').trim();
+            const same = slack ? rows.filter(r => String(r.id) !== me.id && String(r.slack_user_id || '').trim() === slack
+                && ['editor', 'designer'].includes(r.role) && ['video', 'graphics'].includes(r.team)) : [];
+            mine.id = same.length === 1 ? String(same[0].id) : '';
+            mine.at = Date.now();
+            try { if (mine.id) localStorage.setItem(TDY_EDITING_KEY, JSON.stringify({ me: me.id, id: mine.id })); else localStorage.removeItem(TDY_EDITING_KEY); } catch (e) {}
+            return mine.id;
+        }).catch(() => mine.id).finally(() => { mine.p = null; });
+        return mine.p;
+    }
     /* Cards left over from the Linear era sit in open statuses for months and
        nobody is working them. A card counts only while something about it is
        recent: its status moved in the last 30 days, or its due date is no
@@ -391,6 +426,9 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
         _tdyClientRows = null;   // one fresh read per load
         const clientsP = _tdyClients();
         if (!me.editor) {
+            // An admin who also edits: their own queue, beside the rest. A failed read keeps the last answer.
+            const last = tdyState.who === _tdyWho(me) && tdyState.data && tdyState.data.edits || null;
+            const editsP = svEditingRowRead().then(id => id ? _tdyEdits(id, clientsP, DSEL, monday) : null).catch(() => last);
             _tdyRoster();   // start the roster read now; _tdyVisibleClients reuses it
             _tdyEmailReading = null; _tdyEmail(me);   // and the member's email, so the match does not wait for it
             // The new phone interface asks for everybody's name now (005 already has), not at the very end for the few it needs: one wait less.
@@ -438,10 +476,15 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also), cover: visible.cover.map(g => ({ away: g.away, until: g.until, list: chips(g.names) })) };
-            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional ? _tdySeenKey(visible) : null, clientRows: visible.provisional ? clients : null, open: openIn, upload, waits: Object.assign({}, pastWaits, waits), undated, past, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
+            const edits = await editsP, cleared = done.filter(r => child(r) && inScope(r)), had = new Set(cleared.map(r => r.id));
+            if (edits) edits.done.forEach(r => { if (!had.has(r.id)) cleared.push(r); });
+            return { trials, names: edits ? { ...edits.names, ...names } : names, ...(edits ? { edits } : {}), mine: mineClients, notListed: visible.notListed, provisional: visible.provisional ? _tdySeenKey(visible) : null, clientRows: visible.provisional ? clients : null, open: openIn, upload, waits: Object.assign({}, pastWaits, waits), undated, past, done: cleared, posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
         }
-        // Editors: their own queue, read alongside the clients and parents.
-        const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
+        return _tdyEdits(me.id, clientsP, DSEL, monday);
+    }
+    // Editors: one person's own queue, read alongside the clients and parents.
+    async function _tdyEdits(id, clientsP, DSEL, monday) {
+        const mine = 'assignee_id=eq.' + encodeURIComponent(id);
         const [clients, open, done, review] = await Promise.all([clientsP,
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(['todo', 'in_progress', 'tweak'])),
             _tdyRest('production_deliverables_browser_v1', DSEL + '&' + mine + '&status=' + _tdyIn(TDY_PAST_EDIT) + '&status_at=gte.' + encodeURIComponent(monday)),
@@ -802,7 +845,9 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
         const up = (d.upload) || {};
         const failed = _tdyFailed(d).sort((a, b) => String(b.nets[0].due || b.nets[0].made).localeCompare(String(a.nets[0].due || a.nets[0].made)));
         const still = _tdyStill(d), past = _tdyPastList(d), missed = _tdyMissed(d);
+        const edits = d.edits && d.edits.open.length ? _tdyEditorQueue(d.edits) : [], own = new Set(edits.map(r => r.id));
         return [
+            ...(edits.length ? [{ key: 'edits', label: 'Your edits', rows: edits.map(r => ({ kind: 'edit', r })) }] : []),
             ...(still.length ? [{ key: 'still', label: 'Still going out', rows: still.map(f => ({ kind: 'still', f })) }] : []),
             ...(failed.length ? [{ key: 'failed', label: "Didn't go out", rows: failed.map(f => ({ kind: 'failed', f })) }] : []),
             ...(missed.length ? [{ key: 'missed', label: 'Missed a platform', rows: missed.map(f => ({ kind: 'missed', f })) }] : []),
@@ -815,7 +860,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
             /* Only work items still in To Do: those are the ones Workload places
                by due date, so a past date strands them there. A tweak or an
                approval already sits in its own queue (owner, 2026-10-01). */
-            { key: 'dates', label: 'Dates to move', rows: _tdySortByDate(d.open.filter(r => r.status === 'todo' && r.due_date && r.due_date < today).map(r => ({ kind: 'del', r, at: r.due_date, due: true }))) }
+            { key: 'dates', label: 'Dates to move', rows: _tdySortByDate(d.open.filter(r => r.status === 'todo' && r.due_date && r.due_date < today && !own.has(r.id)).map(r => ({ kind: 'del', r, at: r.due_date, due: true }))) }
         ];
     }
     /* The date pill. Colour follows the days left: today or past red, 1 to 2
@@ -840,6 +885,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
         return `<span class="tdy-dp ${b.cls}" aria-label="${due ? 'Due' : 'Upload'} date: ${_calEscAttr(b.text)}">${_calEsc(b.text)}</span>`;
     }
     function _tdySmmRow(x, d) {
+        if (x.kind === 'edit') return _tdyEditorRow(x.r, d.edits);
         if (x.kind === 'past') return _tdyGoRow(x, d);
         if (x.kind === 'failed') return _tdyFailedRow(x.f, d);
         if (x.kind === 'missed') return _tdyMissedRow(x.f, d);
@@ -1080,6 +1126,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
     function _tdyCacheClear() {
         try { localStorage.removeItem(TDY_CACHE_KEY); } catch (e) {}
         try { localStorage.removeItem(TDY_PAINT_KEY); } catch (e) {}
+        try { localStorage.removeItem(TDY_EDITING_KEY); } catch (e) {}
         try { localStorage.removeItem('sv-phone-today'); } catch (e) {}   // the same day, as the new phone interface keeps it (440)
     }
     /* What to paint the moment the tab opens: the last answer for this
@@ -1317,6 +1364,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
     function _tdyPurgeSensitiveState() {
         tdyState.gen++; tdyState.purges++; tdyState.freshAt = 0; tdyState.fromSaved = false; _tdyInflight = null;
         tdyState.data = null; tdyState.who = ''; tdyState.error = ''; tdyState.skipped = [];
+        _tdyEditing = { me: '', at: 0, id: '', p: null };
         _tdyClientRows = null;
         _tdyAlsoSees = null;
         _tdyRosterAt = 0;
@@ -1513,6 +1561,6 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
         mountTodayView
     });
 export {
-  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel, svFormerClients,
+  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel, svEditingRowId, svEditingRowRead, svFormerClients,
   tdyMyClientNames, tdySetClientsInfoReady, _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, tdyState, _tdyWho, tdyRosterChanged
 };
