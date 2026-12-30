@@ -3,7 +3,11 @@
 // only maps the action names and tells the person plainly what came back. Plain JavaScript so a unit test can run it.
 //
 // deps: { pass() -> the caller's pass or null, who (first name, for the shared team pass), url, fetch, timeout(ms),
-//         findClient(name) -> { slug, name, choices } (optional) }
+//         findClient(name) -> { slug, name, choices } (optional),
+//         cards(slug) -> the client's calendar cards [{ id, name, scheduled_date, status }],
+//         shoot(slug, shoot) -> { card_ids } or null, setShoot(slug, shoot, ids), log (changelog.mjs) }
+
+import { closeChange, openChange } from "./changelog.mjs";
 
 export const VAULT_ACTIONS = {
   vault_everything: "everything",
@@ -39,6 +43,10 @@ export async function vault(deps, actionName, args) {
     body.name = safe === typed ? typed : withMark(safe, mark(typed));
     if (body.name !== typed) renamed = `Saved under the name "${body.name}" (the Client Vault does not allow some of the characters or folders in "${typed.slice(0, 160)}"). Tell the person.\n`;
   }
+  if (actionName === "vault_link_videos") {
+    const stop = await oneCardPerName(deps, body);
+    if (stop) return stop;
+  }
   let got = await send(deps, pass, body);
   // The vault only knows clients by their slug. People type the normal name, so when the vault does not know the
   // client, look the name up and ask once more. A name it already knows is never changed.
@@ -56,6 +64,69 @@ export async function vault(deps, actionName, args) {
   if (got.why !== undefined) return `The Client Vault said no (${got.status}): ${got.why}`;
   const out = got.out.length > MAX_OUT ? got.out.slice(0, MAX_OUT) + "\n... (cut: ask for one area or one folder at a time)" : got.out;
   return renamed + out;
+}
+
+// The vault links a name like "Video 2" to every card called that, in every batch. So each name is turned into its one
+// card id here, and when a name fits several cards nothing is linked and the caller picks.
+async function oneCardPerName(deps, body) {
+  if (!Array.isArray(body.videos) || typeof deps.cards !== "function") return "";
+  let cards, slug;
+  try {
+    slug = await fullSlug(deps, body.client);
+    cards = await deps.cards(slug);
+  } catch { return "Could not check which cards those video names mean, so nothing was linked. Try again in a minute, or give the card ids."; }
+  const choose = [];
+  body.videos = body.videos.map((v) => {
+    const typed = String(v).trim();
+    if (typed.startsWith("p_")) return typed;
+    const n = typed.replace(/^video\s*/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const named = new RegExp(`^Video ${n}(\\D|$)`, "i");
+    const all = cards.filter((c) => named.test(String(c.name || "")));
+    const live = all.filter((c) => c.status !== "Archived");
+    const hits = live.length ? live : all;
+    if (hits.length === 1) return hits[0].id;
+    if (hits.length > 1) choose.push({ asked: typed, cards: hits.map((c) => ({ id: c.id, name: c.name, date: c.scheduled_date || null, status: c.status || null })) });
+    return typed;
+  });
+  if (!choose.length) return "";
+  return `Nothing was linked: ${choose.length === 1 ? "a name fits" : "some names fit"} more than one card. Pick the right card for each (ask the person if the date and status do not settle it), then call vault_link_videos again with card ids.\n${JSON.stringify(choose)}`;
+}
+
+// The slug for a client given as a slug or a full name. A partial name is left as typed, so nothing follows a guess.
+async function fullSlug(deps, client) {
+  const typed = String(client || "").trim();
+  const hit = typeof deps.findClient === "function" ? await deps.findClient(typed) : null;
+  return hit && hit.slug && (squash(typed) === squash(hit.slug) || squash(typed) === squash(hit.name)) ? hit.slug : typed;
+}
+
+// Takes cards off a shoot folder (restore: true puts them back). Logged in the change log with its undo, before it is saved.
+export async function vaultUnlink(deps, args) {
+  if (!(await deps.pass())) return "Could not use the Client Vault: your personal pass was not found for this call. Reconnect SyncMate with your personal link and try again.";
+  const a = args && typeof args === "object" ? args : {};
+  const shoot = String(a.shoot || "").trim();
+  const asked = [...new Set([a.videos].flat().map((x) => String(x || "").trim()).filter(Boolean))];
+  if (!String(a.client || "").trim() || !shoot || !asked.length) return "Give client, shoot and videos (the card ids to unlink, as vault_everything lists them). Nothing was changed.";
+  const restore = a.restore === true;
+  let client, row, known;
+  try {
+    client = await fullSlug(deps, a.client);
+    row = await deps.shoot(client, shoot);
+    if (row && restore) known = new Set((await deps.cards(client)).map((c) => c.id));
+  } catch { return "Could not read that footage folder, so nothing was changed. Try again in a minute."; }
+  if (!row) return `No footage folder "${shoot.slice(0, 60)}" for that client (give the full client name). Nothing was changed.`;
+  const linked = row.card_ids || [];
+  const ids = asked.filter((id) => (restore ? known.has(id) && !linked.includes(id) : linked.includes(id)));
+  if (!ids.length) return `Nothing to ${restore ? "put back" : "unlink"}. Cards linked to ${shoot} now: ${linked.join(", ") || "none"}. Give card ids.`;
+  const after = restore ? [...linked, ...ids] : linked.filter((id) => !ids.includes(id));
+  const undo = { client, shoot, videos: ids, ...(restore ? {} : { restore: true }) };
+  const change = await openChange(deps, { action: "vault_unlink_videos", client, lines: [`${restore ? "Linked" : "Unlinked"} footage folder ${shoot}: ${ids.join(", ")}`], undo });
+  if (change.error) return change.error;
+  try { await deps.setShoot(client, shoot, after); } catch {
+    await closeChange(deps, change.id, { saved: 0, of: 1, results: { error: "write not confirmed" }, undo });
+    return "The change was not confirmed as saved. Check the folder with vault_everything before trying again.";
+  }
+  await closeChange(deps, change.id, { saved: 1, of: 1, results: null, undo });
+  return JSON.stringify({ shoot, [restore ? "linked_again" : "unlinked"]: ids, linked_now: after, change_id: change.id, undo: { action: "vault_unlink_videos", args: undo } });
 }
 
 // The vault replaces raw footage sent again under a name it has, and keeps no old copy. So when the name is taken,

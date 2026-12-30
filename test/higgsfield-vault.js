@@ -151,14 +151,14 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const src = fs.readFileSync(path.join(dir, 'vault.mjs'), 'utf8');
   assert.ok(!/SERVICE_ROLE|service_role/.test(src), 'vault.mjs never uses a service key');
   const idx = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
-  assert.ok(/vault: \(\) => vaultDeps\(passOf, args\.who\)/.test(idx), 'index.ts hands the caller pass on');
+  assert.ok(/vault: \(\) => vaultDeps\(passOf, args\.who, member\)/.test(idx), 'index.ts hands the caller pass on');
   assert.ok(/passFor\(req\)\)/.test(idx), 'callTool gets the pass of this request');
   // passOf must be in scope where studio_action is built (runTool), not only in callTool: a missed hop made every
   // vault call fail with "passOf is not defined" while the string checks above still passed.
   const runToolSrc = idx.slice(idx.indexOf('async function runTool('), idx.indexOf('function reply('));
   assert.ok(/async function runTool\([^\n]*passOf: \(\) => Promise<string \| null>/.test(runToolSrc), 'runTool takes passOf');
   assert.ok(/runTool\(name, rawArgs, member, advisorOk, passOf\)/.test(idx), 'callTool hands passOf to runTool');
-  assert.ok(/vaultDeps\(passOf, args\.who\)/.test(runToolSrc), 'the vault deps are built inside runTool');
+  assert.ok(/vaultDeps\(passOf, args\.who, member\)/.test(runToolSrc), 'the vault deps are built inside runTool');
 
   // The vault keeps files for every active client on the roster, also one without a filming plan.
   const { findVaultClient, findClient, listClients, clientNameMap, filmingPlan } = await import(path.join(dir, 'clientinfo.ts'));
@@ -187,5 +187,29 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(await filmingPlan(rosterDb(), 'No Plan Fixture', ''), 'No Plan Fixture has no filming plan linked in SyncView.');
   assert.deepStrictEqual([...await clientNameMap(rosterDb())], [['fixtureclient', 'Fixture Client'], ['noplanfixture', 'No Plan Fixture']]);
   assert.strictEqual((await findClient(rosterDb(true), 'Fixture Client')).plan.client_slug, 'fixtureclient', 'a failed roster read leaves the plan list');
+  // Footage links: a name that fits several cards links nothing; one match is sent as its card id; unlink is logged and undoable.
+  {
+    const cards = [{ id: 'p_a', name: 'Video 2', status: 'Scheduled' }, { id: 'p_b', name: 'Video 2 - other batch', status: 'Posted' }, { id: 'p_c', name: 'Video 3', status: 'Posted' },
+      { id: 'p_d', name: 'Video 3', status: 'Archived' }, { id: 'p_e', name: 'Video 20', status: 'Posted' }];
+    let linked = ['p_a', 'p_c'];
+    const log = [];
+    const deps = (extra = {}) => ({ vault: () => ({ ...mk(ok({ linked_cards: 1 })).vault(), cards: async () => cards, shoot: async () => ({ card_ids: linked }),
+      setShoot: async (c, s, ids) => { linked = ids; }, log: { person: async () => ({ name: 'Sam' }), recent: async () => [], begin: async (row) => { log.push(row); return 'id1'; }, finish: async () => {} }, ...extra }) });
+    calls.length = 0;
+    out = await sa.studioAction(deps(), 'vault_link_videos', { client: 'testclient', shoot: 's-1', videos: ['Video 2', '3'] });
+    assert.ok(/Nothing was linked/.test(out) && /p_a/.test(out) && /p_b/.test(out) && !/p_e/.test(out) && calls.length === 0, 'two cards called Video 2: nothing is linked');
+    await sa.studioAction(deps(), 'vault_link_videos', { client: 'testclient', shoot: 's-1', videos: ['3', 'p_b', '20'] });
+    assert.deepStrictEqual(JSON.parse(calls.pop().init.body).videos, ['p_c', 'p_b', 'p_e'], 'one match is sent as its id, an archived twin is ignored');
+    out = await sa.studioAction(deps({ cards: async () => { throw new Error('down'); } }), 'vault_link_videos', { client: 'testclient', shoot: 's-1', videos: ['3'] });
+    assert.ok(/nothing was linked/.test(out) && calls.length === 0, 'cards unreadable: nothing is linked');
+    out = JSON.parse(await sa.studioAction(deps(), 'vault_unlink_videos', { client: 'testclient', shoot: 's-1', videos: ['p_c', 'p_zz'] }));
+    assert.deepStrictEqual(linked, ['p_a'], 'only the linked card asked for is taken off');
+    assert.deepStrictEqual(log[0].undo, { client: 'testclient', shoot: 's-1', videos: ['p_c'], restore: true });
+    await sa.studioAction(deps(), 'vault_unlink_videos', out.undo.args);
+    assert.deepStrictEqual(linked, ['p_a', 'p_c'], 'the undo puts it back');
+    const before = linked;
+    out = await sa.studioAction(deps({ log: { person: async () => ({ name: 'Sam' }), recent: async () => [], begin: async () => { throw new Error('no'); } } }), 'vault_unlink_videos', { client: 'testclient', shoot: 's-1', videos: ['p_a'] });
+    assert.ok(/Nothing was saved/.test(out) && linked === before, 'no log row, no change');
+  }
   console.log('higgsfield-vault: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
