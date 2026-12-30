@@ -302,3 +302,6 @@ Rule to keep: "newest that exists" is a guess about the date. Work out the date,
 
 ## 2026-12-30 · A name is not a card
 - "Video 2" exists once per batch, so linking footage by name linked five cards at once, with no way back. Resolve a name to one id before writing, ask when several fit, and ship the undo with the write.
+
+## 2026-12-30 · One client, several spellings
+- A kit saved as "first-last" read as "no kit yet" when typed "First Last". Match stored client names without case, spaces or hyphens, and never key a lookup on the raw typed text.

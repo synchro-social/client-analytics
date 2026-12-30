@@ -21,6 +21,20 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     };
     return { kits, vers, deps };
   }
+  {
+    const spell = world({ kits: { 'first-last': { kit: { font: 'Lora' } }, 'pat-doe': { kit: { a: 1 } }, patdoe: { kit: { a: 2 } } } });
+    const deps = { ...spell.deps, stored: async () => Object.keys(spell.kits), roster: async () => [{ slug: 'sampleone', display_name: 'Dr. Sample One' }] };
+    for (const typed of ['First Last', 'firstlast', 'first-last']) {
+      const got = await K.graphicKit(deps, { client_slug: typed });
+      ok(got.ok && got.client_slug === 'first-last' && got.kit.font === 'Lora', 'graphic_kit finds the kit for "' + typed + '"');
+    }
+    ok((await K.graphicKit(deps, { client: 'First Last' })).client_slug === 'first-last', 'a client name works in place of the slug');
+    ok((await K.graphicKit(deps, { client_slug: 'patdoe' })).kit.a === 2, 'an exact saved spelling wins');
+    const two = await K.graphicKit(deps, { client_slug: 'Pat Doe' });
+    ok(!two.ok && /pat-doe/.test(two.error) && /patdoe/.test(two.error), 'two saved spellings are listed, not guessed');
+    ok((await K.graphicKit(deps, { client_slug: 'Dr. Sample One' })).client_slug === 'sampleone', 'a new client typed by full name gets the roster slug');
+    ok((await K.graphicKit(deps, { client_slug: '../x' })).ok === false, 'an odd slug is still refused');
+  }
   const A = { client_slug: 'fixtureco', made_by: 'Pat' };
   let w = world();
   let r = await K.graphicKit(w.deps, { client_slug: 'fixtureco' });

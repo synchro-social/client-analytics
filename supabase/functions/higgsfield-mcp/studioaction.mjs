@@ -235,22 +235,22 @@ export const STUDIO_ACTIONS = {
   },
   pizarra_get: {
     does: "One client's Pizarra board (brief, references and tags, fonts, palette, layout per format, samples) and its version number, or null when the client has none. Read only.",
-    args: { client_slug: "the client's slug as the database spells it (required)" },
+    args: { client_slug: "the client's name or slug (required)" },
     run: async (deps, args) => JSON.stringify(await pizarraGet(deps.pizarra(), args), null, 2),
   },
   pizarra_save: {
     does: "Save a client's whole Pizarra board as a NEW version (every old version is kept). The board replaces the whole board, so read it with pizarra_get first and send it back complete with your change. Up to about 1 MB of JSON: keep pictures and fonts as uploaded files and put only their paths in the board.",
-    args: { client_slug: "the client's slug (required)", board: "the whole board as one JSON object (required)", made_by: "the person's first name (required; ask if you do not know it)" },
+    args: { client_slug: "the client's name or slug (required)", board: "the whole board as one JSON object (required)", made_by: "the person's first name (required; ask if you do not know it)" },
     run: async (deps, args) => JSON.stringify(await pizarraSave(deps.pizarra(), args), null, 2),
   },
   pizarra_upload_link: {
     does: "A 2 hour upload link for a reference picture or a font, into the private graphic-kits bucket under pizarra/<client_slug>/. Returns the storage path to put in the board.",
-    args: { client_slug: "the client's slug (required)", name: "the file's name with its type, e.g. look.png or brand.woff2 (required; png, jpg, jpeg, webp, gif, ttf, otf, woff, woff2)" },
+    args: { client_slug: "the client's name or slug (required)", name: "the file's name with its type, e.g. look.png or brand.woff2 (required; png, jpg, jpeg, webp, gif, ttf, otf, woff, woff2)" },
     run: async (deps, args) => JSON.stringify(await pizarraUploadLink(deps.pizarra(), args), null, 2),
   },
   pizarra_upload: {
     does: "Store a reference picture or font straight from the call, for pages that cannot reach an upload link: same place and file types as pizarra_upload_link, up to about 6 MB. Returns the storage path to put in the board.",
-    args: { client_slug: "the client's slug (required)", name: "the file's name with its type, e.g. look.jpg (required)", data_base64: "the file's bytes as base64 text (required)", content_type: "the file's type, e.g. image/jpeg (optional)" },
+    args: { client_slug: "the client's name or slug (required)", name: "the file's name with its type, e.g. look.jpg (required)", data_base64: "the file's bytes as base64 text (required)", content_type: "the file's type, e.g. image/jpeg (optional)" },
     run: async (deps, args) => JSON.stringify(await pizarraUpload(deps.pizarra(), args), null, 2),
   },
   pizarra_image: {
@@ -260,22 +260,22 @@ export const STUDIO_ACTIONS = {
   },
   graphic_kit: {
     does: "A client's graphic kit (fonts, colours, title spec, photo sources, title rules): the kit that is live now and its version number, or null when the client has none. Pass version to read an old version instead. Read only.",
-    args: { client_slug: "the client's slug as the database spells it (required)", version: "an old version number to read instead (optional)" },
+    args: { client_slug: "the client's name or slug (required)", version: "an old version number to read instead (optional)" },
     run: async (deps, args) => JSON.stringify(await graphicKit(deps.graphicKit(), args), null, 2),
   },
   graphic_kit_save: {
     does: "Save a client's whole graphic kit as a NEW version. It is live at once, with no review, and every old version is kept so it can be undone. The kit replaces the whole kit, so read it with graphic_kit first and send it back complete with your change. Returns the version number.",
-    args: { client_slug: "the client's slug (required)", kit: "the whole kit as one JSON object (required)", note: "what changed, one short sentence (optional)", made_by: "the person's first name (required; ask if you do not know it)" },
+    args: { client_slug: "the client's name or slug (required)", kit: "the whole kit as one JSON object (required)", note: "what changed, one short sentence (optional)", made_by: "the person's first name (required; ask if you do not know it)" },
     run: async (deps, args) => JSON.stringify(await graphicKitSave(deps.graphicKit(), args), null, 2),
   },
   graphic_kit_history: {
     does: "The versions of a client's graphic kit, newest first: number, when, who saved it and the note. Read only.",
-    args: { client_slug: "the client's slug (required)", limit: "how many versions to list (optional, default 20, most 100)" },
+    args: { client_slug: "the client's name or slug (required)", limit: "how many versions to list (optional, default 20, most 100)" },
     run: async (deps, args) => JSON.stringify(await graphicKitHistory(deps.graphicKit(), args), null, 2),
   },
   graphic_kit_undo: {
     does: "Go back to an earlier version of a client's graphic kit: that version is saved again as the newest, so nothing is deleted and the undo can itself be undone.",
-    args: { client_slug: "the client's slug (required)", to_version: "the version number to bring back, from graphic_kit_history (required)", note: "why (optional)", made_by: "the person's first name (required)" },
+    args: { client_slug: "the client's name or slug (required)", to_version: "the version number to bring back, from graphic_kit_history (required)", note: "why (optional)", made_by: "the person's first name (required)" },
     run: async (deps, args) => JSON.stringify(await graphicKitUndo(deps.graphicKit(), args), null, 2),
   },
   review_queue: {
