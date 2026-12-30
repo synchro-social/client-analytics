@@ -10668,6 +10668,11 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  /* Manager feedback 2026-10-21: names wrap instead of being cut, the over-capacity count is a solid pill again, the buffer reads at a glance, and "Use automatic plan" only shows when the video is pointed at (always on touch screens). */
  .workload-view.wl-calm .workload-day-card-name, .workload-view.wl-calm .workload-day-card-chip-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
  .workload-view.wl-calm .workload-day-card-chip-main { align-items: flex-start; min-width: 0; }
+/* Narrow week planner: the plan icons drop under the name instead of squeezing it mid-word. */
+@media (min-width: 768px) and (max-width: 1000px) {
+    .workload-view.wl-calm .workload-grid.week .workload-day-card-chip { flex-wrap: wrap; }
+    .workload-view.wl-calm .workload-grid.week .workload-day-card-chip-main { flex: 1 1 88px; }
+}
  .workload-view.wl-calm .workload-day-card-total { font-size: 0.66rem; }
  .workload-view.wl-calm .workload-day-card-total.over-capacity { background: var(--wl-overdue-accent); color: var(--wl-status-fg); border-radius: 6px; padding: 1px 8px; font-weight: 800; }
  .workload-view.wl-calm .workload-day-card-total.over-capacity:hover { background: var(--wl-overdue-accent-hover); color: var(--wl-status-fg); }
