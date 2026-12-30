@@ -1154,6 +1154,8 @@ async function createMockBackend(options = {}) {
         try { askBody = request.postDataJSON(); } catch (error) { askBody = null; }
         if (askBody && askBody.action === 'failed_cards') return fulfill(route, response(200, { ok: true, cards: [] }));
       }
+      // The page's client list with its numbers (analytics-read): a read sent as a POST, answered as unavailable.
+      if (method === 'POST' && url.pathname.endsWith('/functions/v1/analytics-read')) return fulfill(route, response(200, { ok: false }));
       if (!['GET', 'HEAD'].includes(method)) {
         recordUnexpected(
           url.pathname.includes('/functions/v1/') ? 'other_edge_function' : 'external',
