@@ -2450,7 +2450,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _fpLivePending = null;
         if (window.svPhoneNew?.()) filmingPlansLoadError = '';   // grey rows while it tries again
         _fpSetStatus('');
-        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => !window.svPhoneNew?.() ? _fpSetStatus((e && e.message) || 'Refresh failed') : filmingPlansData ? _fpSetStatus('Not refreshed') : _fpFailed());
+        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => !window.svPhoneNew?.() ? _fpSetStatus(e instanceof TypeError ? 'Not refreshed, no connection' : (e && e.message) || 'Refresh failed') : filmingPlansData ? _fpSetStatus('Not refreshed') : _fpFailed());
     }
     function _fpUpsertLocal(row) {
         _fpLivePending = null;   // read before this save; the next poll re-reads
