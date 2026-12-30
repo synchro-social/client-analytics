@@ -19,4 +19,9 @@ ok(/case when l\.cc_on then array_to_string\(l\.cc_emails, ','\) else '' end as 
 ok(/where l\.wants_email and c\.active and c\.kind = 'client' and p\.archived_at is null/.test(cc) && /security_invoker = true/.test(cc), 'adding CC keeps the same clients out');
 ok(cc.includes('revoke all on public.monthly_checkin_send_v1 from public, anon, authenticated, service_role;') && !/grant [^;]* to [^;]*(anon|authenticated|public)\b/.test(cc), 'the view stays closed to browsers');
 ok(!/insert into|@[a-z]/i.test(cc), 'no CC address is written in the public repo');
+const slack = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261230170000_monthly_checkin_slack.sql'), 'utf8');
+ok(/case when l\.slack_reminder_on then l\.slack_channel_id else '' end as slack_channel/.test(slack), 'a Slack channel goes out only while slack_reminder_on is on');
+ok(/case when l\.cc_on then/.test(slack) && /where l\.wants_email and c\.active and c\.kind = 'client' and p\.archived_at is null/.test(slack) && /security_invoker = true/.test(slack), 'adding Slack keeps the CC switch and the same clients out');
+ok(slack.includes('revoke all on public.monthly_checkin_send_v1 from public, anon, authenticated, service_role;') && !/grant [^;]* to [^;]*(anon|authenticated|public)\b/.test(slack), 'the view is still closed to browsers');
+ok(!/insert into|@[a-z]|\b[CGU]0[A-Z0-9]{7,}\b/i.test(slack), 'no address, channel or person is written in the public repo');
 console.log(`monthly-checkin-list-migration: ${passed} checks passed`);
