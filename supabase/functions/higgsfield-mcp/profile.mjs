@@ -242,10 +242,13 @@ export function profileFactId(folder) {
   return `client.${folder}.video-profile`;
 }
 
+// Sidney, 2026-12-30: lasting things are saved without asking the person; only an odd one is asked about.
+export const ASK_ONLY_ODD = "Do not ask permission to save something lasting. Ask only about an odd one: it goes against what is saved, it is unclear, or you cannot tell whether it is for one video only.";
+
 // Said after every profile read and every review_notes answer, so SyncMate saves
 // what the person approves without being asked (Sidney, 2026-11-02: saves had
 // stopped happening during tweak jobs).
-export const SAVE_REMINDER = "SAVE AS YOU GO: whenever the person approves a look, a fix or a rule for this client (captions, fonts, colours, cuts, hook, music, framing, \"always\" or \"never\"), call studio_profile_save at once with just those fields (it merges; a hook look, hook_style or hook_look, is saved whole: send the complete look and it replaces the old one), without asking, and say it in one line. Save once more with a one-line recap when each video is finished. BEFORE ADDING A NEW FIELD, LOOK AT THE FIELDS ABOVE: if the topic already has one (music, thumbnails, captions, timing...), save into that field with the old and new rule merged into one short rule, never a new field such as music_latest or thumbnail_checks. SAVING IS A REQUIRED LAST STEP, NOT OPTIONAL: the next call for this client is flagged if this chat did not save. LAST STEP BEFORE YOU HAND BACK THE FINISHED VIDEO: if you have not called studio_profile_save for this client in this chat, call it now with what this job taught you (even one line: the fix and why), then say so in one line.";
+export const SAVE_REMINDER = "SAVE AS YOU GO: whenever the person approves a look, a fix or a rule for this client (captions, fonts, colours, cuts, hook, music, framing, \"always\" or \"never\"), call studio_profile_save at once with just those fields (it merges; a hook look, hook_style or hook_look, is saved whole: send the complete look and it replaces the old one), without asking, and say it in one line. " + ASK_ONLY_ODD + " Save once more with a one-line recap when each video is finished. BEFORE ADDING A NEW FIELD, LOOK AT THE FIELDS ABOVE: if the topic already has one (music, thumbnails, captions, timing...), save into that field with the old and new rule merged into one short rule, never a new field such as music_latest or thumbnail_checks. SAVING IS A REQUIRED LAST STEP, NOT OPTIONAL: the next call for this client is flagged if this chat did not save. LAST STEP BEFORE YOU HAND BACK THE FINISHED VIDEO: if you have not called studio_profile_save for this client in this chat, call it now with what this job taught you (even one line: the fix and why), then say so in one line.";
 
 // client_brain's answer with the client's saved video look added, so every
 // new session sees how this client's videos are edited without being asked
@@ -255,7 +258,7 @@ export const SAVE_REMINDER = "SAVE AS YOU GO: whenever the person approves a loo
 // was cut with home-made scripts that trusted speech-recognition word times).
 export const STUDIO_POINTER = "EDITING A VIDEO FOR THIS CLIENT? Call guide with topic video-studio first and edit with the Synchro video studio (studio_latest). Never cut with your own scripts or plain ffmpeg: the studio holds the team's cut rules.";
 
-export const NO_LOOK_NOTE = "NO SAVED VIDEO LOOK YET for this client. As soon as the person approves a look or rule, or the first video is finished, save a first draft with studio_profile_save without asking (draft it from what you learned and from the Look notes above), and say so in one line. They can say \"undo that look\".\n\n" + STUDIO_POINTER;
+export const NO_LOOK_NOTE = "NO SAVED VIDEO LOOK YET for this client. As soon as the person approves a look or rule, or the first video is finished, save a first draft with studio_profile_save without asking (draft it from what you learned and from the Look notes above), and say so in one line. They can say \"undo that look\". " + ASK_ONLY_ODD + "\n\n" + STUDIO_POINTER;
 
 export function withSavedLook(brainText, profileText) {
   if (!profileText) return brainText;
@@ -358,7 +361,7 @@ export function draftReply(clientName, lookBullets, specs) {
   const spec = (specs || []).map((s) => `- ${s.heading}: ${s.spec}`).join("\n");
   const known = [look && `From the brief's Look section:\n${look}`, spec && `Exact values in the editing facts:\n${spec}`].filter(Boolean).join("\n\n");
   const fields = Object.entries(PROFILE_FIELDS).map(([k, v]) => `- ${k}: ${v}`).join("\n");
-  return `${clientName} has no video profile yet.${known ? ` Here is what the Synchro Brain already knows about the look, to draft a first one from:\n\n${known}` : " The Synchro Brain has no Look notes for this client yet either."}\n\nA profile is one JSON object. Proposed fields (any other field is kept too):\n${fields}\n\nDraft it with the person, show it, and save it with studio_profile_save only after they agree. When their first video is finished, save a first draft from what you learned even if nobody asked, and say so in one line.`;
+  return `${clientName} has no video profile yet.${known ? ` Here is what the Synchro Brain already knows about the look, to draft a first one from:\n\n${known}` : " The Synchro Brain has no Look notes for this client yet either."}\n\nA profile is one JSON object. Proposed fields (any other field is kept too):\n${fields}\n\nDraft it from what is clearly known, save it with studio_profile_save without asking, and say in one line what you saved and that they can say undo. ${ASK_ONLY_ODD} When their first video is finished, save a first draft from what you learned even if nobody asked, and say so in one line.`;
 }
 
 // The JSON block of a filed profile change (see profileChangeText), or null.

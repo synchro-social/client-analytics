@@ -89,6 +89,10 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const named = rc.lastingFactsNote('studio_action', recapArgs('## Lasting facts\n- Captions stay white (client).\n- No stock shots. (account manager, 29 Dec)'), true);
   assert.ok(named.startsWith('SAVE THESE NOW') && !named.includes('who said it'), 'every line names a speaker: nothing more asked');
   assert.ok(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8').includes('lastingFactsNote(name, { action: actionName(rawArgs?.action), args: actionArgs(rawArgs?.args) }, replyOk(text))'), 'index.ts adds the note, from the same tidied arguments the action runs with');
+  const longNamed = `## Lasting facts\n- ${'Keep the captions above the chin. '.repeat(12)}(client).`;
+  const longNote = rc.lastingFactsNote('studio_action', recapArgs(longNamed), true);
+  assert.ok(longNote.startsWith('SAVE THESE NOW') && !longNote.includes('who said it'), 'a long line that names its speaker is not asked again');
+  assert.ok(longNote.split('\n')[1].length <= 302, 'the repeated line is still cut short');
   for (const empty of ['None.', 'None new about Fixture.', 'Nothing new', 'N/A', 'No new facts today.', 'None (one video only)']) assert.deepStrictEqual(rc.lastingFacts(`## Lasting facts\n- ${empty}`), [], empty);
   for (const rule of ['Nothing may cover the logo.', 'None of the audience faces are shown.', 'No new music without asking.']) assert.deepStrictEqual(rc.lastingFacts(`## Lasting facts\n- ${rule}`), [rule], rule);
 
