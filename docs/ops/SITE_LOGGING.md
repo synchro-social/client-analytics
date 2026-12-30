@@ -49,6 +49,16 @@ list, only when the staff key verified). A client link's report says "client" an
 **No row is not proof that a save landed.** The report is best effort, and pages that do not report at all are listed in
 `docs/audits/2026-09-29-write-paths-refusal-coverage.md`.
 
+## Did the page itself crash?
+
+A page the browser kills ("This page crashed") cannot report itself, so the next opening does it (since 30 Dec 2026, `_svTabWatch` in 120).
+`site_problems_v1` lists it as "A save did not land (unknown, calendar_tab_died)": no save was lost, only the words are shared. The reason
+says the view, the last button's function, how long the page was open and the browser, such as "Tab died on month after calSetView,
+open 14 s, Claude 20 Chrome 156". "2 in a row" means that it died again before the first report could leave.
+
+Never seen: a tab that nobody opens again, one that died in the background, and one opened again after more than ten minutes. A computer
+that was switched off with the page in view, and a browser that brings its tabs back within ten minutes, look like a crash.
+
 ## Rules
 
 - A new way to change a card writes its own ledger row with the person's name, and gets a line in `card_history_v1`.
