@@ -236,7 +236,9 @@ ok(wouldLoseWork() === true,
   ok(wouldLoseWork() === true, 'so does a review board save on its way');
   windowStub.svReviewSaveBusy = () => false; windowStub.svTrialProdBusy = () => true;
   ok(wouldLoseWork() === true, 'and a trial version changed in SyncLinear');
-  windowStub.svTrialProdBusy = () => false;
+  windowStub.svTrialProdBusy = () => false; windowStub.svPostUnsent = () => true;
+  ok(wouldLoseWork() === true, 'and a post still uploading, or one that did not go');
+  windowStub.svPostUnsent = () => false;
   ok(wouldLoseWork() === false, 'and once all finish the tab is clean again');
 }
 

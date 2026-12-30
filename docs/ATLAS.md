@@ -912,6 +912,7 @@ Switch values below are the live values read on 2026-10-28.
   - Commercial content: Branded content, Your brand, AI-generated.
 - **Live preview:** shows how the post will look in the For You feed.
 - **Button:** "Post to TikTok" or "Schedule on TikTok". While a post uploads you see a progress bar and a **Cancel** button.
+- **Leaving during an upload** (every side, since 29 Dec 2026): closing or refreshing the tab would lose the post, so the browser asks first, in its own words. Choose to stay and the upload goes on. Going to another page of SyncView is fine: the post still goes out. An iPhone does not ask, so keep SyncView open there until the upload is done.
 - **Drafts:** your draft is kept in your browser. After a reload it asks you to re-attach the file.
 
 **Instagram side**

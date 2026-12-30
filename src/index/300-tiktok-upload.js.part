@@ -15,7 +15,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-
 import { _svTabFormDone, _svTabFormRead, _svTabFormSave } from './131-core-html.js';
 import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
-  instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
+  instagramResumePolling, instagramUnsent, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
@@ -2851,6 +2851,17 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     window._tkSetQueueTab = _tkSetQueueTab;
     window._tkQueueShowMore = _tkQueueShowMore;
     window._tkSetPlatform = _tkSetPlatform;
+    /* A post still on its way out of this page, on any side of the Post tab. Closing or refreshing the tab stops it, and
+       nothing is kept of it (the owner, 29 Dec 2026), so the browser asks first, in its own words: a page cannot choose
+       them. Going to another page of SyncView stops nothing: the upload goes on there, and this still asks. */
+    window.svPostSending = () => tkState.submitting || instagramUnsent().sending;
+    // Also a post that did not go, whose reason is still on the form: the page never reloads itself over either (350).
+    window.svPostUnsent = () => window.svPostSending() || !!tkState.error || instagramUnsent().failed;
+    window.addEventListener('beforeunload', e => {
+        if (!window.svPostSending()) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
     // What the rest of the page may use, through 040's svAreaApi / svArea:
     // this area can arrive after the page has started (on-demand loading).
     svAreaRegister('tiktok', {

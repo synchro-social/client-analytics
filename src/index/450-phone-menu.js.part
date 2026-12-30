@@ -566,6 +566,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     function svpRefresh() {
         if (navigator.onLine === false) return svpSay('No internet. Try again when you are back online.');
         if (window.svCalSaveBusy?.() || window.svReviewSaveBusy?.() || window.svKasperSaveBusy?.()) return svpSay('Still saving. Try again in a moment.');
+        if (window.svPostSending?.()) return svpSay('A post is still uploading. Try again when it is done.');
         window.svpStep.leave(() => location.reload());
     }
 

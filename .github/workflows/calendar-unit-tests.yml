@@ -867,6 +867,7 @@ jobs:
           Post tab folder drop on both sides behind post_sources_v1 (video, cover and caption; pick lists; images as a carousel; one folder at a time; switch off is today's page)|node test/post-folder-drop-browser.js
           Card rename, read-only for clients, synced for staff|node docs/syncview-design/tests/rename-sync-browser.js
           TikTok keeps its press key across a reload while the post's outcome is unknown (dropped on success or a 4xx; re-uploads after 20 hours under the same key)|node test/tiktok-press-key-reload-browser.js
+          Post tab, leaving during an upload asks first (TikTok and Instagram; staying or another SyncView page lets the post go out once; no self-reload over it)|node test/post-upload-leave-warning-browser.js
           Polish audit 18 Nov, Production (rename box survives a redraw, comment right-click, Escape goes back, list names, wording)|node docs/syncview-design/tests/polish-production-browser.js
           Kasper board, urgent cards arrive with a draft open|node test/kasper-board-browser.js
           A card this browser just saved still takes everyone else's changes to its other fields (OPEN_REPAIRS 636)|node test/calendar-recent-save-adopts-others-browser.js
