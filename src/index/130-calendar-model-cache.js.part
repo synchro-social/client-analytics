@@ -572,8 +572,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_isClientLink) return;   // alt-caption editing is SMM-only
         const post = calState.posts.find(p => p.id === pid);
         if (!post) return;
+        const seen = post.caption_alt || '';   // as for the YouTube title below: what was on screen at the press
         const doRemove = () => {
-            if (!liveTa?.isConnected || liveTa.readOnly) return;
+            const liveTa = box();   // drawn again while the question was open, the box is another one
+            if (!liveTa || liveTa.readOnly) return;
             _calAltCapDraftPlat.delete(pid);
             _calCapTabState.set(pid, 'main');
             // An empty tab exists only in this block. The saved card still
@@ -581,6 +583,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (!liveTa.value && !post.caption_alt && !post.caption_alt_platform) {
                 _calCapBlockRepaint(pid, false);
             } else {
+                const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+                _calNoteEditBase(pid, 'caption_alt', seen);
+                bucket.caption_alt = '';
                 liveTa.value = '';
                 liveTa.dataset.altPlatform = '';
                 _calOnFieldInput(liveTa);
@@ -590,8 +595,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         };
         // Only ask when there's text to lose — removing an empty draft tab
         // shouldn't nag.
-        const card = document.querySelector(`.cal-card[data-pid="${pid}"]`);
-        const liveTa = card ? card.querySelector('[data-capwrap="alt"] textarea') : null;
+        const box = () => document.querySelector(`.cal-card[data-pid="${pid}"] [data-capwrap="alt"] textarea`);
+        const liveTa = box();
         const liveText = (liveTa ? liveTa.value : String(post.caption_alt || '')).trim();
         const label = CAL_PLATFORM_BY_KEY[liveTa?.dataset.altPlatform]?.label || _calAltCapLabel(post);
         if (liveText) showConfirm(`Remove the ${label} caption?`, 'Its text will be deleted from this post.', doRemove, 'Remove');
@@ -613,6 +618,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_isClientLink) return;
         const field = () => document.querySelector('.cal-card[data-pid="' + CSS.escape(pid) + '"] textarea[data-fld="youtube_title"]');
         const post = () => calState.posts.find(p => p.id === pid);
+        /* What the person saw when they pressed. A live refresh can land while the question is open, and noting the value
+           at the answer would take somebody else's new status or title for the one being removed. */
+        const seen = { youtube_title: post()?.youtube_title || '', title_status: post()?.title_status || '' };
         const doRemove = () => {
             const ta = field(), p = post();
             if (!ta || !p || ta.readOnly || _calTextChoiceOpen(pid, 'youtube_title')) return;
@@ -623,7 +631,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (hadText || engaged) {
                 const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
                 // As a status pick does: note what was on screen, for the two-people check and for a refused save.
-                _calNoteEditBase(pid, 'title_status', p.title_status || '');
+                _calNoteEditBase(pid, 'title_status', seen.title_status);
+                // Noted and queued here, so the input handler below keeps this base instead of taking today's value.
+                _calNoteEditBase(pid, 'youtube_title', seen.youtube_title);
+                bucket.youtube_title = '';
                 bucket._calPriorStatus = bucket._calPriorStatus || {};
                 if (!('title_status' in bucket._calPriorStatus)) bucket._calPriorStatus.title_status = p.title_status || '';
                 bucket.title_status = p.title_status = '';
