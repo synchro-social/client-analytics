@@ -74,6 +74,20 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/not set up for check-ins yet/.test(await act('checkin', 'Bo')));
   assert.ok(!table.has('bo'));
 
+  // A client project's daily check never counts as the manager checking in, with or without the log's prefixes.
+  const before = table.get('ana').last_checkin_at;
+  for (const summary of ['Daily check: Fixture Co', '[checkin] Daily check: Fixture Co', '  daily check: Fixture Co [handbook: sop]']) {
+    assert.ok(ck.isDailyCheck(summary), summary);
+    const out = await sa.studioAction({ checkins: () => ({ ...mk('Ana', at(30)), summary }) }, 'checkin', {});
+    assert.ok(out.startsWith('Not counted'), out);
+    assert.strictEqual(table.get('ana').last_checkin_at, before);
+  }
+  const normal = 'my check in, then the daily check: Fixture Co';
+  assert.ok(!ck.isDailyCheck(normal) && !ck.isDailyCheck('[checkin] morning routine, daily check: done') && !ck.isDailyCheck('Daily check-in'));
+  assert.ok((await sa.studioAction({ checkins: () => ({ ...mk('Ana', at(30)), summary: normal }) }, 'checkin', {})).startsWith('Checked in'));
+  assert.notStrictEqual(table.get('ana').last_checkin_at, before);
+  assert.ok(src.includes('a?.name), args.summary)'), 'the summary reaches the check-in');
+
   // Older SOP version: offered an update.
   table.set('cy', { name_key: 'cy', first_name: 'Cy', sop_version: '0', status: 'active', installed_at: at(25).toISOString(), last_checkin_at: at(25).toISOString() });
   ck.clearCheckinCache();
