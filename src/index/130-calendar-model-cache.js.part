@@ -1,5 +1,5 @@
 import { svNoteActsView } from './196-note-actions.js';
-import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { _writeUiRecordSaveFailure } from './120-calendar-flags-write-repair.js';
 import {
   _toastEl, hideToast, showConfirm, showNotify, showToast
@@ -946,6 +946,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!ovl || !modal) return;
         ovl.classList.add('open');
         document.body.classList.add('cal-modal-open');
+        svLayerOverlay('cal-import', '#calImportOverlay', '#calImportOverlay > *', () => closeCalImport());   // Escape closes it
         const rowsHtml = CAL_PLATFORMS.map(p => `
             <label class="cal-platforms-row" data-platform-row="${p.key}">
                 <input type="checkbox" data-platform-edit="${p.key}"${enabled.has(p.key) ? ' checked' : ''}>
