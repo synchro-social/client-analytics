@@ -2,6 +2,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRocioApprovalOn } from './188-review-stage-switch.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { wlState } from './066-core-workload-state.js';
+import { svEditingRowId, svEditingRowRead } from './097-today.js';
 import { _syncviewCreativeMe, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
@@ -993,6 +994,15 @@ import {
             // deactivated row revokes the personal queue.
             if (_prodState.loaded && (!member || member.active === false)) return '';
             return id;
+        }
+        /* An admin who still edits has a second row, the one their videos are assigned to (097, svEditingRowId): the work
+           is theirs under either. Everybody else has one row, and this is it. */
+        function _prodMyWorkId() {
+            const id = _prodMyMemberId(), edit = id && svEditingRowId(), row = edit && _prodEditors()[edit];
+            return edit && (!_prodState.loaded || (row && row.active !== false)) ? edit : id;
+        }
+        function _prodIsMine(assignee) {
+            return !!assignee && (assignee === _prodMyMemberId() || assignee === _prodMyWorkId());
         }
         function _prodMyQueueUnavailableText() {
             if (!_syncviewStaffIdentityForHeaders()) return 'Sign in with your staff account to see your issues.';
@@ -2079,6 +2089,8 @@ import {
                     if (copyGeneration === _prodState.projectionGeneration && _prodTerminalTailFullDue(silent)) _prodStartTailPrefetch();
                 }, () => { if (copyGeneration === _prodState.projectionGeneration && _prodTerminalTailFullDue(silent)) _prodStartTailPrefetch(); });
                 const clientsRead = _prodClientRows();
+                const editingAs = svEditingRowId();
+                svEditingRowRead().then(id => { if (id !== editingAs && _prodState.view === 'my') _prodRender(); });
                 const membersRead = _prodRestRows('team_members', 'id,name,email,role,team,avatar_color,active', 'order=name.asc', 1000, 10);
                 /* A DEEP LINK IS PAINTED FROM ITS OWN READ, not from the board's.
 
@@ -3141,7 +3153,7 @@ export {
   _prodFlatOrder, _prodFreshnessHTML, _prodGroupsFor, _prodInvalidateScopedReadsFor,
   _prodIsoDayNumber, _prodIsoFromDate, _prodIsoParts, _prodIssueRows, _prodIssuesOfBatches, _prodKeepWatermark, _prodLayerPop,
   _prodLoadBriefs, _prodLoadData, _prodLoadEventsFor, _prodLoadLinearRawFor,
-  _prodMergeBatchRows, _prodMergeDeliverableRows, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodMyMemberId,
+  _prodMergeBatchRows, _prodMergeDeliverableRows, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodIsMine, _prodMyWorkId,
   _prodMyQueueUnavailableText, _prodOpenDeliverable, _prodOpenPicker, _prodOpenProject,
   
   _prodOpenSub, _prodOpenTeamView, _prodParseDue, _prodPickerHTML, _prodPolicyTodayISO,

@@ -19,7 +19,7 @@ import { svpFace } from './450-phone-menu.js';
        new messages, late work, time off, clients. Everything comes from the old Today (097), its reads, saved copy and live
        updates included; nothing here writes. A row opens its post over the list, and Back lands on the same row. */
     const SVP_TDY_SAVED = 'sv-phone-today';     // { who, day, html, cards }: the list as it was, drawn by 030 before the scripts are in
-    const _SVP_FOLD = { need: 8, out: 6, past: 3, days: 3, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
+    const _SVP_FOLD = { need: 8, edits: 8, out: 6, past: 3, days: 3, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
     const _svpTdy = { root: null, box: null, list: null, more: {}, at: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false, known: false, till: 0, out: false };
     // What 030 drew for the first moment. Its rows are kept and only what differs is changed.
     const _svpTdyBoot = document.querySelector('#svp [data-v=boot] .svp-tdy');
@@ -159,9 +159,9 @@ import { svpFace } from './450-phone-menu.js';
         const tabs = n > _SVP_FOLD.need + 2 && kinds.length > 1;
         if (S.job && !(tabs && kinds.some(j => j[0] === S.job))) S.job = '';
         const shown = S.job ? need.filter(x => x.jobs.includes(S.job)) : need;
-        const none = !me.editor && d.notListed;
-        const big = none ? 'No clients are listed for you yet' : n ? `${n} ${unit}${n === 1 ? ' needs' : 's need'} you` : past ? `${past} post${past === 1 ? ' missed its' : 's missed their'} day` : undated ? `${undated} post${undated === 1 ? ' needs' : 's need'} a day` : `All clear${me.first ? ', ' + me.first : ''}.`;
-        const small = none ? 'Ask an admin to add yours to the SMM list.' : !n && !past && !undated ? 'Nothing is waiting for you right now.' : '';
+        const none = !me.editor && d.notListed, edits = d.edits?.open.length || 0;
+        const big = none ? 'No clients are listed for you yet' : n ? `${n} ${unit}${n === 1 ? ' needs' : 's need'} you` : past ? `${past} post${past === 1 ? ' missed its' : 's missed their'} day` : undated ? `${undated} post${undated === 1 ? ' needs' : 's need'} a day` : edits ? `${edits} edit${edits === 1 ? ' needs' : 's need'} you` : `All clear${me.first ? ', ' + me.first : ''}.`;
+        const small = none ? 'Ask an admin to add yours to the SMM list.' : !n && !past && !undated && !edits ? 'Nothing is waiting for you right now.' : '';
         return `<button type="button" class="svp-stale" data-k="stale" data-again${tdyState.error ? '' : ' hidden'}>Could not refresh. Tap to try again.</button><h1 data-k="big">${svpEsc(big)}</h1>`
             + (small ? `<p class="svp-tp" data-k="small">${svpEsc(small)}</p>` : '')
             + (d.trials ? `<p class="svp-tp" data-k="trials">${d.trials} trial${d.trials === 1 ? '' : 's'} running. Pick a winner.</p>` : '')
@@ -176,6 +176,8 @@ import { svpFace } from './450-phone-menu.js';
         else {
             const all = _svpTdyRows(d), m = d.mine || {};
             need = all.need; past = all.past.length; undated = all.days.length;
+            const edits = d.edits?.open.length ? _svpTdyWork(d.edits) : [];     // an admin who still edits (097)
+            if (edits.length) more.push(_svpTdyHead('Your edits') + _svpTdyFold('edits', edits, x => _svpTdyRow(x, true)));
             if (all.going) more.push(_svpTdyHead('Going out', all.ready + ' of ' + all.going + ' ready') + (all.out.length ? _svpTdyFold('out', all.out, x => _svpTdyRow(x, true)) : '<p class="svp-tp" data-k="outabove">They are all in the list above.</p>'));
             if (all.past.length) more.push(_svpTdyHead('Day went by') + _svpTdyFold('past', all.past, x => _svpTdyRow(x, true)));
             const talks = _svpTdyTalks();
