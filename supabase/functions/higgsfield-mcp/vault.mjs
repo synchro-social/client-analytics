@@ -5,7 +5,7 @@
 // deps: { pass() -> the caller's pass or null, who (first name, for the shared team pass), url, fetch, timeout(ms),
 //         findClient(name) -> { slug, name, choices } (optional),
 //         cards(slug) -> the client's calendar cards [{ id, name, scheduled_date, status }],
-//         shoot(slug, shoot) -> { card_ids } or null, setShoot(slug, shoot, ids), log (changelog.mjs) }
+//         shoot(slug, shoot) -> { card_ids } or null, setShoot(slug, shoot, ids, was) -> false when the list changed meanwhile, log (changelog.mjs) }
 
 import { closeChange, openChange } from "./changelog.mjs";
 
@@ -121,9 +121,14 @@ export async function vaultUnlink(deps, args) {
   const undo = { client, shoot, videos: ids, ...(restore ? {} : { restore: true }) };
   const change = await openChange(deps, { action: "vault_unlink_videos", client, lines: [`${restore ? "Linked" : "Unlinked"} footage folder ${shoot}: ${ids.join(", ")}`], undo });
   if (change.error) return change.error;
-  try { await deps.setShoot(client, shoot, after); } catch {
+  let wrote;
+  try { wrote = await deps.setShoot(client, shoot, after, linked); } catch {
     await closeChange(deps, change.id, { saved: 0, of: 1, results: { error: "write not confirmed" }, undo });
     return "The change was not confirmed as saved. Check the folder with vault_everything before trying again.";
+  }
+  if (wrote === false) {
+    await closeChange(deps, change.id, { saved: 0, of: 1, results: { error: "folder changed meanwhile" }, undo: null });
+    return "Someone else changed that folder's cards at the same moment, so nothing was changed. Call this again.";
   }
   await closeChange(deps, change.id, { saved: 1, of: 1, results: null, undo });
   return JSON.stringify({ shoot, [restore ? "linked_again" : "unlinked"]: ids, linked_now: after, change_id: change.id, undo: { action: "vault_unlink_videos", args: undo } });

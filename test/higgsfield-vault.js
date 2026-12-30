@@ -207,6 +207,8 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     assert.deepStrictEqual(log[0].undo, { client: 'testclient', shoot: 's-1', videos: ['p_c'], restore: true });
     await sa.studioAction(deps(), 'vault_unlink_videos', out.undo.args);
     assert.deepStrictEqual(linked, ['p_a', 'p_c'], 'the undo puts it back');
+    out = await sa.studioAction(deps({ setShoot: async () => false }), 'vault_unlink_videos', { client: 'testclient', shoot: 's-1', videos: ['p_a'] });
+    assert.ok(/nothing was changed/.test(out), 'a folder that changed meanwhile is not overwritten');
     const before = linked;
     out = await sa.studioAction(deps({ log: { person: async () => ({ name: 'Sam' }), recent: async () => [], begin: async () => { throw new Error('no'); } } }), 'vault_unlink_videos', { client: 'testclient', shoot: 's-1', videos: ['p_a'] });
     assert.ok(/Nothing was saved/.test(out) && linked === before, 'no log row, no change');

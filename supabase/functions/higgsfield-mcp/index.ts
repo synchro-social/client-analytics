@@ -1859,18 +1859,26 @@ function vaultDeps(pass: () => Promise<string | null>, who: unknown, member = ""
   return {
     // Footage links: the connector checks names before the vault links them, and unlinks with a logged undo.
     cards: async (slug: string) => {
-      const { data, error } = await db().from("calendar_posts").select("id,name,scheduled_date,status").eq("client", slug).ilike("name", "Video %").limit(1000);
-      if (error) throw new Error(error.message);
-      return data || [];
+      // Every page: a name is only unique when all of the client's cards were looked at.
+      const all: JsonMap[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db().from("calendar_posts").select("id,name,scheduled_date,status").eq("client", slug).ilike("name", "Video %").order("id").range(from, from + 999);
+        if (error) throw new Error(error.message);
+        all.push(...(data || []));
+        if (!data || data.length < 1000) return all;
+      }
     },
     shoot: async (slug: string, shoot: string) => {
       const { data, error } = await db().from("client_vault_shoots").select("card_ids").eq("client", slug).eq("shoot", shoot).maybeSingle();
       if (error) throw new Error(error.message);
       return data;
     },
-    setShoot: async (slug: string, shoot: string, ids: string[]) => {
-      const { error } = await db().from("client_vault_shoots").update({ card_ids: ids }).eq("client", slug).eq("shoot", shoot);
+    // Writes only over the list that was read, so two changes at once cannot drop each other's.
+    setShoot: async (slug: string, shoot: string, ids: string[], was: string[]) => {
+      const { data, error } = await db().from("client_vault_shoots").update({ card_ids: ids }).eq("client", slug).eq("shoot", shoot)
+        .contains("card_ids", was).containedBy("card_ids", was).select("shoot");
       if (error) throw new Error(error.message);
+      return !!data?.length;
     },
     log: changeLogDeps(member, who, true),
     pass, who: typeof who === "string" ? who : null,
