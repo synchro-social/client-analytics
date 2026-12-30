@@ -297,9 +297,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // Since OPEN_REPAIRS 554 the reads start together, so they are not all awaited where they are made: rows as the table holds
   // them reach a rule only through versionsStored or versionsSeen, which settle them against the card's own winner.
   ok(/const versionsStored = \([^)]*\) =>\s*settleWinner\(oneRowPerLetter\([\s\S]{0,120}sw\?\.winner_letter\)/.test(code) && (code.match(/settleWinner\(/g) || []).length === 1
-    && /const all = versionsStored\(rows, sw\)/.test(code) && /return versionsSeen\(await readVersionRows\(supabase, client, postId\), sw, on\);/.test(code)
-    && (code.match(/readVersions\(supabase, client, postId, (sw|\{ \.\.\.sw, winner_letter: winner \}), on\)/g) || []).length >= 8
-    && !/readVersions\(supabase, client, postId(?!, (sw|\{ \.\.\.sw, winner_letter: winner \}), on\))/.test(code) && /versionsSeen\(await rowsP!, sw, on\)/.test(code),
+    && /const kept = versionsStored\(rows, sw\), all = isV2\(sw\) \? V2\.skipUnusedThumbnail\(kept, card,[^:]*: kept;/.test(code) && /return versionsSeen\(await readVersionRows\(supabase, client, postId\), sw, on, card\);/.test(code)
+    && (code.match(/readVersions\(supabase, client, postId, (sw|\{ \.\.\.sw, winner_letter: winner \}), on, card\)/g) || []).length >= 8
+    && !/readVersions\(supabase, client, postId(?!, (sw|\{ \.\.\.sw, winner_letter: winner \}), on, card\))/.test(code) && /versionsSeen\(await rowsP!, sw, on, card\)/.test(code),
     "every versions read passes the card's winner letter through settleWinner");
   ok(/if \(!flagAllows\(flags\.pages, client\)\) throw new Refusal\(403, "not_enabled"\);/.test(code) && code.indexOf('"not_enabled"') < code.indexOf('await cardP!') && code.indexOf('"not_enabled"') < code.indexOf('await listP!')
     && /CLIENT_ACTIONS\.includes\(action\)\) throw new Refusal\(403, "staff_only"\)/.test(code), 'every request checks the switch, before anything read is used; a client link may only read, answer, take back its change and scrap');
