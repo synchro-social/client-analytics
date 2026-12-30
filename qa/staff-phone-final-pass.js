@@ -136,10 +136,9 @@ if (allStates) {
   };
   // These journeys predate the phone's native card preference. Reach the
   // existing content link on the card; all downstream native controls remain.
-  for (const s of core.filter(s=>/^analytics-(detail|content-calendar|brief)/.test(s.name))) s.steps=async p=>{
+  for (const s of core.filter(s=>/^analytics-(detail|content-calendar)/.test(s.name))) s.steps=async p=>{
     await p.locator('.card-client-link').filter({hasText:s.name==='analytics-detail-dash'?'Client C':'Client A'}).first().tap();await p.waitForTimeout(2200);
     if(s.name==='analytics-content-calendar')await p.getByRole('button',{name:'Content Calendar',exact:true}).tap();
-    if(s.name==='analytics-brief')await p.locator('.view-tab-btn').filter({hasText:'Brief'}).tap();
   };
 }
 const cases = ['calendar-sheet','calendar-empty','calendar-more','calendar-tabs','samples-sheet','samples-empty','samples-more','samples-tabs','today-cleared',
@@ -781,12 +780,12 @@ async function main(){
       const keys=raw.startsWith('in.(')?raw.slice(4,-1).split(','):[raw.replace(/^eq\./,'')];
       return route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(keys.filter(key=>key!=='calendar_card_write_clients').map(key=>({key,value:key==='prod_authority'?{video:'syncview',graphics:'syncview'}:/_clients$/.test(key)?{clients:['sampleone','sampleclientone','sample-one']}:{enabled:false}})))});
     });
-    if(st.editor) await seedStaffIdentity(ctx,{id:'qa_editor',name:'QA Editor',role:'editor',team:'video'}); else await seedStaffGate(ctx);
+    if(st.editor) await seedStaffIdentity(ctx,{id:'qa_editor',name:'QA Editor',role:'editor',team:'video'}); else await seedStaffGate(ctx,{analyticsClients:staff.ANALYTICS_CLIENTS});
     await ctx.addInitScript(t=>localStorage.setItem('syncview_theme',t),theme);
     await ctx.route('https://images.example.invalid/**', r=>r.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="lavender"/><circle cx="750" cy="380" r="210" fill="thistle"/><path d="M0 950Q500 600 1080 1000V1350H0Z" fill="slateblue"/></svg>'}));
     const p=await ctx.newPage();require('./client-phone/native-captures').prepareCaptures(p);
     try {await p.goto(origin+'/');await p.waitForFunction(()=>typeof navTo==='function');await settle(p);
-      await p.evaluate(names=>{window.__seedRoster=WL_CLIENT_NAMES.slice();WL_CLIENT_NAMES.splice(0,WL_CLIENT_NAMES.length,...names);WL_CLIENT_CANONICAL.clear();names.forEach(n=>{WL_CLIENT_CANONICAL.set(wlNormalizeClient(n),n);clientMap[n]={instagram_handle:'sample.one',tiktok_handle:'sampleone',youtube_channel_id:'UCsample0000000000000000'};});wlMergeClientsFromSheet(names);},staff.NAMES);
+      await p.evaluate(names=>{window.__seedRoster=WL_CLIENT_NAMES.filter(n=>!names.includes(n));WL_CLIENT_NAMES.splice(0,WL_CLIENT_NAMES.length,...names);WL_CLIENT_CANONICAL.clear();names.forEach(n=>{WL_CLIENT_CANONICAL.set(wlNormalizeClient(n),n);clientMap[n]={instagram_handle:'sample.one',tiktok_handle:'sampleone',youtube_channel_id:'UCsample0000000000000000'};});wlMergeClientsFromSheet(names);},staff.NAMES);
       await st.setup(p);
       if(st.name==='client-picker'&&shots)await capture(p,st.name,width,theme);
       await verify(p,st.name,width,theme);
