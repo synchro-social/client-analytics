@@ -835,7 +835,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
     - **Notes for this video** (optional).
   - **Shortcut:** press Shift inside a link box to paste the last link you used.
   - **Make a thumbnail too:** on by default, and the app remembers your choice. On creates a video and a thumbnail for each video; off creates video only.
-  - **Create deliverables:** sends the form.
+  - **Create deliverables:** sends the form. When no link, folder or note is filled in anywhere, it first asks whether to create that many empty items for that client (since 31 Dec 2026). Cancel makes and keeps nothing.
 - **What submitting creates:**
   - One parent issue.
   - For each video, "Video N" and, if the thumbnail switch is on, "Thumbnail N", all in **Todo**.

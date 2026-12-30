@@ -1,4 +1,4 @@
-import { hideToast, linearClientRows, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
+import { _confirmOnce, hideToast, linearClientRows, showConfirm, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
 import { renderPins } from './050-market-briefs.js';
 import {
   LAST_LINK_KEY, LINEAR_DEFAULT_VIDEO_COUNT, LINEAR_FORM_KEY, LINEAR_INTAKE_HOLD_KEY,
@@ -241,7 +241,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                         <span class="uf-switch-label">${_linearHelpLabel('thumb', 'Make a thumbnail too')}</span>
                     </label>
                     <div class="linear-submit-btns">
-                        <button class="linear-submit-btn linear-submit-primary" id="linearSubmitBtn" type="button" onclick="submitLinearUpload()"${going ? ' disabled' : ''}><span class="linear-submit-primary-label">${going ? 'Submitting…' : 'Create deliverables'}</span></button>
+                        <button class="linear-submit-btn linear-submit-primary" id="linearSubmitBtn" type="button" onclick="submitLinearUpload(event)"${going ? ' disabled' : ''}><span class="linear-submit-primary-label">${going ? 'Submitting…' : 'Create deliverables'}</span></button>
                     </div>
                 </div>
                 <div class="linear-status" id="linearStatus">${sentWords}</div>
@@ -418,8 +418,34 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         return box && !box.checked ? 'video' : 'both';
     }
 
-    function submitLinearUpload() {
-        return submitLinearForm(_linearChosenMode());
+    /* The team's Submit page with only a client on it: one press made 12 videos and 12 thumbnails and put them on people's
+       lists. What this press would make, when no link, folder or note is filled in anywhere; null for any other press, and
+       for one that is refused with its own words (no client, not allowed). The client upload link never asks. */
+    function _linearEmptyAsk(mode) {
+        if (_isIntake || linearSubmitInFlight || _linearWhoNote()) return null;
+        const input = document.getElementById('linearClientSearch'), name = String(input?.value || '').trim();
+        if (!name || (linearClientRows.length && !_linearResolveClientRow(name, input.dataset.clientSlug))) return null;
+        if (_linearFormTyped(saveLinearForm())) return null;
+        const n = _linearCountCards(), all = n * _linearIntakeItemsPerVideo(mode), of = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+        return {
+            title: 'Create ' + of(all, 'empty item') + '?',
+            text: 'No link, folder or note is filled in. This makes ' + of(n, 'video') + (all > n ? ' and ' + of(n, 'thumbnail') : '') + ' for ' + name
+                + ' and puts ' + (all === 1 ? 'it' : 'them') + ' on the team’s lists right away.',
+            yes: 'Create ' + of(all, 'item')
+        };
+    }
+    // Asked before anything is saved for sending, so Cancel leaves nothing that could go out later.
+    function submitLinearUpload(e) {
+        const mode = _linearChosenMode(), ask = _linearEmptyAsk(mode);
+        if (!ask) return submitLinearForm(mode);
+        _confirmOnce(e);   // the second press of a double click must not answer it
+        showConfirm(ask.title, ask.text, () => {
+            if (!document.getElementById('linearSubmitBtn')) return;
+            // Changed while the question stood there: ask about what it is now, or just send it.
+            if (_linearEmptyAsk(_linearChosenMode())?.text !== ask.text) { submitLinearUpload(); return; }
+            submitLinearForm(mode);
+        }, ask.yes);
+        return Promise.resolve();
     }
 
     function onVideoLinkInput(el) {
@@ -1361,28 +1387,35 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 : 'It was not sent (' + String(error && (error.code || error.message) || 'error') + '). You can try again, restore it to edit it, or discard it.');
         }
     }
-    async function _linearSavedDiscard() {
+    function _linearSavedDiscard() {
         const work = _linearSavedWork();
         if (!work) return _linearRefreshSavedBox();
         const what = work.surface === 'submission' ? 'submission' : 'post';
         const question = work.committed
-            ? 'Discard the saved ' + what + '? It was already created in Production; discarding only stops this browser from finishing its calendar cards.'
-            : 'Discard the saved ' + what + (work.clientName ? ' for ' + work.clientName : '') + '? Nothing from it has been created, and it cannot be brought back.';
-        if (!window.confirm(question)) return;
+            ? 'It was already created in Production. Discarding only stops this browser from finishing its calendar cards.'
+            : (work.clientName ? 'It is for ' + work.clientName + '. ' : '') + 'Nothing from it has been created, and it cannot be brought back.';
+        // SyncView's own box: some browsers never show the built-in question, and the button then did nothing at all.
+        showConfirm('Discard the saved ' + what + '?', question, () => _linearSavedDrop(work, what), 'Discard it');
+    }
+    async function _linearSavedDrop(work, what) {
+        let sent = false;
+        _linearSavedSay('Discarding…');   // a send that is under way ends first
         try {
             if (work.kind === 'native') {
                 const requestId = _linearIntakeJobId(work.job);
-                await _linearIntakeWithLock(() => _linearIntakeRemoveIfCurrent(requestId));
+                const gone = await _linearIntakeWithLock(() => _linearIntakeRemoveIfCurrent(requestId));
+                sent = !gone && _linearIntakeArrivedIds().includes(requestId);
             } else {
-                _linearCompareRemove(LINEAR_INTAKE_HOLD_KEY, _linearSubmissionHoldSnapshot().raw);
+                _linearCompareRemove(LINEAR_INTAKE_HOLD_KEY, _linearSubmissionHoldSnapshot()?.raw);
             }
-            _writeUiQueueDiagnostic(work.surface, 'saved_submission_discarded', { kind: work.kind }, null);
+            if (!sent) _writeUiQueueDiagnostic(work.surface, 'saved_submission_discarded', { kind: work.kind }, null);
         } catch (error) {
             _linearSavedSay('It could not be removed: ' + String(error && (error.code || error.message) || 'error') + '.');
             return;
         }
         const status = document.getElementById('linearStatus');
-        if (status) status.textContent = 'The saved ' + what + ' was discarded. You can submit a new one now.';
+        if (status) status.textContent = sent ? 'The saved ' + what + ' had already been sent, so there was nothing left to discard.'
+            : 'The saved ' + what + ' was discarded. You can submit a new one now.';
         _linearRefreshSavedBox();
     }
 
