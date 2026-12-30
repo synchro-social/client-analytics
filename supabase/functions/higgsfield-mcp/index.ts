@@ -1305,7 +1305,7 @@ async function callTool(name: string, rawArgs: JsonMap, member: string, advisorO
   try { background(copyToVault(name, rawArgs, member, passOf, text)); } catch { /* the copy must never break a call */ }
   let body = withNudge(text, await saveCheckNote(name, rawArgs, text, member));
   // A saved recap that lists lasting facts asks for them to be saved where the next job reads (recap.mjs).
-  body = withNudge(body, lastingFactsNote(name, rawArgs, replyOk(text)));
+  body = withNudge(body, lastingFactsNote(name, { action: actionName(rawArgs?.action), args: actionArgs(rawArgs?.args) }, replyOk(text)));
   if (NO_CHECKIN_NOTE.has(name) || /^checkin/.test(String(rawArgs?.action || "").trim().toLowerCase())) return recap + body;
   return recap + body + await callerNote(checkinDeps(callerName(member, rawArgs?.who)));
 }

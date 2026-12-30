@@ -57,7 +57,8 @@ export function pendingRecapNote(rows, clientName) {
 // A recap can list lasting facts that no chat then saved: nothing else reads that section, so the answer to the save
 // repeats the lines and asks for them to be saved where the next job looks.
 export const MAX_FACT_LINES = 10;
-const NOTHING = /^(none|nothing|no new|n\/a|-+$)/i;
+// Only a whole "nothing to report" line: a rule such as "Nothing may cover the logo" stays.
+const NOTHING = /^(?:-+|n\/a|(?:none|nothing|no new(?: lasting)? facts?)(?: new| lasting)?(?: facts?)?(?: about [\w'’ -]{1,40}| today| this time| to add)?)\s*(?:\([^)]*\))?[.!]?$/i;
 
 export function lastingFacts(text) {
   const out = [];

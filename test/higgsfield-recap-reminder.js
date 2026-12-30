@@ -85,7 +85,9 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     assert.strictEqual(rc.lastingFactsNote('studio_action', quiet, true), '', JSON.stringify(quiet));
   }
   assert.strictEqual(rc.lastingFactsNote('studio_action', recapArgs(facts), false), '', 'a failed save asks nothing');
-  assert.ok(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8').includes('lastingFactsNote(name, rawArgs, replyOk(text))'), 'index.ts adds the note to the answer');
+  assert.ok(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8').includes('lastingFactsNote(name, { action: actionName(rawArgs?.action), args: actionArgs(rawArgs?.args) }, replyOk(text))'), 'index.ts adds the note, from the same tidied arguments the action runs with');
+  for (const empty of ['None.', 'None new about Fixture.', 'Nothing new', 'N/A', 'No new facts today.', 'None (one video only)']) assert.deepStrictEqual(rc.lastingFacts(`## Lasting facts\n- ${empty}`), [], empty);
+  for (const rule of ['Nothing may cover the logo.', 'None of the audience faces are shown.', 'No new music without asking.']) assert.deepStrictEqual(rc.lastingFacts(`## Lasting facts\n- ${rule}`), [rule], rule);
 
   // frame_finish is told a folder's own name: a month or date is not logged as the client.
   for (const folder of ['16 December', 'November', '11. November 2026', '29 Dec', 'Video 4']) assert.strictEqual(sa('frame_finish', { client: folder }, 's').client, null, folder);
