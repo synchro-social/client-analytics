@@ -76,7 +76,10 @@ async function upload(tok: string, folder: string, name: string, mime: string, d
 // table). Lines: {"table":"x"} starts a table, {"row":{...}} is one row.
 // Not one transactional snapshot: tables are read minutes apart.
 const PART_BYTES = 8 * 1024 * 1024;
-const BLOCKS = 32; // 256 KB of table pages per read (big TOASTed rows blow up 256)
+const BLOCKS = 32; // at most 256 KB of table pages per read
+// ...and at most this much text. Big values live outside those pages, so 32 pages can
+// hold 27 MB of rows; two such reads in one call ran out of memory on 27 Dec 2026.
+const READ_BYTES = 4 * 1024 * 1024;
 
 type Part = { name: string; bytes: number; sha256: string; hmac_sha256: string };
 type State = { run: string; folder: string; t: number; block: number; blocks: number; part: number; parts: Part[]; counts: Record<string, number> };
@@ -111,14 +114,21 @@ async function step(sql: postgres.Sql, st: State, hk: CryptoKey, tok: string) {
     }
     // A block range read: no sort, no index, touches only these pages.
     const from = `(${st.block},0)`, to = st.block + BLOCKS >= st.blocks ? "(4294967295,0)" : `(${st.block + BLOCKS},0)`; // last range is open-ended
-    const page = await sql<{ j: string }[]>`
-      select to_jsonb(t)::text as j from public.${sql(name)} t
-      where ctid >= ${from}::tid and ctid < ${to}::tid`;
+    // The server measures first and sends only the pages that fit READ_BYTES (always at
+    // least one page). next_block says where it stopped; null = the whole range came.
+    const page = await sql<{ j: string; next_block: string | null }[]>`
+      with r as materialized (
+        select to_jsonb(t)::text as j, ((t.ctid::text)::point)[0]::bigint as b from public.${sql(name)} t
+        where t.ctid >= ${from}::tid and t.ctid < ${to}::tid),
+      s as (select b, sum(sum(octet_length(j))) over (order by b) as total, min(b) over () as first from r group by b),
+      cut as (select min(b) as b from s where total > ${READ_BYTES} and b > first)
+      select r.j, cut.b::text as next_block from r cross join cut where cut.b is null or r.b < cut.b`;
     for (const r of page) buf += '{"row":' + r.j + "}\n";
     rows += page.length;
     st.counts[name] = (st.counts[name] || 0) + page.length;
-    st.block += BLOCKS;
-    if (st.block >= st.blocks) { st.t++; st.block = -1; }
+    const next = page.length ? page[0].next_block : null;
+    st.block = next === null ? st.block + BLOCKS : Number(next);
+    if (next === null && st.block >= st.blocks) { st.t++; st.block = -1; }
   }
   if (buf) {
     const bytes = await gzip(buf);
