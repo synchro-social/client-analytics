@@ -132,6 +132,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Going out** (since 23 Dec 2026, in place of the walk-through): the posts of the next three days, day by day, each with what still holds it up and one button for it: remind the client, ping the editor, schedule it or open the card. The reminder and the ping open their own box first; nothing is sent from the list.
 - **Editors (Creative)**: their own queue (tweaks first, then urgent, then by due date) as a **List** or a **Deck** (one card at a time, **Skip for now** sends it to the back). Rows open SyncLinear, where editors work. Each row shows its due date, soonest first after the tweaks and urgent ones (since 25 Dec 2026).
 - **What was asked** (since 25 Dec 2026): on an editor's or designer's row with changes asked, the first line of the newest open change request shows under the client's name, and "and 2 more" when others are open. It reads the note on the card, so a request written only on the task in SyncLinear shows no words here, and a trial's row keeps naming its versions.
+- **An admin who still edits** (since 30 Dec 2026, no switch): somebody moving from editing to admin has two rows on the team list with the same Slack account, an admin row they sign in with and an editor row their videos are assigned to. Their Today has a first job, **Your edits**, with the list an editor sees (on the new phone interface: a **Your edits** part), and SyncLinear's **My issues** and **Assigned to me** count both rows as theirs. It goes away by itself when the editor row is switched off. Everybody with one row, and clients, see no difference. Time Off is not joined: those days stand on the editor row.
 - **Trial reels on Today** (since 22 Dec 2026): an editor's or designer's row names the versions to fix ("changes asked on Versions A and B"), and stays on the list when the card itself is already further along, Approved and Scheduled included (for 60 days after that). A version the trial bot fixes is not named and brings no row of its own. An SMM's **To approve** row says which versions wait ("Version C", or "3 versions" when all do).
 - Date pills: red = today or overdue, amber = 1 to 2 days, highlighted = within a week, grey = later.
 - An SMM with no clients listed sees "No clients are listed for you yet. Ask an admin to add yours to the SMM list."
@@ -700,7 +701,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Finding work: sidebar, views, list and board
 
 - **Sidebar:**
-  - **My issues:** what is assigned to you. You must be signed in with your staff account.
+  - **My issues:** what is assigned to you (for an admin who still edits: to either of their two team list rows). You must be signed in with your staff account.
   - **Favorites:** shown only when some issues are marked as favorites. (unconfirmed: how a favorite is added)
   - **Workspace > Projects:** every client.
   - **Your teams > Video / Graphics:** each team has its own **Issues** and **Projects** links.
@@ -712,7 +713,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Projects:** one line per client, with its work in numbers (since 23 Dec 2026; it was a board of six columns). Click a client to open its work. Nothing is changed from this page.
 - **Project page:** click a client card to see that client's issues. "Project details" shows or hides its side panel.
 - **Filter button:**
-  - "Assigned to me".
+  - "Assigned to me" (the same two rows for an admin who still edits).
   - Status, Assignee or Client, each with a list of values to tick.
   - Active filters show as pills. Use "Clear filters" to reset.
   - A pill at the top switches the team scope (All, Video or Graphics).
