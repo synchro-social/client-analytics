@@ -1024,6 +1024,7 @@ jobs:
           The staff usage log reports pages, tabs, times and where an SMM approval came from, with no words, and nothing from a test robot|node test/staff-usage-browser.js
           Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)|node test/polish2-calendar-browser.js
           The graphics board lists only graphics at Rocio Approval, the video board only videos at Video Review; Approve hands them to the SMM|node test/rocio-board-browser.js
+          A script of the page that is not there yet, as right after a publish: the page waits in its grey shape and opens by itself, on a computer, a phone and a form|node test/part-missing-browser.js
           The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)|node test/calendar-reports-browser.js
           The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)|WORKLOAD_REPORTS_REQUIRE_WEBKIT=1 node test/workload-reports-browser.js
           Saves and frequent reads ask the browser's permission question once, and no read shows an old answer (Chromium, WebKit and Firefox)|ASK_ONCE_ENGINES=chromium,webkit,firefox node test/calls-ask-once-browser.js

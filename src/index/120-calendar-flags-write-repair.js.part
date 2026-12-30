@@ -2136,21 +2136,39 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             sessionStorage.setItem(SV_TAB_NOTE_KEY, JSON.stringify(n));
         } catch (e) {}
     }
-    function _svTabDied(old) {
-        // Its own sign-in is still being checked when a page opens: a short wait puts the person's name on the report.
+    // Its own sign-in is still being checked when a page opens: a short wait puts the person's name on a report.
+    function _svWhenNamed(send) {
         let tries = 0;
-        const send = () => {
+        const look = () => {
             // On a slow line the part that says whether this is a client link (260) is not here yet: reading it throws.
             let ready = true;
             try { ready = _isClientLink || !!_syncviewStaffIdentityForHeaders() || tries >= 12; } catch (e) { ready = false; }
-            if (!ready) { if (++tries < 240) setTimeout(send, 250); return; }
+            if (!ready) { if (++tries < 240) setTimeout(look, 250); return; }
+            send();
+        };
+        look();
+    }
+    /* A FILE OF THE PAGE THAT WAS NOT THERE (30 Dec 2026), as in the first moment after a publish. Reported once the page is
+       whole: which file, for how long, how many readings it took, whether the page had given up and asked for a tap, and whether the file was
+       there but did not run to its end.
+       The page's own files: noted by the loader (scripts/index-split.js). A tab's file: 040. */
+    function _svPartMissing(file, from, n, gave, there) {
+        _svWhenNamed(() => {
+            const secs = Math.max(0, Math.round((Date.now() - from) / 1000));
+            _writeUiReviewEvent('unknown', 'part_missing', 'part_missing', { board: '' },
+                'File ' + String(file).replace(/^js\/|-[0-9a-f]{12}\.js$/g, '').replace(/[^\w-]/g, '').slice(0, 30) + (there ? ' there but did not run, ' : ' missing, ') + (secs < 600 ? secs + ' s' : Math.round(secs / 60) + ' min')
+                + (n ? ', read ' + n + ' more' : '') + (gave ? ', gave up' : '') + ', ' + _svTabBrowser());
+        });
+    }
+    addEventListener('load', () => { const m = self.__svPartMissed; if (m && m.file) _svPartMissing(m.file, Number(m.at) || Date.now(), Number(m.n) || 0, !!m.gave, !!m.there); });
+    function _svTabDied(old) {
+        _svWhenNamed(() => {
             const secs = Math.max(0, Math.round((old.beat - old.open) / 1000));
             _writeUiReviewEvent('unknown', _writeUiReviewCode(old.page).slice(0, 24) + '_tab_died', 'tab_died', { board: '' },
                 'Tab died' + (old.view ? ' on ' + _writeUiReviewCode(old.view).slice(0, 16) : '') + (old.press ? ' after ' + String(old.press).replace(/[^\w$]/g, '').slice(0, 23) : '')
                 + ', open ' + (secs < 120 ? secs + ' s' : Math.round(secs / 60) + ' min') + (old.owed ? ', ' + (Number(old.owed) + 1) + ' in a row' : '') + ', ' + _svTabBrowser());
             if (_svTabNote) { _svTabNote.owed = 0; _svTabKeep(); }
-        };
-        send();
+        });
     }
     async function _svTabWatch() {
         try {
@@ -4541,5 +4559,5 @@ export {
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
 export { CALENDAR_CARD_WRITE_EF_URL, _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh };
 export { _writeUiOtherTabSaving, _writeUiTabNames, _writeUiTab, _writeUiTabIsMine, _writeUiWatchErrors };
-export { _writeUiUnlinkedStatusRefused };
+export { _svPartMissing, _writeUiUnlinkedStatusRefused };
 export { CAL_PRIORITY, _prodCommentProvenanceKey, _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };
