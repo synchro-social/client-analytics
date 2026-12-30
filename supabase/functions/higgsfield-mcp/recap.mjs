@@ -50,12 +50,14 @@ export function pendingRecapNote(rows, clientName) {
     else if (isRecapRow(r)) waiting = false;
   }
   return waiting
-    ? `RECAP STILL MISSING for ${clientName}: before anything else, save a short recap with vault_save (area context, sessions/YYYY-MM-DD-<who>-<topic>.md: what was asked, done, decided, open, and ## Lasting facts), then tell the person in one line.\n\n`
+    ? `RECAP STILL MISSING for ${clientName}: before anything else, save a short recap with vault_save (area context, sessions/YYYY-MM-DD-<who>-<topic>.md: what was asked, done, decided, open, and ## Lasting facts, each line ending with who said it: (client), (Kasper), (account manager) or (other)), then tell the person in one line.\n\n`
     : "";
 }
 
-// A recap can list lasting facts that no chat then saved: nothing else reads that section, so the answer to the save
-// repeats the lines and asks for them to be saved where the next job looks.
+// A recap can list lasting facts that no chat then saved. A daily check later copies them to the client's knowledge page,
+// but not to the video profile, so the answer to the save repeats the lines and asks for them to be saved at once. Each
+// line should end with who said it: only what the client, Kasper or the account manager said can become a look rule.
+const SAID_BY = /\((?:client|kasper|account manager|other)\b[^)]*\)\s*[.!]?$/i;
 export const MAX_FACT_LINES = 10;
 // Only a whole "nothing to report" line: a rule such as "Nothing may cover the logo" stays.
 const NOTHING = /^(?:-+|n\/a|(?:none|nothing|no new(?: lasting)? facts?)(?: new| lasting)?(?: facts?)?(?: about [\w'’ -]{1,40}| today| this time| to add)?)\s*(?:\([^)]*\))?[.!]?$/i;
@@ -80,7 +82,8 @@ export function lastingFactsNote(tool, args, replied) {
   if (tool !== "studio_action" || !replied || !isRecapSave(action, inner) || !String(inner.client || "").trim()) return "";
   const facts = lastingFacts(inner.text);
   if (!facts.length) return "";
-  return `SAVE THESE NOW: a recap is not read by the next job, and it lists lasting facts:\n${facts.map((f) => `> ${f}`).join("\n")}\n`
+  return `SAVE THESE NOW: this recap lists lasting facts, and saving a recap does not put them in the video profile:\n${facts.map((f) => `> ${f}`).join("\n")}\n`
     + "Without asking, check each against studio_profile and client_brain and save what is missing: a look or editing rule with studio_profile_save, a fact about the client with brain_change. "
-    + "Skip what is already saved and anything meant for one video only. If a line goes against what is saved, do not overwrite it: ask the person which is right. Then say in one line what you saved.";
+    + "Skip what is already saved and anything meant for one video only. If a line goes against what is saved, do not overwrite it: ask the person which is right. Then say in one line what you saved."
+    + (facts.every((f) => SAID_BY.test(f)) ? "" : " Also end each line under Lasting facts with who said it, (client), (Kasper), (account manager) or (other), and save the recap again.");
 }
