@@ -252,6 +252,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
            the right column. Two sides stay exactly as before. */
         /* :where() adds no weight, so the phone's own switch rules (html.fph-on, sv-staff-phone) still win on a phone. */
         .tk-header:where(:has(#tkPlatYoutube:not([hidden]))) { flex-wrap: wrap; gap: 10px; }
+        /* The line under Post is longer for some networks: it wraps there, so the five tabs never move when one is picked. */
+        .tk-header:where(:has(#tkPlatYoutube:not([hidden]))) { align-items: flex-start; }
+        .tk-header:where(:has(#tkPlatYoutube:not([hidden]))) > div:first-child { flex: 1 1 270px; min-width: 0; }
         .tk-platform-switch:where(:has(#tkPlatYoutube:not([hidden]))) { width: auto; min-width: 0; max-width: 100%; }
         .tk-platform-switch:where(:has(#tkPlatYoutube:not([hidden]))) .tk-q-tab { flex: 0 0 auto; padding: 0 10px; }
         /* A side the switch does not list stays hidden: .tk-q-tab (and the staff phone's switch rule) set display, which
