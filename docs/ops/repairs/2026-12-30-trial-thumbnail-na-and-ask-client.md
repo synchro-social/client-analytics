@@ -8,8 +8,10 @@ Sidney decided the client is skipped by default and asked when the account manag
 **What changed.**
 - **N/A on the thumbnail.** The card's own `graphic_status` is the one place that says it, as on an ordinary card.
   `v2.mjs skipUnusedThumbnail` reads it: the thumbnail then counts as approved for every rule, on the card's version and on
-  each version that shows its thumbnail. Nothing is stored on the versions. Pages get `unused: ['thumbnail']` and show N/A.
-  A version with a thumbnail of its own keeps its own approval, and a thumbnail added later is asked about.
+  each version that shows its thumbnail. A write to the version saves the part with the mark `na` (nobody
+  approved it), so once the card leaves N/A the part reads In Progress and is never pushed to Approved. Pages get `unused: ['thumbnail']` and show N/A.
+  A version with a thumbnail of its own keeps its own approval. N/A stays until somebody picks another word, also when a picture is
+  added later, as on an ordinary card.
 - **Asked by hand.** Picking the client's approval on a Trial only card marks that part `client_asked` in
   `studio_trial_versions.parts`. `skipClientStep` and `feedPatchV2` leave a marked part on the client's route, also after a new
   cut. Approved or N/A takes the mark away. It works from a version's menu, from Set all, and from the card's own pill on a card with one

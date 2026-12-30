@@ -762,7 +762,11 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(words([none[0], none[2]]), ['For SMM Approval, Approved, For SMM Approval', 'For SMM Approval, For SMM Approval, For SMM Approval'], 'N/A: nobody is asked about a thumbnail the post does not have; a version\'s own one keeps its approval');
     eq(shape(none, false).map((x) => [x.unused, x.part_words.thumbnail]), [[['thumbnail'], 'Approved'], [['thumbnail'], 'Approved'], [undefined, 'For SMM Approval']], 'N/A: said on every version that shows the card\'s thumbnail');
     eq(V.skipUnusedThumbnail(raw, Object.assign({}, card, { graphic_status: 'In Progress' }), 'A') === raw, true, 'N/A: only when the card says so');
-    eq(words([V.skipUnusedThumbnail(raw, Object.assign({}, card, { thumbnail_url: 'https://e/new.jpg' }), 'A')[0]]), ['For SMM Approval, For SMM Approval, For SMM Approval'], 'N/A: a thumbnail added later is a new thing to review');
+    eq(words([V.skipUnusedThumbnail(raw, Object.assign({}, card, { thumbnail_url: 'https://e/pic.jpg' }), 'A')[0]]), ['For SMM Approval, Approved, For SMM Approval'], 'N/A: also with a picture on the card, until somebody picks another word');
+    const saved = Object.assign({}, raw[0], V.statusPatchV2(none, { letter: 'A', cardLetter: 'A', part: 'video', status: 'Approved', card }, NOW).patch);
+    for (const pic of [null, 'https://e/pic.jpg']) eq(words([V.skipUnusedThumbnail([saved], { graphic_status: 'In Progress', video_status: 'Approved', thumbnail_url: pic }, 'A')[0]]), ['Approved, In Progress, For SMM Approval'], 'N/A taken off again: the thumbnail nobody looked at is not approved' + (pic ? ', with a picture' : ''));
+    const seeded = v('A', { parts: V.startParts({ first: true, card: { video_status: 'Approved', graphic_status: 'N/A', caption_status: 'Approved' }, current: {} }) });
+    eq(V.ownPartWord(V.skipUnusedThumbnail([seeded], { graphic_status: 'In Progress', video_status: 'Approved' }, 'A')[0], 'thumbnail'), 'In Progress', 'N/A when the trial started, taken off later: not approved either');
     eq(!JSON.stringify(V.statusPatchV2(none, { letter: 'A', cardLetter: 'A', part: 'video', status: 'Approved', card }, NOW)).includes('unused'), true, 'N/A: the mark is never stored');
   }
 

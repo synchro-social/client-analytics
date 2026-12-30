@@ -1658,6 +1658,15 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     const again = await pick("vd", "A", "thumbnail", "Kasper Approval"); await calm();
     ok(again.body.ok === true && !kinds(again.body, "A").unused && word(again.body, "A", "thumbnail") === "Kasper Approval" && cardOf("vd").graphic_status === "Kasper Approval",
       "another word: the thumbnail is used again (" + word(again.body, "A", "thumbnail") + ", " + cardOf("vd").graphic_status + ")");
+    // The card's column could not be written after the version was: the same press again finishes it, both ways.
+    trial("ve", { A: "done kasper done", B: "done done done" });
+    for (const to of ["N/A", "Client Approval"]) {
+      await calm(); refuse.calendar_posts = 1;
+      const half = await pick("ve", "A", "thumbnail", to);
+      refuse.calendar_posts = 0;
+      const stuck = String(cardOf("ve").graphic_status), done = await pick("ve", "A", "thumbnail", to);
+      ok(half.status >= 400 && stuck !== to && done.body.ok === true && cardOf("ve").graphic_status === to, to + ", saved on the version only: the same press again finishes the card (" + why(half) + ", " + stuck + " to " + cardOf("ve").graphic_status + ")");
+    }
   }
 
   /* 6. ALFRED (Sidney, 21 Dec 2026): SMM, Alfred, Kasper, each version on its own, behind trial_alfred_review. Off until
@@ -2038,6 +2047,22 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     await look("p7a2"); const handed = await look("p7a2");
     ok(word(handed.body, "A", "video") === "Client Approval" && partOf("p7a2", "A", "video").client_asked === true && wordOf("p7a2", "video") === "Client Approval" && word(handed.body, "A", "caption") === "Kasper Approval",
       "Trial only, the client's approval picked on the card's own pill: they are asked, and it is not put back (" + word(handed.body, "A", "video") + ", " + wordOf("p7a2", "video") + ")");
+
+    // N/A is no approval (review of PR 349): a thumbnail task nobody looked at is never pushed to Approved once the N/A is taken off, however it was picked.
+    for (const [n, id, pic, menu] of [[91, "p7n1", null, false], [92, "p7n2", "https://e.example/pic.jpg", false], [93, "p7n3", null, true], [94, "p7n4", "https://e.example/pic.jpg", true]] as [number, string, string | null, boolean][]) {
+      const task = work(n, "in_progress"), item = () => tables.deliverables.find((d) => d.id === task)!;
+      trial(id, { A: "smm smm done" }, { card: { ...on("For SMM Approval, In Progress, Approved"), thumbnail_url: pic, graphic_deliverable_id: task } });
+      partOf(id, "A", "thumbnail").held = true;
+      await look(id);
+      if (menu) await ask(id, { action: "version_status_set", letter: "A", part: "thumbnail", status: "N/A" }); else save(id, "graphic", "N/A");
+      await look(id);
+      const won = await ask(id, { action: "version_status_set", letter: "A", part: "video", status: "Approved" }); await calm();
+      const during = ver(id, "A").status;
+      save(id, "graphic", "In Progress");
+      await look(id); const after = await look(id);
+      ok(won.body.ok === true && during === "approved" && word(after.body, "A", "thumbnail") === "In Progress" && item().status === "in_progress" && wordOf(id, "graphic") === "In Progress",
+        "N/A" + (menu ? " from the version's menu" : " on the card's pill") + (pic ? ", with a picture" : "") + ", video approved, N/A off again: the thumbnail is In Progress, its task too (" + [during, word(after.body, "A", "thumbnail"), item().status, wordOf(id, "graphic")].join(", ") + ")");
+    }
 
     trial("p7b", { A: "kasper done smm", B: "smm done smm" }, { card: on("For SMM Approval, Approved, For SMM Approval") });
     await look("p7b");

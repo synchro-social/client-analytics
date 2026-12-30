@@ -52,7 +52,7 @@ function normPart(p) {
     kasper_skipped: p.kasper_skipped === true, client_needed: p.client_needed !== false,
     change: p.change && typeof p.change === "object" ? p.change : null,
     rev: Number.isInteger(p.rev) && p.rev >= 0 ? p.rev : 0, approved_value: p.approved_value == null ? null : String(p.approved_value),
-    held: p.held === true, ...(p.client_asked === true ? { client_asked: true } : {}),
+    held: p.held === true, ...(p.client_asked === true ? { client_asked: true } : {}), ...(p.na === true ? { na: true } : {}),
   };
 }
 const hasParts = (v) => !!(v && v.parts && typeof v.parts === "object" && !Array.isArray(v.parts));
@@ -149,6 +149,8 @@ export function startParts({ first, card, current, alfred }) {
     else if (word === "Client Approval") Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (["Approved", "Scheduled", "Posted", "N/A"].includes(word)) Object.assign(r, { smm_ok_at: at, kasper_ok_at: at, client_ok_at: at, smm_ok_by: "system: carried from the card", approved_value: key() });
     else if (word === TWEAKS) r.change = { by: "smm", note: null, at, needs_client: true };
+    // Nobody approved a thumbnail the post does not have: the record says so (skipUnusedThumbnail).
+    if (word === "N/A" && p === "thumbnail") r.na = true;
     // "For SMM Approval" (or anything unknown) is the empty record: it waits on the SMM.
     out[p] = r;
   }
@@ -726,21 +728,29 @@ export function skipClientStep(versions, cardLetter) {
   });
 }
 /* The card's thumbnail is marked N/A (Dec 2026): this post has none, so nobody is asked about it, on the card's version and on
-   every version that shows its thumbnail. The card's own column is the one place that says so, as on an ordinary card. A
-   thumbnail added later is a new thing to review, unless N/A was picked with that very one on the card. A version with a
-   thumbnail of its own keeps its own approval. Read-side only: `unused` is never stored (normPart leaves it out). */
+   every version that shows its thumbnail, until somebody picks another word. The card's own column is the one place that says so,
+   as on an ordinary card. A version with a thumbnail of its own keeps its own approval.
+   Every rule reads such a part as approved, and a write to another part saves it that way too. `na` goes with it wherever it is
+   saved: nobody approved it. So once the card no longer says N/A, a part with that mark reads In Progress, never Approved.
+   `unused` is for this read alone and is never saved (normPart leaves it out). */
 export function skipUnusedThumbnail(versions, card, cardLetter) {
-  if (!card || clean(card.graphic_status, 40) !== "N/A" || clean(card.video_status, 40) === "N/A") return versions;
+  if (!card) return versions;
+  const none = clean(card.graphic_status, 40) === "N/A" && clean(card.video_status, 40) !== "N/A";
+  const marked = (v) => hasParts(v) && !!v.parts.thumbnail && v.parts.thumbnail.na === true;
+  if (!none && !versions.some(marked)) return versions;
   const letter = cardLetter || "A", at = new Date(0).toISOString();
+  const put = (v, thumbnail) => Object.assign({}, v, { parts: Object.assign({}, v.parts, { thumbnail }) });
   return versions.map((v) => {
-    if (!hasParts(v) || inherits(v, "thumbnail", letter)) return v;
-    const value = effectiveField(v, "thumbnail_url", { rules: "v2", card, cardLetter: letter, versions }) || "";
-    const r = normPart(v.parts.thumbnail), key = valueKey("thumbnail", value);
-    if (value && !(v.letter === letter && r.approved_value === key && ownPartWord(v, "thumbnail") === "Approved")) return v;
-    return Object.assign({}, v, { parts: Object.assign({}, v.parts, { thumbnail: Object.assign(r, { smm_ok_at: r.smm_ok_at || at, kasper_ok_at: r.kasper_ok_at || at,
-      client_ok_at: r.client_ok_at || at, alfred_wait: false, held: false, change: null, approved_value: key, unused: true }) }) });
+    if (!hasParts(v)) return v;
+    if (none && !inherits(v, "thumbnail", letter) && (v.letter === letter || !own(v, "thumbnail_url"))) {
+      const value = effectiveField(v, "thumbnail_url", { rules: "v2", card, cardLetter: letter, versions }) || "";
+      return put(v, Object.assign(normPart(v.parts.thumbnail), { smm_ok_at: at, kasper_ok_at: at, client_ok_at: at, alfred_wait: false, held: false, change: null,
+        approved_value: valueKey("thumbnail", value), na: true, unused: true }));
+    }
+    return marked(v) && !v.parts.thumbnail.change ? put(v, notApproved(v.parts.thumbnail)) : v;
   });
 }
+const notApproved = (p) => { const r = normPart(p); return Object.assign(emptyPart(), { rev: r.rev, client_needed: r.client_needed, held: true }); };
 const isUnused = (v, part) => hasParts(v) && !!v.parts[part] && v.parts[part].unused === true;
 /*
  * Trial only switched on or off: the versions the client is asked about change route, the card's own one, and every other one too while
@@ -885,7 +895,7 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
   if (!passed(v) && which.every((p) => (isUnused(v, p) ? "N/A" : ownPartWord(v, p, cur[p])) === word)) return { patch: null };
   const parts = explicitParts(v);
   for (const p of which) {
-    const r = Object.assign({}, parts[p]);
+    const r = parts[p].na && !parts[p].change ? notApproved(parts[p]) : Object.assign({}, parts[p]);
     const hadChange = !!r.change, wasOut = !!r.smm_ok_at;
     const stamps = (s, k, c) => Object.assign(r, { smm_ok_at: s ? r.smm_ok_at || now : null, kasper_ok_at: k ? r.kasper_ok_at || now : null, client_ok_at: c ? r.client_ok_at || now : null, change: null });
     // Item 2: In Progress is a place of its own, as on a card; every other word moves the part off it.
@@ -900,6 +910,7 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
     else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true }, trialOnly ? { client_asked: true } : {});
     else if (word === "Approved" || word === "N/A") Object.assign(stamps(true, !r.kasper_skipped, true), { approved_value: valueKey(p, cur[p]) });
     else r.change = { by: by || "smm", note: null, at: now, needs_client: needsClient !== false };
+    if (word === "N/A") r.na = true; else delete r.na;
     if (word === "Approved" || word === "N/A") delete r.client_asked;
     else if (word !== "Tweaks Needed") r.approved_value = [ALFRED, "Kasper Approval", "Client Approval"].includes(word) ? valueKey(p, cur[p]) : null;
     parts[p] = r;
