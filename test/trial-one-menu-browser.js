@@ -58,7 +58,8 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     const b = JSON.parse(r.postData() || '{}');
     T.calls.push(b);
     const reply = (obj, status) => route.fulfill({ status: status || 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(obj) });
-    const vs = T.versions;
+    // As the function reads them (index.ts versionsSeen): no thumbnail on the post, and the client skipped on Trial only.
+    const plain = V.skipUnusedThumbnail(T.versions, card, 'A'), vs = [...(T.sw.trial_only ? V.skipClientStep(plain, '') : plain)];
     const current = () => Object.fromEntries(vs.map((v) => [v.letter, V.currentValues(v, vs, { card: cardF(), cardLetter: 'A', mainLink: mainLink() })]));
     const shape = () => {
       const base = L.readShape(vs, { client: false, mainLink: mainLink(), cardStatus: null, card: cardF() });
@@ -66,20 +67,24 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       return Object.assign({ enabled: true, winner_letter: null }, out, { scheduled: V.isScheduled(T.sw, card), gate: V.gate(vs, { cardLetter: 'A', current: current() }),
         scheduled_at: T.sw.scheduled_at, trial_closed: false, start_on: true, trial_only: T.sw.trial_only === true, enabled: T.sw.enabled !== false });
     };
+    // The answer to a write is read back from the rows as they are now.
+    const again = async () => { const p2 = V.skipUnusedThumbnail(T.versions, card, 'A'); vs.splice(0, vs.length, ...(T.sw.trial_only ? V.skipClientStep(p2, '') : p2)); return shape(); };
     if (b.action === 'list') return reply({ ok: true, cards: T.sw.enabled === false ? {} : { p_t1: shape() } });
     if (b.action === 'feed_set') { T.sw.trial_only = b.trial_only === true; return reply({ ok: true, trial_only: T.sw.trial_only }); }
     if (b.action === 'switch_set') { T.sw.enabled = b.enabled === true; return reply({ ok: true, enabled: T.sw.enabled }); }
     if (b.action === 'read') return reply(Object.assign({ ok: true }, shape()));
     if (b.action === 'version_status_set') {
-      const res = V.statusPatchV2(vs, { letter: b.letter, status: b.status, part: b.part || null, card: cardF(), cardLetter: 'A', mainLink: mainLink() }, new Date().toISOString());
+      const res = V.statusPatchV2(vs, { letter: b.letter, status: b.status, part: b.part || null, card: cardF(), cardLetter: 'A', mainLink: mainLink(), needsClient: true, trialOnly: T.sw.trial_only === true }, new Date().toISOString());
       if (res.error) return reply({ ok: false, error: res.error }, 400);
-      Object.assign(vs.find((x) => x.letter === b.letter), res.patch);
-      return reply(Object.assign({ ok: true, changed: [b.letter] }, shape()));
+      const all = Object.fromEntries((res.patches || [{ letter: b.letter, patch: res.patch }]).map((x) => [x.letter, x.patch]));
+      T.versions.forEach((v) => { if (all[v.letter]) Object.assign(v, all[v.letter]); });
+      if (b.part === 'thumbnail' && b.letter === 'A') card.graphic_status = b.status;
+      return b.action && reply(Object.assign({ ok: true, changed: Object.keys(all) }, await again()));
     }
     if (b.action === 'version_add') {
       const letter = 'ABCDEFG'[vs.length];
-      vs.push(Object.assign({}, vs[0], { id: 'v' + letter, letter, status: 'waiting', frame_url: b.link, caption: null, parts: { video: V.emptyPart(), thumbnail: V.emptyPart(), caption: V.emptyPart() } }));
-      return reply(Object.assign({ ok: true, changed: [letter] }, shape()));
+      T.versions.push(Object.assign({}, vs[0], { id: 'v' + letter, letter, status: 'waiting', frame_url: b.link, caption: null, parts: { video: V.emptyPart(), thumbnail: V.emptyPart(), caption: V.emptyPart() } }));
+      return reply(Object.assign({ ok: true, changed: [letter] }, await again()));
     }
     if (b.action === 'schedule' || b.action === 'unschedule') {
       const res = V.scheduleCheckV2(vs, { schedule: b.action === 'schedule', sw: T.sw, card, cardLetter: 'A', current: current(), now: new Date().toISOString() });
@@ -90,9 +95,9 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     if (b.action === 'trial_start') {
       const res = V.trialStartPatchesV2(vs, { now: new Date().toISOString(), cardLetter: 'A', current: current() });
       if (res.error) return reply({ ok: false, error: res.error, gate: res.gate || null }, 409);
-      for (const c of res.patches) Object.assign(vs.find((x) => x.id === c.id), c.patch);
+      for (const c of res.patches) Object.assign(T.versions.find((x) => x.id === c.id), c.patch);
       T.sw.scheduled_at = T.sw.scheduled_at || new Date().toISOString();
-      return reply(Object.assign({ ok: true, changed: res.patches.map((c) => c.letter) }, shape()));
+      return reply(Object.assign({ ok: true, changed: res.patches.map((c) => c.letter) }, await again()));
     }
     return reply({ ok: false, error: 'unknown_action' }, 400);
   });
@@ -118,8 +123,11 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
     return { h: Math.round(c.getBoundingClientRect().height), arrow: c.querySelectorAll('.trl-menu-btn').length, last: !!b && b.nextElementSibling === row.querySelector('.cal-link-edit'), letters: [...c.querySelectorAll('.trl-tab:not(.trl-tab-add) .trl-tab-l')].map((t) => t.textContent).join(''),
       inRow: !!row.querySelector('.trl-tab'), line: (c.querySelector('.trl-setall .cal-fld-setall-label') || {}).textContent || '' }; });
   const errs = [];
+  // TRIAL_MENU_ONE=1440px-light runs one size and theme, for a quick look while working.
+  const ONE = process.env.TRIAL_MENU_ONE || '';
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     for (const th of ['light', 'dark']) {
+      if (ONE && ONE !== w + 'px-' + th) continue;
       const label = w + 'px ' + th;
       const start = async (name) => { const page = await open(w, h); page.on('pageerror', (e) => errs.push(label + ' ' + name + ': ' + String(e && e.message || e))); await theme(page, th); return page; };
       // ---- a trial card ----
@@ -193,6 +201,37 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
           ok(run.line === (only ? 'End the trial' : 'Pick the winner…'), `${label}: ${only ? 'a Trial only card is ended, it has no winner' : 'a running trial picks its winner'} (${run.line})`);
           await page.close();
         }
+      }
+      if (w > 767) {
+        // ---- a post with no thumbnail, and the client asked by hand on a Trial only card (Sidney, 30 Dec 2026) ----
+        fresh(); T.sw.trial_only = true; card.thumbnail_url = null; card.graphic_status = 'In Progress';
+        T.versions.forEach((v) => { v.parts.thumbnail = V.emptyPart(); v.parts.caption = okP(); v.caption = 'Words ' + v.letter + ', fixture.'; });
+        page = await start('no thumbnail');
+        await page.evaluate(() => { calState.focusPid = 'p_t1'; _calRenderBody({ preserveScroll: true }); });
+        await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-parts'), null, { timeout: 15000 }).catch(() => {});
+        const bars = () => page.evaluate(() => [...[...document.querySelectorAll('.cal-card[data-pid="p_t1"]')].filter((x) => x.offsetParent).pop().querySelectorAll('.trl-parts [aria-haspopup="menu"]')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()));
+        const menuOf = async (n) => { await page.locator(C + ' .trl-parts [aria-haspopup="menu"]').locator('visible=true').nth(n).click(); await sleep(350); return page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map((b) => b.textContent.trim())); };
+        const choose = async (re) => { await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: re }).last().click(); await sleep(900); };
+        const first = await bars();
+        console.log('  bars: ' + first.join(' | '));
+        const at0 = first.findIndex((x) => /Thumb/i.test(x)), atV = first.findIndex((x) => /Video/i.test(x));
+        const words = await menuOf(at0);
+        ok(words[0] === 'N/A' && words.some((x) => / approval$/i.test(x)), `${label}: the thumbnail's menu starts with N/A (${words.join(', ')})`);
+        await shotCard(page, `na-menu-${th}`);
+        await choose(/^N\/A$/);
+        ok(/N\/A/.test((await bars())[at0]) && T.calls.some((c) => c.action === 'version_status_set' && c.part === 'thumbnail' && c.status === 'N/A' && c.letter === 'A'), `${label}: picked, the bar says N/A (${(await bars()).join(' | ')})`);
+        await shotCard(page, `na-picked-${th}`);
+        await press(page, C + ' .trl-tab:nth-of-type(2)');
+        const held = await page.locator(C + ' .trl-parts').locator('visible=true').last().innerText();
+        ok(/Thumbnail\s*N\/A/i.test(held), `${label}: and so does Version B, which has none of its own (${held.replace(/\s+/g, ' ')})`);
+        const asks = await menuOf(atV);
+        const client = asks.find((x) => / approval$/i.test(x) && !/^(For SMM|Kasper|Alfred)/i.test(x));
+        ok(!!client && !asks.includes('N/A'), `${label}: a video's menu offers the client's approval on Trial only, and no N/A (${asks.join(', ')})`);
+        await shotCard(page, `ask-menu-${th}`);
+        await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: client }).last().click(); await sleep(900);
+        ok((await bars())[atV].includes(client) && T.versions[1].parts.video.client_asked === true && !T.versions[0].parts.video.client_asked, `${label}: picked for Version B, that one waits on the client and stays so (${(await bars()).join(' | ')})`);
+        await shotCard(page, `ask-picked-${th}`);
+        await page.close();
       }
       // ---- a card with trial reels off ----
       fresh(); T.sw.enabled = false;

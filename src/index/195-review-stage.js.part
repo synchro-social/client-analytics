@@ -28,7 +28,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _kasperPartSeen, _kasperPressDone, _kasperPressesKept } from './306-core-kasper-presses.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
-import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialOffCalendar, svTrialOut, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits, svTrialLiveCount, svTrialScrapOffer, svTrialAlfredOn } from './189-trial-reels-card.js';
+import { svTrialClientWords, svTrialErrorText, svTrialKind, svTrialSkipsClient, svTrialOut, TRL_HOVER, svTrialReviewWanted, svTrialRouted, svTrialsTabShown, svTrialV2Waits, svTrialLiveCount, svTrialScrapOffer, svTrialAlfredOn } from './189-trial-reels-card.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), the on-demand half. Session Marquee, 2026-10-17.
        Designs: the approved client page and the SMM and Kasper versions of it (Sidney, 2026-10-16), with his review
@@ -2239,8 +2239,8 @@ ${RS_CORNERS}
     function _rsPartState(post, comp, mode, item) {
         const s = _calNormStatus(post[comp + '_status'] || '');
         // Trial only: the client sees it and may note on it, but never signs it off, whatever its status or versions still
-        // say (Sidney, 21 Dec 2026). Nothing here waits on them, so it is not on their list.
-        if (mode === 'client' && svTrialOffCalendar(post)) {
+        // say (Sidney, 21 Dec 2026), unless the team asked them by hand. Nothing here waits on them, so it is not on their list.
+        if (mode === 'client' && svTrialSkipsClient(post)) {
             const was = _rsPartStateByStatus(post, comp, mode, item, s);
             return was && was.st === 'wait' ? { st: 'ok' } : was;
         }

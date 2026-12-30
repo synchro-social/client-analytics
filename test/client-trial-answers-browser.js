@@ -451,6 +451,25 @@ for (const [name, x] of [['posted by hand, its version never answered', { posted
   ok(!list.includes('rs1') && list.length > 1 && !(await words(C, '.sd-t')).startsWith(NAME), 'not on the list (' + list.join(' ') + ')');
   ok(!/Trial reel/.test(await all(C)), 'the open card is another one (' + await words(C, '.sd-t') + ')'); clean(ok, C);
 };
+// Sidney, 30 Dec 2026: Trial only skips the client, unless somebody on the team sends them a part by hand. Then they are asked, about that alone.
+for (const width of [1440, 390]) parts['Trial only, asked by hand, ' + width] = async (ok, go) => {
+  const C = await go({ width, trials: { rs1: { letters: 'A', only: true, hand: { A: ['video', 'caption'] } } } });
+  await C.until(() => C.calls.filter(b => b.action === 'list').length > 1); await sleep(500);
+  ok((await chips(C)).split(',').includes('rs1'), 'it is on their list (' + await chips(C) + ')');
+  if (width > 600) await pick(C);
+  ok(await stepOf(C, 'video') === 'wait' && await stepOf(C, 'caption') === 'wait' && await stepOf(C, 'graphic') !== 'wait', 'asked about the two parts that were sent, not the thumbnail (' + await steps(C) + ')');
+  if (process.env.TRIAL_SHOTS) await C.page.screenshot({ path: process.env.TRIAL_SHOTS + '/client-asked-' + width + '.png' });
+  await approve(C, 'video'); await approve(C, 'caption');
+  ok(await C.until(() => C.part('rs1', 'video') === 'Approved' && C.part('rs1', 'caption') === 'Approved'), 'both answers land on the version (' + place(C, 'rs1') + ')'); await sleep(700);
+  ok(answers(C).length === 2 && !!C.version('rs1').parts.video.client_ok_at, 'once each'); clean(ok, C);
+};
+parts['Trial only, two versions asked by hand'] = async (ok, go) => {
+  const C = await go({ trials: { rs1: { letters: 'ABC', only: true, hand: { A: ['video'], B: ['video'] } } } });
+  await C.until(() => C.calls.filter(b => b.action === 'list').length > 1); await sleep(500); await pick(C);
+  if (process.env.TRIAL_SHOTS) await C.page.screenshot({ path: process.env.TRIAL_SHOTS + '/client-asked-two.png' });
+  const seen = await words(C, 'button');
+  ok(/Version A/.test(seen) && /Version B/.test(seen) && !/Version C/.test(seen), 'they see the two versions they were sent, not the third'); clean(ok, C);
+};
 parts['a trial that is over'] = async (ok, go) => {
   const C = await go({ trials: { rs1: { letters: 'AB', closed: true } } });
   await approve(C, 'graphic');
@@ -587,7 +606,7 @@ for (const fails of [false, true]) parts['a plain card' + (fails ? ', the list o
 };
 
 // CLIENT_TRIALS_QUICK=1 takes one part of each kind, for an ordinary pull request; the night run and a careful change take all.
-const QUICK = /^(looks, 390|approve the graphic, 1440|ask for a change on the caption, 390|a lost line, the answer was lost, approve|their own words in the caption|closed right after .*|from the Notes box, Trial only, with Kasper, video|not asked for: Trial only|a plain card beside a trial|the window from month, 390|the window on a Trial only card, ready)$/;
+const QUICK = /^(Trial only, asked by hand, 1440|Trial only, two versions asked by hand|looks, 390|approve the graphic, 1440|ask for a change on the caption, 390|a lost line, the answer was lost, approve|their own words in the caption|closed right after .*|from the Notes box, Trial only, with Kasper, video|not asked for: Trial only|a plain card beside a trial|the window from month, 390|the window on a Trial only card, ready)$/;
 
 (async () => {
   const srv = await serveStatic(), origin = 'http://127.0.0.1:' + srv.address().port;

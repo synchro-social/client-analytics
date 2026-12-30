@@ -60,7 +60,7 @@ import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialNotesPost, svTrialTabPost, svTrialTabReset, svTrialNotesSwitchHtml, svTrialOffCalendar, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
+import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialNotesPost, svTrialTabPost, svTrialTabReset, svTrialNotesSwitchHtml, svTrialSkipsClient, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
@@ -153,11 +153,12 @@ import { svWhoPaint } from './199-who-has-it.js';
     let _calTrialApprove = null;
     function calSetTrialApprove(fn) { _calTrialApprove = typeof fn === 'function' ? fn : null; }
     // Does a part of this card wait on this reviewer ('client' or 'smm')? Never on the client for a clip they scrapped, nor
-    // for a card marked Trial only: that one goes SMM, Kasper, ready, whatever its statuses still say (Sidney, 21 Dec 2026).
+    // for a card marked Trial only: that one goes SMM, Kasper, ready, whatever its statuses still say (Sidney, 21 Dec 2026),
+    // unless the team asked them about it by hand (189 svTrialSkipsClient).
     function _calWaitsOn(p, mode) { return _calWaitingParts(p, mode).length > 0; }
     // The same answer, part by part.
     function _calWaitingParts(p, mode) {
-        if (mode === 'client' && (_calClientScrapped(p) || svTrialOffCalendar(p))) return [];
+        if (mode === 'client' && (_calClientScrapped(p) || svTrialSkipsClient(p))) return [];
         // A card trial-reels reads as rules 'v2' counts when one of its versions' parts waits on this reviewer, whatever
         // its status says, as the queue lists it (trial version card, step 1b). The helper lives with the review stage
         // (194, loaded after this bundle), which hands it in when it loads (calSetV2Waits); until then, and for every
@@ -225,7 +226,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             // non-client preview in _calReviewComponentActive; the real client
             // queue drops it until the revised work returns for approval.
             if (_isClientLink) {
-                return !_calClientScrapped(p) && !svTrialOffCalendar(p) && _calComponentsFor(p).some(c => _calReviewComponentActive(p, c, 'client'));
+                return !_calClientScrapped(p) && !svTrialSkipsClient(p) && _calComponentsFor(p).some(c => _calReviewComponentActive(p, c, 'client'));
             }
             return true;
         }).slice().sort((a, b) => {

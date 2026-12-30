@@ -13,6 +13,7 @@
  * say), swap (the team is changing it). As on the live
  * site clients do not review trials: only the card's own version asks for their OK, and none does on a Trial only card
  * (asks: true gives a Trial only card whose version still waits on the client, as before that rule).
+ * hand: { A: ['video'] } are the parts somebody on the team sent to the client by hand, which Trial only then does not skip.
  * letter: 'B' puts that version on the card (its card_letter). parts: { caption: 'smm' } gives single parts their own place.
  * C.hook(body) may answer { drop: true } (never reached the function), { lose: true } (it worked, the answer was lost),
  * { hang: true } (never answers), { wait: ms }, or { status, error } (a refusal).
@@ -65,6 +66,7 @@ async function clientTrials(browser, origin, opt) {
       i ? { thumbnail_url: 'https://media.fixture.test/poster-l.png', caption: 'Version ' + l + ' own words, fixture.' } : {},
       x.onTrial ? { status: 'on trial' } : x.winner ? { status: l === x.winner ? 'winner' : 'lost' } : {},
       x.rules === 'v1' ? { parts: null, smm_ok_at: T0, kasper_ok_at: ['client', 'done'].includes(x.at || 'client') ? T0 : null } : {})));
+    for (const [l, ps] of Object.entries(x.hand || {})) ps.forEach(p => { M.versions.find(v => v.letter === l).parts[p].client_asked = true; });
     M.versions = R.V.skipClientStep(M.versions, M.only && !x.asks ? '' : own);
     if (x.scheduled || x.onTrial) M.sw.scheduled_at = T0;
     if (x.winner) M.sw.winner_letter = x.winner;
