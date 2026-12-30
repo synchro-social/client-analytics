@@ -44,7 +44,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(work[3].client, 'fixture-co', 'a kit save by slug is attributed to that client');
 
   // The reminder: exact text, only while work has no recap after it, per client.
-  const text = (c) => `RECAP STILL MISSING for ${c}: before anything else, save a short recap with vault_save (area context, sessions/YYYY-MM-DD-<who>-<topic>.md: what was asked, done, decided, open, and ## Lasting facts), then tell the person in one line.\n\n`;
+  const text = (c) => `RECAP STILL MISSING for ${c}: before anything else, save a short recap with vault_save (area context, sessions/YYYY-MM-DD-<who>-<topic>.md: what was asked, done, decided, open, and ## Lasting facts, each line ending with who said it: (client), (Kasper), (account manager) or (other)), then tell the person in one line.\n\n`;
   assert.strictEqual(rc.pendingRecapNote([work[0]], C), text(C));
   assert.strictEqual(rc.pendingRecapNote([], C), '');
   assert.strictEqual(rc.pendingRecapNote([row('client_brain', { client: C })], C), '', 'reading is not work');
@@ -85,6 +85,9 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     assert.strictEqual(rc.lastingFactsNote('studio_action', quiet, true), '', JSON.stringify(quiet));
   }
   assert.strictEqual(rc.lastingFactsNote('studio_action', recapArgs(facts), false), '', 'a failed save asks nothing');
+  assert.ok(note.includes('end each line under Lasting facts with who said it'), 'a line with no speaker is asked for one');
+  const named = rc.lastingFactsNote('studio_action', recapArgs('## Lasting facts\n- Captions stay white (client).\n- No stock shots. (account manager, 29 Dec)'), true);
+  assert.ok(named.startsWith('SAVE THESE NOW') && !named.includes('who said it'), 'every line names a speaker: nothing more asked');
   assert.ok(fs.readFileSync(path.join(dir, 'index.ts'), 'utf8').includes('lastingFactsNote(name, { action: actionName(rawArgs?.action), args: actionArgs(rawArgs?.args) }, replyOk(text))'), 'index.ts adds the note, from the same tidied arguments the action runs with');
   for (const empty of ['None.', 'None new about Fixture.', 'Nothing new', 'N/A', 'No new facts today.', 'None (one video only)']) assert.deepStrictEqual(rc.lastingFacts(`## Lasting facts\n- ${empty}`), [], empty);
   for (const rule of ['Nothing may cover the logo.', 'None of the audience faces are shown.', 'No new music without asking.']) assert.deepStrictEqual(rc.lastingFacts(`## Lasting facts\n- ${rule}`), [rule], rule);

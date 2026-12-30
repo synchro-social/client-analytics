@@ -298,4 +298,4 @@ Rule to keep: "newest that exists" is a guess about the date. Work out the date,
 - `watch_video` refused Frame.io share links as "not a video", the same links SyncView cards store. Any tool that takes a video link must open the links the team actually has; `review_notes` already could.
 
 ## 2026-12-30 · A summary is not a save
-- A lasting client rule sat only in a session recap, which no later job reads. When SyncMate is given something that should outlast the chat, its answer must say where to save it, or save it itself.
+- A lasting client rule sat in a session recap and not in the video profile (a daily check copies recap facts to the knowledge page only). Before saying nothing reads something, search the team's supervisor files too. When SyncMate is given something that should outlast the chat, its answer must say where to save it, or save it itself.
