@@ -899,7 +899,7 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     smm_ok_at: null, kasper_ok_at: null, client_ok_at: null, client_pass_at: null, change_by: null, change_note: null, change_at: null, posted_at: null,
     trial_ends_at: null, thumbnail_url: null, caption: null, cta: null, parts, updated_at: "2026-11-09T09:00:00.000Z", ...extra });
   const card = (pid: string, o: Row = {}) => ({ id: pid, client: "fixtureclient", video_status: "Approved", asset_url: "https://f.io/" + pid + "-a", video_deliverable_id: null,
-    thumbnail_url: null, caption: "Card words", cta: null, scheduled_date: "2026-12-30", ...o });
+    thumbnail_url: null, caption: "Card words", cta: null, scheduled_date: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), ...o });
   const sw = (pid: string) => tables.trial_reel_cards.find((c) => c.post_id === pid)!;
   const at = (id: string) => tables.studio_trial_versions.find((r) => r.id === id)!;
   const on = async (pid: string) => { await step({ action: "switch_set", enabled: true, post_id: pid }); Object.assign(sw(pid), { rules: "v2", card_letter: "A" }); };
