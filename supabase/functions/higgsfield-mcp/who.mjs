@@ -185,6 +185,23 @@ function withRecapMark(summary, isRecap) {
 const MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)";
 const FOLDER_NAME = new RegExp(`^(?:(?:\\d{1,2}[ .-]+)?${MONTH}\\.?(?:[ ,-]+\\d{4})?|\\d{4}-\\d{2}(?:-\\d{2})?|video \\d+)$`, "i");
 
+// client_brain: which handbook page or brain topic was read, for the end of the summary, "[handbook: sop]" or
+// "[topic: voice]". Only letters, digits, spaces and . _ - : are kept, so a link or a free sentence cannot pass whole.
+function brainMark(a) {
+  const tidy = (v) => cleanLine(typeof v === "string" ? v : "", 200).replace(/[^\p{L}\p{N} ._:-]/gu, "").slice(0, 40).trim();
+  const topic = typeof a.topic === "string" ? a.topic : "";
+  const asked = /^\s*handbook(?::\s*(.*))?$/i.exec(topic);
+  const page = tidy(a.handbook) || (asked ? tidy(asked[1]) || "start" : "");
+  if (page) return `[handbook: ${page}]`;
+  return tidy(topic) ? `[topic: ${tidy(topic)}]` : "";
+}
+// Kept inside the 200 characters, after whatever the summary already says.
+function withBrainMark(summary, mark) {
+  if (!mark) return summary;
+  const head = String(summary || "").slice(0, SUMMARY_MAX - mark.length - 1).trim();
+  return head ? `${head} ${mark}` : mark;
+}
+
 // The row for one tool call. "who" is kept only on the team link; personal
 // links already carry the person's name in member_name.
 export function activityRow({ member, tool, args, ok, error }) {
@@ -206,7 +223,7 @@ export function activityRow({ member, tool, args, ok, error }) {
     client,
     summary: tool === "studio_action"
       ? withRecapMark(cleanSummary(`[${action || "no action"}] ${said || [frameDetail(action, inner), guessed].filter(Boolean).join(", ")}`), isRecapSave(action, inner))
-      : (said || guessed || null),
+      : (withBrainMark(said || guessed, tool === "client_brain" ? brainMark(a) : "") || null),
     ok: ok === true,
     error: ok === true ? null : (cleanLine(String(error ?? ""), ERROR_MAX) || "error"),
   };
