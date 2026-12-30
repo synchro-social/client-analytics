@@ -337,7 +337,8 @@ async function installFixture(page, state) {
 
     // The single-file app primes other read-only surfaces during boot. Keep the
     // test hermetic with inert responses; any unrelated external write is a bug.
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
+    // analytics-read is a read sent as a POST: the page's client list.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method()) && parsed.pathname !== '/functions/v1/analytics-read') {
       state.unexpectedWrites.push({ url, method: request.method() });
     }
     if (parsed.pathname.includes('/rest/v1/')) {

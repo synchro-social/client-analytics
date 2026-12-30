@@ -2,7 +2,7 @@ import { hideToast, linearClientRows, showNotify, showToast, svBusyText } from '
 import { renderPins } from './050-market-briefs.js';
 import {
   LAST_LINK_KEY, LINEAR_DEFAULT_VIDEO_COUNT, LINEAR_FORM_KEY, LINEAR_INTAKE_HOLD_KEY,
-  LINEAR_INTAKE_LOAD_ID, LINEAR_INTAKE_MAX_ITEMS, LINEAR_RECEIPTS_KEY, LOG_SUBMISSION_WEBHOOK,
+  LINEAR_INTAKE_LOAD_ID, LINEAR_INTAKE_MAX_ITEMS, LINEAR_RECEIPTS_KEY,
   NATIVE_INTAKE_PENDING_KEY, _isSmmWeeklyRoute, _linearIntakeItemsPerVideo,
   _linearIntakeTooLargeMessage, _linearSetJustCreated,
   _linearSetSubmitInFlight, _linearSetVideoCount, currentNav, fetchLinearProjects, getLastLink,
@@ -861,8 +861,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 mirror_pending: result.mirror_pending === true
             },
             completed_card_ids: Array.isArray(job && job.completed_card_ids) ? job.completed_card_ids.slice() : [],
-            stage: String(job && job.stage || 'materializing_cards'),
-            telemetry_sent: job && job.telemetry_sent === true
+            stage: String(job && job.stage || 'materializing_cards')
         };
     }
     function _linearIntakePersistRecovery(job) {
@@ -1046,7 +1045,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         const payload = makePayload(requestId, sourceEditedAt);
         const pending = {
             version: 3, signature, payload, context: context || {}, result: null,
-            completed_card_ids: [], stage: 'request_pending', telemetry_sent: false
+            completed_card_ids: [], stage: 'request_pending'
         };
         if (!_linearIntakeWrite(pending, { allowCreate: true })) {
             if (replacing) throw new Error('native_intake_storage_unavailable');
@@ -2128,82 +2127,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         }
     }
 
-    function _linearIntakeSendTelemetry(job) {
-        if (job.telemetry_sent) return;
-        const result = job.result || {};
-        const telemetry = {
-            source: 'production-write', request_id: job.payload.request_id,
-            batch_id: result.batch && result.batch.id,
-            items: (result.items || []).map(item => ({ item_index: item.item_index, id: item.id, team: item.team })),
-            mirror_pending: result.mirror_pending === true
-        };
-        // Checkpoint before dispatch so a crash cannot produce duplicate
-        // submission telemetry. Card materialization remains independently
-        // resumable from the stored native response.
-        _linearIntakeRequireActor(job);
-        job.telemetry_sent = true;
-        _linearIntakeCheckpointOrSuspend(job);
-        fetch(LOG_SUBMISSION_WEBHOOK, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                timestamp: new Date().toISOString(),
-                clientName: job.context && job.context.clientName || '',
-                mode: job.context && job.context.mode || '',
-                webhookJson: JSON.stringify(telemetry)
-            })
-        }).catch(() => {});
-    }
-
-    /*
-     * THE FALLBACK HAS TO BE WRITTEN BEFORE THE THING IT IS A FALLBACK FOR.
-     *
-     * The `Linear Submissions` sheet was only ever appended AFTER the gateway
-     * accepted a submission (_linearIntakeSendTelemetry, below, which logs the
-     * native ids it got back). So the one case where a human needs the raw
-     * submission -- the gateway refused it and the person who typed it has gone
-     * home -- was the exact case that wrote nothing. On 2026-08-26 a
-     * videographer was refused eleven times and the only copy of his work was
-     * in his own browser; the owner could not finish it by hand without going
-     * back to him.
-     *
-     * So the request is logged FIRST, before the gateway is called at all, and
-     * the post-success telemetry row still follows. Fire-and-forget on purpose:
-     * this must never delay or fail a submission that would otherwise succeed.
-     *
-     * At-least-once, not exactly-once. The in-memory flag stops a retry inside
-     * one page session from appending twice; a resume after a reload may append
-     * a second row, and for a fallback log that is the right direction to err --
-     * the row carries the request_id, so duplicates are recognisable, and a
-     * missing row is the failure this exists to prevent.
-     */
-    function _linearIntakeLogSubmissionRequest(job) {
-        try {
-            if (!job || !job.payload || job.request_logged) return;
-            job.request_logged = true;
-            const payload = job.payload;
-            fetch(LOG_SUBMISSION_WEBHOOK, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    timestamp: new Date().toISOString(),
-                    clientName: (job.context && job.context.clientName) || payload.client_slug || '',
-                    mode: (job.context && job.context.mode) || '',
-                    webhookJson: JSON.stringify({
-                        kind: 'submission_request',
-                        request_id: payload.request_id,
-                        client_slug: payload.client_slug,
-                        surface: payload.surface,
-                        batch: payload.batch,
-                        items: payload.items
-                    })
-                })
-            }).catch(() => {});
-        } catch (error) {}
-    }
-
     async function _runNativeIntakeJob(job, by) {
         _linearIntakeRequireActor(job);
-        // Before the gateway, so a refusal still leaves the owner the work.
-        _linearIntakeLogSubmissionRequest(job);
+        // The gateway keeps the raw submission of every caller it accepts (docs/ops/INTAKE_RAW_COPY.md); before that, this browser's saved copy is the one.
         let result = job.result;
         if (!result) {
             const response = await fetch(PROD_WRITE_EF_URL, {
@@ -2223,7 +2149,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 throw error;
             }
             // Validate and durably checkpoint the returned native IDs before
-            // telemetry or the first Calendar materialization write.
+            // the first Calendar materialization write.
             _linearIntakeValidateResult(job, result);
             job.result = result;
             svCalNativeSent(job);   // the names typed for it are not unsaved any more
@@ -2234,7 +2160,6 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             _linearIntakeRequireActor(job);
         }
         _linearIntakeRequireActor(job);
-        _linearIntakeSendTelemetry(job);
         await _writeNativeSubmissionCardsToCalendar(job);
         _linearIntakeRequireActor(job);
         job.stage = 'complete';

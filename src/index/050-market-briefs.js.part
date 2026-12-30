@@ -1,7 +1,7 @@
 import { _writeUiTabNames, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
 import { svRsClientNoAnalytics, svStaffMarkMove, svStaffNoAnalytics } from './188-review-stage-switch.js';
-import { CONTENT_SUMMARY_WEBHOOK, ICON, WEEKLY_SLACK_WEBHOOK, _analyticsExtrasApplied, _analyticsExtrasArrival, _analyticsFlushPendingExtras, _analyticsHasTrustedMetrics, _analyticsMetricFmt, _analyticsMetricNumber, _analyticsPlatformReceipt, _analyticsPlatformVisible, _analyticsProviderFailed, _analyticsStateBadge, _analyticsTrustedReference, _clientBriefTabAvailable, _hookSaveKey, _safeWeekViewDelta, _setCurrentClientHistory, _setFollowersMode, _setFollowersPlat, _setGrowthChart, _setSortCol, _setSortDir, _setViewsChart, _setViewsPlat, _storeHookCard, _syncviewRenderClientExtrasGate, activeBriefSection, activeBriefTab, activeMRBriefTab, activePeriods, buildTabData, clientHistory, clientMap, clientViewTab, contentSummaryState, currentClientHistory, fetchExtras, fmt, fmtCompact, fmtDate, followersMode, followersPlat, formatHookTemplate, getActivePeriod, getMonthRow, getPeriodKey, getWeekRow, growthChart, isPhrase, latestPerClient, monthPrevPerClient, n, parseViewCount, prevPerClient, renderBriefContent, renderTabSummary, savedHooks, showNotify, showToast, sortCol, sortDir, svAreaApi, svBusyText, topVideos, viewsChart, viewsPlat, weekPrevPerClient } from './040-shared-briefs.js';
+import { ICON, WEEKLY_SLACK_WEBHOOK, _analyticsExtrasApplied, _analyticsExtrasArrival, _analyticsFlushPendingExtras, _analyticsHasTrustedMetrics, _analyticsMetricFmt, _analyticsMetricNumber, _analyticsPlatformReceipt, _analyticsPlatformVisible, _analyticsProviderFailed, _analyticsStateBadge, _analyticsTrustedReference, _safeWeekViewDelta, _setCurrentClientHistory, _setFollowersMode, _setFollowersPlat, _setGrowthChart, _setSortCol, _setSortDir, _setViewsChart, _setViewsPlat, _syncviewRenderClientExtrasGate, activePeriods, clientHistory, clientMap, clientViewTab, contentSummaryState, currentClientHistory, fetchExtras, fmt, fmtCompact, fmtDate, followersMode, followersPlat, getActivePeriod, getMonthRow, getPeriodKey, getWeekRow, growthChart, latestPerClient, monthPrevPerClient, n, prevPerClient, showNotify, showToast, sortCol, sortDir, svAreaApi, svBusyText, topVideos, viewsChart, viewsPlat, weekPrevPerClient } from './040-shared-briefs.js';
 import {
   NAV_KEY, _isSmmWeeklyRoute, _syncviewNextNavEpoch, _syncviewSetCurrentNav, currentNav
 } from './065-core-nav-intake-state.js';
@@ -14,35 +14,22 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-
 import { _calClientKeepaliveFetch, _calRuntimeFlagClient, _settingsWriteHeaders, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calAbandonLinkOnCalendarExit, _calSetFocusRequest, _calSetPendingDeepLink } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { _calLoaderHtml, _svLoadingSkeletonHtml, _svSkel } from './133-core-loading-skeletons.js';
+import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calCloseForHistory, _calResolvePendingDeepLink, mountCalendarEmbedded } from './134-calendar-prefs-mount.js';
 import { _svTypedRead, svTypedKeep, svTypedResume, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
 import { _calV2Teardown } from './150-calendar-hydration-import.js';
 import { _svSaveIndApply } from './170-calendar-links-status.js';
 import { _kasperUnlocked } from './200-intake-data-startup.js';
 import {
-  _isClientLink, _syncviewClientEntryCapability, _syncviewClientEntryDataRun,
-  _syncviewClientEntryEnvelope, _syncviewClientEntryRunCurrent, _syncviewClientEntrySlug,
+  _isClientLink, _syncviewClientEntryCapability, 
+  _syncviewClientEntryEnvelope, _syncviewClientEntrySlug,
   _syncviewInvalidClientLinkScreen, _syncviewSetClientEntryCapability,
   _syncviewSyncClientEntryRunHref
 } from './260-production-refresh-boot.js';
 import { mountSxrClientView } from './280-samples-cards-notes.js';
 import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddressTab, _kasperGotoTab } from './305-core-kasper-shared.js';
-    // ── Market Research Brief Tab Renderers ───────────────────────────────────
     const _mrExternalLink=`<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M6 3H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3M9 2h5m0 0v5m0-5L7 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    const _mrEmpty=(msg)=>`<div style="color:var(--text-muted);font-size:0.84rem;font-style:italic;padding:24px 0;">${msg||'No data in this section.'}</div>`;
-    const _mrLink=(url,label)=>url?`<a class="source-link" href="${url}" target="_blank" rel="noopener">${_mrExternalLink}${label||'View ↗'}</a>`:'';
-    const _mrHookBadge=(type)=>type?`<span class="mr-hook-type-badge">${type}</span>`:'';
-    const _mrForClient=(text)=>text?`<div class="mr-for-client"><span class="mr-for-client-label">For this client</span>${text}</div>`:'';
 
-    let _mrInfoCounter=0;
-    const _mrInfoStore={};
-    function _mrInfoBtn(reels){
-        if(!reels||!reels.length)return'';
-        const id='mri_'+(++_mrInfoCounter);
-        _mrInfoStore[id]=reels;
-        return`<button class="mr-info-btn" data-tip="See the reels behind this" onclick="event.stopPropagation();showMRInfo('${id}')">i</button>`;
-    }
     function showClientInfoModal(name){
         const raw=clientMap[name]?.content_description||'No description available.';
         // Format raw text into rich HTML: detect headings (ALL CAPS lines or KEY: value patterns)
@@ -66,211 +53,9 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         document.addEventListener('keydown',esc);
     }
 
-    function showMRInfo(id){
-        const reels=_mrInfoStore[id];
-        if(!reels||!reels.length)return;
-        const reelCards=reels.map(r=>{const h=(r.handle||'unknown').replace(/^@/,'');return`<div class="mr-info-reel"><div><span class="mr-info-reel-handle">@${h}</span></div><span class="mr-info-reel-views">${r.views||'—'} views</span>${r.url?`<a class="source-link mr-info-reel-link" href="${r.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${_mrExternalLink}View ↗</a>`:''}</div>`;}).join('');
-        const overlay=document.createElement('div');
-        overlay.className='mr-info-overlay';
-        if (typeof overlay.setAttribute === 'function') overlay.setAttribute('data-backdrop-dismiss', '');
-        overlay.onclick=(e)=>{if(e.target===overlay&&overlay._backdropPressBegan)overlay.remove();};
-        overlay.innerHTML=`<div class="mr-info-modal"><div class="mr-info-modal-head"><span class="mr-info-modal-title">Supporting Reels (${reels.length})</span><button class="mr-info-modal-close" onclick="this.closest('.mr-info-overlay').remove()"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><line x1="2" y1="2" x2="12" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="12" y1="2" x2="2" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div><div class="mr-info-modal-body">${reelCards}</div></div>`;
-        document.body.appendChild(overlay);
-    }
-
-    function renderMRTab_overview(data,name){
-        const raw=data.executiveSummary;
-        // Support new structured format { summary, highlights } and old string format
-        const isStructured = typeof raw === 'object' && raw !== null;
-        const summaryText = isStructured ? (raw.summary || '') : (raw || '');
-        const highlights = isStructured ? (raw.highlights || {}) : {};
-        if(!summaryText && !Object.keys(highlights).length) return _mrEmpty('No executive summary available.');
-
-        const highlightItems = [
-            { key: 'landscape', label: 'Niche Insights', icon: '📊' },
-            { key: 'topicClusters', label: 'Niche Insights', icon: '🗂' },
-            { key: 'hooks', label: 'Hooks', icon: '🪝' },
-            { key: 'filmingAngles', label: 'Content Directions', icon: '🎬' },
-            { key: 'gap', label: 'The Gap', icon: '🎯' },
-        ].filter(h => highlights[h.key]);
-        // Deduplicate Niche Insights entries (landscape + topicClusters merged)
-        const seenLabels=new Set();
-        const dedupedHighlights=highlightItems.filter(h=>{if(seenLabels.has(h.label))return false;seenLabels.add(h.label);return true;});
-
-        const highlightsHtml = dedupedHighlights.length ? `<div class="brief-exec-grid" style="margin-top:16px;">${dedupedHighlights.map(h => `
-            <div class="brief-exec-card" style="padding:14px 16px;">
-                <div class="brief-exec-card-eyebrow"><span class="brief-exec-card-icon">${h.icon}</span> ${h.label}</div>
-                <div class="brief-exec-card-body" style="font-size:0.82rem;">${highlights[h.key]}</div>
-            </div>`).join('')}</div>` : '';
-
-        return`<div class="mr-overview-wrap">${renderTabSummary(name,'mr','overview',buildTabData('mr','overview',data))}
-            ${highlightsHtml}
-        </div>`;
-    }
-
-    function renderMRTab_landscape(data,name){
-        const items=Array.isArray(data.landscapeAnalysis)?data.landscapeAnalysis:[];
-        if(!items.length)return _mrEmpty();
-        return`${renderTabSummary(name,'mr','landscape',buildTabData('mr','landscape',data))}<div class="brief-cards-grid">${items.map(item=>`
-            <div class="brief-card">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <span class="brief-card-badge">📊 Landscape</span>
-                    ${_mrInfoBtn(item.supportingReels)}
-                </div>
-                <div class="brief-card-label">${item.label||'—'}</div>
-                ${item.what?`<div class="brief-card-body">${item.what}</div>`:''}
-                ${item.emotionalTrigger?`<div class="brief-card-sub"><strong>Emotional trigger:</strong> ${item.emotionalTrigger}</div>`:''}
-                ${item.sharingMechanism?`<div class="brief-card-sub"><strong>Sharing mechanism:</strong> ${item.sharingMechanism}</div>`:''}
-                ${item.whyItWorks?`<div class="brief-card-sub"><strong>Why it works:</strong> ${item.whyItWorks}</div>`:''}
-                ${_mrForClient(item.forClient)}
-            </div>`).join('')}</div>`;
-    }
-
-    function renderMRTab_topics(data,name){
-        const items=Array.isArray(data.topicClusters)?data.topicClusters:[];
-        if(!items.length)return _mrEmpty();
-        return`${renderTabSummary(name,'mr','topics',buildTabData('mr','topics',data))}<div class="brief-cards-grid">${items.map(item=>`
-            <div class="brief-card">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <span class="brief-card-badge">🗂 Cluster</span>
-                        ${item.videoCount?`<span class="mr-count-chip">${item.videoCount} videos</span>`:''}
-                    </div>
-                    ${_mrInfoBtn(item.supportingReels)}
-                </div>
-                <div class="brief-card-label">${item.name||'—'}</div>
-                ${item.whatWorks?`<div class="brief-card-body">${item.whatWorks}</div>`:''}
-                ${item.why?`<div class="brief-card-sub"><strong>Why:</strong> ${item.why}</div>`:''}
-                ${_mrForClient(item.forClient)}
-            </div>`).join('')}</div>`;
-    }
-
-    function renderMRTab_niche(data,name){
-        const landscape=Array.isArray(data.landscapeAnalysis)?data.landscapeAnalysis:[];
-        const clusters=Array.isArray(data.topicClusters)?data.topicClusters:[];
-        if(!landscape.length&&!clusters.length)return _mrEmpty();
-        // Merge both into a unified list
-        const items=[];
-        landscape.forEach(item=>{
-            const engagementTrigger=[item.emotionalTrigger,item.sharingMechanism].filter(Boolean).join(' · ');
-            items.push({type:'landscape',label:item.label||'—',body:item.what||'',engagementTrigger,whyItWorks:item.whyItWorks||'',supportingReels:item.supportingReels,videoCount:null});
-        });
-        clusters.forEach(item=>{
-            items.push({type:'cluster',label:item.name||'—',body:item.whatWorks||'',engagementTrigger:item.why||'',whyItWorks:'',supportingReels:item.supportingReels,videoCount:item.videoCount});
-        });
-        return`${renderTabSummary(name,'mr','niche',buildTabData('mr','niche',data))}<div class="brief-cards-grid">${items.map(item=>`
-            <div class="brief-card">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <span class="brief-card-badge">${item.type==='landscape'?'📊 Trend':'🗂 Cluster'}</span>
-                        ${item.videoCount?`<span class="mr-count-chip">${item.videoCount} videos</span>`:''}
-                    </div>
-                    ${_mrInfoBtn(item.supportingReels)}
-                </div>
-                <div class="brief-card-label">${item.label}</div>
-                ${item.body?`<div class="brief-card-body">${item.body}</div>`:''}
-                ${item.engagementTrigger?`<div class="brief-card-sub"><strong>Engagement trigger:</strong> ${item.engagementTrigger}</div>`:''}
-                ${item.whyItWorks?`<div class="brief-card-sub"><strong>Why it works:</strong> ${item.whyItWorks}</div>`:''}
-            </div>`).join('')}</div>`;
-    }
-
-    function renderMRTab_hooks(data,name){
-        const items=(Array.isArray(data.hookAnalysis)?data.hookAnalysis:[]).filter(item=>isPhrase(item.openingLine)&&parseViewCount(item.views)>=100000).sort((a,b)=>parseViewCount(b.views)-parseViewCount(a.views));
-        if(!items.length)return _mrEmpty('No hook analysis data.');
-        const eyeIcon=`<svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M1 10s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7z" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg>`;
-        const plusIcon=`<svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
-        return`${renderTabSummary(name,'mr','hooks',buildTabData('mr','hooks',data))}<div class="brief-cards-grid">${items.map((item,idx)=>{
-            const stealTemplate=item.stealThis?formatHookTemplate(item.stealThis):'';
-            const cardId=`mr-hook-${name.replace(/\s+/g,'-')}-${idx}`;
-            const _mrHookKey = _hookSaveKey(name, item.openingLine||'');
-            const _mrHookSaved = savedHooks.has(_mrHookKey);
-            if(_mrHookSaved) console.log('[SyncView] MR hook already saved:', _mrHookKey);
-            _storeHookCard(cardId, name, {hookType:item.hookType||'',openingLine:item.openingLine||'',stealThis:item.stealThis||'',views:item.views||'',url:item.url||'',handle:item.handle||''}, item.transcript||'');
-            return`<div class="hook-card" id="${cardId}">
-                <div class="hook-card-header">
-                    ${item.views?`<span class="hook-card-views"><svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M1 10s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7z" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg> ${item.views}</span>`:'<span></span>'}
-                    ${item.url?_mrLink(item.url,'View reel ↗'):''}
-                </div>
-                <div class="hook-card-body">
-                    <div class="hook-text">"${item.openingLine||'—'}"</div>
-                    <div class="hook-card-meta">
-                        ${item.hookType?`<span class="hook-type-label">${item.hookType}</span>`:''}
-                        <button class="hook-eye-btn-inline" aria-label="Read the transcript" data-tip="Read the transcript" onclick="openTranscriptModal('${cardId}')">${eyeIcon}</button>
-                    </div>
-                </div>
-                ${item.relevance?`<div class="brief-card-sub" style="margin:4px 18px 0;font-size:0.75rem;padding-top:8px;"><strong>Relevance:</strong> ${item.relevance}</div>`:''}
-                ${stealTemplate?`<div class="hook-steal-wrap"><div class="hook-steal-label">Template</div><div class="hook-template-text">${stealTemplate}</div></div>`:''}
-                <div class="hook-card-actions">
-                    ${item.stealThis?`<button class="hook-add-btn${_mrHookSaved?' saved':''}" ${_mrHookSaved?'disabled':''} onclick="addHookToLibrary('${cardId}',this)">${_mrHookSaved?`<svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M1.5 7.5l4 4 7-8" stroke="var(--sv-fg-10b981)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Saved!`:`${plusIcon} Add to library`}</button>`:''}
-                </div>
-            </div>`;
-        }).join('')}</div>`;
-    }
-
-    function renderMRTab_angles(data,name){
-        const items=Array.isArray(data.filmingAngles)?data.filmingAngles:[];
-        if(!items.length)return _mrEmpty('No content directions data.');
-        return`${renderTabSummary(name,'mr','angles',buildTabData('mr','angles',data))}<div style="display:flex;flex-direction:column;gap:8px;">${items.map(item=>{
-            // Extract a short "based on" reference from whyThisWorks
-            const basedOn=item.whyThisWorks?(item.whyThisWorks.match(/based on (?:the )?([^—–\-\.]+?(?:\([^)]*\))?)\s*(?:[—–\-,\.]|$)/i)||[])[1]||'':'';
-            return`<div class="mr-angle-card">
-                <span class="mr-angle-num">${item.number||'?'}</span>
-                <div class="mr-angle-content">
-                    ${item.angle?`<div class="mr-angle-title">${item.angle}</div>`:''}
-                    ${item.hook?`<div class="mr-angle-hook">"${item.hook}"</div>`:''}
-                    ${basedOn?`<div class="mr-angle-based">Based on: ${basedOn.trim()}</div>`:''}
-                </div>
-            </div>`;
-        }).join('')}</div>`;
-    }
-
-    function renderMRTab_gap(data,name){
-        const items=Array.isArray(data.theGap)?data.theGap:[];
-        if(!items.length)return _mrEmpty();
-        return`${renderTabSummary(name,'mr','gap',buildTabData('mr','gap',data))}<div class="brief-cards-grid">${items.map(item=>`
-            <div class="brief-card mr-gap-card">
-                <span class="mr-gap-badge">🕳 Gap</span>
-                <div class="brief-card-label">${item.label||'—'}</div>
-                ${item.gap?`<div class="brief-card-body">${item.gap}</div>`:''}
-                ${item.opportunity?`<div class="mr-opportunity"><strong>Opportunity:</strong> ${item.opportunity}</div>`:''}
-            </div>`).join('')}</div>`;
-    }
-
-    function renderMRTab_sources(data){
-        const m=data.methodology||{};
-        const sources=Array.isArray(data.sources)?data.sources:[];
-        if(!sources.length)return _mrEmpty('No sources data.');
-        let html='';
-        if(m.totalReels||m.dateRange||m.keywords?.length){
-            html+=`<div class="brief-methodology-bar">${m.dateRange?`<div class="brief-method-chip"><span class="brief-method-chip-label">Date Range</span><span class="brief-method-chip-val">${m.dateRange}</span></div>`:''}${m.totalReels?`<div class="brief-method-chip"><span class="brief-method-chip-label">Reels Analysed</span><span class="brief-method-chip-val">${m.totalReels}</span></div>`:''}${m.keywords?.length?`<div class="brief-method-chip"><span class="brief-method-chip-label">Keywords</span><span class="brief-method-chip-val">${m.keywords.length}</span></div>`:''}</div>`;
-        }
-        html+=`<div class="brief-section-header" style="margin-top:16px;">Top Performing Reels</div><div class="brief-cards-grid">${sources.map(s=>{
-            const outlierHtml=(()=>{
-                if(!s.views||!s.accountAvg)return '';
-                const rv=parseViewCount(s.views),av=parseViewCount(s.accountAvg);
-                if(!av||!rv)return '';
-                const ratio=rv/av;
-                if(ratio<1.5)return '';
-                const cls=ratio>=5?'mega':ratio>=3?'strong':'';
-                return `<span class="source-outlier-pill ${cls}">${ratio.toFixed(1)}x avg</span>`;
-            })();
-            return `<div class="source-card">
-                <div class="source-card-header">
-                    <div class="source-card-left">
-                        <span class="source-rank-badge">#${s.rank||s.reelNumber||'?'}</span>
-                        <span class="source-handle">${s.handle||'—'}</span>
-                    </div>
-                    <span class="source-views-badge"><svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M1 10s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7z" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg> ${s.views||'—'}</span>
-                </div>
-                ${outlierHtml||s.accountAvg?`<div class="source-meta-row">${s.accountAvg?`<span style="font-size:0.7rem;color:var(--text-muted);">avg ${s.accountAvg}</span>`:''}${outlierHtml}</div>`:''}
-                ${s.url?`${_mrLink(s.url,'View Reel')}`:''}</div>`;
-        }).join('')}</div>`;
-        return html;
-    }
-
 
     /* True only while a client page is drawn from Metrics before TopVideos
-       and the briefs have applied (render()'s early paint). Sections that
+       and the summaries have applied (render()'s early paint). Sections that
        read them show a placeholder instead of "none", and actions that send
        them wait. Never set for a client link, which always waits. */
     let _analyticsExtrasEarly=false;
@@ -518,146 +303,36 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         return deduped.sort((a,b)=>n(b.views)-n(a.views)).slice(0,topN);
     }
 
-    // Clients whose summary generation was started (by a click) on THIS page.
-    // A "loading" state restored from storage after a reload has no request
-    // behind it, so it shows the Generate button instead of a skeleton forever.
-    const _contentSummaryStartedHere=new Set();
-    async function generateContentSummary(clientName){
-        // Staff only (owner, 2026-09-23): a client link never starts a paid summary.
-        if(_isClientLink)return;
-        _contentSummaryStartedHere.add(clientName);
-        const clientEntryRun=_isClientLink?_syncviewClientEntryDataRun:null;
-        if(_isClientLink&&!_syncviewClientEntryRunCurrent(clientEntryRun))return;
-        if(!_isClientLink&&typeof _analyticsExtrasApplied!=='undefined'&&!_analyticsExtrasApplied){showNotify('Still loading','Top videos are still loading. Try again in a moment.');return;}
-        const videos=getTopMonthlyVideos(clientName,5);
-        if(!videos.length){alert('No top monthly videos found for this client.');return;}
-        contentSummaryState[clientName]={loading:true,data:null,error:null};
-        try{localStorage.setItem('syncview_contentSummaryState_v1',JSON.stringify(contentSummaryState));}catch{}
-        refreshContentSummary(clientName);
-        const payload={
-            clientName,
-            contentDescription:clientMap[clientName]?.content_description||'',
-            videos:videos.map((v,i)=>({rank:i+1,platform:v.platform,url:v.video_url||'',caption:v.caption||'',views:n(v.views),likes:n(v.likes),comments:n(v.comments)}))
-        };
-        const controller=new AbortController();
-        const _csto=setTimeout(()=>controller.abort(),180000);
-        const abortForClientEntry=()=>controller.abort();
-        if(clientEntryRun){
-            if(clientEntryRun.signal.aborted)controller.abort();
-            else clientEntryRun.signal.addEventListener('abort',abortForClientEntry,{once:true});
-        }
-        try{
-            const resp=await fetch(CONTENT_SUMMARY_WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
-            if(clientEntryRun&&!_syncviewClientEntryRunCurrent(clientEntryRun))return;
-            const text=await resp.text();
-            if(clientEntryRun&&!_syncviewClientEntryRunCurrent(clientEntryRun))return;
-            if(!text)throw new Error('Empty response from webhook');
-            let result=JSON.parse(text);
-            if(Array.isArray(result)&&result[0])result=result[0];
-            if(result.json)result=result.json;
-            if(typeof result==='string'){try{result=JSON.parse(result);}catch{}}
-            // Handle raw Claude API response format: { content: [{type:"text", text:"..."}] }
-            if(!result.bullets&&result.content&&Array.isArray(result.content)&&result.content[0]?.text){
-                result={bullets:result.content[0].text};
-            }
-            const bullets=result.bullets||result.summary||result;
-            const bulletsStr=typeof bullets==='string'?bullets:JSON.stringify(bullets);
-            // Detect Claude refusals (e.g. when the workflow fails to download transcripts).
-            // Treat them as an error so we don't cache the refusal text as if it were a real summary.
-            const lower=(bulletsStr||'').toLowerCase().trimStart();
-            const isRefusal=/^i'?m unable to\b/.test(lower)||/^i can'?t\b/.test(lower)||/^i cannot\b/.test(lower)||lower.includes('fabricate')||lower.includes('no transcripts');
-            if(isRefusal){
-                contentSummaryState[clientName]={loading:false,data:null,error:'Summary unavailable — transcripts could not be processed.'};
-            }else{
-                contentSummaryState[clientName]={loading:false,data:{bullets:bulletsStr,date:new Date().toISOString().split('T')[0]},error:null};
-            }
-        }catch(e){
-            if(clientEntryRun&&!_syncviewClientEntryRunCurrent(clientEntryRun))return;
-            console.error('[SyncView] Content summary error for',clientName,':',e);
-            contentSummaryState[clientName]={loading:false,data:null,error:'Failed to generate summary: '+(e.name==='AbortError'?'Request timed out (3 min)':e.message||'Unknown error')};
-        }finally{
-            clearTimeout(_csto);
-            if(clientEntryRun)clientEntryRun.signal.removeEventListener('abort',abortForClientEntry);
-        }
-        if(clientEntryRun&&!_syncviewClientEntryRunCurrent(clientEntryRun))return;
-        try{localStorage.setItem('syncview_contentSummaryState_v1',JSON.stringify(contentSummaryState));}catch{}
-        refreshContentSummary(clientName);
-    }
-
-    // Formerly the per-session guard for automatic generation on profile open.
-    // Generation is click-only now, so nothing adds to it; it stays declared
-    // because the client-entry reset (260) still clears it.
-    const _autoSummaryAttempted=new Set();
-
-    // (Removed: autoRefreshStaleSummaries. Page-load batch generation was hammering the webhook
-    // and caching Claude refusals as bullets. Generation is now lazy — see buildContentSummarySection.)
-
-    function refreshContentSummary(clientName){
-        const el=document.getElementById(`content-summary-${clientName.replace(/\s+/g,'_')}`);
-        if(!el)return;
-        const temp=document.createElement('div');
-        temp.innerHTML=buildContentSummarySection(clientName);
-        if(temp.firstElementChild)el.replaceWith(temp.firstElementChild);
-    }
 
     function buildContentSummarySection(clientName){
         const id=`content-summary-${clientName.replace(/\s+/g,'_')}`;
-        const enc=encodeURIComponent(clientName);
         const state=contentSummaryState[clientName];
         if(typeof _analyticsExtrasEarly!=='undefined'&&_analyticsExtrasEarly)return'';
         const videos=getTopMonthlyVideos(clientName,5);
-        if(!videos.length)return'';
-        // CLICK-ONLY (owner, 2026-09-23). Each generation is a paid model call, and
-        // opening a profile used to start one automatically -- for every client
-        // with no summary or a stale one, for any viewer or automated session
-        // that merely rendered the profile. Generation now starts only from a
-        // click: "Generate summary" below, or the existing Update / Regenerate.
-        const hasData=!!state?.data;
-        const hasError=!!state?.error;
-        // Client links see an existing summary and nothing else: no Generate,
-        // Update or Regenerate, and no empty/error/loading state to act on.
-        if(_isClientLink&&!hasData)return'';
-        let inner='';
-        if(hasError){
-            // Attempt already ran and failed (e.g. transcripts unavailable). Stay subtle — no Retry button.
-            // User can refresh the page to re-attempt.
-            inner=`<div class="cs-error" style="opacity:0.7;font-size:0.78rem;">${state.error}</div>`;
-        }else if(!hasData&&!(state?.loading&&_contentSummaryStartedHere.has(clientName))){
-            inner=`<button class="cs-regen-btn" onclick="generateContentSummary(decodeURIComponent('${enc}'))">✦ Generate summary</button>`;
-        }else if(!hasData){
-            // Generation is in flight (it only ever starts from a click).
-            inner=`<div class="cs-skeleton" role="status" aria-label="Loading">
-                ${_svSkel('sv-skeleton-line', 'width:92%;')}
-                ${_svSkel('sv-skeleton-line', 'width:84%;')}
-                ${_svSkel('sv-skeleton-line', 'width:68%;')}
-            </div>`;
-        }else{
-            const raw=state.data.bullets||'';
-            // Render markdown-style bullet points
-            const lines=raw.split('\n').filter(l=>l.trim());
-            const items=lines.map(l=>{
-                const t=l.replace(/^[-•*]\s*/,'').replace(/^\d+\.\s*/,'').trim();
-                // Bold **text** and markdown links [label](url)
-                const html=t
-                    .replace(/\*\*\[(.+?)\]\*\*/g,'<strong>$1</strong>')
-                    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
-                    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,'<a href="$2" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;font-weight:500;">$1</a>');
-                return`<li>${html}</li>`;
-            }).join('');
-            // Check if summary is up to date vs latest top videos scrape
-            const summaryDate=state.data.date||'';
-            const latestScrape=topVideos.filter(v=>v.client_name===clientName).reduce((max,v)=>{const d=v.scraped_date||'';return d>max?d:max;},'');
-            let statusBadge='';
-            if(latestScrape){
-                if(summaryDate&&summaryDate>=latestScrape){
-                    statusBadge=`<span style="display:inline-flex;align-items:center;gap:4px;font-size:0.65rem;font-weight:600;color:var(--sv-fg-10b981);opacity:0.85;"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="var(--sv-fg-10b981)" stroke-width="1.3"/><path d="M3.5 6l2 2 3-3.5" stroke="var(--sv-fg-10b981)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg> Up to date</span>`;
-                }else if(!_isClientLink){
-                    statusBadge=`<span style="display:inline-flex;align-items:center;gap:4px;font-size:0.65rem;font-weight:600;color:var(--sv-fg-f59e0b);opacity:0.85;"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="var(--sv-fg-f59e0b)" stroke-width="1.3"/><path d="M6 3.5v3M6 8.5v.01" stroke="var(--sv-fg-f59e0b)" stroke-width="1.3" stroke-linecap="round"/></svg> New data available · <a href="#" onclick="event.preventDefault();generateContentSummary(decodeURIComponent('${enc}'))" style="color:var(--sv-fg-f59e0b);text-decoration:underline;font-weight:600;">Update</a></span>`;
-                }
+        // Saved summaries only: writing new ones went away with the main Sheet (30 Dec 2026).
+        if(!videos.length||!state?.data)return'';
+        const raw=state.data.bullets||'';
+        // Render markdown-style bullet points
+        const lines=raw.split('\n').filter(l=>l.trim());
+        const items=lines.map(l=>{
+            const t=l.replace(/^[-•*]\s*/,'').replace(/^\d+\.\s*/,'').trim();
+            // Bold **text** and markdown links [label](url)
+            const html=t
+                .replace(/\*\*\[(.+?)\]\*\*/g,'<strong>$1</strong>')
+                .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+                .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,'<a href="$2" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;font-weight:500;">$1</a>');
+            return`<li>${html}</li>`;
+        }).join('');
+        // Check if summary is up to date vs latest top videos scrape
+        const summaryDate=state.data.date||'';
+        const latestScrape=topVideos.filter(v=>v.client_name===clientName).reduce((max,v)=>{const d=v.scraped_date||'';return d>max?d:max;},'');
+        let statusBadge='';
+        if(latestScrape){
+            if(summaryDate&&summaryDate>=latestScrape){
+                statusBadge=`<span style="display:inline-flex;align-items:center;gap:4px;font-size:0.65rem;font-weight:600;color:var(--sv-fg-10b981);opacity:0.85;"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="var(--sv-fg-10b981)" stroke-width="1.3"/><path d="M3.5 6l2 2 3-3.5" stroke="var(--sv-fg-10b981)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg> Up to date</span>`;
             }
-            inner=`<ul class="cs-bullets">${items}</ul><div style="display:flex;align-items:center;gap:10px;margin-top:6px;">${statusBadge}${_isClientLink?'':`<button class="cs-regen-btn" onclick="generateContentSummary(decodeURIComponent('${enc}'))">↻ Regenerate</button>`}</div>`;
         }
-        return`<div class="content-summary-section" id="${id}"><div class="cs-header"><span class="cs-title">✦ What's Working This Month</span><span class="cs-subtitle">Based on top ${videos.length} video${videos.length!==1?'s':''} by views</span></div>${inner}</div>`;
+        return`<div class="content-summary-section" id="${id}"><div class="cs-header"><span class="cs-title">✦ What's Working This Month</span><span class="cs-subtitle">Based on top ${videos.length} video${videos.length!==1?'s':''} by views</span></div><ul class="cs-bullets">${items}</ul>${statusBadge?`<div style="margin-top:6px;">${statusBadge}</div>`:''}</div>`;
     }
 
     function buildTopVideosSection(clientName,platform,containerId){
@@ -696,29 +371,13 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         // this function would return — just without the now-unneeded work.
         if((clientViewTab[name]||'analytics')==='calendar'){
             const _enc=encodeURIComponent(name);
-            const _showBriefTab=_clientBriefTabAvailable(name,clientOnly);
             return`<div class="client-view cal-tab-view">
                 <div class="view-tab-toggle">
                     <button class="view-tab-btn" onclick="setClientViewTab('${_enc}','analytics')">Analytics</button>
                     <button class="view-tab-btn active" onclick="setClientViewTab('${_enc}','calendar')">Content Calendar</button>
-                    ${_showBriefTab?`<button class="view-tab-btn" onclick="setClientViewTab('${_enc}','brief')">Brief</button>`:''}
                 </div>
                 <div class="cal-view cal-embedded" id="calView">${_calLoaderHtml()}</div>
             </div>`;
-        }
-        if((clientViewTab[name]||'analytics')==='brief'){
-            const _enc=encodeURIComponent(name);
-            if(_clientBriefTabAvailable(name,clientOnly)){
-                return`<div class="client-view">
-                    <div class="view-tab-toggle">
-                        <button class="view-tab-btn" onclick="setClientViewTab('${_enc}','analytics')">Analytics</button>
-                        <button class="view-tab-btn" onclick="setClientViewTab('${_enc}','calendar')">Content Calendar</button>
-                        <button class="view-tab-btn active" onclick="setClientViewTab('${_enc}','brief')">Brief</button>
-                    </div>
-                    <div class="detail-hero" style="margin-bottom:16px;"><div><div class="detail-name" style="display:flex;align-items:center;">${name}${(()=>{const _d=clientMap[name]?.content_description||'';return _d?`<button class="detail-info-btn" data-tip="About this client" onclick="event.stopPropagation();showClientInfoModal(${_jsAttrArg(name)})">i</button>`:'';})()}</div></div></div>
-                    <div id="briefViewContainer">${renderBriefContent(name)}</div>
-                </div>`;
-            }
         }
         const today=history[history.length-1],prev=history.length>=2?history[history.length-2]:null;
         const weekRow=getWeekRow(history);
@@ -792,25 +451,15 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
 
         const enc=encodeURIComponent(name);
         const tab=clientViewTab[name]||'analytics';
-        const showBriefTab=_clientBriefTabAvailable(name,clientOnly);
         const toggleHtml=`<div class="view-tab-toggle">
                 <button class="view-tab-btn ${tab==='analytics'?'active':''}" onclick="setClientViewTab('${enc}','analytics')">Analytics</button>
                 <button class="view-tab-btn ${tab==='calendar'?'active':''}" onclick="setClientViewTab('${enc}','calendar')">Content Calendar</button>
-                ${showBriefTab?`<button class="view-tab-btn ${tab==='brief'?'active':''}" onclick="setClientViewTab('${enc}','brief')">Brief</button>`:''}
             </div>`;
 
         if(tab==='calendar'){
             return`<div class="client-view cal-tab-view">
                 ${toggleHtml}
                 <div class="cal-view cal-embedded" id="calView">${_calLoaderHtml()}</div>
-            </div>`;
-        }
-
-        if(tab==='brief'&&showBriefTab){
-            return`<div class="client-view">
-                ${toggleHtml}
-                <div class="detail-hero" style="margin-bottom:16px;"><div><div class="detail-name" style="display:flex;align-items:center;">${name}${(()=>{const _d=clientMap[name]?.content_description||'';return _d?`<button class="detail-info-btn" data-tip="About this client" onclick="event.stopPropagation();showClientInfoModal(${_jsAttrArg(name)})">i</button>`:'';})()}</div></div></div>
-                <div id="briefViewContainer">${renderBriefContent(name)}</div>
             </div>`;
         }
 
@@ -1008,6 +657,8 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
 
     function render(sel,clientOnly){
         if (typeof svClientBarSync === 'function') svClientBarSync('home');   // client Analytics can be reached without navTo (hash, history)
+        // The Brief tab is gone: an old history entry for it lands on the Content Calendar.
+        if(clientViewTab[sel]==='brief')clientViewTab[sel]='calendar';
         if(_isClientLink){
             const cap=_syncviewClientEntryCapability;
             if(!clientOnly||!cap||!cap.verified||_syncviewClientEntrySlug(sel)!==cap.slug){
@@ -1015,8 +666,6 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
                 return;
             }
             sel=cap.client;
-            // A stale Brief tab (old history entry) lands on the Content Calendar.
-            if(clientViewTab[sel]==='brief')clientViewTab[sel]='calendar';
             // No Analytics for a client the new review page is switched on for (188): its link, an old history
             // entry or a bare ?c= address all land on the Content Calendar, and the address says so.
             if((clientViewTab[sel]||'analytics')==='analytics'&&svRsClientNoAnalytics(sel)){
@@ -1047,7 +696,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         const tab=sel==='all'?null:(clientViewTab[sel]||'analytics');
         // Client-profile tab changes do not pass through navTo(). Retire the
         // Calendar transport/realtime lease before replacing its surface with
-        // Analytics, Brief, or the profile overview.
+        // Analytics or the profile overview.
         if(tab!=='calendar'&&typeof _calV2Teardown==='function')_calV2Teardown();
         // Codex review, PR for item 176 (seventh pass): render() bypasses
         // navTo() (see the comment above), so navTo's own card-link
@@ -1069,7 +718,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
             pageTitle.style.display='';pageSub.style.display='';selectorWrap.style.display='';
             if(existingBack)existingBack.remove();
         }
-        /* A client page reads TopVideos and the briefs. A saved copy queues
+        /* A client page reads TopVideos and the summaries. A saved copy queues
            them one frame behind the overview (_analyticsApplySnapshot), so
            apply them now if they are still queued; if they have not arrived
            at all yet, show the client skeleton and draw once they land rather
@@ -1079,9 +728,9 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
             const needsExtras=!clientOnly&&tab!=='calendar'&&typeof _analyticsExtrasApplied!=='undefined'&&!_analyticsExtrasApplied;
             const arrival=needsExtras?_analyticsExtrasArrival():null;
             // Nothing left to wait on and nothing applied: the load already
-            // failed. Offer a retry rather than a page with empty videos/briefs.
+            // failed. Offer a retry rather than a page with empty videos.
             const showExtrasError=()=>{
-                content.innerHTML='<div class="error-state">Couldn\'t load this client\'s videos and briefs. <button type="button" class="back-btn" id="analyticsExtrasRetry">Try again</button></div>';
+                content.innerHTML='<div class="error-state">Couldn\'t load this client\'s videos. <button type="button" class="back-btn" id="analyticsExtrasRetry">Try again</button></div>';
                 const b=document.getElementById('analyticsExtrasRetry');
                 if(b)b.onclick=()=>{ content.innerHTML=_svLoadingSkeletonHtml('analytics-client'); fetchExtras().then(()=>render(sel,false),()=>render(sel,false)); };
             };
@@ -1093,7 +742,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
                    the top-videos and summary sections need TopVideos (16 MB,
                    ~0.5 s to read and parse even from the saved copy, measured
                    2026-09-24). Draw the page now with placeholders there and
-                   redraw once they land. The Brief tab still waits. */
+                   redraw once they land. */
                 const early=tab==='analytics'&&clientHistory(sel).length>0;
                 if(early){
                     _analyticsExtrasEarly=true;
@@ -1109,7 +758,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
                     // Same client on another tab (e.g. its Calendar): leave it alone.
                     if((clientViewTab[want]||'analytics')!==wantTab)return;
                     // Neither the saved nor the live extras applied: say so and
-                    // offer a retry, never draw the page with empty videos/briefs.
+                    // offer a retry, never draw the page with empty videos.
                     if(!_analyticsExtrasApplied){showExtrasError();return;}
                     const sc=window.scrollY;
                     render(want,false);
@@ -1130,7 +779,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         // A calendar-only client (no analytics history) can still be opened on
         // its Content Calendar tab via a share link — only bail to "No data"
         // when the tab actually needs analytics.
-        if(!hist.length&&!['calendar','brief'].includes(tab)){content.innerHTML=`<div class="error-state">No data for "${sel}"</div>`;return;}
+        if(!hist.length&&tab!=='calendar'){content.innerHTML=`<div class="error-state">No data for "${sel}"</div>`;return;}
         content.innerHTML=renderClient(sel,hist,clientOnly);
         if(tab==='analytics')setTimeout(()=>{renderChart(hist);renderViewsChart(hist);},0);
         else if(tab==='calendar')setTimeout(()=>mountCalendarEmbedded(sel),0);
@@ -1175,9 +824,6 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
                 return;
             }
             clientViewTab[cap.client]=tab;
-            if(state.briefSection)activeBriefSection[cap.client]=state.briefSection;
-            if(state.briefTab)activeBriefTab[cap.client]=state.briefTab;
-            if(state.mrBriefTab)activeMRBriefTab[cap.client]=state.mrBriefTab;
             render(cap.client,true);
             window.scrollTo({top:0,behavior:'instant'});
             return;
@@ -1195,7 +841,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
             // Back/Forward into a client profile never reaches navTo, so the tab
             // icon would otherwise keep whatever section the user came FROM.
             _syncviewApplyTabFavicon(nav);
-            const tab=state.clientTab||'analytics';
+            const tab=state.clientTab==='brief'?'calendar':state.clientTab||'analytics';   // the Brief tab is gone
             // Back/Forward onto a client's Analytics page while Analytics is hidden: that client's Content Calendar.
             if(tab==='analytics'&&svStaffNoAnalytics()){
                 _calSetFocusRequest({client:state.client,cardId:null});
@@ -1208,9 +854,6 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
             // reaches navTo() either (see the comment above).
             if(typeof _calAbandonLinkOnCalendarExit==='function')_calAbandonLinkOnCalendarExit(tab==='calendar');
             clientViewTab[state.client]=tab;
-            if(state.briefSection)activeBriefSection[state.client]=state.briefSection;
-            if(state.briefTab)activeBriefTab[state.client]=state.briefTab;
-            if(state.mrBriefTab)activeMRBriefTab[state.client]=state.mrBriefTab;
             document.getElementById('pageTop').style.display='';
             const hist=clientHistory(state.client);
             document.getElementById('content').innerHTML=renderClient(state.client,hist,_isClientLink);
@@ -1871,20 +1514,19 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _tplAddColorSet, _tplAgain, _tplRemoveColorSet, copyShareLink, generateContentSummary, goHome,
-        onSearchFocus, onSearchIconClick, onSearchInput, onSearchKey, searchGoTo, selectClient,
-        sendWeeklySlackUpdate, setGainPeriod, setSort, setViewMode, showClientInfoModal, showMRInfo,
-        switchFollowersMode, switchFollowersPlat, switchPeriod, switchViewsPlat, toggleCaption
+        _tplAddColorSet, _tplAgain, _tplRemoveColorSet, copyShareLink, goHome, onSearchFocus,
+        onSearchIconClick, onSearchInput, onSearchKey, searchGoTo, selectClient, sendWeeklySlackUpdate,
+        setGainPeriod, setSort, setViewMode, showClientInfoModal, switchFollowersMode, switchFollowersPlat,
+        switchPeriod, switchViewsPlat, toggleCaption
     });
 export {
   CHECK_SVG, PEN_ICON_SVG, PIN_ICON_SVG, TPL_MAX_PINS, TPL_PINS_KEY, TPL_RECENT_KEY, _NOT_SET,
-  _autoSummaryAttempted, _maybeRerenderTemplates, _mrExternalLink, _setTplStatus, _svCss, _svRgb,
+  _maybeRerenderTemplates, _mrExternalLink, _setTplStatus, _svCss, _svRgb,
   _templatesActiveTab, _templatesEditMode, _templatesSelected, _templatesSetActiveTab,
   _templatesSetEditMode, _templatesSetSelected, _tplClientReady, _tplDirty, _tplEsc, _tplEscAttr,
   _tplFieldLink, _tplFlush, _tplFollowClientId, _tplGet, _tplGetColorSets, _tplPinSelectorOpen, _tplPinsEditMode,
   _tplQueueSave, _tplSaveColorSets, _tplSaveErrorMsg, _tplSetPinSelectorOpen, _tplSetPinsEditMode,
   _tplViewColor, _tplViewProse, _tplViewText, clientSearchGhostHtml, clientSearchMatches,
   clientSearchResultsHtml, getRecent, highlightMatch, igUrl, loadTemplates, render, renderChart,
-  renderMRTab_angles, renderMRTab_gap, renderMRTab_hooks, renderMRTab_niche, renderMRTab_overview,
-  renderMRTab_sources, renderPins, renderViewsChart, selectClient, templatesLoadError, ttUrl, ytUrl
+  renderPins, renderViewsChart, selectClient, templatesLoadError, ttUrl, ytUrl
 };

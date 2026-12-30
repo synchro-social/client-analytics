@@ -30,10 +30,8 @@ const CASES = [
   { name: 'Notes picture', overlay: '#svThumbZoom.open', open: new Function(`svThumbZoomOpen(${JSON.stringify(PICTURE)});`) },
   { name: 'Confirm', overlay: '#confirmOverlay.active', open: () => showConfirm('Sure?', 'Body', () => {}) },
   { name: 'Resolve and route chooser', overlay: '#resolveDestOverlay.active', open: () => _calShowResolveDest({ comp: 'video', openTweaks: [], recommend: 'client', onChoose: () => {} }) },
-  { name: 'Transcript preview', overlay: '#transcriptOverlay.active', open: () => { _hookCardData.t = { hookData: { handle: 'x' }, transcript: 'hello' }; openTranscriptModal('t'); } },
   { name: 'Create Post', overlay: '#calNativePostOverlay', open: () => { calState.client = 'Fixture client'; _calOpenNativePost('Fixture client', calClientSlug('Fixture client'), 'calendar'); } },
   { name: 'Detail info', overlay: '.detail-info-overlay', open: () => { clientMap['Fixture client'] = { content_description: 'ABOUT: fixture text' }; showClientInfoModal('Fixture client'); } },
-  { name: 'Supporting reels info', overlay: '.mr-info-overlay', open: () => { _mrInfoStore.t = [{ handle: 'a', url: 'https://example.invalid/r' }]; showMRInfo('t'); } },
   { name: 'Calendar preview', overlay: '#calPreviewOverlay', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); openCalPreview('p1');`) },
   { name: 'Card history', overlay: '#svhOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; calState.posts = [${POST}]; _calRenderShell(); svCardHistoryToggle(null, 'calendar', 'p1');`) },
   { name: 'Calendar import', overlay: '#calImportOverlay.open', open: new Function(`${mountViews}; calState.client = ${CLIENT}; _calRenderShell(); openCalImport();`) },
@@ -180,8 +178,8 @@ const SIGN_IN_GATE = { name: 'Staff sign-in (start-up gate)', overlay: '#staffId
       const req = route.request(); const url = req.url();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (/key-verify/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'admin', member: ADMIN }) });
-      // Four reads travel as a POST: the credentials lists, the emergency codes, the Sheet card in the Calendar preview asking which folders it can offer, and Today asking which posts did not go out.
-      const readByPost = /\/client-credentials$/.test(url) ? /"action":"(list|history)"/ : /\/brain$/.test(url) ? /"action":"folders"/ : /\/staff-sign-in$/.test(url) ? /"action":"codes"/ : /\/instagram-upload$/.test(url) ? /"action":"failed_cards"/ : null;
+      // Five reads travel as a POST: the client list with its numbers, the credentials lists, the emergency codes, the Sheet card in the Calendar preview asking which folders it can offer, and Today asking which posts did not go out.
+      const readByPost = /\/client-credentials$/.test(url) ? /"action":"(list|history)"/ : /\/brain$/.test(url) ? /"action":"folders"/ : /\/staff-sign-in$/.test(url) ? /"action":"codes"/ : /\/instagram-upload$/.test(url) ? /"action":"failed_cards"/ : /\/analytics-read$/.test(url) ? /"scope":"(overview|extras)"/ : null;
       if (req.method() !== 'GET' && !/-(read|list|status|verify)(\?|$)/.test(url) && !(readByPost && readByPost.test(req.postData() || ''))) writes.push(req.method() + ' ' + url + ' ' + (req.postData() || '').slice(0, 120));
       if (/\/rest\/v1\/team_members/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ ...ADMIN, active: true }]) });
       if (/frame_viewer_clients/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ value: { all: true, clients: [] } }]) });

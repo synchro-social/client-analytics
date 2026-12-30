@@ -8,9 +8,9 @@ require('./helpers/closed-browser');
  *  READ   The Calendar reads prompts from the caption_prompts table. The URL's
  *         exact query parameters are pinned (PostgREST answers 400 to any it does
  *         not know; a cache-buster broke the Filming flag read that way). A failed
- *         table read falls back to a last-known-good copy kept in the browser, and
- *         only when that is empty to the n8n caption-prompts-get webhook, once.
- *         When every source fails, prompts are NOT marked loaded, so Generate
+ *         table read falls back to a last-known-good copy kept in the browser. n8n
+ *         is never asked (its fallback was removed 2026-12-30).
+ *         When both fail, prompts are NOT marked loaded, so Generate
  *         refuses instead of silently sending the generic default.
  *  SAVE   The save asks settings_ef_clients afresh (own read, bounded, never
  *         shared) before each write and goes to the caption-prompts-save function
@@ -78,9 +78,6 @@ function ok(cond, msg) {
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
       if (/n8n\.cloud$/.test(url.hostname)) {
         state.n8n.push(method + ' ' + url.pathname);
-        if (url.pathname === '/webhook/caption-prompts-get') {
-          return json(route, { ok: true, prompts: { [SLUG]: 'prompt from the n8n fallback' } });
-        }
         return json(route, { ok: true });
       }
       if (url.pathname === '/rest/v1/caption_prompts' && method === 'GET') {
@@ -140,10 +137,9 @@ function ok(cond, msg) {
     };
     await page.evaluate(() => { try { localStorage.removeItem('syncview_caption_prompts_lkg_v1'); } catch (e) {} });
 
-    // First load with nothing saved and a failing table: n8n is asked exactly once, as the error-only fallback.
+    // First load with nothing saved and a failing table: not loaded, and n8n is not asked.
     let r = await load('http500');
-    ok(r.out.loaded && r.out.prompts[SLUG] === 'prompt from the n8n fallback' && r.n8n.length === 1 && r.n8n[0] === 'GET /webhook/caption-prompts-get',
-      'table fails, no saved copy: the n8n caption-prompts-get answers once (error-only fallback)');
+    ok(!r.out.loaded && r.n8n.length === 0, 'table fails, no saved copy: prompts are NOT marked loaded, zero n8n');
 
     // Healthy table: zero n8n, exact query, saved copy written.
     r = await load('ok');
@@ -174,11 +170,9 @@ function ok(cond, msg) {
     ok(/AbortController[\s\S]{0,400}CAL_CAPTION_PROMPTS_READ_MS[\s\S]{0,400}signal: ctrl \? ctrl\.signal/.test(lsrc), 'the table read is aborted by a timer (source)');
 
     // Everything fails: not loaded, so Generate refuses instead of sending an empty prompt.
-    await page.route('**/webhook/caption-prompts-get*', route => route.abort());
     await page.evaluate(() => { try { localStorage.removeItem('syncview_caption_prompts_lkg_v1'); } catch (e) {} });
     r = await load('http500');
-    ok(!r.out.loaded, 'every source failed: prompts are NOT marked loaded');
-    await page.unroute('**/webhook/caption-prompts-get*');
+    ok(!r.out.loaded && r.n8n.length === 0, 'table and saved copy both gone: prompts are NOT marked loaded, zero n8n');
     const src = fs.readFileSync(path.join(ROOT, 'src/index/180-calendar-native-post-media.js.part'), 'utf8');
     ok(/if \(!_calCaptionPromptsLoaded\) \{\s*if \(!opts\.silent\)[\s\S]{0,200}return \{ ok: false, error: 'Caption prompt unavailable'/.test(src),
       'Generate refuses (with a message) when the prompt could not be loaded, instead of using the generic default');

@@ -19,7 +19,7 @@ async function main(){
  const server=await staff.serve(),browser=await chromium.launch();
  try{for(const width of widths)for(const theme of ['light','dark']){
   staff.resetScenario();const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
-  await staff.installBackend(context);await seedStaffGate(context);await context.addInitScript(t=>localStorage.setItem('syncview_theme',t),theme);
+  await staff.installBackend(context);await seedStaffGate(context,{analyticsClients:staff.ANALYTICS_CLIENTS});await context.addInitScript(t=>localStorage.setItem('syncview_theme',t),theme);
   const rows=conversations(),calls=[];
   await context.route('**/functions/v1/production-comments{,?*}',async route=>{
    const body=route.request().method()==='GET'?{action:new URL(route.request().url()).searchParams.get('action')}:JSON.parse(route.request().postData()||'{}');calls.push(body);

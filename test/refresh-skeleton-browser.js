@@ -10,7 +10,7 @@ require('./helpers/closed-browser');
 // on screen is the tab's own, or the neutral one.
 // Uses an invented client slug only: nothing here reads or writes live data.
 const { chromium } = require('playwright');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 const { analyticsShown } = require('./fixtures/analytics-shown.js');
 const site = require('../scripts/pages-site.js');
 
@@ -21,8 +21,8 @@ const C = 'linkfixtureclient';
  * visit of each address late, the reloads at once. That is the order that
  * turned #2402 red (the first reading before Templates rewrote its address,
  * the reloads after). */
-let slowSheetOnce = false;
-let sheetAnswered = Promise.resolve();   // a reading waits for the late sheet too
+let slowListOnce = false;
+let listAnswered = Promise.resolve();   // a reading waits for the late list too
 
 // address -> the skeleton that may paint ('neutral' is always allowed too)
 const ROUTES = [
@@ -55,12 +55,10 @@ async function newContext(browser, viewport) {
     const req = route.request(); const url = req.url();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (/\/functions\/v1\/key-verify/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: ADMIN.role, member: ADMIN }) });
-    // The invented client exists only in the (mocked) Clients Info sheet.
-    if (/docs\.google\.com/.test(url)) {
-      const info = /Clients%20Info|Clients\+Info|Clients Info/.test(url);
-      const csv = info ? 'client_name\nLink Fixture Client\n' : 'client_name,date\n';
-      const answer = () => route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: csv }).catch(() => {});
-      if (info && slowSheetOnce) { slowSheetOnce = false; return (sheetAnswered = new Promise(r => setTimeout(r, 2500)).then(answer)); }
+    // The invented client exists only in the (mocked) client list.
+    if (/\/functions\/v1\/analytics-read/.test(url)) {
+      const answer = () => route.fulfill(analyticsReplyFromTable(req, 'client_name\nLink Fixture Client\n', cors)).catch(() => {});
+      if (/overview/.test(req.postData() || '') && slowListOnce) { slowListOnce = false; return (listAnswered = new Promise(r => setTimeout(r, 2500)).then(answer)); }
       return answer();
     }
     // Time Off is switched on, as it is live; otherwise /time-off goes home.
@@ -124,7 +122,7 @@ function identity(at) {
 
 async function skeletons(page) {
   await page.waitForFunction(() => !!window.__svSkeletonsDone, null, { timeout: 30000 }).catch(() => {});
-  await sheetAnswered;
+  await listAnswered;
   await settledAddress(page);
   return page.evaluate(() => ({ diag: { first: window.__svFirstFrame || null, bootGoneAt: window.__svBootGoneAt, done: window.__svSkeletonsDone || null, href: location.pathname + location.search }, seen: window.__svSkeletons || [], nav: typeof currentNav !== 'undefined' ? currentNav : null, at: location.pathname }));
 }
@@ -144,7 +142,7 @@ async function skeletons(page) {
         // A new visit to the bare address opens Today (#1798, 2026-09-27);
         // Analytics is what a refresh on it shows, so start from its history entry.
         if (want === 'analytics') await page.addInitScript(() => { try { if (!history.state) history.replaceState({ nav: 'home', client: null }, ''); } catch (e) {} });
-        slowSheetOnce = true;
+        slowListOnce = true;
         await page.goto(base + addr, { waitUntil: 'domcontentloaded' });
         const first = await skeletons(page);
         for (const [how, act] of [['reload', () => page.reload({ waitUntil: 'domcontentloaded' })], ['update-banner refresh', async () => {

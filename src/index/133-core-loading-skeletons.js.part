@@ -427,23 +427,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ${_svRsBootSkeletonHtml()}
         </div>`;
     }
-    function _svClientBriefSkeletonHtml(name) {
-        return `<div class="boot-page-skeleton client-profile-boot-skeleton" role="status" aria-live="polite" aria-label="Loading client brief" data-client-entry-loading="brief">
-            <div class="boot-tab-skeleton-row">
-                ${_svSkel('sv-skeleton-pill', 'width:92px;height:34px;')}
-                ${_svSkel('sv-skeleton-pill', 'width:146px;height:34px;')}
-                ${_svSkel('sv-skeleton-pill', 'width:76px;height:34px;')}
-            </div>
-            <div class="detail-hero sv-skeleton-card">
-                ${_svSkel('sv-skeleton-line', 'width:' + (name ? '220px' : '180px') + ';height:28px;')}
-                ${_svSkel('sv-skeleton-line', 'width:270px;max-width:68%;')}
-            </div>
-            <div class="client-brief-boot-grid">
-                <div class="sv-skeleton-card client-brief-boot-card">${_svSkel('sv-skeleton-line', 'width:38%;height:18px;')}${_svSkel('sv-skeleton-line', 'width:94%;')}${_svSkel('sv-skeleton-line', 'width:86%;')}${_svSkel('sv-skeleton-line', 'width:72%;')}</div>
-                <div class="sv-skeleton-card client-brief-boot-card">${_svSkel('sv-skeleton-line', 'width:52%;height:18px;')}${_svSkel('sv-skeleton-line', 'width:88%;')}${_svSkel('sv-skeleton-line', 'width:76%;')}${_svSkel('sv-skeleton-line', 'width:82%;')}</div>
-            </div>
-        </div>`;
-    }
     function _svOnboardingSkeletonHtml() {
         return `<div class="onboarding-skeleton" role="status" aria-label="Loading">
             ${[0, 1, 2].map(i => `<div class="onboarding-skeleton-card">
@@ -505,7 +488,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _svLoadingSkeletonHtml(kind, opts) {
         opts = opts || {};
         if (kind === 'client-verify') return _svClientVerifySkeletonHtml();
-        if (kind === 'client-brief') return _svClientBriefSkeletonHtml(opts.name || '');
         if (kind === 'analytics' || kind === 'analytics-overview') return _svAnalyticsSkeletonHtml(opts.name || '', 'overview');
         if (kind === 'analytics-client') return _svAnalyticsSkeletonHtml(opts.name || '', 'client');
         if (kind === 'workload') return _svWorkloadSkeletonHtml();

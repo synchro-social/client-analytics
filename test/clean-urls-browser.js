@@ -21,7 +21,7 @@ require('./helpers/closed-browser');
 // Uses fixture ids only: no client names, slugs or tokens.
 const assert = require('assert/strict');
 const { chromium } = require('playwright');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 const site = require('../scripts/pages-site.js');
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
@@ -37,13 +37,12 @@ async function newContext(browser, member, opts = {}) {
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
     const req = route.request(); const url = req.url();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    // An invented client that only the Clients Info sheet knows (not the
-    // built-in seed list), so a fresh browser has to wait for the roster.
-    if (opts.cards && /docs\.google\.com/.test(url)) {
-      const csv = /Clients%20Info|Clients\+Info|Clients Info/.test(url) ? 'client_name\n' + opts.cards.name + '\n' : 'client_name,date\n';
-      return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: csv });
+    // An invented client that only the client list knows (not the built-in
+    // seed list), so a fresh browser has to wait for the roster.
+    if (/\/functions\/v1\/analytics-read/.test(url)) {
+      if (opts.listDown) return route.fulfill({ status: 500, headers: cors, body: 'down' });
+      return route.fulfill(analyticsReplyFromTable(req, 'client_name\n' + (opts.cards ? opts.cards.name : 'Another Fixture Client') + '\n', cors));
     }
-    if (opts.sheetsDown && /docs\.google\.com/.test(url)) return route.fulfill({ status: 500, headers: cors, body: 'down' });
     if (/\/functions\/v1\/key-verify/.test(url)) {
       if (opts.verifierDown) return route.fulfill({ status: 503, contentType: 'application/json', headers: cors, body: '{"ok":false}' });
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: member.role, member }) });
@@ -273,14 +272,14 @@ const ADMIN_CASES = [
     check(menu.onb && menu.cc, 'SMM menu shows Onboarding and Client Credentials: ' + JSON.stringify(menu));
     await smm.close();
 
-    // Kasper and the standalone staff pages do not wait on the analytics
-    // sheets: they still mount when those reads fail.
-    const sheetsDown = await newContext(browser, ADMIN, { sheetsDown: true });
+    // Kasper and the standalone staff pages do not wait on the client list
+    // and its numbers: they still mount when that read fails.
+    const listDown = await newContext(browser, ADMIN, { listDown: true });
     for (const [addr, nav] of [['/kasper', 'kasper'], ['/kasper/hiring-process', 'kasper'], ['/onboarding', 'staff-onboarding'], ['/client-credentials', 'client-credentials']]) {
-      const r = await land(sheetsDown, base, addr);
-      check(r.nav === nav, `${addr} with the analytics sheets down: screen ${r.nav}`);
+      const r = await land(listDown, base, addr);
+      check(r.nav === nav, `${addr} with the client list down: screen ${r.nav}`);
     }
-    await sheetsDown.close();
+    await listDown.close();
 
     const down = await newContext(browser, ADMIN, { verifierDown: true, rememberAdmin: true });
     const dp = await down.newPage();

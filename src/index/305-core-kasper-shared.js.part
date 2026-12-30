@@ -2,7 +2,7 @@ import { showNotify } from './040-shared-briefs.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiRecordSaveFailure } from './120-calendar-flags-write-repair.js';
 import {
-  SHEET_ID, _analyticsRosterFromDatabase, parseCSV, showToast, svArea, svAreaApi
+  showToast, svArea, svAreaApi
 } from './040-shared-briefs.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
@@ -54,7 +54,6 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     // Samples in Kasper's queue follow the samples feature switch.
     function _kasperSamplesEnabled() { return typeof _sxrEnabled === 'function' && _sxrEnabled(); }
     const KASPER_MORE_NOTIFICATION_KEYS = ['time-off', 'onboarding'];
-    const KASPER_SMM_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Social%20Media%20Managers`;
     const _kasperState = {
         tab: 'review',
         addressTab: '',       // the section boot read in the address, for 321, which can load after the address was tidied to /kasper
@@ -258,12 +257,12 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         try { seen = localStorage.getItem(KASPER_ONBOARDING_SEEN_KEY) || ''; } catch (e) {}
         return subs.filter(submission => _kasperOnboardingStamp(submission) > seen).length;
     }
-    /* Roster switch on (see _analyticsRosterOn): the managers come from the
+    /* The managers come from the
        database through the staff door smm-weekly-reports already serves
        (?action=options, Admin/SMM keys), one row per manager with the clients
-       it owns. The queues show only the manager's name, so only the name is kept. No staff key, a refused key or a failure: an empty map, the
-       same answer a failed Sheet read gave (the queue shows no manager). */
-    async function _kasperLoadSMMMapFromDatabase() {
+       it owns. The queues show only the manager's name, so only the name is kept. No staff key, a refused key or a
+       failure: an empty map (the queue shows no manager). */
+    async function _kasperLoadSMMMap() {
         try {
             const ident = typeof _syncviewStaffIdentityForHeaders === 'function' ? _syncviewStaffIdentityForHeaders() : null;
             if (!ident || !ident.key) return new Map();
@@ -291,34 +290,6 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             return map;
         } catch (e) {
             console.warn('[Kasper] manager list (database) load failed:', e);
-            return new Map();
-        }
-    }
-    async function _kasperLoadSMMMap() {
-        if (await _analyticsRosterFromDatabase()) return _kasperLoadSMMMapFromDatabase();
-        // The "Social Media Managers" tab: client_name, social_media_manager,
-        // optional slack_user_id / slack_team_id (the script ignores anything
-        // it doesn't recognise so adding columns later is non-breaking).
-        try {
-            const resp = await fetch(KASPER_SMM_URL + '&_t=' + Date.now());
-            const text = await resp.text();
-            const rows = parseCSV(text);
-            const map = new Map();
-            for (const r of rows) {
-                const name = (r.client_name || r.client || '').trim();
-                if (!name) continue;
-                const slug = wlNormalizeClient(name);
-                if (!slug) continue;
-                map.set(slug, {
-                    name: (r.social_media_manager || r.smm_name || r.smm || '').trim(),
-                    slack_profile_url: (r.slack_profile_url || r.slack_url || r.slack_link || '').trim(),
-                    slack_user_id: (r.slack_user_id || r.smm_slack_id || '').trim(),
-                    slack_team_id: (r.slack_team_id || '').trim(),
-                });
-            }
-            return map;
-        } catch (e) {
-            console.warn('[Kasper] SMM sheet load failed:', e);
             return new Map();
         }
     }

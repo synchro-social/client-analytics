@@ -11,7 +11,7 @@ import { _toastEl, hideToast, showConfirm, showNotify, showToast, svBusyText } f
 import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
 import {
   CALENDAR_REORDER_EF_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL,
-  CAPTION_JOB_STATUS_URL, CAPTION_JOB_UPDATE_URL, CAPTION_PROMPTS_GET_URL,
+  CAPTION_JOB_STATUS_URL, CAPTION_JOB_UPDATE_URL,
   CAPTION_GENERATE_EF_URL, CAPTION_PROMPTS_SAVE_EF_URL, THUMBNAIL_TITLE_PROMPTS_EF_URL, _svSelectHtml,
   _svStepperHtml, _svSyncStepper, _syncviewRequireStaffIdentity, _syncviewStaffEligible, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
 } from './100-onboarding-staff-controls.js';
@@ -1842,16 +1842,14 @@ import { svCardPostState } from './198-card-posts.js';
 
        An ERROR-ONLY fallback keeps a failed read from making Generate send an
        empty prompt (which would use the generic default, not the client's
-       stored one): first a last-known-good copy kept in this browser, and only
-       when that is empty the n8n caption-prompts-get webhook, which stays as the
-       reachable first-load fallback until a durable server copy exists. */
+       stored one): a last-known-good copy kept in this browser. */
     const CAL_CAPTION_PROMPTS_LKG_KEY = 'syncview_caption_prompts_lkg_v1';
     const CAL_CAPTION_PROMPTS_READ_MS = 6000;
     async function _calLoadCaptionPromptsFromSupabase() {
         if (!CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) throw new Error('Supabase not configured');
         const url = CAL_SUPABASE_URL + '/rest/v1/caption_prompts?select=client_slug,prompt&order=client_slug.asc';
         /* Bounded: a request that connects and then never answers must not leave the
-           in-flight load pending forever, or the saved-copy and n8n fallbacks are never
+           in-flight load pending forever, or the saved copy is never
            reached and every Generate in the tab waits. The abort covers the body too. */
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), CAL_CAPTION_PROMPTS_READ_MS) : null;
@@ -1878,12 +1876,6 @@ import { svCardPostState } from './198-card-posts.js';
     function _calCaptionPromptsLkgWrite(prompts) {
         try { if (prompts && Object.keys(prompts).length) localStorage.setItem(CAL_CAPTION_PROMPTS_LKG_KEY, JSON.stringify(prompts)); } catch (e) {}
     }
-    async function _calLoadCaptionPromptsFromN8n() {
-        const r = await fetch(CAPTION_PROMPTS_GET_URL + '?_t=' + Date.now());
-        const j = await r.json();
-        if (j && j.ok && j.prompts && typeof j.prompts === 'object') return j.prompts;
-        throw new Error((j && j.error) || 'caption-prompts-get failed');
-    }
     async function _calLoadCaptionPrompts() {
         if (_calCaptionPromptsLoaded) return _calCaptionPrompts;
         if (_calCaptionPromptsInFlight) return _calCaptionPromptsInFlight;
@@ -1896,10 +1888,7 @@ import { svCardPostState } from './198-card-posts.js';
                 } catch (tableError) {
                     console.warn('[Calendar] caption_prompts read failed; using the last saved copy', tableError);
                     prompts = _calCaptionPromptsLkgRead();
-                    if (!prompts) {
-                        console.warn('[Calendar] no saved copy either; asking n8n caption-prompts-get once');
-                        prompts = await _calLoadCaptionPromptsFromN8n();
-                    }
+                    if (!prompts) throw tableError;
                 }
                 _calSetCaptionPrompts(prompts);
                 _calSetCaptionPromptsLoaded(true);

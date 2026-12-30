@@ -45,10 +45,9 @@ const appKeys = {
   CLIENT_COMMENT_GATEWAY_FLAG_KEY: grab(APP, /const CLIENT_COMMENT_GATEWAY_FLAG_KEY = '([^']+)'/),
   SETTINGS_EF_FLAG_KEY: grab(APP, /const SETTINGS_EF_FLAG_KEY = '([^']+)'/),
   SXR_SAMPLE_REVIEW_FLAG_KEY: grab(APP, /const SXR_SAMPLE_REVIEW_FLAG_KEY = '([^']+)'/),
-  ANALYTICS_MIRROR_FLAG_KEY: grab(APP, /const ANALYTICS_MIRROR_FLAG_KEY = '([^']+)'/),
 };
-check('head batch covers exactly the seven boot flag keys',
-  headKeys.length === 7 && Object.values(appKeys).every(k => k && headKeys.includes(k)));
+check('head batch covers exactly the six boot flag keys',
+  headKeys.length === 6 && Object.values(appKeys).every(k => k && headKeys.includes(k)));
 check('prod_authority stays a live read (not batched)', !headKeys.includes('prod_authority'));
 // The leave (Time Off) flag is deliberately NOT batched: its source is pinned
 // by the leave evidence fingerprint (test/leave-evidence-fingerprint-coupling.js).
@@ -165,7 +164,7 @@ async function headBatch(fetchImpl) {
   const { win, calls } = await headBatch(async () => ok);
   const flagCalls = calls.filter(c => /syncview_runtime_flags/.test(c.url));
   const base = grab(HEAD, /var svBase = '([^']+)'/) + '/rest/v1/syncview_runtime_flags';
-  const batchCalls = flagCalls.filter(c => /&limit=7$/.test(c.url));
+  const batchCalls = flagCalls.filter(c => /&limit=6$/.test(c.url));
   check('head fires exactly one batched flag read', batchCalls.length === 1 && /key=in\./.test(batchCalls[0].url));
   check('head fires the two early switch reads, each once, and no other flag read',
     flagCalls.length === 3

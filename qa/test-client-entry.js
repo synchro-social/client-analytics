@@ -139,6 +139,7 @@ module.exports = {
   createCurrentTestClientTokenResolver,
   currentTestClientToken,
   gotoTestClientEntry,
+  normalizeClient,
   requireTestClientToken,
   resolveCurrentTestClientToken,
   testClientEntryPath,

@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffGate } = require('../qa/staff-gate-seed.js');
+const { seedStaffGate, analyticsReadAnswer } = require('../qa/staff-gate-seed.js');
 
 const A = { name: 'Fixture Alpha', slug: 'fixturealpha' }, B = { name: 'Fixture Beta', slug: 'fixturebeta' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' };
@@ -35,7 +35,7 @@ async function open(browser, origin, address) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
-  await seedStaffGate(page);
+  await seedStaffGate(page, { keepAnalyticsRead: true });
   await page.route('**/*', async route => {
     const r = route.request(), u = new URL(r.url()), p = u.pathname, post = r.method() === 'POST';
     if (r.url().startsWith(origin)) return route.continue();
@@ -79,9 +79,10 @@ async function open(browser, origin, address) {
       return json(keys.map(k => k.replace(/"/g, '')).filter(k => /_clients$|post_networks_v1|pto_v1|prod_authority/.test(k)).map(key => ({ key, value: key === 'pto_v1' ? { mode: 'on' } : key === 'prod_authority' ? { video: 'syncview', graphics: 'syncview' } : key === 'post_networks_v1' ? { all: true } : { clients: [A.slug, B.slug] } })));
     }
     if (/\/rest\/v1\//.test(p)) return json([]);
-    if (/\/gviz\/tq/.test(p)) {
-      const ids = 'postforme_account_id,postforme_instagram_account_id,postforme_facebook_account_id,postforme_youtube_account_id,postforme_linkedin_account_id';
-      return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: `client_name,date,${ids}\n` + [A, B].map(c => `${c.name},2026-12-01,` + ['tt', 'ig', 'fb', 'yt', 'li'].map(n => 'spc_' + n + c.slug).join(',')).join('\n') + '\n' });
+    if (p === '/functions/v1/analytics-read') {
+      const nets = { tt: '', ig: 'instagram_', fb: 'facebook_', yt: 'youtube_', li: 'linkedin_' };
+      return json(analyticsReadAnswer(r.postDataJSON(), [A, B].map(c => ({ slug: c.slug, name: c.name,
+        extra: Object.fromEntries(Object.entries(nets).map(([n, k]) => ['postforme_' + k + 'account_id', 'spc_' + n + c.slug])) }))));
     }
     if (r.method() === 'PUT') return route.fulfill({ status: 200, headers: CORS, body: '' });
     if (p === '/functions/v1/smm-weekly-reports') return json(post ? { ok: true, report: sent().report } : { ok: true, managers: [{ slug: 'fixture-manager', name: 'Fixture Manager' }], current_week_start: '2026-12-21' });

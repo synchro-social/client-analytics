@@ -63,15 +63,13 @@ assert(keysDecl, 'missing client-entry query-key allowlist');
   'fetchEssentials(clientEntryRun)',
   'fetchExtras(clientEntryRun)',
   'fetchAll(_isClientLink?clientEntryRun:null)',
-  'signal:clientEntryRun.signal',
-  'if(clientEntryRun&&!_syncviewClientEntryRunCurrent(clientEntryRun))throw _syncviewStaleClientEntryError()',
+  'if(!_syncviewClientEntryRunCurrent(clientEntryRun))throw _syncviewStaleClientEntryError()',
   'if(!_isClientLink)loadTemplates()',
   'if (!_isClientLink) _calLoadCaptionPrompts()',
   'if (!_isClientLink) _calCapJobsRestore()',
   "localStorage.removeItem('syncview_contentSummaryState_v1')",
   "localStorage.removeItem('syncview_generalBriefState_v5')",
-  '_autoSummaryAttempted.clear()',
-  "clientEntryRun.signal.addEventListener('abort', abortForClientEntry",
+  "clientEntryRun.signal.addEventListener('abort', onAbort",
 ].forEach(token => assert(source.includes(token), 'missing client lifecycle/cache guard: ' + token));
 
 const slugSource = extract('_syncviewClientEntrySlug');
@@ -79,11 +77,6 @@ const envelopeSource = extract('_syncviewClientEntryEnvelope');
 const canonicalizeSource = extract('_syncviewCanonicalizeClientEntry');
 const preflightSource = extract('_syncviewPreflightClientEntry');
 const purgeSource = extract('_syncviewPurgeClientEntrySurface');
-const cancelBriefSource = extract('_syncviewCancelBriefWork');
-const scheduleTabSummarySource = extract('_scheduleTabSummary');
-const tabSummarySource = extract('fetchTabSummary');
-const renderTabSummarySource = extract('renderTabSummary');
-const prefetchTabSummarySource = extract('prefetchAllTabSummaries');
 const fetchExtrasSource = extract('fetchExtras');
 const clientExtrasGateSource = extract('_syncviewRenderClientExtrasGate');
 const clientExtrasRetrySource = extract('_syncviewRetryClientExtras');
@@ -227,16 +220,16 @@ assert(
 );
 assert(
   renderSource.includes("if(tab!=='calendar'&&typeof _calV2Teardown==='function')_calV2Teardown();"),
-  'Calendar → Brief/Analytics/profile exits must retire transport without relying on navTo',
+  'Calendar → Analytics/profile exits must retire transport without relying on navTo',
 );
 assert(
   renderSource.includes('if(clientOnly&&_syncviewRenderClientExtrasGate(sel,tab))return;'),
-  'verified client Brief/Analytics renders must pass through the extras lifecycle gate',
+  'verified client Analytics renders must pass through the extras lifecycle gate',
 );
 for (const token of [
   "_fetchExtrasState={status:'loading',run:clientEntryRun||null}",
-  "if(!tr.ok||!mrb.ok)throw new Error('analytics_extras_http')",
-  'const csText=cs&&cs.ok?await cs.text():null',
+  "if(!mirror||!mirror.ext)throw new Error('analytics_extras_unavailable')",
+  "if(!staff)throw new Error('analytics_extras_unavailable')",
   'attempt===_fetchExtrasAttempt&&_fetchExtrasPromise===tracked',
   "_fetchExtrasState={status:'ready',run:clientEntryRun||null}",
   '_fetchExtrasPromise=null',
@@ -245,9 +238,14 @@ for (const token of [
   assert(fetchExtrasSource.includes(token), 'extras promise lifecycle guard is missing: ' + token);
 }
 assert(
-  fetchExtrasSource.indexOf("if(!tr.ok||!mrb.ok)throw new Error('analytics_extras_http')")
-    < fetchExtrasSource.indexOf('const topvidsText=await tr.text();'),
-  'all required extras HTTP statuses must be validated before any response body can be parsed or applied',
+  fetchExtrasSource.indexOf("if(!mirror||!mirror.ext)throw") < fetchExtrasSource.indexOf('_applyExtraRows(')
+    && fetchExtrasSource.indexOf('if(!_syncviewClientEntryRunCurrent(clientEntryRun))throw') < fetchExtrasSource.indexOf('_applyExtraRows(')
+    && fetchExtrasSource.indexOf("if(!staff)throw") < fetchExtrasSource.indexOf('_applyExtraTexts('),
+  'a failed or outdated extras read must throw before any row can be applied',
+);
+assert(
+  !/gviz|docs\.google\.com\/spreadsheets\/d\/\$|_syncviewCancelBriefWork|fetchTabSummary/.test(source),
+  'client entry has no Sheet read and no Brief work left to own',
 );
 for (const token of [
   "if(state==='ready')return false",
@@ -276,38 +274,6 @@ assert(
   purgeSource.indexOf("_calV2Teardown === 'function'") < purgeSource.indexOf('_calSetClient(null)'),
   'invalid-link/pagehide purge must abort Calendar before clearing client state',
 );
-assert(
-  purgeSource.indexOf("_syncviewCancelBriefWork === 'function'") < purgeSource.indexOf('_setTabSummaryCache({})')
-    && source.includes('function _setTabSummaryCache(value) { tabSummaryCache = value; }'),
-  'invalid-link/pagehide purge must cancel Brief work before dropping timer/controller handles',
-);
-for (const token of [
-  'tabSummaryStartTimers.forEach(timer=>clearTimeout(timer))',
-  'tabSummaryControllers.forEach(controller=>controller.abort())',
-]) {
-  assert(cancelBriefSource.includes(token), 'Brief teardown is missing: ' + token);
-}
-assert(
-  scheduleTabSummarySource.includes('tabSummaryStartTimers.delete(timer)')
-    && scheduleTabSummarySource.includes('tabSummaryStartTimers.add(timer)')
-    && renderTabSummarySource.includes('_scheduleTabSummary(name, briefType, tabId, tabData)')
-    && prefetchTabSummarySource.includes('_scheduleTabSummary(name, briefType, tabId'),
-  'every delayed tab-summary launch must use the one purge-owned timer registry',
-);
-for (const token of [
-  'const clientEntryRun = _isClientLink ? _syncviewClientEntryDataRun : null',
-  '_syncviewClientEntryRunCurrent(clientEntryRun)',
-  'tabSummaryControllers.add(controller)',
-  "clientEntryRun.signal.addEventListener('abort', abortForClientEntry",
-  'tabSummaryControllers.delete(controller)',
-]) {
-  assert(tabSummarySource.includes(token), 'tab-summary client-entry lease is missing: ' + token);
-}
-assert(
-  (tabSummarySource.match(/runCurrent\(\)/g) || []).length >= 5,
-  'tab-summary work must recheck the client owner around every await/cache/render mutation',
-);
-
 const normalizeClient = value => String(value || '')
   .trim()
   .toLowerCase()

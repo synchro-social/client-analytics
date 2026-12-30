@@ -17,7 +17,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 const { fakePostForMe, fakeQueueTable, cancelQueueOver } = require('./helpers/tiktok-upload-fakes.js');
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
@@ -65,10 +65,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
       const reply = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
       if (/key-verify/.test(url)) return reply(200, { ok: true, role: 'admin', member: ADMIN });
       if (/syncview_runtime_flags.*tiktok_upload_source/.test(url)) return reply(200, [{ value: { source: 'supabase' } }]);
-      if (/gviz\/tq/.test(url)) {
-        const sheet = new URL(url).searchParams.get('sheet') || '';
-        return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: sheet === 'Clients Info' ? `client_name,postforme_account_id\r\n${csv(CLIENT)},${csv(ACCOUNT)}\r\n` : 'col\r\n' });
-      }
+      if (/functions\/v1\/analytics-read/.test(url)) return route.fulfill(analyticsReplyFromTable(req, `client_name,postforme_account_id\r\n${csv(CLIENT)},${csv(ACCOUNT)}\r\n`, cors));
       if (/\/functions\/v1\/tiktok-upload$/.test(url)) {
         const body = JSON.parse(req.postData() || '{}');
         fnCalls.push({ action: body.action, key: req.headers()['x-syncview-key'] || '', idem: body.idempotencyKey || '' });

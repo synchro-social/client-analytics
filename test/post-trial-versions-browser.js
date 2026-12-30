@@ -25,7 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS' };
@@ -56,10 +56,7 @@ async function newPage(browser, opts) {
     const reply = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (/key-verify/.test(url)) return reply(200, { ok: true, role: 'admin', member: ADMIN });
-    if (/\/gviz\/tq/.test(url)) {
-      const sheet = new URL(url).searchParams.get('sheet') || '';
-      return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: sheet === 'Clients Info' ? CLIENTS_CSV : 'col\r\n' });
-    }
+    if (/functions\/v1\/analytics-read/.test(url)) return route.fulfill(analyticsReplyFromTable(req, CLIENTS_CSV, cors));
     if (/\/rest\/v1\/syncview_runtime_flags/.test(url)) {
       const rows = [];
       if (/post_sources_v1/.test(url)) rows.push({ key: 'post_sources_v1', value: { clients: ['sidneylaruel'] } });

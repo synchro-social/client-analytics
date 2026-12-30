@@ -1,5 +1,8 @@
 # The remaining move off Sheets: measured map and slices
 
+> 2026-12-30: SyncView itself no longer reads or writes the main Sheet, see
+> [the note](../ops/repairs/2026-12-30-off-the-main-sheet.md). What follows is the picture of 2 October.
+
 Cartographer. Plan date **2026-10-03**; read-only evidence collected **2026-10-02**,
 approximately 20:00–20:35 UTC (14:00–14:35 America/Guatemala). Source baseline:
 `client-analytics` main `eb7b743e`; `synchro-pipelines` main `e1a8655`.

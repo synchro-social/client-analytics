@@ -14,7 +14,7 @@
 
 const { chromium } = require('playwright');
 const { serveStatic, formatFailures } = require('./prod-test-utils');
-const { seedStaffGate } = require('../../../qa/staff-gate-seed');
+const { seedStaffGate, analyticsReadAnswer } = require('../../../qa/staff-gate-seed');
 const { analyticsShown } = require('../../../test/fixtures/analytics-shown.js');
 
 const FIRST = 'Anchor Fixture Alpha';
@@ -814,6 +814,34 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
       await page.waitForTimeout(2000);
       const shown = await page.evaluate(() => { const j = document.querySelector('.sv-jump-touch'); return !!j && getComputedStyle(j).display !== 'none'; });
       expect(shown, 'touch device: the quick-jump button is not showing');
+      await context.close();
+    }
+
+    // The client list can arrive after somebody typed a name: the open search shows the match by itself.
+    {
+      const LATE = 'Late Fixture Client';
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      await context.route(url => !/^http:\/\/127\.0\.0\.1/.test(url.toString()), route => {
+        route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }).catch(() => {});
+      });
+      await seedStaffGate(context, { keepAnalyticsRead: true });
+      let release; const held = new Promise(r => { release = r; });
+      await context.route('**/functions/v1/analytics-read', async route => {
+        const r = route.request(); const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+        if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' });
+        await held;
+        return route.fulfill({ status: 200, headers: cors, contentType: 'application/json',
+          body: JSON.stringify(analyticsReadAnswer(r.postDataJSON(), [{ slug: 'latefixtureclient', name: LATE }])) }).catch(() => {});
+      });
+      const page = await context.newPage();
+      await page.goto(`http://127.0.0.1:${port}/calendar`, { waitUntil: 'domcontentloaded' });
+      await page.locator('#svClientBadge').click({ timeout: 15000 });
+      await page.fill('#svClientSearch', LATE);
+      expect(await page.locator('#svClientResults .sv-client-none').count() === 1, 'late list: the search did not start with no match');
+      release();
+      const row = page.locator(`#svClientResults [data-sv-client="${LATE}"]`);
+      expect(await row.waitFor({ timeout: 5000 }).then(() => true, () => false), 'late list: the typed name was not found when the client list arrived');
+      expect(await page.inputValue('#svClientSearch') === LATE, 'late list: the typed name was changed');
       await context.close();
     }
 

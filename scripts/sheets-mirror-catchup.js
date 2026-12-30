@@ -14,7 +14,7 @@
  *
  * Sources, so it can be rehearsed on a COPY before it is ever needed:
  *   --sheet-id=<id>      the spreadsheet to compare and append to. Defaults to
- *                        the page's SHEET_ID for a dry run; --apply refuses the
+ *                        scripts/main-sheet-id.js for a dry run; --apply refuses the
  *                        page's own Sheet unless --production is also passed.
  *   --sheet-csv=<file>   read the tab from a local CSV instead (rehearsal)
  *   --db-rows=<file>     read the mirror rows from a local JSON array instead
@@ -31,8 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const PAGE_SHEET_ID = (fs.readFileSync(path.join(__dirname, '..', 'src/index/040-shared-briefs.js.part'), 'utf8')
-  .match(/const SHEET_ID\s*=\s*'([^']+)'/) || [])[1];
+const PAGE_SHEET_ID = require('./main-sheet-id.js');
 const arg = name => { const a = process.argv.find(x => x.startsWith(name + '=')); return a ? a.slice(name.length + 1) : null; };
 const has = name => process.argv.includes(name);
 

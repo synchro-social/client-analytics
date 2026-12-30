@@ -27,7 +27,7 @@ clients fall to n8n. Flag-read failure and some EF failures also silently select
 n8n writer (F67); this is an open auth/failover defect, not a safe fallback contract. See the audit
 register and `ROLLBACK.md` before changing routing.
 
-## n8n webhooks (20)
+## n8n webhooks (15)
 
 **Corrected 2026-09-21:** The Linear bridge list below is a retained endpoint/source inventory. It is not a list of active staff write targets after cutoff. Outbound and parity are off; new native work must not require a provider request.
 
@@ -51,7 +51,7 @@ Sample reviews (SXR). **Corrected 2026-09-24:** the legacy Samples page was remo
 - **Sample review saves and reorders (n8n exit PR 4, 2026-09-29):** every staff and Kasper Sample save and reorder goes to `functions/v1/sample-review-upsert` and `functions/v1/sample-review-reorder` only, after a fresh, bounded read of `sample_review_ef_clients` (own read per write, 2 s, `cache: 'no-store'`, only `select`, `key`, `limit`). An unreadable, slow or malformed flag HOLDS the write; a flag that does not list the client PAUSES it with a message; neither reaches n8n. The n8n `sample-review-reorder` call is gone. The n8n Samples read (`sample-review-get`) is retired (step F, 2026-10): a failed Supabase read is retried once, then the saved copy and a notice show, and repairs still pinned `webhook` are verified against `sample_reviews`; `sample-review-upsert` stays only to replay such a repair, until the on-load migration moves it. A client link's approve and request-changes always go to `sample-review-upsert` with the link token, never by flag and never to n8n, including a retried save pinned to n8n (step K, `test/samples-client-approve-function-browser.js`). `sample-review-upsert` itself stays frozen and ungated.
 
 Linear bridge:
-- `webhook/linear-issues`, `webhook/log-linear-submission`
+- `webhook/linear-issues`
 - Submit's Linear projects read is **no longer called** (removed 2026-09-24: it
   read Linear with the revoked key, failed 401 and raised an n8n alert on every
   open; the client list comes from the native `clients` registry). Its path is
@@ -80,8 +80,6 @@ inventory, which is compared for SET EQUALITY against the paths index.html actua
 (F91); do not confuse `prod_authority` with principal verification.
 
 AI generation (briefs, captions, summaries):
-- `webhook/generate-content-summary`, `webhook/generate-tab-summary`
-- `webhook/caption-prompts-get`
 - `functions/v1/caption-generate` (the Generate caption AI job off n8n, staff key, for every client; the page's `caption_generate_ef_clients` switch and its n8n `generate-caption` fallback were removed 2026-10-16; OPEN_REPAIRS 388)
   Also reads: `?action=caption_history`, and `?action=card_history` (OPEN_REPAIRS 932, staff only: who did what to a card).
 - `functions/v1/frameio-view` (Watch here: a staff key and a card's Frame.io link in, a fresh playable video address and the comments out; or a client review token and a card id in, the playable address only for that client's own card; read only; OPEN_REPAIRS 418, 419)
@@ -91,7 +89,7 @@ AI generation (briefs, captions, summaries):
 - `functions/v1/trial-reels` (trial reels on the staff card, behind `trial_reels_pages`: every action in `supabase/functions/trial-reels/logic.mjs` `ACTIONS`, plus `list_many` and `waiting` for every client at once, with the staff key (`staffAllows` says which role may do what); a client review link may only `list`, `read`, `answer`, `change_withdraw` and `card_scrap`, and `card_scrap` only with the link's own token. Every write takes an optional `request_id`, one per press: the same press sent again answers as done and writes nothing (the same id on another press is a press of its own). `waiting` is the review bot's list and answers `on: false` until the switch `trial_alfred_review` names a client. The card's one link still goes through `production-write` `attachment` or the card save; plan docs/features/TRIAL_REELS_PLAN.md, OPEN_REPAIRS 514, 515. `kasper_ping` (staff key, OPEN_REPAIRS 738) stores the urgent ping's marker of a v2 trial card on its trial row; the Slack message itself is still sent by the page through `send-urgent-kasper-slack`)
 - `functions/v1/trial-request` (the Trial reels request queue: the trial bot's Make button asks it for one `studio_trial_requests` row; the card's Trial menu reads its answer)
 - `functions/v1/caption-jobs` (caption job progress and cancel, staff key; it replaced the two n8n caption job status and update webhooks, which the page no longer calls)
-- **Caption prompts (n8n exit PR 3, 2026-09-29):** the Calendar reads prompts from the `caption_prompts` table (plain REST read, `cache: 'no-store'`, query `select=client_slug,prompt&order=client_slug.asc`). `caption-prompts-get` stays only as an error-only fallback, after a last-known-good copy kept in the browser, so a failed table read cannot make Generate send an empty prompt. The save goes to `functions/v1/caption-prompts-save` only, after a fresh, bounded read of `settings_ef_clients` (an unreadable flag holds the save, an unlisted client pauses it with a message, never n8n). The n8n `caption-prompts-save` call is gone.
+- **Caption prompts (n8n exit PR 3, 2026-09-29):** the Calendar reads prompts from the `caption_prompts` table (plain REST read, `cache: 'no-store'`, query `select=client_slug,prompt&order=client_slug.asc`). When that read fails, a last-known-good copy kept in the browser is used, so Generate never sends an empty prompt (the n8n read behind it was removed 2026-12-30). The save goes to `functions/v1/caption-prompts-save` only, after a fresh, bounded read of `settings_ef_clients` (an unreadable flag holds the save, an unlisted client pauses it with a message, never n8n). The n8n `caption-prompts-save` call is gone.
 
 The three brief generators (the Keywords, Competitors and Synthesis briefs) are **no longer
 called by the app** (buttons, polling and the auto-run Synthesis card removed 2026-09-24).
@@ -170,7 +168,6 @@ Other:
 - `webhook/send-urgent-kasper-slack` — urgent ping DMing Kasper about a card parked at Kasper Approval, with a link to his review tab
 - `webhook/weekly-slack-top-reel` — weekly top-reel Slack post
 - `webhook/filming-plan-tabs` — filming-plans tab data (Kasper > Filming's default source and its fallback for any Doc the function below cannot answer)
-- `webhook/add-hook-to-library` — hook library capture
 
 ## Supabase Edge Functions (45 literal URLs + 4 composed onboarding URLs)
 

@@ -22,7 +22,7 @@ function assembled(root){
   const pair=await require('./client-phone/exact-replay').exactReplay(async()=>{attempt++;captures={};
   for(const build of ['before','after']){
    staff.resetScenario();const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
-   await staff.installBackend(ctx);await seedStaffGate(ctx);await ctx.addInitScript(t=>localStorage.setItem('syncview_theme',t),theme);
+   await staff.installBackend(ctx);await seedStaffGate(ctx,{analyticsClients:staff.ANALYTICS_CLIENTS});await ctx.addInitScript(t=>localStorage.setItem('syncview_theme',t),theme);
    await ctx.route(origin+'/',r=>r.fulfill({contentType:'text/html',body:builds[build]}));
    await ctx.route('**/functions/v1/production-comments{,?*}',r=>{
     const b=r.request().method()==='GET'?{action:new URL(r.request().url()).searchParams.get('action')}:JSON.parse(r.request().postData()||'{}');assert(['inbox','inbox_mark'].includes(b.action),'Parity may only read and mark the intercepted inbox');
