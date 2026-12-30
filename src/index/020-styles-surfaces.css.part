@@ -10575,6 +10575,14 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  .workload-view.wl-calm .wl-now-client-chip-count { color: var(--text-secondary); }
  .workload-view.wl-calm .workload-overview-status-clients:not(:has(.wl-now-client-chip:nth-child(2))) + .workload-overview-status-total { display: none; }
  .workload-view.wl-calm .workload-overview-status-total { background: transparent; color: var(--text-secondary); box-shadow: none; }
+/* Narrow windows and tablets keep one line per editor. The older rule under 901px stacked the three queues under each
+   name, with their words repeated on every empty row, while the column headings stayed above. */
+@media (min-width: 561px) and (max-width: 900px) {
+  html:not(.fph-on) .workload-view.wl-calm :is(.workload-overview-head, .workload-overview-row) { grid-template-columns: minmax(130px, 1.2fr) minmax(90px, 1fr) repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
+  html:not(.fph-on) .workload-view.wl-calm .workload-overview-capacity-head { display: block; }
+  html:not(.fph-on) .workload-view.wl-calm .workload-overview-status { grid-column: auto; display: flex; }
+  html:not(.fph-on) .workload-view.wl-calm .workload-overview-status::before { content: none; }
+}
  /* Calendar: only the day columns are shaded containers */
  /* The calendar: hairlines between the days and under the day names; today keeps a soft wash */
  .workload-view.wl-calm .workload-weekdays { gap: 0; margin-bottom: 0; border-bottom: 1px solid var(--wl-calm-hair); }
