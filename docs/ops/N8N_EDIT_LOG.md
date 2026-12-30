@@ -872,3 +872,11 @@ Changed: 1. "Monthly Schedule": nothing on 1 January 2027, one send on Monday 4 
 Why: the owner wants off Google Sheets, and an archived client was still on the Sheet's list.
 Tested: the same read step in a throwaway workflow with no email step (run 736626, since archived) returned the four active clients with the right greeting. No email was sent, so the first real send from the new list is still to be seen on 4 January.
 Undo: restore version `014baedf-0717-477a-9c2b-bf3a74e07ab9` (Sheet, held timer) in n8n and publish. After 4 January put the plain monthly timer back (`{"field":"months","triggerAtHour":8}`), or January 2028 also goes out on the 4th.
+
+## 2026-12-30, the monthly check-in email copies people in (owner's yes, 30 Dec 14:34 UTC)
+Workflow: Clients, Monthly Check-in (`alZ87zcRVKgcGVY7`)
+Version before: `ac2a0446-cea6-4e25-a98c-a5a615746f1d`      Version after: `6cca46f2-213d-4ee1-962a-040355adb0dd`
+Changed: "Monthly Check-in Email" takes its CC from `cc_list` in the view (empty when a client has none). Nothing else.
+Why: one client's team asked to be copied in. The same yes cut the list to one client; new clients stay off.
+Tested: the read step and the same To, CC and greeting expressions in a throwaway workflow with no email step (run 736650, since archived). No email was sent: the first real send is 4 January.
+Undo: restore version `ac2a0446-cea6-4e25-a98c-a5a615746f1d` and publish. The timer note in the entry above still holds.

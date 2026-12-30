@@ -14,4 +14,9 @@ ok(!/grant [^;]* to [^;]*(anon|authenticated|public)\b/.test(sql), 'no browser r
 for (const flag of ['wants_email', 'cc_on', 'slack_reminder_on']) ok(sql.includes(`${flag} boolean not null default false`), flag + ' starts off');
 ok(/where l\.wants_email and c\.active and c\.kind = 'client' and p\.archived_at is null/.test(sql), 'off, inactive, test and archived clients drop out');
 ok(!/insert into|@[a-z]/i.test(sql), 'no client and no address is written in the public repo');
+const cc = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261230160000_monthly_checkin_cc.sql'), 'utf8');
+ok(/case when l\.cc_on then array_to_string\(l\.cc_emails, ','\) else '' end as cc_list/.test(cc), 'CC addresses go out only while cc_on is on');
+ok(/where l\.wants_email and c\.active and c\.kind = 'client' and p\.archived_at is null/.test(cc) && /security_invoker = true/.test(cc), 'adding CC keeps the same clients out');
+ok(cc.includes('revoke all on public.monthly_checkin_send_v1 from public, anon, authenticated, service_role;') && !/grant [^;]* to [^;]*(anon|authenticated|public)\b/.test(cc), 'the view stays closed to browsers');
+ok(!/insert into|@[a-z]/i.test(cc), 'no CC address is written in the public repo');
 console.log(`monthly-checkin-list-migration: ${passed} checks passed`);
