@@ -2506,6 +2506,8 @@
         .trl-cap-view { position: relative; }
         .trl-cap-view .trl-cap-in:focus ~ .trl-cap-gen-slot .cal-cap-gen:not(.is-busy),
         .trl-cap-view .trl-cap-in:not(:placeholder-shown) ~ .trl-cap-gen-slot .cal-cap-gen:not(.is-busy) { opacity: 0; pointer-events: none; }
+        /* The hint quoting another version's caption is long: it stops above the Generate pill, never under it. */
+        html:not(.sv-staff-phone) .trl-cap-view:has(.cal-cap-gen) .trl-cap-in:placeholder-shown:not(:focus) { margin-bottom: 32px; }
         .trl-cap-gen-slot .cal-cap-err { position: absolute; left: 8px; right: 8px; bottom: 40px; }
         html.sv-staff-phone .trl-cap-gen-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
         html.sv-staff-phone .trl-cap-gen-slot .cal-cap-gen, html.sv-staff-phone .trl-cap-gen-slot .cal-cap-gen-x { position: static; opacity: 1 !important; pointer-events: auto !important; }
