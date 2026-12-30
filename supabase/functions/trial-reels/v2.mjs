@@ -52,7 +52,7 @@ function normPart(p) {
     kasper_skipped: p.kasper_skipped === true, client_needed: p.client_needed !== false,
     change: p.change && typeof p.change === "object" ? p.change : null,
     rev: Number.isInteger(p.rev) && p.rev >= 0 ? p.rev : 0, approved_value: p.approved_value == null ? null : String(p.approved_value),
-    held: p.held === true,
+    held: p.held === true, ...(p.client_asked === true ? { client_asked: true } : {}),
   };
 }
 const hasParts = (v) => !!(v && v.parts && typeof v.parts === "object" && !Array.isArray(v.parts));
@@ -470,6 +470,11 @@ export function readShapeV2(base, versions, { client, cardLetter, card, mainLink
     // not wait on the client yet but will (one of its own parts still needs the client's OK and is with the team).
     else out.updating = routed && counted(v) && !life && !waits.client
       && own.some((p) => { const r = partRecord(v, p); return r.client_needed && !r.client_ok_at; });
+    // Which of its own parts the client was asked about by hand, on a card that otherwise skips them; and which part this
+    // post does not have (its word is Approved for every rule, and the page shows N/A).
+    const byHand = own.filter((p) => partRecord(v, p).client_asked === true), of = inherits(v, "thumbnail", cardLetter) ? followed(vs, cardLetter) : v;
+    if (byHand.length) out.asked = byHand;
+    if (of && isUnused(of, "thumbnail")) out.unused = ["thumbnail"];
     return out;
   });
   const countedRows = vs.filter((v) => counted(v) && !lifecycleOf(v));
@@ -715,10 +720,28 @@ export function skipClientStep(versions, cardLetter) {
   return versions.map((v) => {
     if (!hasParts(v) || (cardLetter && v.letter === cardLetter)) return v;
     const parts = Object.assign({}, v.parts);
-    for (const p of PARTS) if (!parts[p] || parts[p].client_needed !== false) parts[p] = Object.assign({}, parts[p] || {}, { client_needed: false });
+    // The client was asked about this part by hand (statusPatchV2): they stay on its route.
+    for (const p of PARTS) if (!parts[p] || (parts[p].client_needed !== false && parts[p].client_asked !== true)) parts[p] = Object.assign({}, parts[p] || {}, { client_needed: false });
     return Object.assign({}, v, { parts });
   });
 }
+/* The card's thumbnail is marked N/A (Dec 2026): this post has none, so nobody is asked about it, on the card's version and on
+   every version that shows its thumbnail. The card's own column is the one place that says so, as on an ordinary card. A
+   thumbnail added later is a new thing to review, unless N/A was picked with that very one on the card. A version with a
+   thumbnail of its own keeps its own approval. Read-side only: `unused` is never stored (normPart leaves it out). */
+export function skipUnusedThumbnail(versions, card, cardLetter) {
+  if (!card || clean(card.graphic_status, 40) !== "N/A" || clean(card.video_status, 40) === "N/A") return versions;
+  const letter = cardLetter || "A", at = new Date(0).toISOString();
+  return versions.map((v) => {
+    if (!hasParts(v) || inherits(v, "thumbnail", letter)) return v;
+    const value = effectiveField(v, "thumbnail_url", { rules: "v2", card, cardLetter: letter, versions }) || "";
+    const r = normPart(v.parts.thumbnail), key = valueKey("thumbnail", value);
+    if (value && !(v.letter === letter && r.approved_value === key && ownPartWord(v, "thumbnail") === "Approved")) return v;
+    return Object.assign({}, v, { parts: Object.assign({}, v.parts, { thumbnail: Object.assign(r, { smm_ok_at: r.smm_ok_at || at, kasper_ok_at: r.kasper_ok_at || at,
+      client_ok_at: r.client_ok_at || at, alfred_wait: false, held: false, change: null, approved_value: key, unused: true }) }) });
+  });
+}
+const isUnused = (v, part) => hasParts(v) && !!v.parts[part] && v.parts[part].unused === true;
 /*
  * Trial only switched on or off: the versions the client is asked about change route, the card's own one, and every other one too while
  * clients review trials (`review`). On, a version that was only waiting on the client is approved now, and its row says so. Off,
@@ -730,7 +753,7 @@ export function feedPatchV2(versions, { cardLetter, trialOnly, locked, review })
   const asked = (v) => (review || v.letter === (cardLetter || "A")) && hasParts(v) && live(v) && !lifecycleOf(v);
   const partsOf = (v) => {
     const parts = explicitParts(v);
-    for (const p of PARTS) parts[p] = Object.assign({}, parts[p], { client_needed: trialOnly || parts[p].client_ok_at ? false : true });
+    for (const p of PARTS) parts[p] = Object.assign({}, parts[p], { client_needed: parts[p].client_ok_at ? false : !trialOnly || parts[p].client_asked === true });
     return parts;
   };
   // Each one's word is read with the others on their new route too: a version may show Version A's thumbnail or caption.
@@ -750,7 +773,8 @@ export function restartPart(parts, part) {
   const was = parts[part] || emptyPart();
   const clientNeeded = was.change ? was.change.needs_client !== false : was.client_needed !== false;
   // A part held at In Progress stays there (item 2): a new link or cut is not a person moving it on.
-  return Object.assign({}, parts, { [part]: Object.assign(emptyPart(), { rev: (was.rev || 0) + 1, client_needed: clientNeeded, held: was.held === true }) });
+  return Object.assign({}, parts, { [part]: Object.assign(emptyPart(), { rev: (was.rev || 0) + 1, client_needed: clientNeeded, held: was.held === true },
+    was.client_asked === true ? { client_asked: true } : {}) });
 }
 const withStatus = (v, versions, parts, opts, extra) => {
   const after = Object.assign({}, v, { parts });
@@ -842,8 +866,9 @@ export function newCutPatchV2(versions, letter, part, opts) {
  * reviewer still has on screen no longer matches); moved on, or back to Kasper by his own Undo, it is the same one.
  * `alfred`: the Alfred step is on for this client, and only then is Alfred Review a word here. `by`: who asks a change.
  */
-export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink, needsClient, alfred, by }, now) {
-  const words = ["In Progress", "For SMM Approval", ...(alfred ? [ALFRED] : []), "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved"];
+export function statusPatchV2(versions, { letter, status, part, card, cardLetter, mainLink, needsClient, alfred, by, trialOnly }, now) {
+  // N/A is for the card's thumbnail alone: the caller marks the card's column with it (skipUnusedThumbnail reads it there).
+  const words = [...(part === "thumbnail" && letter === (cardLetter || "A") ? ["N/A"] : []), "In Progress", "For SMM Approval", ...(alfred ? [ALFRED] : []), "Kasper Approval", "Client Approval", "Tweaks Needed", "Approved"];
   const word = clean(status, 40);
   if (!words.includes(word)) return { error: "status_invalid" };
   if (part != null && part !== "" && !PARTS.includes(part)) return { error: "part_invalid" };
@@ -853,10 +878,11 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
   if ([STATUS.winner, STATUS.lost].includes(v.status)) return { error: "version_on_trial" };
   if (!clean(v.frame_url, 2048) && [ALFRED, "Kasper Approval", "Client Approval", "Approved"].includes(word)) return { error: "version_has_no_link" };
   const own = PARTS.filter((p) => !inherits(v, p, cardLetter));
-  const which = part ? [part] : own;
+  // A word for the whole version says nothing about a part this post does not have.
+  const which = part ? [part] : own.filter((p) => !isUnused(v, p));
   if (which.some((p) => !own.includes(p))) return { error: "part_inherited" };
   const cur = currentValues(v, versions, { card, cardLetter, mainLink });
-  if (!passed(v) && which.every((p) => ownPartWord(v, p, cur[p]) === word)) return { patch: null };
+  if (!passed(v) && which.every((p) => (isUnused(v, p) ? "N/A" : ownPartWord(v, p, cur[p])) === word)) return { patch: null };
   const parts = explicitParts(v);
   for (const p of which) {
     const r = Object.assign({}, parts[p]);
@@ -869,10 +895,13 @@ export function statusPatchV2(versions, { letter, status, part, card, cardLetter
     if ((word === TWEAKS && !hadChange) || (wasOut && (word === "In Progress" || word === "For SMM Approval"))) r.rev += 1;
     if (word === "In Progress" || word === "For SMM Approval") stamps(false, false, false);
     else if (word === ALFRED || word === "Kasper Approval") Object.assign(stamps(true, false, false), { kasper_skipped: false });
-    else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true });
-    else if (word === "Approved") Object.assign(stamps(true, !r.kasper_skipped, true), { approved_value: valueKey(p, cur[p]) });
+    // On a card marked Trial only the client is skipped, unless somebody asks them by hand (Sidney, 30 Dec 2026): that is this
+    // press, and it stays with the part, so a fix they asked for comes back to them. Approved takes them off again.
+    else if (word === "Client Approval") Object.assign(stamps(true, !r.kasper_skipped, false), { client_needed: true }, trialOnly ? { client_asked: true } : {});
+    else if (word === "Approved" || word === "N/A") Object.assign(stamps(true, !r.kasper_skipped, true), { approved_value: valueKey(p, cur[p]) });
     else r.change = { by: by || "smm", note: null, at: now, needs_client: needsClient !== false };
-    if (word !== "Approved" && word !== "Tweaks Needed") r.approved_value = [ALFRED, "Kasper Approval", "Client Approval"].includes(word) ? valueKey(p, cur[p]) : null;
+    if (word === "Approved" || word === "N/A") delete r.client_asked;
+    else if (word !== "Tweaks Needed") r.approved_value = [ALFRED, "Kasper Approval", "Client Approval"].includes(word) ? valueKey(p, cur[p]) : null;
     parts[p] = r;
   }
   const extra = passed(v) ? { client_pass_at: null } : {};

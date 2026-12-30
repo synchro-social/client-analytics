@@ -736,6 +736,36 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
     eq(V.feedPatchV2([v('A', { parts: null }), B], { cardLetter: 'A', trialOnly: true }), [], 'trial only: a version with no parts of its own is left alone');
   }
 
+  // ---- The client asked by hand on a Trial only card, and a post with no thumbnail (Sidney, 30 Dec 2026) ----
+  {
+    const at = (o) => allParts(Object.assign({ smm_ok_at: T0, kasper_ok_at: T0 }, o));
+    const two = V.skipClientStep([v('A', { parts: at() }), v('B', Object.assign({}, ownFields, { parts: at() }))], '');
+    const set = (vs, o) => V.statusPatchV2(vs, Object.assign({ letter: 'A', cardLetter: 'A', needsClient: true, trialOnly: true }, o), NOW);
+    const put = (vs, r) => vs.map((x) => { const p = (r.patches || [Object.assign({ letter: r.letter || 'A' }, r)]).find((c) => c.letter === x.letter); return p && p.patch ? Object.assign({}, x, p.patch) : x; });
+    const words = (vs) => vs.map((x) => V.PARTS.map((p) => V.ownPartWord(x, p)).join(', '));
+    const one = V.skipClientStep(put(two, set(two, { part: 'video', status: 'Client Approval' })), '');
+    eq(words(one), ['Client Approval, Approved, Approved', 'Approved, Approved, Approved'], 'asked by hand: only the part that was picked waits on the client, also after the card\'s own Trial only rule is applied');
+    const shape = (vs, client) => V.readShapeV2({ versions: vs.map((x) => ({ id: x.id, letter: x.letter, status: x.status })) }, vs, { client, cardLetter: 'A', card: {}, mainLink: '' }).versions;
+    eq([shape(one, true)[0].asked, shape(one, true)[0].waits.client, shape(one, true)[1].asked, shape(one, true)[1].ready], [['video'], true, undefined, false], 'asked by hand: the client\'s page is told which version and part');
+    const cut = Object.assign({}, one[0], { parts: V.restartPart(one[0].parts, 'video') });
+    eq([V.skipClientStep([cut], '')[0].parts.video.client_needed, V.skipClientStep([cut], '')[0].parts.caption.client_needed], [true, false], 'asked by hand: after a fix the client is asked again, about that part only');
+    const back = V.feedPatchV2(one, { cardLetter: 'A', trialOnly: true });
+    eq(V.ownPartWord(back[0] ? Object.assign({}, one[0], back[0].patch) : one[0], 'video'), 'Client Approval', 'asked by hand: marking the card Trial only again does not withdraw the question');
+    const ok = V.skipClientStep(put(one, set(one, { part: 'video', status: 'Approved' })), '');
+    eq([words(ok)[0], shape(ok, true)[0].asked], ['Approved, Approved, Approved', undefined], 'asked by hand: Approved ends it');
+    const feed = V.statusPatchV2([v('A', { parts: at() })], { letter: 'A', cardLetter: 'A', part: 'video', status: 'Client Approval', needsClient: true }, NOW);
+    eq(!JSON.stringify(feed).includes('client_asked'), true, 'asked by hand: a card that asks the client anyway needs no mark');
+
+    const card = { graphic_status: 'N/A', video_status: 'For SMM Approval', thumbnail_url: null };
+    const raw = [v('A', { parts: allParts() }), v('B', { caption: 'B', parts: allParts() }), v('C', { thumbnail_url: 'https://e/c.jpg', caption: 'C', parts: allParts() })];
+    const none = V.skipUnusedThumbnail(raw, card, 'A');
+    eq(words([none[0], none[2]]), ['For SMM Approval, Approved, For SMM Approval', 'For SMM Approval, For SMM Approval, For SMM Approval'], 'N/A: nobody is asked about a thumbnail the post does not have; a version\'s own one keeps its approval');
+    eq(shape(none, false).map((x) => [x.unused, x.part_words.thumbnail]), [[['thumbnail'], 'Approved'], [['thumbnail'], 'Approved'], [undefined, 'For SMM Approval']], 'N/A: said on every version that shows the card\'s thumbnail');
+    eq(V.skipUnusedThumbnail(raw, Object.assign({}, card, { graphic_status: 'In Progress' }), 'A') === raw, true, 'N/A: only when the card says so');
+    eq(words([V.skipUnusedThumbnail(raw, Object.assign({}, card, { thumbnail_url: 'https://e/new.jpg' }), 'A')[0]]), ['For SMM Approval, For SMM Approval, For SMM Approval'], 'N/A: a thumbnail added later is a new thing to review');
+    eq(!JSON.stringify(V.statusPatchV2(none, { letter: 'A', cardLetter: 'A', part: 'video', status: 'Approved', card }, NOW)).includes('unused'), true, 'N/A: the mark is never stored');
+  }
+
   // ---- Alfred Review on trials: SMM, then Alfred, then Kasper, for each version (Sidney, 21 Dec 2026) ----
   {
     const cardX = { thumbnail_url: 'https://e.example/card.jpg', caption: 'Card words', cta: '' };

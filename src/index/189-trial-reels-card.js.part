@@ -636,6 +636,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return e && e.read ? _trlKindOfShape(shape) : kept;
     }
     const svTrialOffCalendar = post => svTrialKind(post) === 'only';
+    // Does this card never ask the client? A Trial only card does not, unless the team asked them by hand about a part of it
+    // (`asked`, which the function says of each version).
+    function svTrialSkipsClient(post) {
+        if (!svTrialOffCalendar(post)) return false;
+        const slug = _trlSlug(post.client || calState.client), shape = _isClientLink ? (_trlTagEntry(slug) || { cards: {} }).cards[post.id] : _trlShape(post);
+        return !((shape && shape.versions) || []).some(v => v.status !== 'dropped' && (v.asked || []).length);
+    }
     // A trial that is out. The card itself reads Scheduled until a winner is picked, but nothing is left to post, so the
     // small cards, the client's Sheet and the Trials tab say "On trial".
     function svTrialOut(post) {
@@ -1295,7 +1302,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const out = {};
         for (const v of (shape && shape.versions) || []) {
             if (v.status === 'dropped') continue;
-            if (v.part_words || v.parts) for (const part of Object.keys(TRL_PART_NAME)) out[v.letter + '|' + part] = _trlPartWord(v, part);
+            if (v.part_words || v.parts) for (const part of Object.keys(TRL_PART_NAME)) out[v.letter + '|' + part] = _trlMenuWord(v, part);
             else out[v.letter + '|'] = String(v.card_status || '');
         }
         return out;
@@ -1317,8 +1324,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const [letter, part] = key.split('|'), v = _trlFind(s, letter);
             if (!v) continue;
             if (!part) { v.card_status = now[key]; continue; }
-            v.part_words = Object.assign({}, v.part_words || v.parts || {}, { [part]: now[key] });
-            if (v.status !== 'on trial') v.parts = Object.assign({}, v.parts || {}, { [part]: now[key] });
+            _trlSetWord(v, part, now[key]);
         }
         return s;
     }
@@ -2081,11 +2087,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const w = (v.part_words && v.part_words[part]) || (v.parts && v.parts[part]) || '';
         return w || 'In Progress';
     }
+    // A thumbnail this post does not have (the card's own is N/A) counts as approved in every rule; people read N/A.
+    const _trlMenuWord = (v, part) => (v.unused || []).includes(part) ? 'N/A' : _trlPartWord(v, part);
+    function _trlSetWord(v, part, word) {
+        v.unused = (v.unused || []).filter(p => p !== part).concat(word === 'N/A' ? [part] : []);
+        const real = word === 'N/A' ? 'Approved' : word;
+        v.part_words = Object.assign({}, v.part_words || v.parts || {}, { [part]: real });
+        if (v.status !== 'on trial') v.parts = Object.assign({}, v.parts || {}, { [part]: real });
+    }
     /* A part as its bar shows it: its own word, except that an approved part of a version on trial reads Trial (Juan, 25
        Nov: "Approved" looked like a post that had not started), of a Posted card Posted, and of a scheduled trial
        Scheduled, as a normal card's bars do. Nothing is stored; the bar's menu still sets the real status. */
     function _trlPartShown(post, shape, v, part) {
-        const word = _trlPartWord(v, part);
+        const word = _trlMenuWord(v, part);
         if (word !== 'Approved') return word;
         return v.status === 'on trial' ? 'Trial' : _trlPartPosted(post, v, word) ? 'Posted'
             : shape.scheduled_at && !shape.trial_closed && !['dropped', 'lost', 'winner'].includes(v.status) ? 'Scheduled' : word;
@@ -2093,7 +2107,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _trlShownSlug = shown => shown === 'Trial' ? 'on-trial' : _calStatusSlug(shown);
     // The line under a version's letter: the colour of the bar that needs somebody first, so a letter says what its bars would.
     function _trlLineColour(post, shape, v) {
-        const words = TRL_PARTS.map(([part]) => _trlPartShown(post, shape, v, part));
+        const words = TRL_PARTS.map(([part]) => _trlPartShown(post, shape, v, part)).filter(w => w !== 'N/A');
         const slug = v.client_pass_at || v.status === 'no clear winner' ? 'n-a'
             : _trlShownSlug(words.includes('Tweaks Needed') ? 'Tweaks Needed' : CAL_STATUSES.find(s => words.includes(s)) || 'Trial');
         // Alfred's own colour is near black: a thin line of it would not show on the dark theme.
@@ -2114,8 +2128,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // A part's new word, drawn at once: on its version, and on every version that follows it.
     function _trlPutWord(s, x, part, word) {
         for (const v of (s.versions || []).filter(y => y === x || (part !== 'video' && x.letter === _trlFollowed(s) && y.status !== 'dropped' && _trlInherits(s, y, part)))) {
-            v.part_words = Object.assign({}, v.part_words || v.parts || {}, { [part]: word });
-            if (v.status !== 'on trial') v.parts = Object.assign({}, v.parts || {}, { [part]: word });
+            _trlSetWord(v, part, word);
         }
     }
     const _trlDateWords = iso => { try { return _calFmtDateShort(String(iso || '').slice(0, 10)) || ''; } catch (e) { return String(iso || '').slice(0, 10); } };
@@ -2382,7 +2395,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     if (c) c.trial_only = !!trialOnly;
                     if (e) _trlKindsNote(_trlSlug(post.client || calState.client), e.cards);
                     svTrialsTabSync();
-                    showToast(trialOnly ? 'Marked trial only. It is now in the Trials tab.' : 'Marked as going to the feed. It is back on the calendar.');
+                    showToast(trialOnly ? 'Marked trial only. It is now in the Trials tab, and skips the client unless you pick ' + _calStatusLabel('Client Approval') + '.' : 'Marked as going to the feed. It is back on the calendar.');
                     _trlRepaintField(pid);
                 }
                 return r;
@@ -2430,7 +2443,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const can = !borrowed && !v._saving && _trlStatusPickOn(post, Object.assign({}, v, { card_status: word })) && !['dropped', 'lost', 'winner'].includes(v.status);
         return '<div class="cal-fld-substatus-wrap trl-part' + (beside ? ' has-urgent' : '') + '" data-part="' + part + '"><button type="button" class="cal-fld-substatus-trigger cal-fld-status-' + _trlShownSlug(shown) + '"'
             + (can ? ' aria-haspopup="menu" aria-expanded="false" onclick="svTrialPartMenu(event,\'' + _calEscAttr(post.id) + '\',\'' + _calEscAttr(v.letter) + '\',\'' + part + '\',this)"' : ' disabled')
-            + (borrowed ? ' data-tip="' + _calEscAttr('Using Version ' + of + '\'s ' + TRL_PART_NAME[part] + ': it follows Version ' + of + '\'s approval.') + '"' : '')
+            + (borrowed ? ' data-tip="' + _calEscAttr(shown === 'N/A' ? 'No ' + TRL_PART_NAME[part] + ' on this post. To use one, change it on Version ' + of + '.' : 'Using Version ' + of + '\'s ' + TRL_PART_NAME[part] + ': it follows Version ' + of + '\'s approval.') + '"' : '')
             + ' aria-label="' + _calEscAttr('Version ' + v.letter + ' ' + label + ': ' + shown + (borrowed ? ', using Version ' + of + '\'s' : '')) + '">'
             + '<span class="cal-fld-substatus-dot" style="background:' + dot + '"></span><span class="cal-fld-substatus-comp">' + label + (named ? ' ' + _calEsc(v.letter) : '') + '</span>'
             + '<span class="cal-fld-substatus-label">' + _calEsc(shown === 'Client Approval' ? _calStatusLabel(shown) : shown) + '</span></button>' + beside + '</div>';
@@ -2623,13 +2636,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shape = post && _trlShape(post);
         const v = shape && _trlFind(shape, letter);
         if (!v || !btn || !TRL_PART_NAME[part]) return;
-        const cur = _trlPartWord(v, part);
+        const cur = _trlMenuWord(v, part);
         const noLink = !v.frame_url;
         const p = _calEscAttr(pid), l = _calEscAttr(letter);
         const menu = document.createElement('div');
         menu.className = 'cal-fld-status-menu';
         menu.setAttribute('role', 'menu');
-        menu.innerHTML = _calStatusMenuTitleHtml('Version ' + letter + ' ' + TRL_PART_NAME[part]) + _trlStatusWords(shape).map(s => {
+        menu.innerHTML = _calStatusMenuTitleHtml('Version ' + letter + ' ' + TRL_PART_NAME[part]) + _trlStatusWords(shape, part, letter).map(s => {
             const blocked = noLink && TRL_STATUS_REVIEW.includes(s);
             const word = _calEscAttr(s);
             return '<button type="button" role="menuitem" class="cal-fld-status-item cal-fld-status-' + _calStatusSlug(s) + (s === cur ? ' active' : '') + '"'
@@ -2737,7 +2750,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             // As the function does it: each version's own parts, never a review word on a version without a link.
             for (const x of ((s && s.versions) || []).filter(live)) {
                 if (!x.frame_url && TRL_STATUS_REVIEW.includes(status) && status !== 'For SMM Approval') continue;
-                for (const part of Object.keys(TRL_PART_NAME)) if (!_trlInherits(s, x, part)) _trlPutWord(s, x, part, part === 'video' && !x.frame_url ? 'In Progress' : status);
+                for (const part of Object.keys(TRL_PART_NAME)) if (!_trlInherits(s, x, part) && _trlMenuWord(x, part) !== 'N/A') _trlPutWord(s, x, part, part === 'video' && !x.frame_url ? 'In Progress' : status);
             }
             return s;
         }, 'status-all', { action: 'version_status_set', all: true, status }, 'All versions');
@@ -2755,11 +2768,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const post = _trlPost(pid);
         const shape = post && _trlShape(post);
         const v = shape && _trlFind(shape, letter);
-        if (!v || !_trlStatusWords(shape).includes(status) || !TRL_PART_NAME[part]) return;
+        if (!v || !_trlStatusWords(shape, part, letter).includes(status) || !TRL_PART_NAME[part]) return;
         // Polish (Sidney, 17 Nov, item 2): In Progress is a place of its own, as on a card (it used to read For SMM
         // Approval as soon as the version had a link). Only a video with no link cannot leave In Progress.
         const want = status === 'For SMM Approval' && part === 'video' && !v.frame_url ? 'In Progress' : status;
-        if (want === _trlPartWord(v, part)) return;
+        if (want === _trlMenuWord(v, part)) return;
         if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialPartPick(pid, letter, part, status), _trlStatusWords(shape).includes('Alfred Review') && (() => svTrialPartPick(pid, letter, part, 'Alfred Review'))); return; }
         /* Step 8 (16.2): sending a part back on a Scheduled card asks whether the client must approve the fix again (off:
            the team's fix ends at Approved; on: the client sees Approve on that version only, once the team approved it). */
@@ -3498,9 +3511,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the word in the review's own columns and logs it as trial_status; the card's status is never written here. */
     const TRL_STATUS_WORDS = CAL_STATUSES.slice(0, CAL_STATUSES.indexOf('Approved') + 1).filter(s => s !== 'N/A' && s !== 'Rocio Approval' && s !== 'Video Review');
     // Alfred looks at trial versions once the function says so on the card (its own switch); until then his step is not offered.
-    // A Trial only card never goes to the client, so their step is not offered on it.
-    const _trlStatusWords = shape => TRL_STATUS_WORDS.filter(s => s === 'Alfred Review' ? !!shape && shape.alfred === true && shape.rules === 'v2'
-        : s !== 'Client Approval' || !shape || shape.rules !== 'v2' || shape.trial_only !== true);
+    // A Trial only card skips the client by itself; picking their approval here asks them after all (Sidney, 30 Dec 2026).
+    // N/A is for the thumbnail of the card's own version: every version without a thumbnail of its own follows it.
+    const _trlStatusWords = (shape, part, letter) => (part === 'thumbnail' && shape && shape.rules === 'v2' && letter === (shape.card_letter || 'A') ? ['N/A'] : [])
+        .concat(TRL_STATUS_WORDS.filter(s => s !== 'Alfred Review' || (!!shape && shape.alfred === true && shape.rules === 'v2')));
     const TRL_STATUS_REVIEW = ['For SMM Approval', 'Alfred Review', 'Kasper Approval', 'Client Approval', 'Approved'];
     function _trlStatusPickOn(post, v) {
         return !!v && !!v.card_status && !v._saving && _trlStaffOn(post) && svTrialVersionsV2On(post.client || calState.client)
@@ -4724,9 +4738,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTrialVersionsPick
     });
 export {
-  TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialOut, svTrialEnded, svTrialDay, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
+  TRL_HOVER, svTrialClientDraw, svTrialClientList, svTrialKind, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialEnded, svTrialDay, svTrialsTabPosts, svTrialsTabShown, svTrialsTabSync,
   TRL_WHOLE, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialNoteName, svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow,
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
-  svTrialAlfredOn, svTrialPostWord, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
+  svTrialAlfredOn, svTrialPostWord, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, _trlMenuWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialTabReset, svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesCopy, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
   svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave, svTrialClientReview, _trlShape, TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlPartShown, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, _trlTextWrite, svTrialNotesPick, svTrialPartPick, _trlAddNext, _trlCardState, _trlDraft, _trlEditing, _trlFieldEdit, _trlLinkLocked, _trlNextLetter, _trlPickable, _trlVersionsItems, svTrialFieldSave, svTrialLinkSave, svTrialPick, svTrialPickV2, svTrialStripAct, svTrialVersionsPick, _trlFresh, _trlTextKey };

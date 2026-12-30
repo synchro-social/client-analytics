@@ -46,6 +46,7 @@ for (const fn of ['svTrialPartPick', 'svTrialSetAllPick']) {
   const press = new Function('$', 'with ($) { ' + trialSrc + '\n' + (fn === 'svTrialSetAllPick' ? 'async ' : '') + extractFunction(INDEX, fn) + '\nreturn ' + fn + '; }')({
     _calCloseStatusMenu() {}, _trlPost: () => post, _trlShape: () => shape, _trlFind: (s, l) => s.versions.find(v => v.letter === l),
     _trlStatusWords: () => ['Kasper Approval'], TRL_STATUS_WORDS: ['Kasper Approval'], TRL_STATUS_REVIEW: [], TRL_PART_NAME: { video: 'video' }, _trlPartWord: () => 'For SMM Approval',
+    _trlMenuWord: () => 'For SMM Approval', _trlSetWord: () => 'For SMM Approval',
     _trlScheduledV2: () => false, _calSaveLine() {}, _trlStatusRuns: {}, _calSaveInFlight: {}, _trlW: () => 'Version ', showToast() {}, _calRenderBody() {},
     _syncviewStaffIdentityForHeaders: () => ({ role: 'smm' }), _calAlfredSkipAllowed: p => !!p.allowed,
     _calOfferKasperAnyway: (p, retry) => { seen.asked++; seen.retry = () => { p.allowed = true; retry(); }; },

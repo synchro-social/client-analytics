@@ -4,7 +4,7 @@ import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } 
 import { CAL_NOT_FOR_SAMPLES, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOfferKasperAnyway, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSampleAsk, _calSmmSkipsAlfred, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList, svCalSamplesOn } from './188-review-stage-switch.js';
-import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
+import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlMenuWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName, svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -96,10 +96,10 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (_trlInherits(shape, v, part)) return svpSay(`Version ${letter} uses the ${part} of version ${_trlFollowed(shape)}`);
         if (['lost', 'winner'].includes(v.status) || !_trlStatusPickOn(p, v)) return svpSay('This status can\'t change now');
         // What it became: a version the client need not see goes from their approval to Approved at once.
-        const is = s => { const x = _trlFind(_trlShape(svpPost(pid) || p), letter); return x ? _trlPartWord(x, part) : s; };
-        const cur = _trlPartWord(v, part), t = part[0].toUpperCase() + part.slice(1) + ' ' + letter;
+        const is = s => { const x = _trlFind(_trlShape(svpPost(pid) || p), letter); return x ? _trlMenuWord(x, part) : s; };
+        const cur = _trlMenuWord(v, part), t = part[0].toUpperCase() + part.slice(1) + ' ' + letter;
         _svpPickStatus({ icon: part === 'thumbnail' ? 'graphic' : part, title: t, word: part, post: p, cur, loud: part !== 'caption',
-            list: _trlStatusWords(shape).map(s => ({ s, why: !v.frame_url && TRL_STATUS_REVIEW.includes(s) ? TRL_ERRORS.version_has_no_link : '' })),
+            list: _trlStatusWords(shape, part, letter).map(s => ({ s, why: !v.frame_url && TRL_STATUS_REVIEW.includes(s) ? TRL_ERRORS.version_has_no_link : '' })),
             pick: s => _svpPartPick(pid, letter, part, s, () => svpSay(`${t}: ${_calStatusLabel(is(s))}`, 'Undo', () => _svpPartPick(pid, letter, part, cur, () => svpSay('Back to ' + _calStatusLabel(is(cur)))))) });
     }
     function _svpPartPick(pid, letter, part, s, then) {
