@@ -1271,6 +1271,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const def = SV_STAFF_PAGES[page];
         const el = document.getElementById('kasperContent');
         if (!def || !el) return;
+        // The page's own look (320's tabs set the same mark): without it /client-credentials drew half styled.
+        el.setAttribute('data-kasper-page', page === 'staff-onboarding' ? 'onboarding' : page);
         if (_syncviewStaffCan(def.capability)) { def.render(); return; }
         const pending = typeof _kasperStaffCheckPending === 'function' && _kasperStaffCheckPending();
         el.innerHTML = pending ? _svLoadingSkeletonHtml('kasper', { label: 'Checking your sign-in' }) : '<div class="kasper-empty">This page needs an SMM or Admin sign-in.</div>';

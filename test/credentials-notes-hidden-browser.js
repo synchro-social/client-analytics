@@ -102,6 +102,13 @@ function ok(value, message) { if (value) console.log('  ok  ' + message); else {
     await page.click('#ccEditSave');
     await page.waitForTimeout(150);
     ok(calls.length === before + 1 && await page.isVisible('#ccEditSave'), '4: and does not save without one');
+    // The page at /client-credentials has its own look, as in Kasper's tab: title and buttons centred, buttons in one row.
+    await page.evaluate(() => { document.querySelectorAll('.cal-import-overlay').forEach(el => el.remove()); navTo('client-credentials'); });
+    await page.waitForSelector('#kasperContent .cc-topbar .cc-btn.primary');
+    const tops = await page.$$eval('#kasperContent .cc-topbar .cc-actions > *', els => els.map(el => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)));
+    ok(tops.length >= 3 && Math.max(...tops) - Math.min(...tops) < 3, '5: search and buttons sit in one row (' + tops + ')');
+    const off = await page.$eval('#kasperContent .cc-topbar .cc-actions', box => { const k = [...box.children].map(el => el.getBoundingClientRect()), b = box.getBoundingClientRect(); return Math.abs((Math.min(...k.map(r => r.left)) - b.left) - (b.right - Math.max(...k.map(r => r.right)))); });
+    ok(off < 3, '5: and they are centred (' + Math.round(off) + ')');
     ok(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } catch (e) { ok(false, 'stopped: ' + String(e.message || e).slice(0, 400)); }
   finally { await browser.close(); server.close(); }
