@@ -81,6 +81,34 @@ function deps(over = {}) {
   };
   assert.ok((await m.slackRead(bots, { client: 'alpha', what: 'waiting' })).includes('please fix the ending'));
 
+  // Logins never leave: an invented kickoff is hidden whole, and values after login words are blanked.
+  const safe = await import(path.join(dir, 'slacksafe.mjs'));
+  const kickoff = '*New client — Fixture Person*\n\n*Account access*\n*Instagram* — fixture_ig / fixture-pass-1\n\n*TikTok* — fixture_tt / fixture-pass-2';
+  for (const text of [kickoff, '*Instagram* — fixture_ig / fixture-pass-1', 'fixture@example.invalid / Zz9fixture!', 'fixture@example.invalid\nZz9fixture!', 'Username: fixture_ig\nPassword: Zz9fixture!', 'here you go\n*Onboarding form — Fixture*']) {
+    assert.deepStrictEqual(safe.safeText({ text }), { text: safe.HIDDEN_ALL, files: [], hidden: true }, text);
+  }
+  assert.ok(safe.safeText({ text: 'see below', blocks: [{ text: { text: kickoff } }] }).hidden, 'blocks count');
+  assert.ok(safe.safeText({ text: 'file', files: [{ name: 'notes', preview: kickoff }] }).hidden, 'file text counts');
+  for (const text of ['the *password* is `Zz9fixture!`', 'Password:\n```\nZz9fixture!\n```', 'contraseña\nZz9fixture', '2FA: 123456', 'backup codes\n1111 2222\n3333 4444', 'login fixture_ig Zz9fixture', 'passcode 4821', 'Zz9fixture!']) {
+    const out = safe.safeText({ text }).text;
+    assert.ok(!/Zz9fixture|123456|2222|4444|fixture_ig|4821/.test(out) && out.includes('[hidden]'), text + ' -> ' + out);
+  }
+  assert.strictEqual(safe.safeText({ text: 'can we change the hook? see https://example.invalid/a1' }).text, 'can we change the hook? see https://example.invalid/a1');
+  const secret = deps();
+  const inner = secret.slack;
+  secret.slack = async (method, p) => (method === 'conversations.history' && p.channel === 'CALPHACLIENT'
+    ? { ok: true, messages: [{ ts: ts(9), user: 'UTEAM', text: kickoff }, { ts: ts(8), user: 'UCLIENT', text: 'new password: Zz9fixture!' }] }
+    : inner(method, p));
+  out = await m.slackRead(secret, { client: 'alpha' });
+  assert.ok(out.includes(safe.HIDDEN_ALL) && !/fixture-pass|fixture_ig|Zz9fixture/.test(out), out);
+  for (const word of ['Zz9fixture', 'fixture-pass', 'instagram']) {
+    out = await m.slackRead(secret, { client: 'alpha', word });
+    assert.ok(out.includes('client channel: nothing'), word + ' -> ' + out);
+  }
+  out = await m.slackRead(secret, { client: 'alpha', word: 'password' });
+  assert.ok(out.includes('new password [hidden]') || out.includes('new password'), out);
+  assert.ok(!out.includes('Zz9fixture'));
+
   // Search.
   out = await m.slackRead(deps(), { client: 'alpha', word: 'raws' });
   assert.ok(out.includes('raws are up') && !out.includes('change the hook'));

@@ -14,6 +14,8 @@
 //       slack(method, params) -> Slack's JSON answer, or { ok: false, error }
 //       now() -> ms (optional)
 
+import { safeText } from "./slacksafe.mjs";
+
 export const READ_METHODS = new Set(["auth.test", "conversations.info", "conversations.history", "conversations.replies", "users.info"]);
 export const MAX_CLIENTS = 10;
 export const MAX_DAYS = 90;
@@ -133,13 +135,14 @@ async function replies(deps, channel, ts) {
 
 async function line(who, channel, m, indent = "") {
   const p = isBotPost(m) ? { name: clean(m.username || (m.bot_profile && m.bot_profile.name)) || "a bot", side: "bot" } : await who(m.user);
-  let text = clean(m.text);
+  const safe = safeText(m);
+  let text = clean(safe.text);
   for (const id of new Set([...text.matchAll(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g)].map((x) => x[1]).slice(0, 8))) {
     const n = (await who(id)).name;
     text = text.replace(new RegExp(`<@${id}(\\|[^>]*)?>`, "g"), "@" + n);
   }
   if (text.length > TEXT_MAX) text = text.slice(0, TEXT_MAX) + "...";
-  const files = (m.files || []).map((f) => clean(f.name || f.title)).filter(Boolean).slice(0, 5);
+  const files = safe.files.slice(0, 5);
   const extra = (files.length ? ` [files: ${files.join(", ")}]` : "") + (m.reply_count ? ` [${m.reply_count} replies]` : "");
   return `${indent}> ${whenOf(m.ts)} · ${p.name} (${p.side}): ${text.replace(/\s*\n\s*/g, " / ")}${extra}\n${indent}  ${linkOf(channel, m)}`;
 }
@@ -186,7 +189,11 @@ async function readChannel(deps, who, channel, a, since) {
   if (h.error) return h;
   if (a.what !== "search") return h;
   const word = norm(a.word);
-  const hit = (m) => norm(m.text).includes(word) || (m.files || []).some((f) => norm(f.name || f.title).includes(word));
+  // Searched as it would be shown, so a word found only in a hidden part finds nothing.
+  const hit = (m) => {
+    const safe = safeText(m);
+    return !safe.hidden && [safe.text, ...safe.files].some((t) => norm(t.replace(/\[hidden\]/g, " ")).includes(word));
+  };
   const found = h.messages.filter(hit);
   let cut = h.cut;
   let threads = 0;
