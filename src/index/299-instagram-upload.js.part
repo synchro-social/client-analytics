@@ -2570,10 +2570,15 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         tags: { max: 20, id: 'igTags', label: 'Tag people', hint: 'Up to 20 usernames. Public accounts only.' },
     };
     const IG_NAME_RE = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
+    // Instagram's own page addresses, so nobody's username: a pasted post link must never tag "@reel" (people.mjs has the same list).
+    const IG_NOT_A_PERSON = ['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 'direct', 'accounts'];
     const _igPeopleKnown = new Map();        // names looked up on this page: 'ok', 'missing', 'private'
     // "@one, two https://www.instagram.com/three/" is one, two and three.
     function _igNames(text) {
-        const names = String(text || '').split(/[\s,;]+/).map(w => w.replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, '').replace(/[/?].*$/, '').replace(/^@+/, '').toLowerCase());
+        const names = String(text || '').split(/[\s,;]+/).map(w => {
+            const link = /^(?:https?:\/\/)?(?:(?:www|m)\.)?instagram\.com\/([^/?#]*)/i.exec(w);
+            return (link ? link[1] : w).replace(/^@+/, '').toLowerCase();       // any other link stays whole, and is refused as a name
+        });
         return [...new Set(names.filter(Boolean))];
     }
     // The card shows on the Instagram side; a trial reel takes none.
@@ -2583,6 +2588,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         return { collabs: on ? _igNames(igState.collabs) : [], tags: on ? _igNames(igState.tags) : [] };
     }
     function _igPeopleWrong(kind, names) {
+        if (names.some(n => IG_NOT_A_PERSON.includes(n))) return 'That is a link to a post, not a person. Type the username instead.';
         const bad = names.find(n => !IG_NAME_RE.test(n));
         if (bad) return '"' + bad.slice(0, 60) + '" is not an Instagram username.';
         if (names.length > IG_PEOPLE[kind].max) return 'Instagram takes at most ' + IG_PEOPLE[kind].max + (kind === 'tags' ? ' tagged people.' : ' collabs.');
