@@ -35,6 +35,19 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
       await t.ctx.close();
     }
+    // On a short computer window the Review video keeps a watchable size and Approve stays on the first screen.
+    for (const [width, height] of [[1366, 650], [960, 600]]) {
+      const t = await openClient(browser, origin, { flags: 'on', width, height });
+      await waitNew(t);
+      await sleep(600);
+      const at = await t.page.evaluate(() => {
+        const root = document.getElementById('svReviewStage').shadowRoot;
+        return { video: root.querySelector('.view').getBoundingClientRect().height, approve: root.querySelector('[data-ok="video"]').getBoundingClientRect().bottom, height: window.innerHeight };
+      });
+      expect(at.video >= 250, width + 'x' + height + ': the video is at least 250 px tall ' + JSON.stringify(at));
+      expect(at.approve <= at.height + 20, width + 'x' + height + ': Approve is on the first screen');
+      await t.ctx.close();
+    }
   } finally {
     await browser.close();
     server.close();

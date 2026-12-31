@@ -1093,6 +1093,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        covers the client's message box buttons at the bottom right (session Curtain Eight). */
     + `
 @media (min-width:861px){.app:not(.bar){height:calc(100vh - var(--rs-top,0px) - var(--rs-bar,0px) - var(--rs-toast,0px));height:calc(100dvh - var(--rs-top,0px) - var(--rs-bar,0px) - var(--rs-toast,0px))}}
+/* A client on a short computer window (a small laptop, or a zoomed page): the video keeps a watchable size and the page
+   scrolls a little to Finish reviewing, instead of the video shrinking to a sliver. */
+@media (min-width:861px) and (max-height:700px) and (pointer:fine){.rs.client .app:not(.bar){height:720px}}
 @media (max-width:860px){.app:not(.bar){padding-bottom:calc(14px + var(--rs-bar,0px) * 2.2 + var(--rs-toast,0px))}}
 /* Phone controls keep their hit area in both orientations. The player uses the available width, with the video
    contained inside it, so a portrait clip never shrinks its controls to a narrow sliver in landscape. */
