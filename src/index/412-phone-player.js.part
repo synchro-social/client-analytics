@@ -8,7 +8,8 @@ import { svpIcon, svpSay } from './410-phone-base.js';
          const v = svpPlayer({ host, scrub, face, on, off });
          v.toggle(post)   play or pause (fetched only now)      v.stop()   always when the screen closes
          v.rest(post)     its first picture, at rest: for a post without a cover, where there would be an empty box
-       face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves, off() when it is over. */
+       face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves (on(true): only drawn, at rest, which is
+       not watching it), off() when it is over. */
     const svpClock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
     const SVP_LATE = 12e3;
     const SVP_SCRUB = '<div class="svp-scrub" hidden><span>0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Place in the video"><span>0:00</span></div>';
@@ -91,7 +92,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         const rests = () => !!post && !want && !live && !at && !!vid();       // an iPhone draws nothing of a film at rest until it is asked for a moment of it
         const listen = { progress: hope, loadedmetadata: () => { hope(); show(); if (rests()) vid().currentTime = .01; }, playing: moving,
             // The smaller file came instead of a refused one, and lies at rest.
-            loadeddata: () => { if (want && vid()?.paused) svFrameTogglePlay(); }, waiting: () => { if (want) { stuck = vid()?.currentTime || 0; look('wait'); hope(); } }, pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: () => { show(); if (rests()) on?.(); },
+            loadeddata: () => { if (want && vid()?.paused) svFrameTogglePlay(); }, waiting: () => { if (want) { stuck = vid()?.currentTime || 0; look('wait'); hope(); } }, pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: () => { show(); if (rests()) on?.(true); },
             // (paused, above: a start refused with sound says 'pause' while the start without sound is under way already.)
             // Refused without sound too (a phone that saves its battery): 187 gives the sound back, and it waits for a tap.
             volumechange: () => { if (want && vid()?.paused) still(); },
