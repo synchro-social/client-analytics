@@ -1103,6 +1103,7 @@ async function question(browser, origin) {
   await until(t, x => x.id === 'rs1'); await watched(t);
   await press(t, '[data-r=yes]'); await sleep(900);
   ok(/About the caption: .Shorter caption please/.test(await flat(t, '.svp-sheet:not([data-gone])')), 'words from before the page was opened again are asked about');
+  ok(/\n\s*If you approve now/.test(await t.page.locator('.svp-sheet:not([data-gone]) p').innerText()), 'what Approve does stands on a line of its own');
   ok(/If you approve now, your words are not sent\./.test(await flat(t, '.svp-sheet:not([data-gone])')), 'and what Approve would do with them is said');
   await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(1100);
   ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Shorter caption please', 'and "Look at my words" opens on them');
