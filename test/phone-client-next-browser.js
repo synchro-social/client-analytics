@@ -1750,6 +1750,36 @@ async function ownidea(browser, origin) {
 }
 MORE.push(ownidea);
 
+// The month at a glance, on the smallest phone: today stands out with a post on it, two waiting days never touch, what goes
+// out in the next days is said without a tap, and an empty month says so although other months' posts are listed under it.
+async function glance(browser, origin) {
+  const d = n => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  // Two days side by side in one week, one of them today.
+  const day = new Date(), after = new Date(Date.now() + 864e5), next = day.getDay() !== 0 && after.getMonth() === day.getMonth() ? 1 : -1;
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').scheduled_date = d(0); cards.find(c => c.id === 'rs2').scheduled_date = d(next); cards.forEach(c => { if (!['rs1', 'rs2'].includes(c.id) && c.scheduled_date) c.scheduled_date = d(40); }); });
+  await t.page.setViewportSize({ width: 320, height: 568 }); await clientCalendar(t);
+  await t.page.evaluate(iso => { calState.monthCursor = iso; svpCPaint(); }, d(0).slice(0, 8) + '01'); await sleep(900);
+  const grid = '#svp .svp-c-mons > :not(.is-side) ';
+  const measured = await t.page.evaluate(([q, a, b]) => {
+    const edge = iso => { const el = document.querySelector(q + `[data-day="${iso}"] .svp-pic`), r = el.getBoundingClientRect(), shadows = getComputedStyle(el).boxShadow.split(/,(?![^(]*\))/); const spread = Math.max(0, ...shadows.map(x => parseFloat((x.match(/-?[\d.]+px/g) || [])[3] || 0))); return [r.left - spread, r.right + spread]; };
+    const [x, y] = [edge(a), edge(b)].sort((p, n) => p[0] - n[0]);
+    const colour = iso => getComputedStyle(document.querySelector(q + `[data-day="${iso}"] > i`)).backgroundColor;
+    return { gap: y[0] - x[1], today: colour(a), other: colour(b) };
+  }, [grid, d(0), d(next)]);
+  ok(measured.gap >= 0, `two waiting days side by side do not touch at 320 (${measured.gap.toFixed(1)}px between)`);
+  ok(measured.today !== measured.other, `today is marked unlike another day with a post (${measured.today} / ${measured.other})`);
+  const rows = () => t.page.locator('#svp .svp-c-rows').innerText().then(x => x.replace(/\s+/g, ' '));
+  const line = await t.page.locator('#svp .svp-c-week').innerText().then(x => x.replace(/\s+/g, ' ')).catch(() => '');
+  ok((next > 0 ? /2 posts go out in the next 7 days\./ : /1 post goes out in the next 7 days\./).test(line) && /\d+ posts? waits? for you\./.test(line), `the first screen says what goes out this week and what waits (${line})`);
+  await t.page.locator('#svp .svp-c-week').boundingBox().then(b => ok(b && b.y + b.height < 500, `without a tap (${b && Math.round(b.y)})`)).catch(() => ok(false, 'the line is on the screen'));
+  await t.page.evaluate(iso => { calState.monthCursor = iso; svpCPaint(); }, d(75).slice(0, 8) + '01'); await sleep(900);
+  const far = await rows();
+  ok(/Nothing in [A-Z][a-z]+ yet/.test(far) && /Waiting for you/.test(far) && far.indexOf('Nothing in') < far.indexOf('Waiting for you'), `an empty month says so before the posts of other months (${far.slice(0, 90)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(glance);
+
 
 // end of area 3.
 

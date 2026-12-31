@@ -687,6 +687,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         days.hidden = !grid || wait;
         if (wait || (C.error && !all.length)) {
             svpOne('.svp-c-else', v).hidden = true;
+            const week = svpOne('.svp-c-week', v); if (week) week.hidden = true;
             svpCRows(rows, []);
             return put(say, wait ? window.svpCSkel() : `<div class="svp-say"><b>Your posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-c="again">Try again</button></div>`);
         }
@@ -935,6 +936,18 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpAll('button', days).forEach(b => b.toggleAttribute('data-on', b.dataset.day === _svpC.picked));
         const head = (k, words, text) => [k, `<div class="svp-c-head${k === 'hw' ? ' is-wait' : ''}"><h2>${words}</h2>${text ? `<p>${text}</p>` : ''}</div>`], post = p => ['p' + p.id, svpCRowN(p), p];
         const items = [], waiting = all.filter(svpCWaits).sort(svpCByDay), shown = new Set();
+        // Before anything is tapped, whatever month is on show: what goes out this week, and is there something for them to do.
+        const week = svpOne('.svp-c-week', _svpC.root);
+        if (week) {
+            const until = svpAt(today); until.setDate(until.getDate() + 6);
+            const n = feed.filter(p => !_calIsSample(p) && svpDay(p) >= today && svpDay(p) <= svpIso(until) && !svpOut(p)).length, w = waiting.length;
+            const goes = n ? `${n} ${n > 1 ? 'posts go' : 'post goes'} out in the next 7 days.` : 'Nothing goes out in the next 7 days.';
+            const you = w ? `${w} ${w > 1 ? 'posts wait' : 'post waits'} for you.` : 'Nothing for you to do.';
+            week.hidden = !all.length;
+            week.classList.toggle('is-wait', !!w);
+            const line = `<span>${goes}</span> <b>${you}</b>`;
+            if (week._was !== line) { week._was = line; week.innerHTML = line; }
+        }
         if (_svpC.picked) {
             const day = svpAt(_svpC.picked), its = on(_svpC.picked, here.filter(p => svpDay(p) === _svpC.picked && !svpCWaits(p)));
             const open = waiting.filter(p => svpDay(p) === _svpC.picked);
@@ -960,7 +973,10 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         extra('hl', 'No date yet', '', loose);
         extra('hs', 'Samples', 'You review these like a post. They are never posted.', samples);
         extra('ht', 'Trial only', 'These are shown to people who do not follow you yet. They never go on your feed.', trials);
-        const none = items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]} yet</b>Your posts show up here when they are ready.</div>`;
+        const yet = month < today.slice(0, 7) ? '' : ' yet';
+        // A month with nothing in it says so itself, above the posts of other months that wait for them.
+        if (items.length && !_svpC.picked && !on('', here).length) items.unshift(head('h0', `Nothing in ${SVP_MON[d.getMonth()]}${yet}`));
+        const none = items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]}${yet}</b>${yet ? 'Your posts show up here when they are ready.' : 'No posts went out then.'}</div>`;
         if (_calIsCollabOn() && !items.some(x => x[0] === 'newday')) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);        // one such button is enough
         if (say._was !== none) { say._was = none; say.innerHTML = none; }
         svpCRows(rows, items);
@@ -973,7 +989,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpView('calendar', {
             make(v) {
                 _svpC.root = v;
-                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden>${svpCNext() ? SVP_C_ID : ''}<header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><button type="button" class="svp-c-else" data-c="else" hidden></button><div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
+                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden>${svpCNext() ? SVP_C_ID : ''}<header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><button type="button" class="svp-c-else" data-c="else" hidden></button>${svpCNext() ? '<p class="svp-c-week" hidden></p>' : ''}<div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
                 document.documentElement.classList.add('svp-client');
                 svpCSlide(v);
             },
