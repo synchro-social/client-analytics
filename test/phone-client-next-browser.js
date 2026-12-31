@@ -899,6 +899,26 @@ async function again(browser, origin) {
 }
 MORE.push(again);
 
+// A cover on its own page stays openable after they asked for a change to the video (A).
+async function pageafterchange(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = 'https://f.io/fixture-cover'; });
+  await t.ctx.route(/f\.io\//, r => r.fulfill({ contentType: 'text/html', body: 'cover' }));
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed'); await sleep(2500);
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  const link = t.page.locator(CARD + '.svp-rvn a');
+  const [tab] = await Promise.all([t.ctx.waitForEvent('page').catch(() => null), link.tap()]);
+  await tab?.close(); await sleep(900);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').graphic_status === 'Approved', 5000);
+  ok(row(t, 'rs1').graphic_status === 'Approved', `opened, the cover is approved after a change to the video (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  await t.ctx.close();
+}
+MORE.push(pageafterchange);
+
 // end of area 1.
 
 
