@@ -1170,6 +1170,17 @@ async function bigbox(browser, origin) {
 }
 MORE.push(bigbox);
 
+async function names(browser, origin) {
+  const t = await small(browser, origin, cards => Object.assign(cards.find(c => c.id === 'rs1'), { name: 'Old beans? Do this one thing' }));
+  const cut = q => t.page.evaluate(q => { const n = document.querySelector(q); return n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 3; }, q);
+  ok(!await cut('#svp .svp-c-card[data-id=rs1] .svp-c-meta b'), 'with large letters on a small phone a short name is whole on the first screen');
+  await opened(t, 'rs1');
+  const under = await t.page.evaluate(q => document.querySelector(q + '.svp-rvh p').getBoundingClientRect().top >= document.querySelector(q + 'h2').getBoundingClientRect().bottom - 3, CARD);
+  ok(under && !await cut(CARD + 'h2'), 'and whole on the post itself, the date under it');
+  await t.ctx.close();
+}
+MORE.push(names);
+
 
 // end of area 5.
 
