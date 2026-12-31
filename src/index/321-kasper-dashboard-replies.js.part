@@ -1316,7 +1316,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             _ccState.kasper.credentials = Array.isArray(json.credentials) ? json.credentials : [];
             _ccState.kasper.loaded = true;
         } catch (e) {
-            _ccState.kasper.error = e && e.message ? e.message : String(e);
+            _ccState.kasper.error = /fetch|NetworkError|Load failed|request failed|server_error/i.test(e && e.message || e) ? 'Check your internet, then try again.' : e && e.message ? e.message : String(e);
         } finally {
             _ccState.kasper.loading = false;
             _ccPaintKasper();
