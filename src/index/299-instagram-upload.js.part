@@ -2571,7 +2571,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     };
     const IG_NAME_RE = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
     // Instagram's own page addresses, so nobody's username: a pasted post link must never tag "@reel" (people.mjs has the same list).
-    const IG_NOT_A_PERSON = ['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 'direct', 'accounts'];
+    const IG_NOT_A_PERSON = ['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 's', 'direct', 'accounts'];
     const _igPeopleKnown = new Map();        // names looked up on this page: 'ok', 'missing', 'private'
     // "@one, two https://www.instagram.com/three/" is one, two and three.
     function _igNames(text) {
