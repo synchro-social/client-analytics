@@ -1794,7 +1794,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
             if (globalThis.svpTell?.('archive', target)) return;   // the new phone interface keeps it on screen until it is archived (413)
-            const snapshot = calState.posts.slice();
+            const at = calState.posts.indexOf(target);
             const refs = _calRefsForPost(target);
             // Pre-populate ledger so a poll racing the archive write
             // can't resurrect this row. Rolled back on failure below.
@@ -1813,8 +1813,11 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                 console.warn('[Calendar] archive failed', e);
                 _calArchivedRemove(slug, refs);
                 if (calClientSlug(calState.client) === slug) {
-                    calState.posts = snapshot;
+                    // Only this card comes back. Putting the whole old list back undid whatever happened meanwhile,
+                    // such as a second card archived while this one was still being tried.
+                    if (!calState.posts.some(p => p.id === id)) calState.posts.splice(Math.min(at, calState.posts.length), 0, target);
                     _calRenderBody({ preserveScroll: true });
+                    try { _calCacheWrite(slug, calState.posts); } catch {}
                 }
                 showNotify('Archive failed', e.message || 'Could not archive this post. It is back on the calendar.');
                 if (calClientSlug(calState.client) === slug) loadCalendarPosts();
