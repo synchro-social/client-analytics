@@ -662,12 +662,50 @@ async function novideo(browser, origin) {
   await t.ctx.close();
 }
 
+// Each area adds its checks in its own place below and lists them there (MORE.push), so two people's never collide.
+const MORE = [];
+
+/* ---- reviewing and approving ---- */
+// (area 1 adds here)
+
+
+// end of area 1.
+
+
+/* ---- asking for a change, messages, captions ---- */
+// (area 2 adds here)
+
+
+// end of area 2.
+
+
+/* ---- calendar, suggesting a post, trials, picture posts ---- */
+// (area 3 adds here)
+
+
+// end of area 3.
+
+
+/* ---- speed and bad internet ---- */
+// (area 4 adds here)
+
+
+// end of area 4.
+
+
+/* ---- the look ---- */
+// (area 5 adds here)
+
+
+// end of area 5.
+
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo, deadvideo, went, honest, slow, refusedcard].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo, deadvideo, went, honest, slow, refusedcard, ...MORE].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
