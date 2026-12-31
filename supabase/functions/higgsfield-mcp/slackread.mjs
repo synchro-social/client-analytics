@@ -117,10 +117,18 @@ async function history(deps, channel, oldest) {
   return { messages: out.sort((a, b) => Number(a.ts) - Number(b.ts)), cut: !!cursor };
 }
 
+// Slack gives a thread oldest first, so the last word is on the last page. cut: true means it was not reached.
 async function replies(deps, channel, ts) {
-  const r = await deps.slack("conversations.replies", { channel, ts, limit: "200" });
-  if (!r || !r.ok) return { error: (r && r.error) || "unreachable" };
-  return { messages: (r.messages || []).filter(isMessage), cut: !!(r.response_metadata && r.response_metadata.next_cursor) };
+  const out = [];
+  let cursor = "";
+  for (let page = 0; page < PAGES; page++) {
+    const r = await deps.slack("conversations.replies", { channel, ts, limit: "200", ...(cursor ? { cursor } : {}) });
+    if (!r || !r.ok) return { error: (r && r.error) || "unreachable" };
+    out.push(...(r.messages || []).filter(isMessage));
+    cursor = (r.response_metadata && r.response_metadata.next_cursor) || "";
+    if (!cursor) break;
+  }
+  return { messages: out, cut: !!cursor };
 }
 
 async function line(who, channel, m, indent = "") {
@@ -150,11 +158,13 @@ async function waitingIn(deps, who, channel, since) {
   const top = h.messages.filter((m) => !isBotPost(m));
   let threads = 0;
   let skipped = 0;
-  for (const m of top.filter((x) => x.reply_count && Number(x.latest_reply) >= since).reverse()) {
+  // Threads under a bot's post count too: a client often answers the bot's "ready to review".
+  for (const m of h.messages.filter((x) => x.reply_count && Number(x.latest_reply) >= since).reverse()) {
     if (threads >= THREADS_PER_CHANNEL) { skipped++; continue; }
     threads++;
     const t = await replies(deps, channel, m.ts);
     if (t.error) return t;
+    if (t.cut) { skipped++; continue; } // too long to know who spoke last
     const last = t.messages.filter((x) => !isBotPost(x)).pop();
     if (last && (await who(last.user)).side === "client" && !(await teamReacted(last))) found.push(last);
   }
@@ -185,6 +195,7 @@ async function readChannel(deps, who, channel, a, since) {
     threads++;
     const t = await replies(deps, channel.id, m.ts);
     if (t.error) return t;
+    if (t.cut) cut = true;
     found.push(...t.messages.filter((x) => x.ts !== m.ts && hit(x)));
   }
   return { messages: found.sort((x, y) => Number(x.ts) - Number(y.ts)), cut };
@@ -228,7 +239,7 @@ export async function slackRead(deps, args) {
     if (t.error) return `Something went wrong: ${problem(t.error)}. Nothing was read.`;
     const lines = [];
     for (const x of t.messages) lines.push(await line(who, channel.id, x));
-    return cap([`Thread in ${clients[0].client_name}'s ${channel.label}${t.cut ? " (only the first 200 messages)" : ""}.`, QUOTE_NOTE, ...(lines.length ? lines : ["Nothing there."])]);
+    return cap([`Thread in ${clients[0].client_name}'s ${channel.label}${t.cut ? " (too long: the latest replies are not shown)" : ""}.`, QUOTE_NOTE, ...(lines.length ? lines : ["Nothing there."])]);
   }
 
   const title = a.what === "waiting" ? `Waiting for an answer, last ${days} days (a good guess: a team reaction counts as seen; a call or email is invisible here)`

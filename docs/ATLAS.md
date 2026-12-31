@@ -1206,6 +1206,7 @@ Double click the video to fill the screen. Double click again to return to the s
   - Batches of thumbnails from screenshots.
 - **Client brains:** reads what the Synchro Brain knows about a client, and saves new lasting facts.
 - **Client style** for thumbnail titles.
+- **Client Slack** (read only): what is new in a client's two Slack channels (the client's own and the creative one), what is waiting for an answer, a search, or one thread. Anyone on the team can ask about any client, except clients left out; bots cannot. It never posts, reacts or reads a DM. Clients see nothing. Switch: `fp_settings` key `slack_read` (`enabled` and the `excluded` list); off until set.
 - **Filming plans:** reads a client's filming plan.
 - **Studio tools:**
   - The Synchro video studio download, and client video profiles.
@@ -1221,7 +1222,7 @@ Double click the video to fill the screen. Double click again to return to the s
 **What it never does:**
 - Never makes anything without showing the price first.
 - Never goes past the team's monthly budget cap.
-- Never changes SyncView, code, n8n, ads or Slack. It says that is the owner's job.
+- Never changes SyncView, code, n8n, ads or Slack (it can read client channels, see above). It says that is the owner's job.
 - Never offers tools from other connectors.
 
 ### Every live switch, and who has it on

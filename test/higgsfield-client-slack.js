@@ -69,6 +69,18 @@ function deps(over = {}) {
     : base(method, p));
   assert.ok(!(await m.slackRead(reacted, { client: 'alpha', what: 'waiting' })).includes('change the hook'));
 
+  // A client's answer under a bot's post is found, also on a thread's second page.
+  const bots = deps();
+  const slack = bots.slack;
+  bots.slack = async (method, p) => {
+    if (method === 'conversations.history') return { ok: true, messages: p.channel === 'CALPHACLIENT' ? [{ ts: ts(20), bot_id: 'B1', text: 'ready to review', reply_count: 2, latest_reply: ts(1) }] : [] };
+    if (method === 'conversations.replies') return p.cursor
+      ? { ok: true, messages: [{ ts: ts(1), user: 'UCLIENT', text: 'please fix the ending' }] }
+      : { ok: true, messages: [{ ts: ts(20), bot_id: 'B1', text: 'ready to review' }, { ts: ts(10), user: 'UTEAM', text: 'posted' }], response_metadata: { next_cursor: 'n' } };
+    return slack(method, p);
+  };
+  assert.ok((await m.slackRead(bots, { client: 'alpha', what: 'waiting' })).includes('please fix the ending'));
+
   // Search.
   out = await m.slackRead(deps(), { client: 'alpha', word: 'raws' });
   assert.ok(out.includes('raws are up') && !out.includes('change the hook'));
