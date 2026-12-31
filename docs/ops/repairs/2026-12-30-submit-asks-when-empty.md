@@ -14,3 +14,5 @@
 - **Known and left:** Discard it inside Create Post still uses the browser's built-in question.
 - Guards: `docs/syncview-design/tests/upload-form-browser.js` (question, Cancel, second page, refresh, double click, each kind of filled
   form, the link) and `saved-submission-browser.js` (Discard it). Undo: revert the merge.
+
+31 Dec 2026: the check "a new day is told once to an open app" (`test/phone-new-browser.js`, part 3) went red on every run made on 31 December, on `main`'s code too. The page was right: a month is named with its year only when that is not this year, so "January 2027" becomes "January" once the day turns. The test compared the raw words. It now works out the name the month should have after the day turned; run with the page's clock on 30 and 31 December, 1 January and 31 January.
