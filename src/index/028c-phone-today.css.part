@@ -29,6 +29,9 @@
         #svp .svp-tw > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding: 1px 0 2px; margin-bottom: 4px; font-size: var(--svp-t3); line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
         #svp .svp-tgl { display: flex; align-items: center; justify-content: space-between; gap: 0 8px; }
         #svp .svp-tgs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+        /* The phone's own larger text: the button goes under the words rather than cut them ("Not schedu..."). */
+        html.sv-phone-new.svp-big #svp .svp-tgl { flex-wrap: wrap; }
+        html.sv-phone-new.svp-big #svp .svp-tgl > .svp-ta { margin-top: 0; }
         #svp .svp-tgs .svp-tag { padding: 3px 9px 4px; border-radius: 8px; font-size: var(--svp-t6); font-weight: 500; }
         #svp .svp-tgs small, #svp .svp-tn { max-width: 100%; font-size: var(--svp-t6); color: var(--svp-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-tn { display: block; padding-top: 5px; }

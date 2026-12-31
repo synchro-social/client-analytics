@@ -109,6 +109,30 @@ async function postTabs(browser, origin) {
   await t.ctx.close();
 }
 
+// Today, a phone set to larger text (its system letters are 23px instead of 17): a row's words and its button shared a
+// line, and the words were cut ("Not schedu...").
+async function todayLargeText(browser, origin) {
+  const larger = () => {
+    const can = CSS.supports.bind(CSS), css = window.getComputedStyle.bind(window);
+    CSS.supports = (...a) => a[1] === '-apple-system-body' || can(...a);
+    window.getComputedStyle = (el, p) => el === document.documentElement && !document.body ? { fontSize: '23px' } : css(el, p);
+  };
+  for (const width of [320, 390]) {
+    const t = await open(browser, origin, '/today', { width, first: page => page.addInitScript(larger) });
+    await t.page.waitForFunction(() => typeof _svpTdyRow === 'function' && !!document.querySelector('#svp .svp-scroll')); await sleep(800);
+    const m = await t.page.evaluate(() => {
+      const box = document.createElement('div');
+      box.innerHTML = _svpTdyRow({ k: 'made-up', slug: '', id: '', client: 'Made-up client', name: 'Made-up post', when: 'Tomorrow', tags: [['Not scheduled', 'In Progress']], act: 'schedule' });
+      const row = box.firstChild; row.style.margin = '0 var(--svp-side)'; document.querySelector('#svp .svp-scroll').prepend(row);   // the list's own side room
+      const tag = row.querySelector('.svp-tag'), b = row.querySelector('.svp-ta').getBoundingClientRect();
+      return { big: document.documentElement.classList.contains('svp-big'), cut: tag.scrollWidth > tag.clientWidth + 1, clear: tag.getBoundingClientRect().bottom <= b.top + 10, on: b.left >= 0 && b.right <= innerWidth + 1, tall: Math.round(b.height) };
+    });
+    ok(m.big && !m.cut && m.on && m.tall >= 44, `Today, ${width} wide, larger text: the row's words are whole beside its button (${JSON.stringify(m)})`);
+    ok(!t.errors.length, `Today, larger text: no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+
 // Publish a post: the one client the upload forms can be filled in for, and made-up accounts for it.
 const TEST_CLIENT = (fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '070-core-client-names.js.part'), 'utf8').match(/'[^']+'/g) || [])
   .map(q => q.slice(1, -1)).find(n => n.toLowerCase().replace(/[^a-z]/g, '') === 'sidneylaruel');
@@ -215,7 +239,7 @@ async function postLostNet(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet])) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
