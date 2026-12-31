@@ -185,7 +185,7 @@ import { svpShort } from './435-phone-notes.js';
             let at = 0, wide = 0;
             card.slid = new Set([0]);
             // One that does not open is marked (blind), and asked for again when they swipe back to it.
-            const marked = (e, bad) => { e.target.toggleAttribute('data-bad', bad); if (post && S.open && S.cur === card) draw(); };
+            const marked = (e, bad) => { if (!post) return; e.target.toggleAttribute('data-bad', bad); if (S.open && S.cur === card) draw(); };      // the next look only
             box.addEventListener('error', e => marked(e, true), true);
             box.addEventListener('load', e => { if (e.target.hasAttribute('data-bad')) marked(e, false); }, true);
             const see = () => { if (box.clientWidth !== wide) return; const i = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; if (i !== at && m?.hasAttribute('data-bad')) m.src = m.src; at = i; card.slid.add(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
