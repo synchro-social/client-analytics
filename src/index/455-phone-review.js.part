@@ -183,7 +183,7 @@ import { svpShort } from './435-phone-notes.js';
             lost.className = 'svp-gone'; lost.hidden = true; lost.innerHTML = '<b>This picture did not open</b>Tap to try again';
             const see = () => { if (box.clientWidth !== wide) return; const i = at = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; card.slid.add(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); if (i !== on) { on = i; again(m); } mark(); };
             // One that did not arrive is asked for again: when it is swiped back to, tapped, or the internet returns.
-            const again = m => { if (m?.classList.contains('is-gone')) { m.classList.remove('is-gone'); m.src = m.getAttribute('src'); mark(); } };
+            const again = m => { if (m?.classList.contains('is-gone')) { m.classList.remove('is-gone'); const url = m.getAttribute('src'); m.removeAttribute('src'); m.src = url; mark(); } };
             if (post) for (const m of box.children) {
                 m.onerror = () => { m.classList.add('is-gone'); mark(); addEventListener('online', () => again(m), { once: true }); };
                 m.onclick = () => again(m);
