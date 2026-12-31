@@ -1345,7 +1345,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const body = document.getElementById('ccKasperBody');
         if (!body) return;
         if (_ccState.kasper.loading && !_ccState.kasper.loaded) { body.innerHTML = _calLoaderHtml('Loading credentials…'); return; }
-        if (_ccState.kasper.error && !_ccState.kasper.loaded) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadKasper()">Try again</button></div>`; return; }
+        if (_ccState.kasper.error && !_ccState.kasper.loaded) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty" style="color:var(--text-secondary)"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadKasper()">Try again</button></div>`; return; }
         const stale = _ccStaleHtml(_ccState.kasper.error, '_ccLoadKasper(true)');
         const rows = _ccFilteredKasperRows();
         if (!rows.length) { body.innerHTML = stale + `<div class="cc-empty">${window.svPhoneNew?.() ? (_ccState.kasper.search ? 'Nothing found.' : 'No logins yet.') : 'No credentials found yet.'}${_ccState.kasper.search ? '<br>Try a different search.' : window.svPhoneNew?.() ? '' : '<br>Use Add credential to start.'}</div>`; return; }
