@@ -9,6 +9,8 @@
 
 const clean = (v) => String(v == null ? "" : v).trim();
 const SIGNED_OUT = /needs to be reconnected|access token|oauth|authentication failed/i;
+// Instagram refusing a collab or a tagged name also calls itself an "OAuthException": that is a wrong name, not a lost sign-in.
+const WRONG_NAME = /invalid user id|cannot tag user|2207018|2207066/i;
 const SIGN_IN_MS = 60 * 86400000;
 // When the network was asked: a scheduled post fails at its time, not when somebody first looked.
 const askedAt = (row) => Math.max(Date.parse(clean(row && row.scheduled_for)) || 0, Date.parse(clean(row && row.created_at)) || 0);
@@ -18,7 +20,7 @@ const askedAt = (row) => Math.max(Date.parse(clean(row && row.scheduled_for)) ||
 export function accountHealth(account, rows) {
   if (clean(account && account.status).toLowerCase() === "disconnected") return { state: "disconnected", at: "" };
   const last = (rows || []).filter((r) => r && (r.status === "posted" || r.status === "failed")).sort((a, b) => askedAt(b) - askedAt(a))[0];
-  if (!last || last.status !== "failed" || !SIGNED_OUT.test(clean(last.error))) return { state: "", at: "" };
+  if (!last || last.status !== "failed" || !SIGNED_OUT.test(clean(last.error)) || WRONG_NAME.test(clean(last.error))) return { state: "", at: "" };
   const at = askedAt(last), ends = Date.parse(clean(account && account.access_token_expires_at));
   if (Number.isFinite(ends) && ends > at + SIGN_IN_MS) return { state: "", at: "" };
   return { state: "signed_out", at: at ? new Date(at).toISOString() : "" };

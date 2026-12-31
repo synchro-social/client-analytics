@@ -442,6 +442,7 @@
     "instagram-facebook-crosspost.js",
     "post-caption-format.js",
     "instagram-networks.js",
+    "instagram-people.js",
     "intake-created-status-server-guard.js",
     "intake-not-assigned.js",
     "intake-post-names.js",
@@ -1887,6 +1888,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the Instagram side's Cover image field: image upload, Calendar card thumbnail, video frame fallback, preview, and that only one of image or frame reaches the function.",
       "reproduce": "node test/instagram-cover-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "instagram-people-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks Collabs and Tag people on the Post tab's Instagram side behind post_people_v1: the switch off sends today's post, a wrong, missing or private name stops the post before the upload, an unanswered look-up does not, what a Reel and a carousel send, none on a trial reel or another side, the draft, the client change and the phone width.",
+      "reproduce": "node test/instagram-people-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

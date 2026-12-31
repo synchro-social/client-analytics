@@ -14,6 +14,8 @@
 //                                                    Page (a Reel as a Facebook Reel, an all-image carousel as a
 //                                                    multi-photo post); never a trial. Each network's result is kept
 //                                                    apart (row.facebook in the answer).
+//   ...either create with collabs: [usernames], tags: [usernames] (people.mjs; a carousel with tags also sends itemTypes)
+//   POST { action: "check_people", names: [...] }    { ok, people: { name: "ok"|"missing"|"private"|"unknown" } }
 //   POST { action: "list", client? }                 { ok, rows: [...] }    newest first, refreshed from Post For Me
 //   POST { action: "status", id }                    { ok, row }
 //   POST { action: "cancel", id }                    { ok, row }            only a still-scheduled post
@@ -52,6 +54,7 @@ import {
   expectedAccountId, expectedFacebookAccountId, facebookPart, findClientProfile, markCancelled, needsRefresh, networkParts,
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
+import { checkPeople } from "./people.mjs";
 import {
   alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, noteSeen, rowNets, SAMPLE_BODY,
 } from "../_shared/card-upload.mjs";
@@ -214,6 +217,17 @@ Deno.serve(withStaffPass(async (req) => {
       const uploadUrl = clean(r.data?.upload_url), mediaUrl = clean(r.data?.media_url);
       if (!r.ok || !uploadUrl || !mediaUrl) return json({ ok: false, error: "Post For Me did not return an upload url" }, 502);
       return json({ ok: true, upload_url: uploadUrl, media_url: mediaUrl });
+    }
+
+    // Do these Instagram accounts exist, and are they public? One wrong name makes Instagram refuse the whole post.
+    if (action === "check_people") {
+      const scKey = Deno.env.get("SCRAPECREATORS_API_KEY") || "";
+      const people = await checkPeople(body.names, async (name: string) => {
+        if (!scKey) return { status: 401, body: null };
+        const r = await fetch("https://api.scrapecreators.com/v1/instagram/profile?handle=" + encodeURIComponent(name), { headers: { "x-api-key": scKey }, signal: AbortSignal.timeout(12000) });
+        return { status: r.status, body: await r.json().catch(() => null) };
+      });
+      return json({ ok: true, people });
     }
 
     if (action === "create") {
