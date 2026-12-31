@@ -79,7 +79,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         for (const e of all) {
             const part = e.on || e.comp, K = e.pid + '|' + part + (e.ver ? '|' + e.ver : ''), has = svpCWords(K);
             // Their own words, without the version's name the app put in front (189): sent again, it is put there once.
-            const sent = String(e.body || '').trim(), words = e.keepStatus ? sent.replace(/^(?:Video|Version) [A-G](?:, (?:thumbnail|caption))?:\s*/, '') : sent;
+            const sent = String(e.body || '').trim(), words = e.keepStatus && svpCNext() ? sent.replace(/^(?:Video|Version) [A-G](?:, (?:thumbnail|caption))?:\s*/, '') : sent;
             if (words && !has.includes(words)) svpCWords(K, has ? words + '\n\n' + has : words);
             const say = words ? 'Your request was not sent. Your words are kept, please send it again.' : e.note ? 'Your caption was not saved. Please look at it again.' : _calCrqClientWords(e.why).whole ? svpCWhy(e.why) : `Your approval of the ${svpCName(svpPost(e.pid) || {}, part).toLowerCase()} was not saved. Please try again.`;
             svpCWords(K + '|unsent', JSON.stringify({ at: e.refusedAt, id: e.actionId, words, say }));
@@ -289,7 +289,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             if (S.saving[K]) return false;
             const named = api?.change(p, part, text) || '', words = named || text;
             const no = svpCUnsent(key);
-            if (no?.id && (no.words === words || no.words === text)) S.draftActionIds[K] = no.id; else if (S.drafts[K] !== words) delete S.draftActionIds[K];        // the same words again are the same request
+            if (no?.id && (no.words === words || svpCNext() && no.words === text)) S.draftActionIds[K] = no.id; else if (S.drafts[K] !== words) delete S.draftActionIds[K];        // the same words again are the same request
             S.drafts[K] = words;
             _calReviewRequestTweak(pid, part, named ? { keepStatus: true } : undefined);
         }, () => {
@@ -725,7 +725,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     // The finish: short, and honest about what is still on its way.
     function svpCEnd() {
-        const told = svpCTold()[0], did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
+        const told = svpCTold()[0], did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && !svpCIdea(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
         // Next look: nothing is finished while something of theirs is only on this phone, also from before the page was opened again.
         const answers = !held && !going && svpCNext() ? new Set(_crqMine().map(e => String(e.pid))).size : 0;
         const message = !held && !going && !answers && svpCNext() ? svpCSeen().find(p => _noteOutboxFor(p.id).some(e => e.state !== 'sent' && !e.server_id)) : null;
