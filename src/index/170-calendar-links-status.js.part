@@ -3027,7 +3027,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                     /* The pill is rolled back above, so the person's choice would
                        exist nowhere. Keep it, so Retry sends what they chose and
                        never the older value the card now shows. */
-                    _calKeepFailedIntent(cur, _calIntentWithout(edits, Object.keys(_calPendingEdits[realId] || {})), madeBy, signedOut);
+                    _calKeepFailedIntent(cur, _calIntentWithout(edits, Object.keys(_calPendingEdits[realId] || {})), madeBy, signedOut, !goesAgain);
                 } else {
                     // Roll back ONLY the refused component(s), drop them from
                     // what the retry re-sends, and re-derive the overall status
@@ -3250,6 +3250,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             const netErr = !!p._saveError && CAL_NETWORK_FAILURE_RE.test(String(p._saveError));
             // A refresh may have cleared _saveError: the kept network failure still counts.
             if (!netErr && !(rec && rec.network) && !p._calFailedIntent?.signedOut) return;
+            // Part of what waits was refused by the server: sent by itself it could undo somebody's newer change.
+            if (p._calFailedIntent?.refused?.some(k => k in p._calFailedIntent.edits)) return;
             // Only under the name of who made the change, as with an edit held for another client (_calRestoreParkedEdits).
             // Signed out, it waits for them to sign in here again. Somebody else can still press Retry.
             if ([rec, p._calFailedIntent].some(kept => kept && kept.by && kept.by !== me)) { _calUnsentWaits = true; return; }
@@ -4041,12 +4043,21 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         if (!parts.length) parts.push('your last change');
         return parts.join(', ');
     }
-    function _calKeepFailedIntent(cur, edits, by, signedOut) {
+    function _calKeepFailedIntent(cur, edits, by, signedOut, refused) {
         const kept = {};
         Object.keys(edits).forEach(k => { if (k.charAt(0) !== '_') kept[k] = edits[k]; });
         if (!_CAL_ROLLBACK_FIELDS.some(k => k in kept)) return;
-        cur._calFailedIntent = { edits: kept, at: Date.now(), by, signedOut: !!signedOut };
-        cur._calFailedIntentLabel = _calIntentLabel(kept);
+        // Another change of theirs may still wait from an earlier save that failed (a date, then a status, with the
+        // connection down). It goes along while Retry could still send it (6 hours from the first of them); this one
+        // wins where both chose the same thing. The overall status is worked out from both.
+        const usable = _calUsableFailedIntent(cur);
+        const before = usable && usable.by === by && Date.now() - Number(usable.since || usable.at) <= CAL_FAILED_INTENT_MAX_AGE_MS ? usable : null;
+        const edits2 = before ? Object.assign(_calIntentWithout(before.edits, Object.keys(kept)), kept) : kept;
+        if (before && 'status' in edits2) edits2.status = computeOverallStatus(Object.assign({}, cur, edits2));
+        // What the server refused stays marked while it waits: the automatic resend leaves such a card to Retry.
+        const no = (before?.refused || []).filter(k => k in edits2 && !(k in kept)).concat(refused ? Object.keys(kept).filter(_calIsPart) : []);
+        cur._calFailedIntent = { edits: edits2, at: Date.now(), since: before ? before.since || before.at : Date.now(), refused: no, by, signedOut: !!(signedOut || before?.signedOut) };
+        cur._calFailedIntentLabel = _calIntentLabel(edits2);
     }
     // A failed change without the parts chosen again since (Undo is one too). With no part left, nothing of it is.
     const _calIsPart = k => k !== 'status' && /_status$|^(scheduled_date|order_index|sample)$/.test(k);
