@@ -13,3 +13,8 @@
 - **Known and left:** approving one part by itself is gone in this look (asking for a change is still per part).
   Not drawn or designed yet: messages, changing a caption, suggesting a post, trial versions.
 - Guards: `test/phone-client-next-browser.js`. Undo: revert the merge.
+
+- **Added later on 31 Dec:** the preview now has messages with the team, changing a caption, suggesting a post and
+  editing the suggestion, trial versions and picture posts that swipe. It keeps typed words and what was watched across
+  a reload, and says plainly when something has not reached the team yet. Today's client page, the computer version and
+  the team's pages are left as they were, apart from the three fixes for the live site.
