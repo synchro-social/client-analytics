@@ -82,8 +82,23 @@
             #svp .is-post .svp-rvl > .svp-rvh { margin-top: auto; }
             #svp .is-post .svp-rvl > .svp-pair { margin-bottom: auto; }
             #svp .is-post .svp-rvx { display: none; }
+            #svp .is-post .is-unseen .svp-rvx { display: block; }
             #svp .is-post .svp-rvo { right: 332px; }
         }
+
+        /* ---- a video's time bar, and Play while its cover has not been looked past, have one place over the buttons:
+           the words never move between them. ---- */
+        #svp .is-post .svp-rvc.is-vid .svp-rvx { order: 1; height: 48px; }
+        #svp .is-post .svp-rvc.is-vid .svp-pair { order: 2; }
+        #svp .is-post .svp-rvc.is-vid .svp-rvx .svp-scrub { bottom: auto; top: 10px; }
+        #svp .is-post .svp-rvp > span { display: none; }
+        #svp .is-post .svp-rvc .svp-rvx > .svp-rvp:not([hidden]) { position: relative; left: auto; top: auto; width: 100%; height: 44px; margin: 2px 0 0; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: var(--svp-r2); background: none; box-shadow: inset 0 0 0 1.5px var(--svp-picline); color: var(--svp-ink); font-size: var(--svp-t4); font-weight: 700; }
+        #svp .is-post .svp-rvx > .svp-rvp > span { display: inline; }
+        #svp .is-post .svp-rvx > .svp-rvp svg { width: 18px; height: 18px; margin: 0; }
+        #svp .is-post .svp-rvx > .svp-rvp.svp-spin::after { inset: 10px auto auto 16px; width: 24px; height: 24px; }
+        /* The cover whole: nothing lies on it. */
+        #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-unseen .svp-vid { top: var(--rv-top, 0px); height: auto; }
+        #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic img { object-fit: contain; }
 
         /* ---- a tall video: all of the screen down to the buttons, the words over its end, as on the team's phone. While it
            plays they step aside (the buttons, the bar and what the page must say stay). Playing never changes the frame's size;
@@ -94,9 +109,6 @@
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvl { margin-top: auto; }
             /* Play stands in the middle of what the words leave free, never under them (large letters on a small phone). */
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvp { top: max(104px, calc((100% - var(--rv-low, 0px) + var(--rv-btns, 58px)) / 2)); }
-            #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvx { order: 1; height: 32px; }
-            #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvx .svp-scrub { bottom: auto; top: 2px; }
-            #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-pair { order: 2; }
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvh, #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvcap, #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvnew { transition: opacity .25s; }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvs::after, #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvnew { opacity: 0; pointer-events: none; }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvh > :not(.svp-rvi), #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvcap { opacity: 0; pointer-events: none; }

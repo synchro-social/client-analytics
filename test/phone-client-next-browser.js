@@ -821,7 +821,8 @@ MORE.push(done);
 
 // The post screen is for seeing the post: a tall video has the screen down to the buttons, and playing moves nothing.
 async function bigpicture(browser, origin) {
-  const t = await client(browser, origin, cards => { cards[0].caption = 'Most people decide in the first second. '.repeat(8); });
+  // (No cover waits here: one that does is shown whole first, see wholecover.)
+  const t = await client(browser, origin, cards => { cards[0].caption = 'Most people decide in the first second. '.repeat(8); cards[0].graphic_status = 'Approved'; });
   await opened(t, 'rs1');
   const at = () => t.page.evaluate(q => {
     const c = document.querySelector(q.trim()), box = n => n.getBoundingClientRect(), stage = box(c.querySelector('.svp-rvs'));
@@ -840,11 +841,44 @@ async function bigpicture(browser, origin) {
   await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(900);
   const read = await at();
   ok(read.bottom <= read.sheet + 1 && read.buttons, `a caption they open takes its room under the video, not on it (video ends ${read.bottom}, words from ${read.sheet})`);
-  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', 'and nothing is answered by any of it');
+  ok(signs(t, 'rs1') === 'Client Approval/Approved/Client Approval', 'and nothing is answered by any of it');
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
 MORE.push(bigpicture);
+
+// A cover that waits for them is approved with the video: until they press Play, nothing at all lies on it.
+async function wholecover(browser, origin) {
+  const onit = t => t.page.evaluate(q => {
+    const c = document.querySelector(q.trim()), img = c.querySelector('.svp-pic img'), b = c.querySelector('.svp-pic').getBoundingClientRect();
+    const k = Math.min(b.width / img.naturalWidth, b.height / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+    const x = b.left + (b.width - w) / 2, y = b.top + (b.height - h) / 2;
+    const meets = n => { const r = n.getBoundingClientRect(), s = getComputedStyle(n); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && +s.opacity > 0 && r.left < x + w - 1 && r.right > x + 1 && r.top < y + h - 1 && r.bottom > y + 1; };
+    const found = ['.svp-rvl', '.svp-rvh h2', '.svp-rvh p', '.svp-rvi', '.svp-rvcap', '.svp-rvw', '.svp-pair', '.svp-rvp', '.svp-rvsw', '.svp-rvo', '.svp-scrub'].filter(s => [...c.querySelectorAll(s)].some(meets));
+    if ([...document.querySelectorAll('#svp .is-post > .svp-rb, .sv-toast.show')].some(meets)) found.push('back or a message');
+    if (getComputedStyle(c.querySelector('.svp-rvs'), '::after').content !== 'none') found.push('a shade');
+    if (getComputedStyle(img).objectFit !== 'contain') found.push('cut');
+    if (x < -1 || y < -1 || x + w > innerWidth + 1 || y + h > innerHeight + 1 || h < 150) found.push('not whole on screen');
+    return { found, w: Math.round(w), h: Math.round(h) };
+  }, CARD);
+  const film = t => t.page.evaluate(q => { const n = document.querySelector(q + '.svp-vid'), v = n.querySelector('video'), r = n.getBoundingClientRect(); return v?.videoWidth ? Math.round(Math.min(r.width, r.height * v.videoWidth / v.videoHeight)) : 0; }, CARD);
+  for (const [width, height, large] of [[390, 664], [320, 568, true], [430, 932]]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width, height });
+    if (large) await t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
+    await sleep(900); await opened(t, 'rs1');
+    const rest = await onit(t), where = `${width}x${height}`;
+    ok(!rest.found.length, `${where}: nothing lies on a cover that waits (${rest.w}x${rest.h}; ${rest.found.join(', ')})`);
+    await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(3600);
+    const playing = await film(t);
+    await t.page.locator(CARD + '.svp-rvs').tap({ position: { x: 60, y: 140 } }); await sleep(800);
+    const paused = await film(t);
+    ok(playing > rest.w + 20 && paused === playing, `${where}: Play grows it, and paused it stays so (${rest.w} -> ${playing} -> ${paused})`);
+    ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && !t.errors.length, `${where}: nothing answered, no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(wholecover);
 
 // A video without a cover rests on its first picture: that is not watching it.
 async function nocover(browser, origin) {

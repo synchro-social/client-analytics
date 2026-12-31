@@ -64,6 +64,7 @@ import { svpShort } from './435-phone-notes.js';
     const svpPartWord = p => p.label || COMP_LABELS[p.key];
     const svpChanged = (word, k) => `The ${word.toLowerCase()} was just changed. ${k === 'caption' || k === 'title' ? 'Read' : 'Look at'} it again.`;
     const _svpPlayed = new Set();                             // videos whose picture has moved in this visit (id|link)
+    const _svpCoverSeen = new Set();                          // covers that stood whole before their video was first played (id|cover)
     function svpReview(o) {
         const post = o.look === 'post', full = !post && o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
         const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, side: [], span: 0, part: '', done: '', back: null, had: {}, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0, pre: o.pre };
@@ -121,7 +122,7 @@ import { svpShort } from './435-phone-notes.js';
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
-            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button>${post ? '<button type="button" class="svp-rvsw" data-r="cover" hidden></button>' : ''}</div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 20)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 20)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${(full || post) && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes && !post ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 20)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 20)}</button>` : ''}</div></div>${post ? '<div class="svp-rvcap"><div class="svp-rvct" data-r="cap"></div><button type="button" class="svp-rvmore" data-r="cap" hidden>more</button></div>' : ''}<p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
+            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}${post ? '<span>Play the video</span>' : ''}</button>${post ? '<button type="button" class="svp-rvsw" data-r="cover" hidden></button>' : ''}</div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 20)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 20)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${(full || post) && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes && !post ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 20)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 20)}</button>` : ''}</div></div>${post ? '<div class="svp-rvcap"><div class="svp-rvct" data-r="cap"></div><button type="button" class="svp-rvmore" data-r="cap" hidden>more</button></div>' : ''}<p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
             if (S.pre?.dataset.id === String(id)) { const was = S.pre.closest('.svp-rvc'); if (was) { c.style.cssText = was.style.cssText; c.classList.toggle('is-near', was.classList.contains('is-near')); } svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }       // it is on screen already: it stays, in the same frame
             const card = { id, el: c, face: 'play', saw: {}, news: new Set(), came: new Set(), waited: new Map(), took: new Map() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
@@ -132,8 +133,13 @@ import { svpShort } from './435-phone-notes.js';
             for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card && svpOne('.svp-pic .svp-none', card.el)) draw(); });      // its shape is often known after the picture itself
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
                 face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
-                // (on() is also said for the first picture of a video at rest, which is not watching it.)
-                out: () => sawFilm(card.id), on: () => { if (!post || card.player.playing) sawFilm(card.id); stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
+                out: () => sawFilm(card.id), off: () => { stage.classList.remove('is-moving'); clear(card, false); },
+                on: () => {
+                    // (Also said for the first picture of a video at rest, which is not watching it.)
+                    const small = c.classList.contains('is-unseen') && filmBox(card);
+                    if (!post || card.player.playing) { if (small && svpOne('.svp-pic img.ok', c)) _svpCoverSeen.add(coverKey(card.id)); sawFilm(card.id); }
+                    stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
+                } });
             return card;
         }
         // The post leaves the screen: its video stops, and what was on show stays on it, as a picture, until it is gone.
@@ -152,16 +158,41 @@ import { svpShort } from './435-phone-notes.js';
             if (full && on && S.part === 'video') c.style.setProperty('--rv-dn', Math.round(mid('.svp-rvi') - mid('.svp-scrub')) + 'px');
             c.classList.toggle('is-clear', (full || post) && on);
         };
+        /* The post look. A video's words stand under it until there is nothing of the cover left to see: while the cover
+           waits for their answer and the video was never played, the cover is whole and Play is a button of its own. From
+           the first picture on, a tall video has the screen and the words lie over its end. */
+        const coverKey = id => id + '|' + looks(item(id), 'graphic');
+        function frame(card) {
+            const c = card.el, id = card.id, k = c.dataset.part, at = svpOne('.svp-rvs', c), btn = svpOne('.svp-rvp', c);
+            const video = k === 'video' && !btn.hidden && !['is-shut', 'is-pics'].some(x => c.classList.contains(x)) && !svpOne('.svp-rvn', c).firstChild;
+            const cover = partOf(id, 'graphic'), unseen_ = video && !!cover && !cover.hold && !_svpPlayed.has(filmKey(id)) && (st(id, cover) === 'wait' || c.classList.contains('is-unseen'));
+            c.classList.toggle('is-vid', video);
+            c.classList.toggle('is-unseen', unseen_);
+            c.classList.toggle('is-over', video && !unseen_ && !c.classList.contains('is-short'));
+            const home = unseen_ ? svpOne('.svp-rvx', c) : at;
+            if (btn.parentNode !== home) home === at ? at.insertBefore(btn, svpOne('.svp-rvsw', c)) : home.append(btn);
+        }
+        // Where the picture of the video stands: how wide, and its middle.
+        function filmBox(card) {
+            const v = svpOne('.svp-vid video', card.el), r = svpOne('.svp-vid', card.el).getBoundingClientRect();
+            return v?.videoWidth ? { w: Math.min(r.width, r.height * v.videoWidth / v.videoHeight), y: r.top + r.height / 2 } : null;
+        }
+        // It grows from where the cover stood to where it now stands.
+        function grow(card, was) {
+            const now = !card.el.classList.contains('is-unseen') && filmBox(card);
+            if (now) svpAll('.svp-vid, .svp-pic', svpOne('.svp-rvs', card.el)).forEach(n => svpMove(n, [{ transform: `translateY(${was.y - now.y}px) scale(${was.w / now.w})` }, { transform: 'none' }], 420).finished.then(a => a.cancel()).catch(() => {}));
+        }
         // A tall picture or video fills the page; a wide or square one sits between the words above and below.
         function shape(card, fresh) {
             const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tall = svpRatio(svpOne('.svp-pic', c));
             const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : tall) : svpOne('.svp-slides', c) ? 1.2 : tall;
             if (r || fresh) c.classList.toggle('is-short', !!r && r < 1.5);
-            // The post look: only over a tall video that plays here do the words lie; a picture is never under them.
-            if (post) c.classList.toggle('is-over', k === 'video' && !['is-short', 'is-shut', 'is-pics'].some(x => c.classList.contains(x)) && !svpOne('.svp-rvn', c).firstChild);
+            if (post) frame(card);
             // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut, and the client's frame gets as narrow as a tall picture.
             const f = svpOne('.svp-rvs', c);
             if (!f.clientHeight) return;            // not on the page yet: it is asked again there (fits)
+            // A cover that waits keeps clear of Back and the count at the top, where it would reach under them.
+            if (post) c.style.setProperty('--rv-top', c.classList.contains('is-unseen') && f.clientHeight * (tall ? 1 / tall : 9 / 16) > f.clientWidth - 152 ? '56px' : '0px');
             if (c.style.getPropertyValue('--rv-w')) c.style.removeProperty('--rv-w');
             // (A client signs what they see: on the post look hardly anything is cut away.)
             const all = /caption|title/.test(k) || c.classList.contains('is-shut') ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > (post ? .98 : .84) && box / all < (post ? 1.02 : 1.06);
@@ -315,6 +346,7 @@ import { svpShort } from './435-phone-notes.js';
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) (?!to)/, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
             put(no1, n > 1 ? `${i + 1} of ${n}` : ''); no1.hidden = n < 2;
+            if (on && S.part) frame(card);
             if (no1.type) { no1.disabled = !to; no1.setAttribute('aria-label', to ? `${i + 1} of ${n}. The next post, without an answer` : `${i + 1} of ${n}`); }
             const more = svpOne('[data-r=more]', c);
             svpOne('.svp-rvi', c).hidden = !here && o.has?.(id) === false;
@@ -373,7 +405,9 @@ import { svpShort } from './435-phone-notes.js';
         // Whether the cover can be seen where the video stands: as its poster. Not one that is pictures to swipe through, a
         // link without a picture, or behind a video that cannot play here; nor one the team has just replaced.
         function covered(card) {
-            const it = item(card.id), pic = it.pic || it.post;
+            const it = item(card.id), pic = it.pic || it.post, g = post && partOf(card.id, 'graphic');
+            // On the post look words lie over a video once it was played: a cover that waits counts only if it stood whole before.
+            if (g && st(card.id, g) === 'wait' && !card.el.classList.contains('is-unseen') && !_svpCoverSeen.has(coverKey(card.id))) return false;
             return !!svpPicUrl(pic) && !svCarouselFolderOf(pic) && svpHasVideo(film(card.id)) === 'here' && !card.news.has('graphic');
         }
         function cover(on, asked) {
