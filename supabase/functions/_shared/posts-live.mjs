@@ -56,7 +56,9 @@ export function readTiktokEmbed(status, html, handle) {
 
 // The numbers a page gave for a post. Null is "the page did not say", never zero.
 const NUMBERS = ["views", "likes", "comments"];
-const numbersOf = (p, before = {}) => Object.fromEntries(NUMBERS.map((k) => [k, (Number.isFinite(p && p[k]) ? p[k] : before[k]) ?? null]));
+// All from one day: what the page says now, or, when it says no number at all, what was known. Never a mix under one date.
+const counted = (p) => NUMBERS.some((k) => Number.isFinite(p && p[k]));
+const numbersOf = (p, before = {}) => Object.fromEntries(NUMBERS.map((k) => [k, (counted(p) ? (Number.isFinite(p[k]) ? p[k] : null) : before[k]) ?? null]));
 
 const NOT_A_POST = /\b(story|stories|thumbnails?)\b/i;
 
@@ -138,10 +140,10 @@ export function decide(cards, posts, before = []) {
 }
 
 /**
- * When this answer's numbers were counted: now if its post is on the page just read, else the day they already had. A look that
+ * When this answer's numbers were counted: now if the page just read says numbers for its post, else the day they already had. A look that
  * proves nothing keeps the old numbers, so it keeps their day too.
  */
-export const countedAt = (a, posts, b, now) => a.state === "found" && settled(b) && !posts.some((p) => videoNo(p.url) === videoNo(a.url)) ? b.checked_at || now : now;
+export const countedAt = (a, posts, b, now) => a.state === "found" && settled(b) && !posts.some((p) => videoNo(p.url) === videoNo(a.url) && counted(p)) ? b.checked_at || now : now;
 
 /** The page just read also shows older posts, whose cards are no longer looked at: their numbers are renewed with it, for free. */
 export function olderPosts(before, posts, answers) {

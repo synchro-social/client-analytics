@@ -134,6 +134,12 @@ const old = [post('OLD1', 5, 'something else entirely from long before'), post('
   ok(saved.old.checked_at !== 'then' && fetched.length === 1, 'counted today, with the one read');
   ok(!saved.off && !saved.gone, 'what is not on the page is left alone');
   same([saved.a.state, saved.a.likes, saved.a.checked_at], ['found', 1, 'then'], 'numbers that were not counted again keep their day');
+  data.post_live_checks = [olderRow('some', 'O'), olderRow('none', 'P')];
+  page = () => ({ status: 200, body: { items: [{ code: 'O', caption: { text: 'something from long before' }, taken_at: unix(2), like_count: 50 }, { code: 'P', caption: { text: 'another old one' }, taken_at: unix(1) }] } });
+  await call();
+  const part = Object.fromEntries(wrote.find((w) => w[0] === 'post_live_checks')[2].map((x) => [x.card_id, x]));
+  same([part.some.views, part.some.likes, part.some.checked_at !== 'then'], [null, 50, true], 'a number the page leaves out is not carried over under the new day');
+  same([part.none.views, part.none.likes, part.none.checked_at], [1, 1, 'then'], 'a post without any number keeps its old ones, and their day');
   data.post_live_checks = [];
 
   claims = claim('tiktok');
