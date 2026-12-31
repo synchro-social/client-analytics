@@ -1113,7 +1113,7 @@
         .cc-btn.danger { color: var(--sv-fg-b91c1c); border-color: var(--sv-border-fecaca); background: var(--sv-bg-fff7f7); }
         .cc-btn:disabled { opacity: 0.45; cursor: default; transform: none; }
         .cc-body { display: flex; flex-direction: column; gap: 14px; }
-        .cc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+        .cc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 14px; align-items: start; }   /* a row of logins needs about 540px: narrower cards cut its buttons off */
         .cc-card { border: 1px solid var(--border); border-radius: 18px; background: var(--sv-bg-rgba-255-255-255-0_82); box-shadow: 0 16px 45px var(--sv-shadow-rgba-17-17-16-0_06); overflow: hidden; }
         .cc-card.needs-review { border-color: var(--sv-border-fed7aa); background: linear-gradient(180deg, var(--sv-bg-rgba-255-247-237-0_96), var(--sv-bg-rgba-255-255-255-0_9)); }
         .cc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 15px; border-bottom: 1px solid var(--border-light); }
@@ -1147,7 +1147,7 @@
         .cc-mini svg { width: 15px; height: 15px; display: block; stroke-width: 1.8; }
         .cc-mini.is-active { color: var(--text-primary); background: var(--sv-bg-f6f6f3); }
         .cc-row-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-        .cc-updated { grid-column: 1 / -1; margin-top: -4px; font-size: 0.68rem; color: var(--text-muted); }
+        .cc-updated { grid-column: 1 / -1; margin-top: -4px; font-size: 0.68rem; color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
         .cc-empty { padding: 46px 20px; text-align: center; border: 1px dashed var(--border); border-radius: 16px; background: var(--sv-bg-rgba-255-255-255-0_5); color: var(--text-muted); line-height: 1.6; }
         .cc-modal-wide { width: 840px; }
         .cc-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
