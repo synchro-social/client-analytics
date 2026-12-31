@@ -150,7 +150,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 if (S.open && svpOne('.svp-pic .svp-none', card.el) && (card.tries = (card.tries || 0) + 1) < 3) setTimeout(() => card.el.isConnected && retryPic(card), card.tries * 2500);
             }), true);
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
-                face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
+                face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); if (n === 'play' && card.hint) setTimeout(settled); },
                 out: () => sawFilm(card.id), on: rest => { if (!rest) sawFilm(card.id); stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
             return card;
         }
@@ -247,7 +247,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         const coverKey = id => id + '|cover|' + looks(item(id), 'graphic'), allKey = id => { const pic = item(id).pic || item(id).post; return id + '|all|' + String(pic.thumb_rev || '') + '|' + svCarouselFolderOf(pic); };
         // Seen is seen for one turn of the part: the card's own time of its status tells them apart.
         const turnAt = (id, part) => String(item(id).post?.[part + '_status_at'] || '');
-        const saw = (id, part, k) => svpSawKeep(k, { ..._svpPlayed.get(k), part, at: turnAt(id, part) });
+        const saw = (id, part, k) => { svpSawKeep(k, { ..._svpPlayed.get(k), part, at: turnAt(id, part) }); if (S.cur?.id === id && S.cur.hint) setTimeout(settled); };
         const seenIt = (id, k) => { const w = _svpPlayed.get(k); if (!w) return false; const at = turnAt(id, w.part), near = t => !!t && Math.abs(Date.parse(at) - t) < 12e4; return w.at === at || !!w.undid && (near(w.ok) || near(w.undid)); };
         const readKey = id => id + '|read|' + svpHash(['caption', 'title'].map(k => partOf(id, k) && !partOf(id, k).hold ? words(item(id), k) : '').join(''));
         const readDone = card => { card.capRead = true; svpSawKeep(readKey(card.id)); };     // words are named by themselves
@@ -500,18 +500,20 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const rest = unseen(card, parts);
             if (cov || rest.what.length) {
                 const todo = [...unswiped ? [`swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what].join(' and ');
-                card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
+                card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
                 S.done = '';
+                let hold = 900;
                 if (rest.cut) { card.el.classList.add('is-cap'); readDone(card); }
                 if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
                 if (cov && !rest.door && !unswiped) cover(true, true);
                 else if ((rest.door || unswiped) && S.part === 'video') cover(true, false);
                 else {
                     if (rest.video && card.cover) cover(false);
-                    if (rest.video === 'here') { card.tried = true; if (!card.player.playing) card.player.toggle(film(id)); }
+                    // Approve starts the video itself: it stays faint a little, so a second tap does not approve a video just begun.
+                    if (rest.video === 'here') { card.tried = true; if (!card.player.playing) { card.player.toggle(film(id)); hold = 2500; } }
                     draw();
                 }
-                return still(900);
+                return still(hold);
             }
             card.hint = '';
             // A question (470) can stand over the post for as long as they like, and the team can send a new one meanwhile, under
@@ -529,6 +531,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             };
             if (!parts.length) return draw();
             if (!o.check?.(id, parts, run)) run();
+        }
+        // They have now done what the line under the post asked: it goes, so it does not go on asking.
+        function settled() {
+            const card = S.cur;
+            if (S.open && card?.hint && card.want && !card.player.playing && !unseen(card, card.want).what.length) { card.hint = ''; draw(); }
         }
         // Something they open just after answering (the box, the menu) holds the post there: it does not move on under it.
         const stay = () => { clearTimeout(S.timer); if (S.done) { S.done = ''; draw(); } };
