@@ -191,6 +191,11 @@ const cards = [
     await confirm.click();
     await card('c4').locator('.cal-conflict').waitFor();
     assert(!saves.slice(kept).some(s => s.post.id === 'c4' && 'caption_alt' in s.post), 'the new caption is not cleared');
+    // While that question is open Remove does nothing: a deletion queued then would go out with the next save, unasked.
+    await page.waitForFunction(() => !_calPendingEdits.c4 && !_calSaveInFlight.c4 && !_calSaveTimers.c4);
+    await page.evaluate(() => _calAltCapRemove(null, 'c4'));
+    assert.equal(await confirm.isVisible(), false, 'no question while the other one is open');
+    assert.equal(await page.evaluate(() => _calPendingEdits.c4?.caption_alt), undefined, 'and nothing is queued');
 
     // Switch on: every card for YouTube, or with no platforms, starts with the tab and has no x. Others still use the +.
     await page.evaluate(() => { calState.settings = { ...calState.settings, title_review: true }; _calRenderBody(); });

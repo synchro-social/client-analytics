@@ -575,7 +575,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const seen = post.caption_alt || '';   // as for the YouTube title below: what was on screen at the press
         const doRemove = () => {
             const liveTa = box();   // drawn again while the question was open, the box is another one
-            if (!liveTa || liveTa.readOnly) return;
+            if (!liveTa || liveTa.readOnly || _calTextChoiceOpen(pid, 'caption_alt')) return;
             _calAltCapDraftPlat.delete(pid);
             _calCapTabState.set(pid, 'main');
             // An empty tab exists only in this block. The saved card still
@@ -596,6 +596,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Only ask when there's text to lose — removing an empty draft tab
         // shouldn't nag.
         const box = () => document.querySelector(`.cal-card[data-pid="${pid}"] [data-capwrap="alt"] textarea`);
+        // As for the YouTube title: while somebody else's words wait for an answer, this box is not ours to delete.
+        if (_calTextChoiceOpen(pid, 'caption_alt')) { showToast('Choose which caption to keep first.'); return; }
         const liveTa = box();
         const liveText = (liveTa ? liveTa.value : String(post.caption_alt || '')).trim();
         const label = CAL_PLATFORM_BY_KEY[liveTa?.dataset.altPlatform]?.label || _calAltCapLabel(post);
