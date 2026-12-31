@@ -42,7 +42,7 @@
         #svp .is-post .svp-rvo { position: absolute; z-index: 3; top: 16px; right: 12px; height: 32px; padding: 0 11px; border-radius: var(--svp-r2); display: flex; align-items: center; color: var(--svp-ink); background: var(--svp-round); box-shadow: inset 0 0 0 1px var(--svp-roundline); font-size: var(--svp-t5); font-weight: 700; }
         #svp .is-post .svp-rvo[hidden] { display: none; }
         #svp .is-post > .svp-rb { top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; color: var(--svp-ink); }
-        #svp .is-post .svp-rvcap { flex: none; display: flex; flex-direction: column; align-items: flex-start; padding: 0 20px; }
+        #svp .is-post .svp-rvcap { flex: none; display: flex; flex-wrap: wrap; align-items: center; padding: 0 20px; }
         #svp .is-post .svp-rvct { width: 100%; max-height: 66px; overflow: hidden; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
         #svp .is-post .svp-rvct:empty { display: none; }
         #svp .is-post .svp-rvct h3 { font-size: var(--svp-t6); font-weight: 600; color: var(--svp-soft); line-height: 22px; }
@@ -51,8 +51,12 @@
         #svp .is-post .svp-rvmore { position: relative; min-width: 44px; height: 22px; font-size: var(--svp-t5); font-weight: 600; color: var(--svp-soft); text-align: left; }
         #svp .is-post .svp-rvmore::after { content: ''; position: absolute; inset: -11px -8px; }
         #svp .is-post .svp-rvmore[hidden] { display: none; }
+        #svp .is-post .svp-rvcap .svp-c-pen { position: relative; right: auto; bottom: auto; margin-left: auto; height: 36px; padding: 0 0 0 12px; display: flex; align-items: center; gap: 6px; font-size: var(--svp-t5); font-weight: 600; color: var(--svp-ink); }
+        #svp .is-post .svp-rvcap .svp-c-pen::before { display: none; }
+        #svp .is-post .svp-rvcap .svp-c-pen::after { content: ''; position: absolute; inset: -4px -12px -4px 0; }
         #svp .is-post .svp-rvw { flex: none; padding: 8px 20px 0; color: var(--svp-soft); }
         #svp .is-post .svp-rvw.is-bad { color: var(--svp-bad); }
+        #svp .is-post .svp-rvw q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 14px 16px 0; }
         #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; }
         /* Sideways: the video on the left, the sheet beside it. */
@@ -72,6 +76,11 @@
         html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-fog::after { background: var(--svp-lift); }
         #svp .svp-about [aria-pressed=true] { background: none; box-shadow: inset 0 0 0 2px var(--svp-ink); font-weight: 700; }
         #svp .svp-sh .svp-cancel { margin: -10px 0 -10px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
+
+        /* Writing the caption themselves: a plain page and a field, as the box for a change is. */
+        html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::before { display: none; }
+        html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::after { background: var(--svp-lift); }
+        html.sv-phone-new.sv-client-next #svp .svp-write > textarea { margin: 4px 16px 0; width: auto; padding: 14px 16px; border-radius: var(--svp-r); background: var(--svp-second); }
 
         /* ---- the bar, as the team's ---- */
         html.sv-phone-new.sv-client-next #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme] #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme]:not([data-theme="dark"]) #svp .svp-c-bar { height: 56px; margin: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 0 10px; border-radius: 30px; background: linear-gradient(180deg, var(--svp-bar1), var(--svp-bar2)); box-shadow: inset 0 0 0 1px var(--svp-barline), 0 4px 18px var(--svp-press); }

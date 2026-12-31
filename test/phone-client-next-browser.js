@@ -321,12 +321,72 @@ async function month(browser, origin) {
   await t.ctx.close();
 }
 
+// Rewriting the caption themselves, from the post screen.
+async function rewrite(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  const pen = t.page.locator(CARD + '.svp-rvcap .svp-c-pen');
+  ok(await pen.isVisible() && /Change the caption/.test(await pen.innerText()), 'the post screen offers to change the caption');
+  const box = await pen.boundingBox();
+  ok(box && box.height >= 32 && box.y + box.height < 664, `the button is on screen (${JSON.stringify(box)})`);
+  await pen.tap(); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill('My own words for this one.');
+  await t.page.locator('.svp-write .svp-main1').tap();
+  await settles(() => row(t, 'rs1').caption === 'My own words for this one.' && row(t, 'rs1').caption_status === 'Approved');
+  ok(row(t, 'rs1').caption === 'My own words for this one.' && row(t, 'rs1').caption_status === 'Approved' && row(t, 'rs1').video_status === 'Client Approval', `their words are saved and only the caption is approved (${signs(t, 'rs1')})`);
+  await sleep(2500);
+  const m = await seen(t);
+  ok(m.id === 'rs1' && /My own words/.test(await t.page.locator(CARD + '.svp-rvct').innerText()), `they stay on the post, with their words (${m.id} | ${m.say})`);
+  ok(!await pen.count(), 'approved, it cannot be rewritten from the review screen');
+  ok(/caption is approved/i.test(m.say) && /Undo/.test(m.say), `and the approval can be undone while the rest still waits (${m.say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
+// What they wrote about the caption is read back, and the box opens where their words are.
+async function theirs(browser, origin) {
+  let t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=caption]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Leave out the last line.');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').caption_status === 'Tweaks Needed');
+  await sleep(2500);
+  const m = await seen(t);
+  ok(/Leave out the last line/.test(m.say), `their words for the caption stay under the post (${m.say})`);
+  await t.ctx.close();
+
+  t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=caption]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Half a thought');
+  await t.page.locator('.svp-askc [data-k=cancel]').tap(); await sleep(700);
+  await press(t, '[data-r=no]'); await sleep(700);
+  ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Half a thought', 'the box opens again on the words that were left');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
+// The cover stays theirs to look at once it is approved.
+async function cover(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].asset_url = 'https://www.youtube.com/watch?v=fixture0001'; cards[0].graphic_status = 'Approved'; });
+  await watch(t, 'rs1');
+  const swap = t.page.locator(CARD + '.svp-rvsw');
+  ok(await swap.isVisible(), 'an approved cover that the video screen cannot show has its button');
+  await swap.tap(); await sleep(700);
+  ok((await seen(t)).part === 'graphic', 'and it shows it');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }

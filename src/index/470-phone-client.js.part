@@ -278,8 +278,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCPen(pid, part) {
         const p = svpPost(pid), r = _svpC.one || _svpC.r, box = r && svpAll('.svp-rvc', r.el).find(c => c.dataset.id === String(pid) && !c.inert);
         if (!box) return;
-        const pen = svpOne('.svp-c-pen', box), may = part === 'caption' && p && svpCMayWrite(p);
-        if (!may) pen?.remove(); else if (!pen) svpOne('.svp-rvs', box).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the caption</button>`);
+        // The next look has the caption under the picture all the time, so the button stands there, whatever is on show.
+        const under = svpOne('.svp-rvcap', box), pen = svpOne('.svp-c-pen', box), may = (under || part === 'caption') && p && svpCMayWrite(p);
+        if (!may) pen?.remove(); else if (!pen) (under || svpOne('.svp-rvs', box)).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the caption</button>`);
     }
     const svpCMayWrite = p => !_calIsSample(p) && svpCTrial()?.turn(p)?.main !== false && (svpCState(p, 'caption') === 'wait' || !svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
     const svpCMoved = (p, words, over, gone) => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(p.id)) return gone(); svpCNote(p.id, 'caption', 'I would write the caption like this:\n\n' + words().trim(), true); over('Your words go to your team as a message'); } });
@@ -311,7 +312,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCWrite(pid) {
         const p = svpPost(pid);
         if (!p) return;
-        const both = svpCState(p, 'caption') === 'wait', label = both ? 'Save and approve' : 'Save', from = String(p.caption || ''), key = pid + '|caption-words';
+        // In the next look one Approve answers the whole post, so this button says it is the caption only.
+        const both = svpCState(p, 'caption') === 'wait', label = !both ? 'Save' : svpCNext() && svpCParts(p).some(x => x[0] !== 'caption' && x[1] === 'wait') ? 'Save and approve caption' : 'Save and approve', from = String(p.caption || ''), key = pid + '|caption-words';
         let sent = false, tried = null;
         svpPage({ label: 'Caption', title: 'Caption', from: 'up', cls: 'svp-write', html: '<div class="svp-fog"></div><textarea aria-label="Caption" placeholder="Write the caption"></textarea><div class="svp-c-send"><p role="status" hidden></p><button type="button" class="svp-main1">' + label + '</button></div>',
             onClose() { _svpC.pen = null; svpCPaint(); },        // words left in it are said on the part
@@ -715,6 +717,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             front: (then, id) => { if (_svpC.r !== mine) return svpCOpen(id); if (svpOne('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])', svpRoot())) svpBack(); then(); },
             // 'leave': the page itself moves on (also while it loads again), which is not them closing the post.
             onClose(how) { _svpC.r = null; if (how !== 'leave') svpCForget(); svpCPaint(); } });
+        svpCPen(mine.id, mine.part);       // the first post was drawn before the screen had its name
     }
     const svpCForget = () => { try { sessionStorage.removeItem('sv-phone-client-at'); } catch (e) {} };
     /* The post a link names, or the one they had open when the phone loaded the page again: opened once, over the list. */

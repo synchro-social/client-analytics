@@ -211,8 +211,9 @@ import { svpName } from './415-phone-edit.js';
         }
         // Shows one part of the post on screen.
         function show(k) {
-            const card = S.cur, c = card.el;
+            const card = S.cur, c = card.el, words_ = post && /caption|title/.test(k) && media(card.id) !== k;      // asked for by name: it opens in full
             if (post) k = media(card.id);
+            if (words_) c.classList.add('is-cap');
             clearTimeout(S.timer); warm();
             if (k !== S.part || c.dataset.part !== k) { card.player.stop(); clear(card, false); if (/caption|title/.test(k)) svpOne('.svp-rvt', c).scrollTop = 0; }
             S.part = k; c.dataset.part = k; S.told.add(card.id);
@@ -274,17 +275,18 @@ import { svpName } from './415-phone-edit.js';
         const word = (id, p) => p.key === 'graphic' && p.label !== 'Carousel' ? partOf(id, 'video') ? 'Cover picture' : 'Picture' : svpPartWord(p);
         const listed = (id, all) => all.map(p => word(id, p).toLowerCase()).join(' and ');
         // What the parts say of themselves beyond what the two buttons already show.
-        const PLAIN = ['', 'Approved', 'Posted', 'You asked for a change. Your team is on it.'];
+        const PLAIN = ['', 'Approved', 'Posted', 'A trial, for people who do not follow you yet', 'You asked for a change. Your team is on it.'];
         function said(id) {
             const all = item(id).parts, told = all.find(p => !PLAIN.includes(p.say || ''));
-            if (told) return told.say;
+            if (told) return (told.bad && all.length > 1 ? word(id, told) + ': ' : '') + told.say;
             if (!all.length) return 'Your team is working on this.';
             const of = s => all.filter(p => st(id, p) === s), changes = of('chg'), making = of('make'), signed = of('ok'), left = toSign(id);
             // "You asked" only when they did: the team can send a part back by itself.
             const mine = changes.every(p => S.did.get(key(id, p.key))?.st === 'chg' || p.said || p.hold === 'You asked for a change' || p.say === 'You asked for a change. Your team is on it.');
             if (changes.length) return (mine ? `You asked for a change to the ${listed(id, changes)}.` : `Your team is making a change to the ${listed(id, changes)}.`) + (left.length ? ` The ${listed(id, left)} still ${left.length > 1 ? 'wait' : 'waits'} for you.` : mine ? ' Your team is on it.' : '');
             if (making.length && !left.length) return `Your team is still working on the ${listed(id, making)}.`;
-            return !left.length && signed.length === all.length ? signed[0].say || 'Approved' : '';
+            const fresh = signed.filter(p => p.act);
+            return !left.length && signed.length === all.length ? signed[0].say || 'Approved' : fresh.length ? `The ${listed(id, fresh)} ${fresh.length > 1 ? 'are' : 'is'} approved.` : '';
         }
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
@@ -292,7 +294,7 @@ import { svpName } from './415-phone-edit.js';
             if (on && S.part && m !== S.part && !card.cover && !S.did.has(key(id, S.part))) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
             if (on) arrived(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
-            swap.hidden = !(card.cover || on && k === 'video' && toSign(id).some(p => p.key === 'graphic') && !covered(card));
+            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card));      // approved or waiting: theirs to look at
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/^Goes out /, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
@@ -320,9 +322,11 @@ import { svpName } from './415-phone-edit.js';
             const bad = it.parts.find(p => S.why.has(key(id, p.key))), news = it.parts.find(p => st(id, p) === 'wait' && card.news.has(p.key));
             const why = bad && S.why.get(key(id, bad.key)).why, w = svpOne('.svp-rvw', c);
             const say = why ? (it.parts.length > 1 ? word(id, bad) + ': ' : '') + why : !here ? o.gone || 'This post is not waiting for you any more' : news ? card.came.has(news.key) ? `The ${word(id, news).toLowerCase()} has just arrived. Look at it.` : svpChanged(word(id, news), news.key) : card.cover && card.asked ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then approve.` : card.took.size ? `The ${[...card.took.values()].join(' and ')} went back to your team.` : said(id);
-            const signs = here ? toSign(id) : [], asks = here ? toAsk(id) : [], done = !signs.length && it.parts.every(p => st(id, p) === 'ok'), back = done && it.parts.some(p => p.act);
+            const signs = here ? toSign(id) : [], asks = here ? toAsk(id) : [], done = !signs.length && it.parts.every(p => st(id, p) === 'ok'), back = it.parts.some(p => p.act);
+            // Their own words on a part that is with the team, where the picture does not already quote them.
+            const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<q>${svpEsc(word(id, p))}: ${svpEsc(p.said)}</q>`).join('');
             w.hidden = !say || !why && String(S.done).startsWith(id + '|'); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad));
-            put(w, svpEsc(say) + (back && !why ? '<button type="button" data-r="act">Undo</button>' : '') + (done && !why && it.result || ''));
+            put(w, svpEsc(say) + (back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '') + quotes + (done && !why && it.result || ''));
             const right = !here ? [nextId(id) ? 'next' : 'skip', nextId(id) ? 'Next post' : 'Done'] : signs.length ? ['yes', it.parts.some(p => st(id, p) === 'chg') ? 'Approve the rest' : 'Approve']
                 : o.stay ? ['notes', o.stay] : ['next', nextId(id) ? 'Next post' : 'Done'];
             put(svpOne('.svp-pair', c), (asks.length ? '<button type="button" class="svp-main2" data-r="no">Ask for a change</button>' : '') + `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>`);
@@ -374,7 +378,9 @@ import { svpName } from './415-phone-edit.js';
             if (!parts.length) return;
             stay();
             if (card.player.playing) card.player.toggle(film(id));
-            const first = parts.find(p => p.key === S.part)?.key || parts[0].key, how = k => Object.assign({}, o.ask?.(id, k), k === 'graphic' && { hint: 'For example: use a brighter picture' });
+            const how = k => Object.assign({}, o.ask?.(id, k), k === 'graphic' && { hint: 'For example: use a brighter picture' });
+            // It opens on the part whose words did not go, or were left in the box; else on what is on show.
+            const first = (parts.find(p => S.why.has(key(id, p.key))) || parts.find(p => p.bad || how(p.key).words) || parts.find(p => p.key === S.part) || parts[0]).key;
             svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {
                 about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: 'Your team sees this right away.',
                 again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film(id)); },
@@ -624,8 +630,11 @@ import { svpName } from './415-phone-edit.js';
             if (!S.open) return;
             read();
             if (S.turned && S.cur?.id === S.turned) {
-                S.turned = ''; S.cur.saw = {}; S.cur.news.clear();
-                if (waits(S.cur.id)) { S.done = ''; show(opens(S.cur.id)); return hush(); }
+                const card = S.cur;
+                S.turned = ''; card.saw = {}; card.news.clear();
+                // Another version: its own video, and nothing seen of the last one counts for it.
+                if (post) { card.player.stop(); card.cover = card.asked = card.seen = false; card.had = null; card.came.clear(); card.waited.clear(); card.took.clear(); card.el.classList.remove('is-cap'); }
+                if (waits(card.id)) { S.done = ''; show(opens(card.id)); return hush(); }
             }
             const to = !full && !post && S.cur && taken(S.cur.id, S.part) && nextPart(S.cur.id, S.part);
             if (to) { still(SVP_RV_LOOK); show(to); return svpSay(o.gone || 'Someone else answered this one'); }
