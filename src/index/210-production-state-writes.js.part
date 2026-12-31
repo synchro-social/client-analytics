@@ -1796,25 +1796,6 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
            genuinely is none. */
         const PROD_DELETE_UNSUPPORTED = 'Deleting is not available here, for anyone. To take a post out of the schedule, archive it on the content calendar.';
         const PROD_MOVE_UNSUPPORTED = 'An issue cannot be moved between teams here. Its team comes from the deliverable it was created as.';
-        /* Sweep item 87.10. The group-header checkbox answered every click with
-           the preview sentence, which is wrong twice over: selection is not a
-           write anywhere else in this view -- _prodToggleRowSelection and
-           Ctrl/Cmd+A both mutate _prodState.selected with no gate at all -- and
-           the tab is not read-only under the live flag anyway, contradicting
-           the sidebar chip a few inches away that says "Native writes".
-           NOT WIDENED TO ACTUALLY SELECT, deliberately, in this pass: a
-           whole-group selection would pull in synthetic batch parents and
-           attribution-repair rows, and every downstream consumer of
-           _prodState.selected (the bulk palette, the guarded S/A/DoubleD/DoubleP
-           shortcuts, _prodOpenSub's "Applying to N of M" notice) would start
-           seeing that shape routinely rather than on the rare manual multi-pick
-           it sees today. That is a real behavior decision, not a copy one, and
-           belongs in its own change with its own review -- shift-click and
-           Ctrl/Cmd+A already reach the same result today, which is why this is
-           the cheapest of the sweep survivors rather than a blocker.
-           So the checkbox keeps refusing, and now says the true, narrow reason:
-           this ONE control is not wired to select, and names the two that are. */
-        const PROD_GROUP_SELECT_UNSUPPORTED = 'This box can’t select the whole group yet. Shift-click a row or press Ctrl/Cmd+A to select several.';
         function _prodAssetDefaultEvidence(issue) {
             const values = issue && issue.assets || {};
             const assets = {};
@@ -3462,7 +3443,7 @@ export {
   PROD_CREATED_STATUS, PROD_CREATE_CLOSED_TEXT, PROD_CREATE_DRAFT_KEY,
   PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS, PROD_CREATIVE_STATUS_TRANSITIONS,
   PROD_DELETE_UNSUPPORTED, PROD_DELIVERABLE_SELECT, PROD_DESCRIPTION_IMAGE_EF_URL,
-  PROD_EDITOR_COLORS, PROD_GROUP_KEYS, PROD_GROUP_SELECT_UNSUPPORTED, PROD_LIVE_FILTER,
+  PROD_EDITOR_COLORS, PROD_GROUP_KEYS, PROD_LIVE_FILTER,
   PROD_MOVE_UNSUPPORTED, PROD_ORDER_KEYS, PROD_PROJECT_MOVE_UNSUPPORTED, PROD_STATUS,
   PROD_STATUS_FROM_ARTIFACT, PROD_STATUS_META, PROD_STATUS_ORDER, PROD_STATUS_TO_ARTIFACT,
   PROD_TERMINAL_FILTER, PROD_WRITE_EF_URL, _prodAccessAllowed, _prodAdoptLabelPayload, _prodAnyOf,

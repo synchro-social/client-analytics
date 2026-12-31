@@ -1291,17 +1291,13 @@ async function txt(page, sel) {
     await ok('groupCheckHit', async () => {
       const beforeCollapsed = await page.locator('.prod-group.collapsed').count();
       await page.locator('.prod-group-check').first().click();
-      await page.waitForSelector('#prodToast.show', { timeout: 3000 });
+      await page.waitForSelector('[data-prod-actionbar]', { timeout: 3000 });
       const afterCollapsed = await page.locator('.prod-group.collapsed').count();
-      /* Sweep item 87.10, 2026-08-31: the toast used to blame "Preview -
-         read-only" -- wrong twice over, since selection is not a write
-         anywhere in this view and the tab is not read-only under the live
-         flag. It now names the real, narrow reason (this ONE control is not
-         wired to select) and the two shortcuts that already do the job. */
-      const toastText = await txt(page, '#prodToast');
-      return beforeCollapsed === afterCollapsed
-        && toastText.includes('select the whole group yet')
-        && !toastText.includes('View only for now');
+      /* 31 Dec 2026: the box ticks its group and does not close it. */
+      const ticked = await page.locator('.prod-group-check.on').count();
+      await page.locator('.prod-group-check').first().click();
+      return beforeCollapsed === afterCollapsed && ticked > 0
+        && (await page.locator('[data-prod-actionbar]').count()) === 0;
     }); await reset();
     await ok('paletteCmdClearSel', async () => {
       await page.keyboard.press('Control+a');
