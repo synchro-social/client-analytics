@@ -5974,6 +5974,11 @@
         .srp-select-option:hover { background: var(--bg); color: var(--text-primary); }
         .srp-select-option.active { background: var(--sv-bg-111110); color: var(--sv-fg-fff); }
         .srp-select-option svg { width: 12px; height: 12px; opacity: 0.9; }
+        /* Dark theme: the black main button is nearly the page's own colour there and looked like any other. It turns
+           light, as the top bar's open page does. */
+        html[data-theme="dark"] :is(.fp-btn.primary, .cc-btn.primary, .pto-submit, .tpl-edit-btn.done, .tpl-toggle-btn.active, .tpl-view-link:hover, .tpl-link-open:hover, .cc-select-option.active, .srp-select-option.active, .tpl-filming-card:not(.empty):hover .tpl-filming-icon) { background: var(--text-primary); border-color: var(--text-primary); color: var(--bg); }
+        html[data-theme="dark"] .tpl-toggle-mini input:checked ~ .tpl-toggle-mini-track { background: var(--text-primary); }
+        html[data-theme="dark"] .tpl-toggle-mini input:checked ~ .tpl-toggle-mini-track .tpl-toggle-mini-thumb { background: var(--bg); }
         .srp-count-control { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; align-items: center; border: 1px solid var(--border); border-radius: 11px; background: linear-gradient(180deg, var(--sv-bg-fff), var(--sv-bg-fbfbfa)); overflow: hidden; transition: border-color 0.14s, box-shadow 0.14s, background 0.14s; }
         .srp-count-control:focus-within { border-color: var(--text-primary); box-shadow: 0 0 0 3px var(--sv-shadow-rgba-17-17-16-0_07); background: var(--white); }
         .srp-count-btn { width: 38px; height: 40px; border: 0; background: transparent; color: var(--text-secondary); font-family: inherit; font-size: 1.1rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background 0.12s, color 0.12s; }

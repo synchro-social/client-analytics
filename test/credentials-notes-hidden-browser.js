@@ -109,6 +109,9 @@ function ok(value, message) { if (value) console.log('  ok  ' + message); else {
     ok(tops.length >= 3 && Math.max(...tops) - Math.min(...tops) < 3, '5: search and buttons sit in one row (' + tops + ')');
     const off = await page.$eval('#kasperContent .cc-topbar .cc-actions', box => { const k = [...box.children].map(el => el.getBoundingClientRect()), b = box.getBoundingClientRect(); return Math.abs((Math.min(...k.map(r => r.left)) - b.left) - (b.right - Math.max(...k.map(r => r.right)))); });
     ok(off < 3, '5: and they are centred (' + Math.round(off) + ')');
+    // Dark theme: the main button is not the page's own colour.
+    const gap = await page.evaluate(() => { document.documentElement.setAttribute('data-theme', 'dark'); const light = c => c.match(/\d+/g).slice(0, 3).reduce((n, v) => n + Number(v), 0) / 3; return Math.abs(light(getComputedStyle(document.querySelector('#kasperContent .cc-btn.primary')).backgroundColor) - light(getComputedStyle(document.body).backgroundColor)); });
+    ok(gap > 80, '6: in dark the main button stands out from the page (' + Math.round(gap) + ')');
     ok(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } catch (e) { ok(false, 'stopped: ' + String(e.message || e).slice(0, 400)); }
   finally { await browser.close(); server.close(); }
