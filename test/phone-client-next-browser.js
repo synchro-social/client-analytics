@@ -667,7 +667,20 @@ const MORE = [];
 
 /* ---- reviewing and approving ---- */
 // (area 1 adds here)
-
+// The first picture of a video, drawn at rest on a post without a cover, is not watching it.
+async function restframe(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { thumbnail_url: '', graphic_status: 'N/A' }); });
+  await opened(t, 'rs1');
+  const drawn = await t.page.waitForFunction(q => document.querySelector(q + '.svp-rvs.is-moving'), CARD, { timeout: 8000 }).then(() => true, () => false);
+  ok(drawn, 'without a cover the first picture of the video stands there');
+  const more = t.page.locator(CARD + '.svp-rvmore');
+  if (await more.isVisible()) { await more.tap(); await sleep(500); }
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  const m = await seen(t);
+  ok(row(t, 'rs1').video_status === 'Client Approval' && /watch the video/i.test(m.say), `a video only drawn at rest is not approved (${signs(t, 'rs1')} | ${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(restframe);
 
 // end of area 1.
 
