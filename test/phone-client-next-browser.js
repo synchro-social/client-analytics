@@ -1124,6 +1124,22 @@ async function question(browser, origin) {
 }
 MORE.push(question);
 
+// Their request under a post: only their own words are inside the quote marks.
+async function both(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=caption]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Leave out the last line.');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').caption_status === 'Tweaks Needed'); await sleep(1500);
+  const quote = await t.page.locator(CARD + '.svp-rvsaid').evaluate(n => [n.textContent, n.querySelector('q').textContent]);
+  ok(quote[0] === 'Caption: Leave out the last line.' && quote[1] === 'Leave out the last line.', `the label is outside the quote marks (${quote})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(both);
+
 // end of area 2.
 
 
