@@ -947,7 +947,7 @@ window.svpEarly = (function () {
     const root = () => document.getElementById('svp'), one = (sel, el) => (el || root()).querySelector(sel), kept = (store, k) => { try { return JSON.parse(store.getItem(k)); } catch (e) { return null; } };
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), said = v => String(v || '').trim();
     const slugOf = v => String(v || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, '');
-    let on = false, app = false, grey = '', slug = '', link = false, posts = new Map(), kinds = {}, held = null, finger = false, moved = 0, raf = 0;
+    let on = false, app = false, asking_ = null, grey = '', slug = '', link = false, posts = new Map(), kinds = {}, held = null, finger = false, moved = 0, raf = 0;
 
     /* ---- a post in words: as 120, 160 and 410 say it ---- */
     const ICON = {
@@ -1033,7 +1033,7 @@ window.svpEarly = (function () {
     const waits = (p, c) => norm(p[c + '_status']) === 'Client Approval' && !!full(p, c);
     const folder = p => [p.thumbnail_url, p.asset_url].some(u => /drive\.google\.com/i.test(u) && /\/folders\/[\w-]{15,}|\/folderview\?.*id=[\w-]{15,}/i.test(u));      // a carousel (191)
     function review(rows) {
-        if (de.classList.contains('sv-client-next')) return;       // the next look (470) opens on a list of posts, not on one
+        if (de.classList.contains('sv-client-next')) return home(rows);       // the next look (470) opens on a list of posts, not on one
         const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = !E.want && was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = E.want ? list.find(x => String(x.id) === E.want) : back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
         if (!v || E.box || kinds[p.id]) return;
         const now = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = iso(now), d = day(p), k = back && was.part && parts(p).includes(was.part) && waits(p, was.part) ? was.part : parts(p).find(c => waits(p, c));
@@ -1053,10 +1053,34 @@ window.svpEarly = (function () {
         if (open(norm(p.graphic_status)) && (said(p.thumbnail_url) || open(norm(p.video_status)))) draw(E.pic, p, true);
     }
 
+    /* ---- the next look's first screen (470 svpCHome), drawn the same way from the same rows: the app takes these very
+       elements over, pictures and all. Its buttons are held until the app has the posts too (done). Not drawn where only the
+       app can say what waits: an answer of theirs still kept on this phone, or a trial reel with versions. ---- */
+    function home(rows) {
+        const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), v = one('[data-v=boot]');
+        const mine = k => { const all = kept(localStorage, k) || []; return Array.isArray(all) ? all.some(e => e && e.client === slug) : Object.keys(all).some(x => x.startsWith(slug + '|')); };
+        if (!v || E.box || !list.length || list.some(p => kinds[p.id]) || mine('sv-client-review-queue-v1') || mine('sv-client-review-refused-v1')) return;
+        const now = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = iso(now), next = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+        const date = p => { const d = day(p); return smp(p) ? 'Sample' : !d ? 'No date yet' : out(p) && d > today ? 'Already posted' : (out(p) ? 'Went out ' : d >= today ? '' : 'Planned for ') + (d === today ? 'today' : d === next ? 'tomorrow' : when(d)); };
+        const name = said(asking_?.name || new URLSearchParams(location.search).get('c')), n = list.length;
+        const card = p => { const id = esc(p.id), t = esc(said(p.name) || 'Untitled'), video = open(norm(p.video_status));
+            return `<article class="svp-c-card" data-id="${id}" data-k="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${t}">${video ? `<span class="svp-play">${icon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${t}</b><span>${esc(date(p))}</span></div><button type="button" class="svp-main1" data-c="watch" data-id="${id}">${video ? 'Watch and approve' : 'Look and approve'}</button></article>`; };
+        const box = document.createElement('div'); box.className = 'svp-c-rev';
+        box.innerHTML = `<div class="svp-c-hold"><header class="svp-c-id"><button type="button" class="svp-c-me" data-c="more" aria-label="More"><b>${esc(name.slice(0, 1).toUpperCase())}</b></button><span>${esc(name)}</span></header>`
+            + `<div class="svp-c-lead"><h1>${n === 1 ? '1 post is waiting for you' : n + ' posts are waiting for you'}</h1><p>${n === 1 ? 'Look at it.' : 'Look at each one.'} Approve it, or ask for a change.</p></div>`
+            + `<div class="svp-c-strip" aria-label="Posts that wait for you">${list.map(card).join('')}</div><div class="svp-c-over svp-say" hidden></div></div>`;
+        v.removeAttribute('aria-hidden'); v.replaceChildren(box);
+        E.box = box.firstChild;
+        const b = one('.svp-c-bar b'); b.hidden = false; b.textContent = n;
+        one('.svp-c-strip', E.box).addEventListener('scroll', e => { E.left = e.target.scrollLeft; }, { passive: true });      // the app's strip goes on from there (470)
+        // Their team's unfinished picture is not for them.
+        [...one('.svp-c-strip', E.box).children].forEach((c, i) => { const p = list[i]; if (open(norm(p.graphic_status)) && (said(p.thumbnail_url) || open(norm(p.video_status)))) draw(c.firstChild, p, i < 2); });
+    }
+
     /* ---- a tap before the app is here ---- */
     const let_ = () => { held?.el.classList.remove('is-held'); held = null; };
     function hold(e) {
-        const t = e.target, c = t.closest('.svp-strip .svp-card[data-id]'), late = c || t.closest('.svp-rv');
+        const t = e.target, c = t.closest('.svp-strip .svp-card[data-id]'), late = c || t.closest('.svp-rv, .svp-c-strip');
         const b = c ? t.closest('[data-part], .svp-day, .svp-play, .svp-name, .svp-pic') : t.closest('[data-svp-go], [data-svp], [data-tab], [data-c-go], [data-view], [data-c], [data-p], [data-r]');
         if (on && !b && t.closest('.svp-pair .svp-skel')) return tell('One moment', false, 1800);       // its button is not here yet
         if (!on || !b) return;
@@ -1065,7 +1089,7 @@ window.svpEarly = (function () {
         if (c && c !== E.strip.children[E.here]) return E.strip.scrollTo({ left: E.ids.indexOf(c.dataset.id) * step(), behavior: 'smooth' });
         const name = c ? '' : ['data-svp-go', 'data-svp', 'data-tab', 'data-c-go', 'data-view', 'data-c', 'data-p', 'data-r'].find(n => b.hasAttribute(n));
         let_();
-        held = { el: b, late, pid: c?.dataset.id, sel: name ? `[${name}="${b.getAttribute(name)}"]` : (`.svp-card[data-id="${CSS.escape(c.dataset.id)}"] `) + (b.dataset.part ? `[data-part=${b.dataset.part}]` : '.' + b.classList[0]) };
+        held = { el: b, late, pid: c?.dataset.id, sel: name ? `[${name}="${b.getAttribute(name)}"]` + (b.dataset.id ? `[data-id="${CSS.escape(b.dataset.id)}"]` : '') : (`.svp-card[data-id="${CSS.escape(c.dataset.id)}"] `) + (b.dataset.part ? `[data-part=${b.dataset.part}]` : '.' + b.classList[0]) };
         b.classList.add('is-held');
     }
     function go() { const sel = held?.sel; let_(); if (sel) one(sel)?.click(); }
@@ -1086,7 +1110,7 @@ window.svpEarly = (function () {
         if (!note) { note = document.createElement('div'); note.className = 'sv-toast'; note.setAttribute('role', 'status'); document.body.append(note); note.getBoundingClientRect(); note.onclick = e => { if (e.target.closest('button')) again(); }; }
         const html = `<span class="sv-toast-msg">${words}</span>` + (button ? '<button type="button" class="sv-toast-action">Try again</button>' : '');
         if (note._was !== html) { note._was = html; note.innerHTML = html; }
-        const pair = E.box && one('.svp-pair', E.box);      // above the buttons, as the app says things there
+        const pair = E.box && (one('.svp-pair', E.box) || one('.svp-c-card .svp-main1', E.box));      // above the buttons, as the app says things there
         note.style.bottom = pair ? Math.round(innerHeight - pair.getBoundingClientRect().top + 14) + 'px' : '';
         note.classList.add('show');
         if (ms) noteT = setTimeout(() => { tell(''); look(); }, ms);
@@ -1190,7 +1214,7 @@ window.svpEarly = (function () {
         if (!E.on) for (const [n, fn] of [['click', hold], ['touchstart', e => { finger = true; swipe(e); }], ['touchend', e => { finger = false; swipe(e); }], ['touchcancel', () => { finger = false; from = null; }]]) r.addEventListener(n, fn, { capture: true, passive: n !== 'click' });
         if (!came) begin();
         E.on = on = true; E.client = client; link = nav === 'link'; grey = one('.svp-main').innerHTML;
-        const ask = window.__svEarlyCalendar, answer = ask && ask.response.then(a => a.ok ? a.clone().json() : null), hash = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : [];
+        const ask = asking_ = window.__svEarlyCalendar, answer = ask && ask.response.then(a => a.ok ? a.clone().json() : null), hash = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : [];
         if (answer) answer.catch(() => {});
         if (nav === 'messages' && id?.member && !q) return talks(id);
         if (link ? de.hasAttribute('data-rs-tab') || !ask?.link : nav !== 'calendar' || !id?.member || q || !client && !asked()) return;
@@ -1231,6 +1255,8 @@ window.svpEarly = (function () {
     // The Calendar's strip in grey (420 uses it too).
     window.svpCalSkel = function () { return '<div class="svp-strip is-skel"><article class="svp-card">' + skel('flex:1;border-radius:24px') + '<div class="svp-meta">' + skel('width:58%;height:20px;margin:14px 0') + '</div><div class="svp-bars">' + skel('height:38px;margin:3px 0').repeat(3) + '</div></article></div>'; };
     // The posts of a client's calendar in grey (470 uses it too).
+    // The next look's first screen in grey, in its shape: name, what waits, one card with its button (470 too).
+    window.svpCHomeSkel = function () { return '<header class="svp-c-id">' + skel('width:44%;height:18px') + '</header><div class="svp-c-lead">' + skel('width:82%;height:26px;margin:4px 0') + skel('width:64%;height:15px;margin:6px 0') + '</div><div class="svp-c-strip"><article class="svp-c-card">' + skel('flex:1;min-height:0;border-radius:24px') + skel('flex:none;width:58%;height:18px;margin:14px 16px 0') + skel('flex:none;height:48px;margin:12px 12px 12px;border-radius:15px') + '</article></div>'; };
     window.svpCSkel = function () { return '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(function () { return '<div>' + skel('width:48px;height:64px;border-radius:10px') + '<span>' + skel('width:45%;height:14px') + skel('width:80%;height:16px') + skel('width:44%;height:22px') + '</span></div>'; }).join('') + '</div>'; };
     var svg = function (d, fill) { return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (fill || '') + '<path d="' + d + '"/></svg>'; };
     var fill = function (d) { return '<path class="svp-fill" fill="currentColor" stroke="none" d="' + d + '"/>'; };
@@ -1286,7 +1312,7 @@ window.svpFrame = function () {
         try { if (performance.getEntriesByType('navigation')[0].type === 'reload' && !/[?&](tab=review|post=)/.test(location.search)) at = JSON.parse(localStorage.getItem('syncview_calendar_prefs')).view || at; } catch (e) {}
         if (!/^(organizer|month|week|trials)$/.test(at)) at = 'review';
         window.svpEarly.view = at;
-        root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">' + (at === 'review' ? '<div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div>'
+        root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">' + (at === 'review' && document.documentElement.classList.contains('sv-client-next') ? '<div class="svp-c-rev"><div class="svp-c-hold">' + window.svpCHomeSkel() + '</div></div>' : at === 'review' ? '<div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div>'
             : '<div class="svp-c-cal"><header class="svp-c-top"><h1 style="height:44px">' + skel('width:46%;height:25px;margin-top:9px') + '</h1></header><div class="svp-tabs"><button type="button" data-view="organizer"' + (at === 'month' ? '' : now1) + '>List</button><button type="button" data-view="month"' + (at === 'month' ? now1 : '') + '>Month</button></div><div class="svp-scroll">' + window.svpCSkel() + '</div></div>') + '</div></main>'
             + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review"' + (at === 'review' ? now1 : '') + '><i>' + svpEye() + '</i>Review<b hidden></b></button>'
             + '<button type="button" data-c-go="calendar"' + (at === 'review' ? '' : now1) + '><i>' + svpCalDay() + '</i>Calendar</button></nav>';

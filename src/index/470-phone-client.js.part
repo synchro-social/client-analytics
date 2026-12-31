@@ -665,8 +665,13 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const html = wait ? '<div class="svp-c-boot"><span class="svp-skel" style="width:58%;height:32px"></span><span class="svp-skel" style="width:40%;height:18px"></span><span class="svp-skel" style="flex:1;border-radius:16px;margin-top:22px"></span><span class="svp-skel" style="height:56px;border-radius:15px"></span></div>'
             : C.error && !posts.length ? `<div class="svp-say"><b>Your posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-c="again">Try again</button></div>` : '';
         if (svpCNext()) {
+            // The first screen drawn before the app was here (030): its very elements, so nothing blinks, and they stay while the posts are on their way.
+            const drawn = window.svpEarly.box;
+            if (drawn && !say._home) { say.replaceChildren(...drawn.childNodes); say._home = say._early = true; }
+            if (wait && say._early) { say.hidden = false; return; }
+            say._early = false;
             if (!html) return svpCHome(say);
-            if (say._home || say._was !== html) { say._home = false; say._was = html; say.innerHTML = html; }
+            if (say._home || say._was !== html) { say._home = false; say._was = html; say.innerHTML = wait ? window.svpCHomeSkel() : html; }
             say.hidden = false;
             return;
         }
@@ -703,6 +708,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     const svpCTold = () => svpCNext() ? svpCSeen().filter(p => !svpCWaits(p) && _calHasUnreadNotes(p)) : [];
     const svpCHeld = () => [..._svpC.acted].filter(k => { const i = k.lastIndexOf('|'); return _calCrqHeld(k.slice(0, i), k.slice(i + 1)); }).length;
 
+    // Posts with an answer of theirs that is still only on this phone, also one from before the page was opened again (next look).
+    const svpCKept = () => svpCNext() ? svpCMine().filter(p => svpCParts(p).some(x => _calCrqHeld(String(p.id), x[0]))).length : 0;
+    const svpCKeptWords = n => n === 1 ? 'Your answer on one post is not with your team yet. It is sent by itself, so keep this page open.' : `Your answers on ${n} posts are not with your team yet. They are sent by themselves, so keep this page open.`;
     // Not confirmed yet: on its way, or kept for a next try (also after the page was opened again).
     const svpCGoing = () => Object.values(_calReviewState.saving).some(Boolean);
 
@@ -737,7 +745,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpCThreadPaint();
         // An answer that waits for the internet goes by itself and tells nobody (185): look again until it is gone.
         clearTimeout(_svpC.again);
-        if (svpCGoing()) _svpC.again = setTimeout(svpCPaint, 1500);
+        if (svpCGoing() || svpCKept()) _svpC.again = setTimeout(svpCPaint, 1500);
     }
     // The app's own questions and notices ("your team changed this post", "Scrap this clip?") as a sheet of this screen.
     function svpCQuestion({ title, msg, yes, run, no, only }) {
@@ -758,6 +766,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     const SVP_C_ID = '<header class="svp-c-id"><button type="button" class="svp-c-me" data-c="more" aria-label="More"><b></b></button><span></span></header>';
     function svpCHeadName(head) {
         const name = String(calState.client || '').trim(), span = svpOne('span', head), b = svpOne('b', head);
+        if (!b) return;       // still the grey one (030)
         if (span.textContent !== name) { span.textContent = name; b.textContent = name.slice(0, 1).toUpperCase(); }
     }
     // The post on a screen of its own, the others that wait behind it.
@@ -799,15 +808,17 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const strip = svpOne('.svp-c-strip', box), lead = svpOne('.svp-c-lead', box), over = svpOne('.svp-c-over', box);
         box.hidden = false;
         svpCHeadName(svpOne('.svp-c-id', box));
-        window.svpEarly.done();         // from here a tap is the app's: what 030 holds back is for its own early card
         lead.hidden = strip.hidden = !n; over.hidden = !!n;
-        if (!n) { const end = svpCEnd(); if (over._was !== end) { over._was = end; over.innerHTML = end; } return svpCRows(strip, []); }
+        if (!n) { const end = svpCEnd(); if (over._was !== end) { over._was = end; over.innerHTML = end; } window.svpEarly.done(); return svpCRows(strip, []); }
         svpOne('h1', lead).textContent = n === 1 ? '1 post is waiting for you' : n + ' posts are waiting for you';
-        svpOne('p', lead).textContent = (n === 1 ? 'Look at it.' : 'Look at each one.') + ' Approve it, or ask for a change.';
+        const kept = svpCKept();
+        svpOne('p', lead).textContent = kept ? svpCKeptWords(kept) : (n === 1 ? 'Look at it.' : 'Look at each one.') + ' Approve it, or ask for a change.';
         svpCRows(strip, list.map(p => {
             const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold), id = svpEsc(p.id), name = svpEsc(svpName(p));
             return [String(p.id), `<article class="svp-c-card" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? '<em class="is-bad">Your answer was not saved</em>' : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message from your team</em>' : svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCAsked(p))}</em>` : ''}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button></article>`, it.pic];
         }), 390);
+        if (window.svpEarly.left) { strip.scrollLeft = window.svpEarly.left; window.svpEarly.left = 0; }
+        window.svpEarly.done();         // from here a tap is the app's: what 030 holds back is for its own early screen, and is replayed on these cards
         // A message ("Approved · Undo") stands above the card's button, never on it: a tap for the next post took back the last.
         if (svpCNext()) svpToastAt(() => { const b = svpOne('.svp-c-card .svp-main1', box), r = b?.getBoundingClientRect(); return r?.height ? Math.round(innerHeight - r.top + 10) : 84; });
     }
