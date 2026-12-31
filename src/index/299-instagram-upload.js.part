@@ -735,7 +735,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (/^(failed to fetch|load failed|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|the internet connection appears to be offline\.?|signal timed out\.?|the operation timed out\.?)$/i.test(text)) {
             return 'The internet did not answer, so nothing was sent this time. What you picked and typed is still here. Tap the button again.';
         }
-        return String(text).replace(/(Press|Try) Submit again/g, 'Tap the button again').replace(/press Submit again/g, 'tap the button again')
+        return String(text).replace(/ upload to storage failed| to storage(?=\. )/g, m => m.endsWith('failed') ? ' upload failed' : '').replace(/(Press|Try) Submit again/g, 'Tap the button again').replace(/press Submit again/g, 'tap the button again')
             .replace(/and submit again/g, 'and tap the button again').replace(/on the right/g, 'below')
             .replace(/Check the n8n workflow\./g, 'Try again in a minute.').replace(/\bn8n\b/g, 'the server');
     }

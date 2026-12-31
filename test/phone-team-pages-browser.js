@@ -142,10 +142,10 @@ const WORDS = 'Made-up words for a post';
 
 // Every request of the upload forms is answered here; `drop` names the one that the internet loses.
 async function publish(browser, origin) {
-  const creates = [], net = { drop: '', hold: false };
+  const creates = [], net = { drop: '', hold: false, lose: false };
   const put = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'PUT,OPTIONS' };
   const t = await open(browser, origin, '/post', { first: async page => {
-    await page.route('https://storage.postforme.test/**', route => net.hold && route.request().method() === 'PUT' ? null : route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, headers: put, body: '' }));
+    await page.route('https://storage.postforme.test/**', route => net.lose && route.request().method() === 'PUT' ? route.abort('internetdisconnected') : net.hold && route.request().method() === 'PUT' ? null : route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, headers: put, body: '' }));
     // As live: TikTok uploads go through the function (tiktok_upload_source).
     await page.route('**/rest/v1/syncview_runtime_flags*', route => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, headers: CORS, contentType: 'application/json',
       body: JSON.stringify(/tiktok_upload_source/.test(route.request().url()) ? [{ key: 'tiktok_upload_source', value: { source: 'supabase' } }] : []) }));
@@ -226,6 +226,19 @@ async function postLostNet(browser, origin) {
   await t.page.locator('#tkSubmit').tap(); await sleep(800);
   const seen = await t.page.locator('#tkFormCol .tk-error').evaluate(e => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), window: innerHeight }; });
   ok(seen.top >= 0 && seen.bottom <= seen.window - 60, `TikTok: what went wrong is on the screen after the tap (${JSON.stringify(seen)})`);
+  // The line drops while a video is going up: no word about where it was going.
+  await t.page.locator('input[name="tkMediaType"][value="video"]').check({ force: true });
+  await t.page.locator('label:has(input[name="tkSrcMode"][value="files"])').tap({ timeout: 4000 }).catch(() => {});
+  await t.page.locator('#tkFile').setInputFiles(video);
+  await t.page.locator('#tkTitle').fill(WORDS);
+  t.net.drop = ''; t.net.lose = true;
+  await t.page.locator('#tkSubmit').tap();
+  await t.page.locator('#tkFormCol .tk-error', { hasText: 'uploading the video' }).waitFor();
+  said = await errorWords(t.page, '#tkFormCol');
+  ok(!/storage/i.test(said), `TikTok, the line drops on the video: said in plain words (${said})`);
+  t.net.lose = false;
+  await t.page.locator('input[name="tkMediaType"][value="photo"]').check({ force: true });
+  await t.page.locator('#tkTitle').fill(WORDS);
   t.net.drop = 'create';
   await t.page.locator('#tkSubmit').tap();
   await t.page.locator('#tkFormCol .tk-error', { hasText: 'could not be reached' }).waitFor();
