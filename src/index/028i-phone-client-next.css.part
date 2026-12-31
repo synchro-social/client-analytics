@@ -43,7 +43,9 @@
         #svp .is-post .svp-rvo[hidden] { display: none; }
         #svp .is-post > .svp-rb { top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; color: var(--svp-ink); }
         #svp .is-post .svp-rvcap { flex: none; display: flex; flex-wrap: wrap; align-items: center; padding: 0 20px; }
-        #svp .is-post .svp-rvct { width: 100%; max-height: 66px; overflow: hidden; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        /* Four lines of the caption, five on a tall phone: what fits counts as read, what is cut short does not. */
+        #svp .is-post .svp-rvct { width: 100%; max-height: 88px; overflow: hidden; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        @media (min-height: 740px) { #svp .is-post .svp-rvct { max-height: 110px; } }
         #svp .is-post .svp-rvct:empty { display: none; }
         #svp .is-post .svp-rvct h3 { font-size: var(--svp-t6); font-weight: 600; color: var(--svp-soft); line-height: 22px; }
         #svp .is-post .svp-rvct .is-none { color: var(--svp-soft); }

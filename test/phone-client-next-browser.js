@@ -40,7 +40,14 @@ const seen = t => t.page.evaluate(q => {
 }, CARD);
 async function until(t, wanted, ms = 6000) { for (const end = Date.now() + ms; ;) { const m = await seen(t); if (wanted(m) || Date.now() > end) return m; await sleep(60); } }
 const press = (t, sel) => t.page.locator(CARD + sel).tap();
-const watch = async (t, id) => { await t.page.locator(`#svp .svp-c-card[data-id="${id}"] .svp-main1`).tap(); await until(t, x => x.id === id); await sleep(1400); };
+// What a client does with a post before answering: plays the video for a moment and reads the whole caption.
+async function watched(t) {
+  const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
+  if (await play.isVisible()) { await play.tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
+  if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); }
+}
+const opened = async (t, id) => { await t.page.locator(`#svp .svp-c-card[data-id="${id}"] .svp-main1`).tap(); await until(t, x => x.id === id); await sleep(1400); };
+const watch = async (t, id) => { await opened(t, id); await watched(t); };
 const row = (t, id) => t.state.cards.find(c => c.id === id);
 const signs = (t, id) => ['video', 'graphic', 'caption'].map(k => row(t, id)[k + '_status']).join('/');
 async function settles(fn, ms = 8000) { for (const end = Date.now() + ms; !fn() && Date.now() < end;) await sleep(120); return fn(); }
@@ -207,7 +214,7 @@ async function unshown(browser, origin) {
   ok(await swap.isVisible() && /See the cover picture/.test(await swap.innerText()), 'a video that only opens elsewhere leaves a button to the cover');
   await press(t, '[data-r=yes]'); await sleep(1500);
   let m = await seen(t);
-  ok(row(t, 'rs1').graphic_status !== 'Approved' && m.part === 'graphic' && /then approve/.test(m.say), `Approve shows the cover first (${signs(t, 'rs1')} | ${m.say})`);
+  ok(row(t, 'rs1').graphic_status !== 'Approved' && m.part === 'graphic' && /Look at it, then/.test(m.say), `Approve shows the cover first (${signs(t, 'rs1')} | ${m.say})`);
   await press(t, '[data-r=yes]');
   await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
   ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and the next press approves (${signs(t, 'rs1')})`);
@@ -280,7 +287,7 @@ async function meanwhile(browser, origin) {
   await watch(t, 'rs1');
   const swap = t.page.locator(CARD + '.svp-rvsw');
   await swap.tap(); await sleep(700); await swap.tap(); await sleep(400);
-  Object.assign(row(t, 'rs1'), { thumbnail_url: row(t, 'rs1').thumbnail_url + '&v=2', updated_at: new Date().toISOString() });
+  Object.assign(row(t, 'rs1'), { thumbnail_url: row(t, 'rs1').thumbnail_url + '?v=2', updated_at: new Date().toISOString() });
   await readAgain(t.page, 'client'); await sleep(1400);
   await press(t, '[data-r=yes]'); await sleep(800);
   m = await seen(t);
@@ -400,7 +407,10 @@ async function trial(browser, origin) {
   ok(of('A') === 'Approved/Approved/Approved' && of('B') === 'Client Approval/Client Approval/Client Approval', `only version A is approved (${of('A')} | ${of('B')})`);
   ok(await C.page.evaluate(() => [...document.querySelectorAll('#svp video')].every(v => v.paused)), 'the video of version A does not play on under version B');
   ok(!await C.page.locator(CARD + '.svp-c-pen').count(), 'the other version\'s caption is not offered for rewriting over the card\'s own');
-  await C.page.locator(CARD + '[data-r=yes]').tap(); await C.until(() => of('B') === 'Approved/Approved/Approved'); await sleep(800);
+  await C.page.locator(CARD + '[data-r=yes]').tap(); await sleep(2000);
+  ok(of('B') === 'Client Approval/Client Approval/Client Approval' && /Before you approve/.test(await text()), `version B has not been seen yet, and is shown first (${of('B')})`);
+  await C.page.locator(CARD + '[data-r=yes]').tap({ timeout: 5000 }).catch(async () => { await C.page.locator(CARD + '.svp-rvs').tap(); await sleep(400); await C.page.locator(CARD + '[data-r=yes]').tap(); });
+  await C.until(() => of('B') === 'Approved/Approved/Approved'); await sleep(800);
   ok(of('B') === 'Approved/Approved/Approved', `one more Approve answers version B (${of('B')})`);
   ok(!C.errors.length, `no page errors (${C.errors})`);
   await C.close();
@@ -496,7 +506,8 @@ async function pictures(browser, origin) {
     await press(t, '[data-r=yes]'); await sleep(1600);
     if (!swiped) {
       ok(row(t, 'rs1').video_status === 'Client Approval' && row(t, 'rs1').graphic_status === 'Client Approval' && await at() === 1, `the first press does not approve: it shows the second picture (${signs(t, 'rs1')}, at ${await at()})`);
-      ok(/There are 3 pictures/.test(await toasts(t)), `and says why (${await toasts(t)})`);
+      const say = (await seen(t)).say;
+      ok(/swipe through all 3 pictures/.test(say), `and says why (${say})`);
       await press(t, '[data-r=yes]');
     }
     await settles(() => row(t, 'rs1').video_status === 'Approved');
@@ -506,12 +517,44 @@ async function pictures(browser, origin) {
   }
 }
 
+// Approve on a post never played and only partly read: it is shown first, once.
+async function first(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  const running = () => t.page.evaluate(q => { const v = document.querySelector(q + 'video'); return !!v && !v.paused && v.currentTime > 0; }, CARD);
+  await press(t, '[data-r=yes]');
+  for (let i = 0; i < 90 && !await running(); i++) await sleep(100);
+  const m = await seen(t);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && m.id === 'rs1', `the first press approves nothing (${signs(t, 'rs1')})`);
+  ok(/Before you approve, watch the video/.test(m.say), `it says what is still to see (${m.say})`);
+  ok(await running(), 'and the video starts');
+  await sleep(1100);      // the button is faint for a moment, so a second tap of the same hurry is not an answer
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `the next press approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
+// No video at all: it cannot be approved, the rest can.
+async function novideo(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].asset_url = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  const m = await seen(t);
+  ok(/There is no video here yet/.test(m.say) && !/\/Approve$/.test(m.buttons) && /Approve the cover picture and caption/.test(m.buttons), `it says so and offers the rest only (${m.say} | ${m.buttons})`);
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  if (row(t, 'rs1').caption_status !== 'Approved') await press(t, '[data-r=yes]');       // the cover is shown first
+  await settles(() => row(t, 'rs1').caption_status === 'Approved');
+  ok(row(t, 'rs1').video_status === 'Client Approval' && row(t, 'rs1').caption_status === 'Approved', `the video stays unanswered (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
