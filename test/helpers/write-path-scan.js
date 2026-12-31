@@ -36,15 +36,15 @@ function scan() {
       fn = functionName(line, fn);
       const block = lines.slice(index, index + 10).map(l => l.trim()).join(' ');
       let method = null, target = '';
-      // The page's own wrapper for a send that outlives the page (120) is a fetch like any other.
-      if (/\bfetch\(|(?<!function )\b_calClientKeepaliveFetch\(/.test(line)) {
+      // The page's own wrappers, a send that outlives the page (120) and a read tried twice (040), are a fetch like any other.
+      if (/\bfetch\(|(?<!function )\b(?:_calClientKeepaliveFetch|svFetchRetryOnce)\(/.test(line)) {
         let m = /method\s*:\s*['"](\w+)['"]/.exec(block);
         // fetch(url, options): the options object was built a few lines above.
         if (!m && /\bfetch\(\s*[^,)]+,\s*[A-Za-z_$][\w$]*\s*\)/.test(line)) {
           m = /method\s*:\s*['"](\w+)['"]/.exec(lines.slice(Math.max(0, index - 30), index).join(' '));
         }
         method = m ? m[1].toUpperCase() : (/\bmethod\b/.test(block) ? 'VAR' : 'GET');
-        const t = /[fF]etch\(\s*([^,)\s]{1,60})/.exec(line);
+        const t = /(?:[fF]etch|svFetchRetryOnce)\(\s*([^,)\s]{1,60})/.exec(line);
         target = t ? t[1] : '';
       } else if (/\b\w*[xX]hr\.open\(/.test(line)) {
         const m = /open\(\s*['"](\w+)['"]\s*,\s*([^,)\s]{1,60})/.exec(line);

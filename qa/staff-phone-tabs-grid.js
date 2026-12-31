@@ -18,7 +18,7 @@ async function main(){
  const server=await staff.serve(),browser=await chromium.launch({headless:true});
  try {for(const width of widths)for(const theme of ['light','dark']){
   staff.resetScenario();const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,colorScheme:theme});
-  await staff.installBackend(context);await seedStaffGate(context);
+  await staff.installBackend(context);await seedStaffGate(context,{analyticsClients:staff.ANALYTICS_CLIENTS});
   const pto=await require('./pto-lifecycle/mock-backend').createMockBackend();
   await context.route('**/rest/v1/syncview_runtime_flags?**',route=>new URL(route.request().url()).search.includes('pto_v1')?route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},json:[{key:'pto_v1',value:{mode:'on'}}]}):route.fallback());
   await context.route('**/functions/v1/pto**',route=>route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},json:pto.overview('admin').body}));

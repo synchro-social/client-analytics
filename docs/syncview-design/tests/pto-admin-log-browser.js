@@ -112,7 +112,8 @@ async function install(page, state) {
       }
       return reply(400, { ok: false, error: 'unexpected_test_action' });
     }
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) state.unexpectedWrites.push(url);
+    // analytics-read is a read sent as a POST: the page's client list.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method()) && !/\/functions\/v1\/analytics-read$/.test(url)) state.unexpectedWrites.push(url);
     if (parsed.pathname.includes('/rest/v1/')) return reply(200, []);
     if (['font', 'stylesheet', 'script', 'image'].includes(request.resourceType())) return route.abort();
     return reply(200, {});

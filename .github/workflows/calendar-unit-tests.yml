@@ -486,10 +486,10 @@ jobs:
           [night] Trial reels card polish: every action shows at once and a refusal puts it back; no dropped pill; unboxed switch and row buttons|node test/trial-reels-polish-browser.js
           [night] Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           A comment in SyncLinear or Samples shows the moment it is sent, never locks the box or loses the caret, and retries by itself (slow server, errors, refusal, leaving the item) (mocked)|node docs/syncview-design/tests/comments-instant-send-browser.js
-          [night] The boot flags read, the review switch read and the roster Sheets read retry once (mocked)|node test/boot-reads-retry-browser.js
+          [night] The boot flags read, the review switch read and the analytics read retry once (mocked)|node test/boot-reads-retry-browser.js
           [night] Kasper Clients tab is admin-only and read-only|node docs/syncview-design/tests/clients-admin-browser.js
           Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
-          Client link Analytics reads the database behind its flag, Sheets as fallback|node docs/syncview-design/tests/analytics-mirror-read-browser.js
+          Analytics reads the database only, and says so when it cannot|node docs/syncview-design/tests/analytics-mirror-read-browser.js
           Trial reels timing: the winner toast shows on the click, and a card set to Posted shows On trial in about a second|node test/trial-reels-timing-browser.js
           Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
           Expanded client Samples and Analytics phone states|node docs/syncview-design/tests/client-links-expanded-browser.js
@@ -1024,6 +1024,7 @@ jobs:
           The staff usage log reports pages, tabs, times and where an SMM approval came from, with no words, and nothing from a test robot|node test/staff-usage-browser.js
           Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)|node test/polish2-calendar-browser.js
           The graphics board lists only graphics at Rocio Approval, the video board only videos at Video Review; Approve hands them to the SMM|node test/rocio-board-browser.js
+          A script of the page that is not there yet, as right after a publish: the page waits in its grey shape and opens by itself, on a computer, a phone and a form|node test/part-missing-browser.js
           The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)|node test/calendar-reports-browser.js
           The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)|WORKLOAD_REPORTS_REQUIRE_WEBKIT=1 node test/workload-reports-browser.js
           Saves and frequent reads ask the browser's permission question once, and no read shows an old answer (Chromium, WebKit and Firefox)|ASK_ONCE_ENGINES=chromium,webkit,firefox node test/calls-ask-once-browser.js

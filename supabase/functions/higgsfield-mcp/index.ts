@@ -1859,18 +1859,26 @@ function vaultDeps(pass: () => Promise<string | null>, who: unknown, member = ""
   return {
     // Footage links: the connector checks names before the vault links them, and unlinks with a logged undo.
     cards: async (slug: string) => {
-      const { data, error } = await db().from("calendar_posts").select("id,name,scheduled_date,status").eq("client", slug).ilike("name", "Video %").limit(1000);
-      if (error) throw new Error(error.message);
-      return data || [];
+      // Every page: a name is only unique when all of the client's cards were looked at.
+      const all: JsonMap[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db().from("calendar_posts").select("id,name,scheduled_date,status").eq("client", slug).ilike("name", "Video %").order("id").range(from, from + 999);
+        if (error) throw new Error(error.message);
+        all.push(...(data || []));
+        if (!data || data.length < 1000) return all;
+      }
     },
     shoot: async (slug: string, shoot: string) => {
       const { data, error } = await db().from("client_vault_shoots").select("card_ids").eq("client", slug).eq("shoot", shoot).maybeSingle();
       if (error) throw new Error(error.message);
       return data;
     },
-    setShoot: async (slug: string, shoot: string, ids: string[]) => {
-      const { error } = await db().from("client_vault_shoots").update({ card_ids: ids }).eq("client", slug).eq("shoot", shoot);
+    // Writes only over the list that was read, so two changes at once cannot drop each other's.
+    setShoot: async (slug: string, shoot: string, ids: string[], was: string[]) => {
+      const { data, error } = await db().from("client_vault_shoots").update({ card_ids: ids }).eq("client", slug).eq("shoot", shoot)
+        .contains("card_ids", was).containedBy("card_ids", was).select("shoot");
       if (error) throw new Error(error.message);
+      return !!data?.length;
     },
     log: changeLogDeps(member, who, true),
     pass, who: typeof who === "string" ? who : null,
@@ -2128,11 +2136,16 @@ function sharedToolDeps(author: string) {
       if (error) throw fail("update the shared tool", error);
     },
     list: async (client: string | null) => {
-      let q = db().from("hf_tools").select("name,what,use,client,member,status,created_at,updated_at");
-      if (client) q = q.ilike("client", client);
-      const { data, error } = await q.order("updated_at", { ascending: false }).limit(1000);
-      if (error) throw fail("read the shared tools", error);
-      return data || [];
+      // Every page: tool_list matches the client's name itself, so no row may be cut off before that.
+      const rows: JsonMap[] = [];
+      for (let from = 0; ; from += 1000) {
+        let q = db().from("hf_tools").select("name,what,use,client,member,status,created_at,updated_at");
+        if (client) q = q.ilike("client", client);
+        const { data, error } = await q.order("updated_at", { ascending: false }).order("name").range(from, from + 999);
+        if (error) throw fail("read the shared tools", error);
+        rows.push(...((data || []) as JsonMap[]));
+        if (!data || data.length < 1000) return rows;
+      }
     },
     // Version history (hf_tool_versions). A missing table throws { missing: true }, so saves still work without it.
     latestVersion: async (name: string) => {
@@ -3018,6 +3031,16 @@ function graphicKitDeps() {
   const fail = (what: string, e: { message?: string } | null) => new Error(`Could not ${what}: ${e?.message || "no answer"}`);
   const chk = (what: string, e: { code?: string; message?: string } | null) => { if (gone(e)) throw { missing: true }; if (e) throw fail(what, e); };
   return {
+    stored: async () => {
+      const { data, error } = await db().from("graphic_kits").select("client_slug").limit(2000);
+      if (error) throw new Error("Could not read the saved clients.");
+      return ((data || []) as JsonMap[]).map((r) => String(r.client_slug));
+    },
+    roster: async () => {
+      const { data, error } = await db().from("clients").select("slug,display_name").eq("active", true);
+      if (error) throw new Error("Could not read the client list.");
+      return (data || []) as Array<{ slug: string; display_name: string }>;
+    },
     current: async (slug: string) => {
       const { data, error } = await db().from("graphic_kits").select("kit,updated_at,updated_by").eq("client_slug", slug).maybeSingle();
       chk("read the kit", error); return data;
@@ -3245,6 +3268,16 @@ function pizarraDeps(member: string, author: string) {
   return {
     allowed: () => pizarraAllowed(member),
     author,
+    stored: async () => {
+      const { data, error } = await db().from("pizarra_boards").select("client_slug").limit(2000);
+      if (error) throw new Error("Could not read the saved clients.");
+      return ((data || []) as JsonMap[]).map((r) => String(r.client_slug));
+    },
+    roster: async () => {
+      const { data, error } = await db().from("clients").select("slug,display_name").eq("active", true);
+      if (error) throw new Error("Could not read the client list.");
+      return (data || []) as Array<{ slug: string; display_name: string }>;
+    },
     id: () => crypto.randomUUID().replace(/-/g, "").slice(0, 8),
     list: async () => {
       const { data, error } = await db().from("pizarra_boards").select("client_slug").limit(2000);

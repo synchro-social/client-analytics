@@ -17,6 +17,14 @@ request, half applies it or is rolled back, what the person typed still exists h
   marked `truncated`.
 - Not readable with the browser keys. Only `service_role` has rights (the revoke names all four roles).
 
+## What it does not hold
+
+Until 2026-12-30 the page also wrote each request to the old main Sheet, before calling the gateway. That
+log is gone. It also caught a request the gateway refuses **before** this copy is taken (a public caller
+over 50 items, over the hourly rate, or for an inactive client) and one that never arrived. For those the
+copy is the one in the person's own browser, saved before anything is sent and kept until the upload lands.
+On the day of the change every submission id in the Sheet was also in the database.
+
 ## How staff read it
 
 Through the gateway, with an admin or SMM key (the same key the Submit tab already uses):

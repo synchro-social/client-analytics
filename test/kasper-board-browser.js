@@ -30,7 +30,7 @@ const fs = require('fs');
 const assert = require('assert/strict');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReadAnswer } = require('../qa/staff-gate-seed.js');
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS' };
@@ -81,6 +81,8 @@ async function openBoard(browser, server, { rows, seedCache, off = [], trials = 
         : { ok: true, all: true, clients: Object.fromEntries(Object.entries(state.trials).map(([slug, cards]) => [slug, { cards }])) };
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(answer) });
     }
+    // The client list: the board reads again once it is in, and quiet() below waits for that.
+    if (/\/functions\/v1\/analytics-read/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(analyticsReadAnswer(req.postDataJSON())) });
     const empty = /\/rest\/v1\//.test(url) ? '[]' : '{}';
     return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: empty });
   });

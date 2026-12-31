@@ -153,7 +153,7 @@ const h = new Function(`
     'the review releases them only after the queue has loaded and painted');
   // Home opens the Calendar while Analytics is hidden (188), so it is the Calendar that the hold is told about then.
   ok(/typeof _analyticsReleaseExtras === 'function'\) _analyticsReleaseExtras\((page|page === 'home' && svStaffNoAnalytics\(\) \? 'calendar' : page)\)/.test(navTo), 'every navTo tells the hold which page opens');
-  ok(/if \(_analyticsExtrasHold\) \{ _analyticsReleaseExtras\(true\); fetchExtras\(null\); \}/.test(grabFunc('_analyticsExtrasArrival')),
+  ok(/if \(_analyticsExtrasHold\) \{ _analyticsReleaseExtras\(true\); fetchExtras\(null\)\.catch\(\(\) => \{\}\); \}/.test(grabFunc('_analyticsExtrasArrival')),
     'a client page reached without navTo (search, Back) releases and starts them itself');
   ok(/else if \(!_fetchExtrasPromise && _fetchExtrasState\.status === 'idle'\) fetchExtras\(null\)/.test(grabFunc('_analyticsExtrasArrival')),
     'a client page drawn in the breath a hold was released in starts them itself (the release only schedules the start)');

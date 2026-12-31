@@ -10,7 +10,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS' };
@@ -50,10 +50,7 @@ async function pickSv(page, id, value) {
       const req = route.request(); const url = req.url();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (/key-verify/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'admin', member: ADMIN }) });
-      if (/\/gviz\/tq/.test(url)) {
-        const sheet = new URL(url).searchParams.get('sheet') || '';
-        return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: sheet === 'Clients Info' ? CLIENTS_CSV : 'col\r\n' });
-      }
+      if (/functions\/v1\/analytics-read/.test(url)) return route.fulfill(analyticsReplyFromTable(req, CLIENTS_CSV, cors));
       if (/tiktok-uploads-list/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '[]' });
       if (/functions\/v1\/instagram-upload/.test(url)) {
         const body = JSON.parse(req.postData() || '{}');

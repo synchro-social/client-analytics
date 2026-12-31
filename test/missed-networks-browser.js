@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
@@ -46,7 +46,7 @@ const SHOTS = process.env.MISSED_SHOT_DIR || '';
       const req = route.request(), url = req.url(), json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (/key-verify/.test(url)) return json({ ok: true, role: 'admin', member: ADMIN });
-      if (!opts.as && /\/gviz\/tq/.test(url)) return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: new URL(url).searchParams.get('sheet') === 'Clients Info' ? CLIENTS_CSV : 'col\r\n' });
+      if (!opts.as && /functions\/v1\/analytics-read/.test(url)) return route.fulfill(analyticsReplyFromTable(req, CLIENTS_CSV, cors));
       if (/\/rest\/v1\/syncview_runtime_flags/.test(url)) return json([['tiktok_upload_source', { source: 'supabase' }], ['post_sources_v1', { all: true }], ['post_networks_v1', { all: true }], ...(opts.phone ? [['phone_ui_v1', { all: true }]] : [])].filter(([key]) => url.includes(key)).map(([key, value]) => ({ key, value })));
       if (/\/rest\/v1\/clients/.test(url)) return json([{ slug: opts.as ? 'fixtureclient' : SLUG, display_name: opts.as || CLIENT, active: true, kind: 'client' }]);
       if (/\/rest\/v1\/calendar_posts\b/.test(url) && /[?&]client=eq\./.test(url)) return json(POSTS);

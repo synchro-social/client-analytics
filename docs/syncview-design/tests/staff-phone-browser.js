@@ -55,6 +55,8 @@ const CLIENTS = [
   { slug: 'sample-four', display_name: 'Sample Client Four', active: true, kind: 'client' },
 ];
 const NAMES = CLIENTS.map(c => c.display_name);
+// The same made-up clients as analytics-read lists them: Today shows a person the clients on that list.
+const ANALYTICS_CLIENTS = CLIENTS.map(c => ({ slug: c.slug, name: c.display_name }));
 const TEMPLATE_ROWS = [
   { client_slug: 'sample-one', updated_at: STAMP, data: { client_name: 'Sample Client One',
     filming_plans_link: 'https://docs.google.com/document/d/fixture_plan_one/edit',
@@ -382,7 +384,7 @@ if (require.main === module) (async () => {
       if (st.beforeBoot) st.beforeBoot();
       const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       await installBackend(ctx, !!st.editor);
-      await seedStaffGate(ctx);
+      await seedStaffGate(ctx, { analyticsClients: ANALYTICS_CLIENTS });
       if (st.editor) {
         await ctx.addInitScript(() => { try { localStorage.setItem('syncview_staff_identity_v1', JSON.stringify({ key: 'qa-staff-gate-key', role: 'editor',
           member: { id: 'qa_editor', name: 'QA Editor', role: 'editor', team: 'video' }, verified_at: new Date().toISOString() })); } catch (e) {} });
@@ -399,7 +401,7 @@ if (require.main === module) (async () => {
         // The app ships a built-in client roster. Swap it for made-up names before anything is drawn, and remember
         // the real ones only to prove none is on screen (counts are reported, names never are).
         await page.evaluate(n => {
-          window.__seedRoster = WL_CLIENT_NAMES.slice();
+          window.__seedRoster = WL_CLIENT_NAMES.filter(x => !n.includes(x));
           WL_CLIENT_NAMES.splice(0, WL_CLIENT_NAMES.length, ...n);
           WL_CLIENT_CANONICAL.clear(); n.forEach(x => WL_CLIENT_CANONICAL.set(wlNormalizeClient(x), x));
         }, NAMES);
@@ -471,4 +473,4 @@ async function openCollectionTools(page) {
   const details=page.locator('dialog[open] .thumb-menu-content');
   if(await details.count() && await details.getAttribute('open')===null) await details.locator('summary').click();
 }
-module.exports = { serve, installBackend, resetScenario, S, NAMES, measure, judge, openEditableSheet, chooseCalendarView, openCollectionTools };
+module.exports = { serve, installBackend, resetScenario, S, NAMES, ANALYTICS_CLIENTS, measure, judge, openEditableSheet, chooseCalendarView, openCollectionTools };

@@ -1,6 +1,7 @@
 'use strict';
 /* The offline fixture behind the new review page's browser tests (layout C): a mocked backend with fictional
    clients, cards, people and tokens. Shared by review-stage-browser.js and review-stage-client-layout-browser.js. */
+const { analyticsReadAnswer } = require('../../qa/staff-gate-seed.js');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -357,7 +358,8 @@ async function open(browser, origin, opt) {
       return json(Object.values(state.nativeRows).filter(row => !id || row.id === id));
     }
     if (p.startsWith('/rest/v1/')) return json([]);
-    if (u.host === 'docs.google.com') return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+    // The client list and numbers (analytics-read): the fixture client, no numbers. Other actions of it keep the plain answer.
+    if (p === '/functions/v1/analytics-read' && !/"action"/.test(r.postData() || '')) return json(analyticsReadAnswer(JSON.parse(r.postData() || '{}'), [{ slug: SLUG, name: CLIENT }]));
     if (p.startsWith('/functions/v1/') || p.startsWith('/webhook/')) return json({ ok: true });
     return route.abort();
   });

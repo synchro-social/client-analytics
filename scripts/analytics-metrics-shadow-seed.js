@@ -20,9 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const SHEET_ID = (fs.readFileSync(path.join(__dirname, '..', 'src/index/040-shared-briefs.js.part'), 'utf8')
-  .match(/const SHEET_ID\s*=\s*'([^']+)'/) || [])[1];
-if (!SHEET_ID) throw new Error('SHEET_ID not found in src/index/040-shared-briefs.js.part');
+const SHEET_ID = require('./main-sheet-id.js');
 const FUNCTION_URL = (process.env.SYNCVIEW_SUPABASE_URL || 'https://uzltbbrjidmjwwfakwve.supabase.co') + '/functions/v1/analytics-metrics-collect';
 const APPLY = process.argv.includes('--apply');
 const PER_CALL = 3000;

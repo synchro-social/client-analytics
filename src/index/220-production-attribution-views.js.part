@@ -20,7 +20,7 @@ import { _prodSavesOver } from './235-production-save-line.js';
 import {
   PROD_MON, _prodAutoRefreshOnReturn, _prodCardClick, _prodCardFocusValid,
   _prodCloseSub, _prodFlatOrder, _prodIsoDayNumber, _prodIsoParts, _prodIssueRows, _prodLayerPop,
-  _prodLoadBriefs, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodMyMemberId, _prodOpenDeliverable,
+  _prodLoadBriefs, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodIsMine, _prodMyMemberId, _prodMyWorkId, _prodOpenDeliverable,
   _prodOpenPicker, _prodOpenProject, 
   _prodOpenTeamView, _prodPolicyTodayISO, _prodProjectAllRows,
   _prodReconcileSelection, _prodSetQuery, _prodSetSubPop, _prodSetView, _prodLeaveDetail,
@@ -1578,7 +1578,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             const counting = !everyTab && !_prodRowSetComplete();
             return inTeam.filter(d => !alive || (d.isHierarchyParent ? alive.has(d.id) : !(counting && d.syntheticBatchParent)))
                 .filter(d => !_prodState.clientSlug || d.project === _prodState.clientSlug)
-                .filter(d => _prodState.view !== 'my' || (d.assignee && d.assignee === _prodMyMemberId()))
+                .filter(d => _prodState.view !== 'my' || _prodIsMine(d.assignee))
                 .filter(d => _prodState.view === 'detail' || _prodState.view === 'batch' || _prodState.view === 'board' || _prodTabAllows(d.status));
         }
         // PORT-DELTA: live adapter row arrays can be absent during initial render.
@@ -1803,7 +1803,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                 return false;
             }
             const fields = _prodFilterFields();
-            const me = _prodMyMemberId();
+            const me = _prodMyWorkId();
             const meActive = !!me && ((_prodCondFor('assignee') || { values: [] }).values || []).includes(me);
             const rows = '<div class="prod-pop-hd">Filter</div>'
                 + (me ? '<div class="prod-mi" data-prod-fquick="me"><span class="mic">' + _prodAvatar(_prodMember(me), 16) + '</span><span class="mlbl">Assigned to me</span>' + (meActive ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div><div class="prod-msep"></div>' : '')
@@ -1817,7 +1817,9 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             if (trigger) trigger.classList.add('menu-open');
             const quick = p.querySelector('[data-prod-fquick="me"]');
             if (quick) quick.addEventListener('click', () => {
-                _prodToggleFilterValue('assignee', me);
+                // An admin who still edits has two rows (250): both go on, or off, together.
+                const on = (_prodCondFor('assignee') || { values: [] }).values.slice();
+                [...new Set([me, _prodMyMemberId()])].filter(id => on.includes(id) === meActive).forEach(id => _prodToggleFilterValue('assignee', id));
                 _prodClearLayer();
             });
             p.querySelectorAll('[data-prod-ffield]').forEach(el => {

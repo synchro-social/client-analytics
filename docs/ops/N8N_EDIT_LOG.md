@@ -865,6 +865,14 @@ Also, Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, r
 Left as is, the owner's choice: the website still shows hello@ as the contact address. Two switched off workflows (`VAqlVLk8wczPq6DQ`, `kI7M7R5UTJupOsFv`) still hold the old login: change it before ever switching them on. The descriptions of the two hiring workflows still say hello@.
 Undo: restore the "before" versions in n8n's workflow history and publish (the fallback stays unpublished). That only helps if hello@ is connected again.
 
+## 2026-12-30 Three client ideas workflows switched off (owner's go, 14:39 UTC)
+
+Workflows: Client Ideas, publish formatted tab (headers from payload) (`TMJFYCqgqhZUBQpl`), Client Ideas, append rows to an existing tab (`tSQZx390d98JlHda`), Client Ideas, publish formatted tab (`AWnfZXFbHFr43HuQ`).
+Changed: unpublished only; no step was edited and nothing was deleted.
+Why: the filming pipeline writes its Sheets through the `pipeline-google` function now, and nothing calls these.
+Tested: all three read back as not active.
+Undo: publish the workflow again in n8n.
+
 ## 2026-12-30, the monthly check-in email reads the database, not the Sheet (owner's yes, 30 Dec 14:25 and 14:28 UTC)
 Workflow: Clients, Monthly Check-in (`alZ87zcRVKgcGVY7`)
 Version before: `a804f8c6-b6f4-4b16-89cd-0aa208afdfa9`      Version after: `ac2a0446-cea6-4e25-a98c-a5a615746f1d` (in between: `014baedf-0717-477a-9c2b-bf3a74e07ab9`, timer only)
@@ -888,3 +896,15 @@ Changed: two steps added beside the email, fed by the same list: "Slack Reminder
 Why: a client's team was not seeing the email. On for one client.
 Tested: the same filter and text in a throwaway workflow with no Slack or email step (run 736663, since archived), and the bot login is in the channel and may post. Nothing was posted: the first real post is 4 January.
 Undo: restore version `6cca46f2-213d-4ee1-962a-040355adb0dd` and publish, or set `slack_reminder_on` to false.
+
+## 2026-12-30, Meta gets the visitor's browser type with the lead and booking signals (owner's yes, 30 Dec 15:51 UTC)
+Workflow: the lead check (`BKJgWtWqRjEcuyGz`)
+Version before: `eb2b4677-5abd-455b-b501-b43715007f73`      Version after: `82e64f6e-0687-41ce-9512-0e57ca86cb17`
+Workflow: the booked call signal to Meta (`s8lsPpKqWYhscLPV`)
+Version before: `426662fe-9f84-41f7-b151-e25195ff4fd4`      Version after: `f3600fb9-9075-4b0a-9bfc-070464fe0777`
+Workflow: the lead check's late answers, run by hand and never published (`QQZ4tbEe0nNIS5bz`)
+Version before: `f68b2b64-26e7-428e-a570-c7705fb6d3b6`      Version after: `b7df4482-2ba3-4884-977b-408d9049fb9e`
+Changed: "Prepare" keeps the browser type in a new `user_agent` column of the `lead_guard_log` table. "Build Checked Signal", "Decide Send" and "Build Late Signal" add it as `client_user_agent`. Who is sent to Meta, and when, is unchanged.
+Why: Meta requires it for website events. Without it Meta answered "received" but never counted a test booking.
+Tested: pretend runs 736667 and 736668, then one real test form and booking, since cancelled (runs 736672 and 736678). Meta then counted the booking. It does not yet count the lead signal: a separate cause in Meta's own settings is being looked at.
+Undo: restore the "before" versions above and publish the first two. The extra column can stay.

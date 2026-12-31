@@ -193,7 +193,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
   let failedDescriptionReads = 0;
   const calendarWrites = [];
   const calendarWriteRequests = [];
-  const submissionLogs = [];
+  let savedBeforeIntake = null; // what this browser held when the first intake request reached the gateway
   const legacyCreateHits = [];
   const legacyProjectReads = [];
   const deadLinearHookHits = [];
@@ -211,8 +211,8 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     if (/\/webhook\/(video-form|graphic-form)(?:\?|$)/.test(request.url())) legacyCreateHits.push(request.url());
     // n8n webhooks that read Linear with the revoked key: each call fails with
     // 401 and raises an "n8n workflow failed" Slack alert. The browser must
-    // never send one. (log-linear-submission writes a sheet and is kept.)
-    if (/\/webhook\/(linear-projects|linear-issues)(?:[/?]|$)/.test(request.url())) deadLinearHookHits.push(request.url());
+    // never send one. (log-linear-submission wrote the old Sheet log: gone 2026-12-30.)
+    if (/\/webhook\/(linear-projects|linear-issues|log-linear-submission)(?:[/?]|$)/.test(request.url())) deadLinearHookHits.push(request.url());
     if (request.method() !== 'GET'
         && /(?:calendar-upsert|sample-review-upsert|samples-upsert)/i.test(request.url())) {
       implicitCardWrites.push({ method: request.method(), url: request.url() });
@@ -524,6 +524,9 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
       return;
     }
     const write = { body, headers: request.headers(), response: null };
+    if (write.body.operation === 'intake_create' && savedBeforeIntake === null) {
+      savedBeforeIntake = await page.evaluate(() => localStorage.getItem('syncview_native_intake_pending_v1')) || '';
+    }
     writes.push(write);
     if (body.operation === 'intake_create') {
       const calendarSequence = body.surface === 'calendar' ? ++calendarIntakeCount : 0;
@@ -753,16 +756,6 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     networkOrder.push(`calendar-upsert:${payload.post && payload.post.id}`);
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
   });
-  await page.route('**/webhook/log-linear-submission', async route => {
-    /* Stamped with how much intake had reached the GATEWAY by the time this row
-       arrived. That is what makes "the sheet is written first" checkable rather
-       than assumed: the request row must arrive while that count is still 0. */
-    const row = JSON.parse(route.request().postData() || '{}');
-    row.intakeWritesAtArrival = writes.filter(write => write.body.operation === 'intake_create').length;
-    submissionLogs.push(row);
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
-  });
-
   try {
     await page.goto(`http://127.0.0.1:${server.address().port}/?prod=1`, { waitUntil: 'domcontentloaded' });
     try { await page.waitForSelector('[data-prod-row="gra-fixture"]', { timeout: 15000 }); }
@@ -2109,27 +2102,15 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
       && calendarWrites[0].post.id === intakeWrite.body.items[0].card_id,
       'Submit did not materialize the Calendar card from the returned native item index/ID');
     /*
-     * TWO rows now, and the order is the point. The `Linear Submissions` sheet
-     * is the fallback the owner reaches for when a submission does not land, and
-     * it used to be appended only AFTER the gateway accepted — so the one case
-     * that needs it (refused; the person who typed it has gone home) wrote
-     * nothing. On 2026-08-26 that cost a videographer's whole shoot to a 413,
-     * recoverable only out of his own browser. The request row is written before
-     * the gateway is called at all; the post-commit row still follows it.
+     * The copy the owner reaches for when a submission does not land. On
+     * 2026-08-26 a refusal cost a videographer's whole shoot, recoverable only
+     * out of his own browser, so the exact request must be saved here BEFORE the
+     * gateway is called. (Until 2026-12-30 the page also wrote it to the old
+     * main Sheet; the gateway keeps its own copy now, test/intake-raw-copy.js.)
      */
-    expect(submissionLogs.length === 2,
-      'expected a pre-gateway request row and a post-commit telemetry row, saw ' + submissionLogs.length);
-    const [requestLog, commitLog] = submissionLogs;
-    expect(/"kind":"submission_request"/.test(requestLog.webhookJson || ''),
-      'the first sheet row is not the raw submission request');
-    expect(requestLog.intakeWritesAtArrival === 0,
-      'the fallback row reached the sheet AFTER the gateway had already been called');
-    expect(/"items"/.test(requestLog.webhookJson || ''),
-      'the fallback row carries no items, so the work could not be rebuilt from it');
-    expect(/native-batch/.test(commitLog.webhookJson || ''),
-      'post-commit submission telemetry omitted the native batch');
-    expect(commitLog.intakeWritesAtArrival === 1,
-      'post-commit telemetry did not follow the gateway write');
+    expect(savedBeforeIntake && savedBeforeIntake.includes(intakeWrite.body.request_id)
+      && /"items"/.test(savedBeforeIntake),
+      'the browser had not saved the request, with its items, before it was sent');
     expect(legacyProjectReads.length === 0 && deadLinearHookHits.length === 0,
       'opening and using Submit called a dead Linear n8n webhook: ' + JSON.stringify(deadLinearHookHits));
     expect(legacyCreateHits.length === 0, 'Submit touched a legacy Linear create webhook');

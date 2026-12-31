@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* live-look.js -- one quick look at the real site after a release or an undo (about 15 seconds).
+/* live-look.js -- one quick look at the real site after a release or an undo (about 15 seconds, 20 more when a page has to be looked at twice).
  *
  * The deploy checks its files before it uploads them, on a server of its own. This opens the pages people use from
  * the real address, so a fault that only the real host can cause (a file that did not arrive, a rule that is not
@@ -26,6 +26,7 @@ const entry = require('./test-client-entry.js');
 const PAGES = ['staff home', 'staff calendar', 'staff synclinear', 'staff workload', 'staff kasper', 'staff post',
   'form intake', 'form onboarding AI', 'client link calendar'];
 const CLIENT_LIMIT_MS = 30000;
+const AGAIN_MS = 20000;
 
 const opt = name => { const a = process.argv.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : ''; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -77,8 +78,15 @@ async function main() {
   const proxy = process.env.HTTPS_PROXY;
   const browser = await chromium.launch(proxy ? { proxy: { server: proxy, bypass: '127.0.0.1' } } : {});
   try {
-    // A page that fails gets one more look, so one slow answer does not call a good release bad.
-    const look = async run => { const first = await run(); return first.ok ? first : run(); };
+    // A page that fails gets one more look, 20 seconds later: the host can need that long to have a new file everywhere,
+    // and an open page waits for it by itself (scripts/index-split.js). Still missing then is a real fault.
+    const look = async run => {
+      const first = await run();
+      if (first.ok) return first;
+      console.log(`AGAIN in ${AGAIN_MS / 1000} s: ${first.name}  <- ${first.problems.join(' | ')}`);
+      await sleep(AGAIN_MS);
+      return run();
+    };
     const pages = PAGES.map(name => CASES.find(c => c[0] === name));
     results.push(...await Promise.all(pages.map(page => look(() => runCase(browser, origin, page)))));
     if (process.env[entry.STAFF_KEY_ENV]) results.push(await look(() => clientLink(browser, origin)));

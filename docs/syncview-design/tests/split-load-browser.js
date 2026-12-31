@@ -109,9 +109,9 @@ async function lazyChecks(browser, origin, failures) {
     const open = async (url, opts = {}) => {
       const context = await browser.newContext();
       await context.route(u => !/^http:\/\/127\.0\.0\.1/.test(u.toString()), empty);
-      let fail = opts.failFirst ? 1 : 0;
+      let fail = opts.failFirst ? 2 : 0;      // no connection: the script, and the page's own second ask (040, _svAreaAwait)
       const fetched = [];
-      await context.route(new RegExp(`/js/sv-\\d\\d-${name}-[0-9a-f]+\\.js$`), r => { fetched.push(r.request().url()); return fail-- > 0 ? r.fulfill({ status: 503, body: '' }) : r.continue(); });
+      await context.route(new RegExp(`/js/sv-\\d\\d-${name}-[0-9a-f]+\\.js$`), r => { fetched.push(r.request().url()); return fail-- > 0 ? r.abort() : r.continue(); });
       await seedStaffGate(context);
       await context.addInitScript(() => { try { localStorage.removeItem('syncview_nav'); } catch (e) {} });
       const page = await context.newPage();
@@ -147,7 +147,7 @@ async function lazyChecks(browser, origin, failures) {
       if (!drew) failures.push(`${name}: a refresh on its tab never drew it`);
       await context.close();
     }
-    // 3. Download fails once: Retry, then it draws.
+    // 3. No connection: Retry at once, then it draws. (A file the site does not have yet: test/part-missing-browser.js.)
     {
       const { context, page, fetched } = await open('/', { failFirst: true });
       await page.evaluate(r => navTo(r), view.route);

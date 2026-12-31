@@ -199,6 +199,46 @@ async function moduleUrls(role, team, phone) {
     ok(early.length >= 3 && missing.length === 0, label + ': every early read is the exact URL the tab asks for (' + early.length + ' early, ' + missing.length + ' unmatched)');
     if (phone) ok(early.length === earlyUrls(role, team).length + 5, 'the new phone interface asks for the whole list early, today\'s page asks for what it did');
   }
+  // EDITOR AND ADMIN AT ONCE (owner, 30 Dec 2026): two rows on the team list with one Slack account.
+  {
+    const team = [{ id: 'adm', role: 'admin', team: null, slack_user_id: 'S1' }, { id: 'edi', role: 'editor', team: 'video', slack_user_id: 'S1' },
+      { id: 'boss', role: 'admin', team: null, slack_user_id: 'S2' }, { id: 'boss2', role: 'smm', team: null, slack_user_id: 'S2' }, { id: 'plain', role: 'admin', team: null, slack_user_id: '' }, { id: 'other', role: 'editor', team: 'video', slack_user_id: '' }];
+    const work = { id: 'w1', client_slug: 'fixture', team: 'video', kind: 'video', title: 'Own edit', status: 'tweak', status_at: now, assignee_id: 'edi', due_date: soon, origin: 'manual' };
+    let down = false;
+    Object.assign(sandbox, { setTimeout, svRsFlagsReady: async () => {}, svTrialReelsOn: () => false, svTrialVersionsV2On: () => false });
+    const keep = sandbox.fetch, current = sandbox.svCurrentClients;
+    sandbox.svCurrentClients = () => new Map([['fixture', 'Fixture Client']]);
+    sandbox.fetch = url => {
+      url = decodeURIComponent(String(url)); fetched.push(url);
+      if (down && /team_members\?select=id,role/.test(url)) return Promise.resolve({ ok: false, status: 500 });
+      const rows = /team_members\?select=id,role/.test(url) ? team : /\/clients\?/.test(url) ? [{ slug: 'fixture', display_name: 'Fixture Client', active: true, kind: 'client' }]
+        : /production_deliverables_browser_v1/.test(url) && /assignee_id=eq\.edi&status=in\.\(todo/.test(url) ? [work] : [];
+      return Promise.resolve({ ok: true, json: async () => rows });
+    };
+    const load = async (id, role, t) => {
+      fetched.length = 0; identity = { key: 'k', role, member: { id, name: 'Casey', team: t || null } };
+      api.tdyState.who = ''; api.tdyState.data = null;
+      return api._tdyLoad({ id, name: 'Casey', role, team: t || '', editor: !!t });
+    };
+    const both = await load('adm', 'admin');
+    ok(both.edits && both.edits.open.map(r => r.id).join() === 'w1', 'an admin who still edits gets their own edits');
+    const jobs = api._tdyJobs(both);
+    ok(jobs[0].key === 'edits' && jobs[0].rows.length === 1 && /Own edit/.test(api._tdySmmHtml(me, both, 'Rings')), 'they are the first job on Today, and the row is drawn');
+    for (const id of ['boss', 'plain']) {
+      const d = await load(id, 'admin');
+      ok(!('edits' in d) && !api._tdyJobs(d).some(j => j.key === 'edits') && !fetched.some(u => /assignee_id=eq/.test(u)), 'an admin with one row, or whose other row is not an editor, sees the page as it was (' + id + ')');
+    }
+    await load('sm', 'smm').catch(() => {});
+    ok(!fetched.some(u => /slack_user_id/.test(u)), 'nobody but an admin asks who else they are');
+    await load('edi', 'creative', 'video');
+    ok(!fetched.some(u => /slack_user_id/.test(u)), 'an editor signed in as an editor is not asked either');
+    // As after a reload: only what this browser kept is known, and the read fails.
+    await load('plain', 'admin');
+    store.syncview_editing_row = JSON.stringify({ me: 'adm', id: 'edi' });
+    down = true;
+    ok((await load('adm', 'admin')).edits, 'a failed read of the team list keeps the edits that were known');
+    sandbox.fetch = keep; sandbox.svCurrentClients = current;
+  }
   if (failed) { console.log(`today-render: ${failed} failed`); process.exit(1); }
   console.log('today-render: all checks passed');
 })();

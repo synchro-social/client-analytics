@@ -23,7 +23,7 @@ function grabFunc(name) {
 }
 
 const receiptStart = INDEX.indexOf("const ANALYTICS_RECEIPT_SCHEMA='syncview.analytics.receipt.v1';");
-const receiptEnd = INDEX.indexOf('    function fmtIsoDate(', receiptStart);
+const receiptEnd = INDEX.indexOf('    const ICON={', receiptStart);
 if (receiptStart < 0 || receiptEnd < 0) throw new Error('analytics receipt helpers not found');
 
 const sandbox = {

@@ -21,7 +21,7 @@ async function main(){
  const server=await staff.serve(),browser=await chromium.launch({headless:!process.argv.includes('--visible')});
  try{for(const width of widths)for(const theme of ['light','dark']){
   staff.resetScenario();const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true});
-  await staff.installBackend(context);await seedStaffGate(context);
+  await staff.installBackend(context);await seedStaffGate(context,{analyticsClients:staff.ANALYTICS_CLIENTS});
   await context.route('https://images.example.invalid/**',r=>r.fulfill({status:200,contentType:'image/svg+xml',body:r.request().url().includes('landscape')?media.replace('width="1080" height="1920"','width="1920" height="1080"'):r.request().url().includes('square')?media.replace('width="1080" height="1920"','width="1080" height="1080"'):media}));
   await context.addInitScript(t=>localStorage.setItem('syncview_theme',t),theme);
   const page=await context.newPage();

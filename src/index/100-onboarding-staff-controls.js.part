@@ -1200,7 +1200,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
        own copies of these URLs and are tracked separately. */
     /* generate-caption (n8n) was removed from the page on 2026-10-16: every caption
        runs on CAPTION_GENERATE_EF_URL, with no fallback to the workflow. */
-    const CAPTION_PROMPTS_GET_URL    = 'https://synchrosocial.app.n8n.cloud/webhook/caption-prompts-get';
+    /* caption-prompts-get (n8n) was removed on 2026-12-30: the prompts come from the caption_prompts table. */
     /* caption-prompts-save (n8n) was removed in the n8n exit, PR 3: the save goes
        to CAPTION_PROMPTS_SAVE_EF_URL only, behind the settings_ef_clients pause switch. */
     /* Caption-job tracking. The generate-caption workflow (n8n) reports a row
@@ -2679,7 +2679,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
 export {
   CALENDAR_REORDER_EF_URL,
   CALENDAR_UPSERT_EF_URL, CALENDAR_UPSERT_N8N_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_LIB_URL,
-  CAL_SUPABASE_URL, CAPTION_GENERATE_EF_URL, CAPTION_JOB_STATUS_URL, CAPTION_JOB_UPDATE_URL, CAPTION_PROMPTS_GET_URL,
+  CAL_SUPABASE_URL, CAPTION_GENERATE_EF_URL, CAPTION_JOB_STATUS_URL, CAPTION_JOB_UPDATE_URL,
   CAPTION_PROMPTS_SAVE_EF_URL, CLIENT_REVIEW_LINK_URL,
   CLIENT_TOKEN_VERIFY_URL, OB_DRAFT_KEY, OB_VARIANT, PTO_API_TIMEOUT_MS,
   PTO_EF_URL, PTO_FLAG_KEY, SMM_WEEKLY_REPORTS_URL, _svReadWithRetry, SYNCVIEW_CLIENT_ENTRY_PROTOCOL,

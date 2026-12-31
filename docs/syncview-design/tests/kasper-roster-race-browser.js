@@ -6,8 +6,8 @@ require('../../../test/helpers/closed-browser');
  * Found live 2026-10-29: the queue was read while the client list was still the
  * seed, so it came back short (4 cards, then 12 on the next load) under a red
  * notice that named client slugs. Since 2026-12-21 the queue asks the clients
- * table itself instead of waiting for the page's own list (the Clients Info
- * read). With every backend answer local and that list held back, this proves:
+ * table itself instead of waiting for the page's own list (the
+ * analytics-read answer). With every backend answer local and that list held back, this proves:
  *   - the clients table names every client, so the whole queue is drawn before
  *     the page's own list is in;
  *   - when the table does not answer, the page shows the card skeleton, never a
@@ -41,9 +41,9 @@ function serve() {
 }
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
 const ROSTER_DELAY_MS = 4000;
-// Two invented clients the page does not start with (only the clients table and the Clients Info sheet know them),
+// Two invented clients the page does not start with (only the clients table and the page's own client list know them),
 // and the main test client, which the seed list already has.
-const SHEET_ONLY = ['Example Studio', 'Sample Workshop'];
+const LIST_ONLY = ['Example Studio', 'Sample Workshop'];
 const UNLISTED = 'Nowhere Example';
 const row = (id, client) => ({
   id, client, name: 'Fixture card ' + id, status: 'Kasper Approval', post_type: 'Reel', type: 'Reel',
@@ -57,8 +57,8 @@ const slug = s => s.toLowerCase().replace(/[^a-z0-9&]+/g, '');
 async function open(browser, origin, { withUnlisted, table = true }) {
   const rows = [
     row('p_race_1', 'sidneylaruel'),
-    row('p_race_2', slug(SHEET_ONLY[0])), row('p_race_3', slug(SHEET_ONLY[0])),
-    row('p_race_4', slug(SHEET_ONLY[1])),
+    row('p_race_2', slug(LIST_ONLY[0])), row('p_race_3', slug(LIST_ONLY[0])),
+    row('p_race_4', slug(LIST_ONLY[1])),
   ];
   if (withUnlisted) rows.push(row('p_race_5', slug(UNLISTED)));
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -68,15 +68,11 @@ async function open(browser, origin, { withUnlisted, table = true }) {
     const r = route.request(); const u = new URL(r.url());
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     const json = b => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
-    if (u.hostname === 'docs.google.com') {
-      const sheet = u.searchParams.get('sheet') || '';
-      if (sheet === 'Clients Info') {
-        await new Promise(res => setTimeout(res, ROSTER_DELAY_MS));
-        rosterServedAt = Date.now();
-        const csv = '"client_name"\n' + ['sidneylaruel', ...SHEET_ONLY].map(n => '"' + n + '"').join('\n');
-        return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: csv }).catch(() => {});
-      }
-      return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '"client_name"\n' });
+    if (u.pathname === '/functions/v1/analytics-read' && (r.postDataJSON() || {}).scope === 'overview') {
+      await new Promise(res => setTimeout(res, ROSTER_DELAY_MS));
+      rosterServedAt = Date.now();
+      return json({ ok: true, principal: 'staff', scope: 'overview', data: { metrics: { columns: [], rows: [] },
+        client_profiles: ['sidneylaruel', ...LIST_ONLY].map(n => ({ slug: slug(n), display_name: n, extra: {} })) } }).catch(() => {});
     }
     if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: { id: 'qa_admin', name: 'QA admin', role: 'admin', team: null } });
     // The trial list is a read sent as a POST; any other action of that function would be a write.
@@ -84,7 +80,7 @@ async function open(browser, origin, { withUnlisted, table = true }) {
     if (r.method() !== 'GET' && !trialList && !/functions\/v1\/(key-verify|write-diagnostics|analytics-read)/.test(u.pathname)) writes.push(r.method() + ' ' + u.pathname);
     if (u.pathname === '/rest/v1/clients') {
       if (!table) return route.fulfill({ status: 503, headers: CORS, contentType: 'application/json', body: '{}' });
-      return json(['sidneylaruel', ...SHEET_ONLY].map(n => ({ slug: slug(n), display_name: n })));
+      return json(['sidneylaruel', ...LIST_ONLY].map(n => ({ slug: slug(n), display_name: n })));
     }
     if (u.pathname === '/rest/v1/calendar_posts') {
       const eq = (u.searchParams.get('client') || '').replace(/^eq\./, '');
@@ -190,7 +186,7 @@ async function open(browser, origin, { withUnlisted, table = true }) {
       if (!/1 client/.test(notice)) failures.push(`unlisted: the notice does not give a count: "${notice}"`);
       if (/still loading/i.test(notice)) failures.push('unlisted: the notice says the list is loading after it loaded');
       const lower = notice.toLowerCase();
-      for (const bad of [slug(UNLISTED), UNLISTED.toLowerCase(), 'sidneylaruel', ...SHEET_ONLY.map(slug)])
+      for (const bad of [slug(UNLISTED), UNLISTED.toLowerCase(), 'sidneylaruel', ...LIST_ONLY.map(slug)])
         if (lower.includes(bad)) failures.push('unlisted: the notice names a client');
       if (s.writes.length) failures.push('unlisted: writes were sent: ' + s.writes.join(', '));
       if (s.errors.length) failures.push('unlisted: page errors: ' + s.errors.join(' | '));

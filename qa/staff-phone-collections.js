@@ -24,7 +24,7 @@ async function main(){
  const server=await staff.serve(),browser=await chromium.launch();
  try{for(const width of widths)for(const theme of ['light','dark']){
   staff.resetScenario();const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
-  await staff.installBackend(context);await seedStaffGate(context);
+  await staff.installBackend(context);await seedStaffGate(context,{analyticsClients:staff.ANALYTICS_CLIENTS});
   let authorityReads=0,creating=false;
   await context.route('**/rest/v1/syncview_runtime_flags*',route=>{
    const key=new URL(route.request().url()).searchParams.get('key')||'';

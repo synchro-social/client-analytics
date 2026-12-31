@@ -37,7 +37,7 @@ const path = require('path');
 const playwright = require('playwright');
 // OPENCAL_ENGINE=webkit runs the same checks in WebKit (default Chromium).
 const engine = playwright[process.env.OPENCAL_ENGINE || 'chromium'];
-const { seedStaffIdentity } = require('../../../qa/staff-gate-seed.js');
+const { seedStaffIdentity, analyticsReplyFromTable } = require('../../../qa/staff-gate-seed.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
@@ -99,10 +99,7 @@ function pagesServer() {
       const req = route.request(); const url = req.url();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       const json = body => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
-      if (/docs\.google\.com/.test(url)) {
-        const csv = /Clients%20Info|Clients\+Info|Clients Info/.test(url) ? 'client_name\n' + NAME + '\n' : 'client_name,date\n';
-        return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: csv });
-      }
+      if (/\/functions\/v1\/analytics-read/.test(url)) return route.fulfill(analyticsReplyFromTable(req, 'client_name\n' + NAME + '\n', cors));
       if (/\/functions\/v1\/key-verify/.test(url)) return json({ ok: true, role: ADMIN.role, member: ADMIN });
       const rest = /\/rest\/v1\/([a-z0-9_]+)/.exec(url);
       if (rest) {

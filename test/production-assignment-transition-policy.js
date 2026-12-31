@@ -264,7 +264,9 @@ function extractConst(name) {
     editors: {},
   });
   queue._syncviewStaffIdentityForHeaders = () => queue.identity;
-  vm.runInContext([extract('_prodMyMemberId'), extract('_prodMyQueueUnavailableText')].join('\n'), queue);
+  queue.editing = '';
+  queue.svEditingRowId = () => queue.editing;
+  vm.runInContext([extract('_prodMyMemberId'), extract('_prodMyWorkId'), extract('_prodIsMine'), extract('_prodMyQueueUnavailableText')].join('\n'), queue);
 
   const myMemberSource = extract('_prodMyMemberId');
   ok(!/sidney/i.test(myMemberSource) && !/withRows/.test(myMemberSource),
@@ -279,6 +281,15 @@ function extractConst(name) {
   queue.identity = { role: 'creative', member: { id: 'member-gone' } };
   ok(queue._prodMyMemberId() === '' && /not an active member/.test(queue._prodMyQueueUnavailableText()),
     'an off-roster verified identity resolves to no personal queue');
+  queue.identity = { role: 'admin', member: { id: 'member-2' } };
+  ok(queue._prodMyWorkId() === 'member-2' && queue._prodIsMine('member-2') && !queue._prodIsMine('member-1') && !queue._prodIsMine(''),
+    'one roster row: only its own work is theirs');
+  queue.editing = 'member-1';
+  ok(queue._prodMyWorkId() === 'member-1' && queue._prodIsMine('member-1') && queue._prodIsMine('member-2') && !queue._prodIsMine('member-3'),
+    'an admin who still edits sees the work of their editor row as theirs too');
+  queue.editors['member-1'].active = false;
+  ok(queue._prodMyWorkId() === 'member-2' && !queue._prodIsMine('member-1'), 'an editor row that is switched off gives nothing');
+  queue.editing = '';
   queue.editors['member-2'].active = false;
   queue.identity = { role: 'creative', member: { id: 'member-2' } };
   ok(queue._prodMyMemberId() === '',

@@ -12,6 +12,7 @@
 //   setCurrent(slug, kit, madeBy)                                    (upsert graphic_kits)
 //   Any dep may return { missing: true } or throw { missing: true } when the tables are not set up yet.
 export const MAX_KIT_CHARS = 100000;
+import { clientSlug } from "./clientslug.mjs";
 const clean = (v) => String(v == null ? "" : v).trim();
 const NOT_ON = { ok: false, error: "Graphic kit versions are not switched on yet (the version table has not been set up). Nothing was saved." };
 const NO_NAME = { ok: false, error: "Tell me your first name first, so the history says who changed the kit. Then I'll do it. (Nothing was saved: pass it as made_by and call this again.)" };
@@ -43,7 +44,9 @@ async function guard(fn) {
 
 export function graphicKit(deps, args) {
   return guard(async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const want = args && args.version != null && clean(args.version) !== "" ? Number(args.version) : null;
     if (want !== null) {
@@ -92,7 +95,9 @@ async function writeNewVersion(deps, slug, kit, note, who) {
 
 export function graphicKitSave(deps, args) {
   return guard(async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const who = madeBy(args);
     if (!who) return NO_NAME;
@@ -107,7 +112,9 @@ export function graphicKitSave(deps, args) {
 
 export function graphicKitHistory(deps, args) {
   return guard(async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const limit = Math.min(Math.max(parseInt(args && args.limit, 10) || 20, 1), 100);
     const rows = await deps.versions(slug, limit);
@@ -119,7 +126,9 @@ export function graphicKitHistory(deps, args) {
 
 export function graphicKitUndo(deps, args) {
   return guard(async () => {
-    const slug = slugOf(args);
+    const found = await clientSlug(deps, args);
+    if (found.error) return { ok: false, error: found.error };
+    const slug = found.slug;
     if (!slug) return NEED_SLUG;
     const who = madeBy(args);
     if (!who) return NO_NAME;

@@ -306,9 +306,8 @@ const result = {
   'Submit never asks a browser credential to self-enter TEST scope');
   const runner = extract('_runNativeIntakeJob');
   ok(runner.indexOf('result = await response.json()') < runner.indexOf('_linearIntakeCheckpointOrSuspend(job)')
-    && runner.indexOf('_linearIntakeCheckpointOrSuspend(job)') < runner.indexOf('_linearIntakeSendTelemetry(job)')
-    && runner.indexOf('_linearIntakeSendTelemetry(job)') < runner.indexOf('await _writeNativeSubmissionCardsToCalendar(job)'),
-  'the native response and validated IDs are checkpointed before telemetry or the first Calendar write');
+    && runner.indexOf('_linearIntakeCheckpointOrSuspend(job)') < runner.indexOf('await _writeNativeSubmissionCardsToCalendar(job)'),
+  'the native response and validated IDs are checkpointed before the first Calendar write');
   ok(submit.includes('await _linearIntakeWithLock')
     && extract('_linearIntakePurgeSensitiveState').includes('return _linearIntakeWithLock(purge)')
     && runner.includes('_linearIntakeRemoveIfCurrent(job.payload.request_id)')
