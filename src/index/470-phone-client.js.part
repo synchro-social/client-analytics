@@ -114,6 +114,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (svTrialEnded(p)) return svpTag('Trial ended', 'N/A');
         if (svTrialSkipsClient(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
         if (st.includes('wait')) return svpTag('Waiting for you', 'Client Approval');
+        const kept = svpCNext() ? svpCParts(p).filter(x => _calCrqEntry(String(p.id), x[0])) : [];       // theirs, and not confirmed
+        if (kept.length) return svpTag(kept.some(x => _calCrqHeld(String(p.id), x[0])) ? 'Not sent yet' : 'Sending', 'Tweaks Needed');
         if (svpOut(p)) return svpTag('Posted', 'Posted');
         if (st.includes('chg')) return svpTag(svpCNext() ? 'Your team is changing it' : 'Changes in progress', 'Tweaks Needed');
         if (svTrialOut(p)) return svpTag('On trial', 'On Trial');
@@ -150,7 +152,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
-            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
+            const entry = svpCNext() && _calCrqEntry(pid, part), sending = entry ? held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : 'Sending to your team. Keep this page open.' : '';
+            parts.push({ key: part, sending, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
@@ -762,6 +765,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold), id = svpEsc(p.id), name = svpEsc(svpName(p));
             return [String(p.id), `<article class="svp-c-card" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? '<em class="is-bad">Your answer was not saved</em>' : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message from your team</em>' : svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCAsked(p))}</em>` : ''}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button></article>`, it.pic];
         }), 390);
+        // A message ("Approved · Undo") stands above the card's button, never on it: a tap for the next post took back the last.
+        if (svpCNext()) svpToastAt(() => { const b = svpOne('.svp-c-card .svp-main1', box), r = b?.getBoundingClientRect(); return r?.height ? Math.round(innerHeight - r.top + 10) : 84; });
     }
     // The calendar begins at the month of the first post that waits, once; after that their arrows decide.
     function svpCLand() {

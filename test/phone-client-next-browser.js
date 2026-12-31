@@ -388,6 +388,60 @@ async function honest(browser, origin) {
   await t.ctx.close();
 }
 
+// A slow or lost line: nothing lies on the next button, nothing is called approved before it is.
+async function slow(browser, origin) {
+  let t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(400);
+  await t.page.evaluate(() => history.back()); await sleep(1600);
+  const hit = await t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-card .svp-main1')].filter(b => { const r = b.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }).map(b => { const r = b.getBoundingClientRect(); return [.2, .5, .7, .9].every(x => b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2))); })[0]);
+  ok(await t.page.locator('.sv-toast').count() > 0 && hit === true, `the message stands clear of the next post's button (${hit})`);
+  await t.ctx.close();
+
+  t = await client(browser, origin);
+  await watch(t, 'rs1');
+  t.state.writeOffline = true;
+  await press(t, '[data-r=yes]'); await sleep(3000);
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card'); await sleep(2000);
+  if (await t.page.locator('#svp .svp-rv.is-post').count()) { await t.page.evaluate(() => history.back()); await sleep(1200); }      // the post they were on opens again
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1800);
+  const line = await t.page.locator('#svp .svp-c-row[data-id="rs1"]').first().innerText();
+  ok(/Not sent yet|Sending/.test(line) && !/Approved/.test(line), `the calendar does not call a kept answer approved (${line.replace(/\s+/g, ' ')})`);
+  await t.ctx.close();
+
+  t = await client(browser, origin);
+  await watch(t, 'rs1');
+  t.state.writeDelay = 8000;
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  const m = await seen(t);
+  ok(/Sending to your team/.test(m.say) && !/You asked/.test(m.say), `words on their way are said to be on their way (${m.say})`);
+  await t.ctx.close();
+
+  t = await client(browser, origin);
+  await watch(t, 'rs1');
+  Object.assign(row(t, 'rs1'), { thumbnail_url: row(t, 'rs1').thumbnail_url + '?v=3', updated_at: new Date().toISOString() });
+  await press(t, '[data-r=yes]'); await sleep(3500);
+  const n = await seen(t);
+  ok(!/not saved/i.test(n.say) && /cover picture was just changed/.test(n.say), `a cover replaced under them is what is said (${n.say})`);
+  ok(row(t, 'rs1').graphic_status !== 'Approved', `and it is not approved (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+
+// The card refuses the save after the work item took it: the caption, which has no work item, is never called saved.
+async function refusedcard(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.route(/calendar-upsert/, r => r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'fixture refuses' }) }));
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(5000);
+  const all = await t.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+  ok(!/Your approval was saved|card still syncing/i.test(all), `no word of a saved approval or a card (${all.slice(0, 200)})`);
+  ok(/not saved/i.test(all), 'and it is said that something was not saved');
+  await t.ctx.close();
+}
+
 // What they wrote about the caption is read back, and the box opens where their words are.
 async function theirs(browser, origin) {
   let t = await client(browser, origin);
@@ -605,7 +659,7 @@ async function novideo(browser, origin) {
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo, deadvideo, went, honest].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo, deadvideo, went, honest, slow, refusedcard].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
