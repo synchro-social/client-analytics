@@ -83,6 +83,9 @@ async function openBoard(browser, server, { rows, query, wait }) {
       const text = (await page.locator('#rsApp').allInnerTexts()).join('\n');
       record('it lists the card at Alfred Review and not Kasper\'s cards', /Fixture p_alfred/.test(text) && !/Fixture p_kasper/.test(text) && !/Fixture p_tweaks/.test(text));
       record('it offers no Approve after tweaks', !/Approve after tweaks/.test(text));
+      const drawn = await page.waitForFunction(() => { const r = document.getElementById('svReviewStage').shadowRoot; const i = r.getElementById('poster'); return !!(i && i.complete && i.getAttribute('src') && !i.getBoundingClientRect().width); }, null, { timeout: 8000 }).then(() => true, () => false);
+      record('a still that cannot load shows no broken-picture mark', drawn);
+      record('the heading carries the whole name for a pointer', await page.locator('#svReviewStage .sd-t h2[title="Fixture p_alfred"]').count() === 1);
       await page.locator('button.b-ok', { hasText: 'Approve to Kasper' }).first().click();
       await page.waitForTimeout(2500);
       const sent = writes.map(w => w.body).join('\n');

@@ -288,6 +288,7 @@ svg{display:block;flex-shrink:0}
 .player.land,.bigthumb.land{--aw:16;--ah:9}
 .player{container-type:inline-size}
 .player img.poster,.bigthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.player img.poster.bad{display:none}
 .bigthumb img#bigthumbImg:not([hidden]){cursor:zoom-in}
 .bigthumb.loading{background-color:var(--surface-subtle);background-image:linear-gradient(90deg,transparent 0,color-mix(in srgb,var(--surface-raised) 60%,transparent) 50%,transparent 100%);background-size:220% 100%;background-repeat:no-repeat;animation:skShim 1.4s ease-in-out infinite}
 .bigthumb.loading img#bigthumbImg{opacity:0}
@@ -3589,7 +3590,7 @@ ${RS_CORNERS}
         if (R.mode === 'kasper') {
             // One row (owner feedback 2026-10-17 23:20, session Curtain Seven): "Client · Title", no initials badge; the
             // round ("Back after tweaks, round 3") and an urgent ping sit beside the date at the stage's top left.
-            _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
+            _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 title="' + _re(m.title) + '">' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
             const checking = R.kparts?.fresh === false && !m.sample && window.matchMedia('(min-width: 1024px)').matches;
             const extra = checking ? '<span class="sdn" data-k-checking role="status"><i class="sk-b" aria-hidden="true"></i><span class="rs-say">Checking latest version</span></span>'
                 : (m.flag ? '<span class="sdn flag">' + RI.bell + _re(m.flag) + '</span>' : '') + (m.note ? '<span class="sdn">' + _re(m.note) + '</span>' : '');
@@ -3598,7 +3599,7 @@ ${RS_CORNERS}
             return;
         }
         const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
-        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
+        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 title="' + _re(m.title) + '">' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
         // What a trial card is, said quietly beside the date, as its tag says it on the Sheet and Month (189). Not where the
         // versions show: the video carries its own Trial marker there.
         const trial = R.mode === 'client' && !m.sample && !m.trial ? TRL_HOVER[svTrialKind(m.post)] : null;
@@ -3704,7 +3705,8 @@ ${RS_CORNERS}
             const nv = _rsQ('novid');
             nv.classList.toggle('land', m.land);
             const img = _rsQ('poster'), pth = _rsShown(m).thumb;
-            if (pth) { if (img.getAttribute('src') !== pth) img.src = pth; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+            // A still that cannot load leaves the plain box, never the browser's broken-picture mark.
+            if (pth) { if (img.getAttribute('src') !== pth) { img.classList.remove('bad'); img.onerror = () => img.classList.add('bad'); img.src = pth; } img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
             const url = String(vp.asset_url || '').trim();
             // Until the player's switch is read (the first second of a first load), the poster alone: the
             // "Watch the video" fallback would show and then give way to the player (owner report 2026-10-18,
