@@ -68,7 +68,10 @@
         /* Sideways: the video on the left, the sheet beside it. */
         @media (orientation: landscape) and (max-height: 500px) {
             #svp .is-post .svp-rvc { flex-direction: row; }
-            #svp .is-post .svp-rvl { width: 320px; margin: 0; justify-content: center; border-radius: 0; overflow-y: auto; }
+            #svp .is-post .svp-rvl { width: 320px; margin: 0; border-radius: 0; overflow-y: auto; }
+            /* In the middle while it fits; taller than the screen (large text), it begins at its top. */
+            #svp .is-post .svp-rvl > .svp-rvh { margin-top: auto; }
+            #svp .is-post .svp-rvl > .svp-pair { margin-bottom: auto; }
             #svp .is-post .svp-rvl::before { display: none; }
             #svp .is-post .svp-rvx { display: none; }
             #svp .is-post .svp-rvo { right: 332px; }
@@ -115,6 +118,7 @@
         #svp .svp-c-meta span { flex: none; font-size: var(--svp-t6); color: var(--svp-soft); }
         #svp .svp-c-card em { flex: none; padding: 2px 16px 0; font-style: normal; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-dot); }
         #svp .svp-c-card em.is-bad { color: var(--svp-bad); }
+        #svp .svp-c-card em.is-mine, html.sv-phone-new.sv-client-next #svp .svp-c-row em.is-mine { color: var(--svp-soft); font-weight: 500; }
         #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
         #svp .svp-c-over { flex: 1; }
         #svp .svp-c-over[hidden] { display: none; }
@@ -150,6 +154,9 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-row .svp-tag { margin: 0; padding: 0; border-radius: 0; background: none; color: var(--svp-soft); font-size: var(--svp-t6); font-weight: 500; }
         /* A post with no picture yet says so: a bare grey square reads as a picture still on its way. */
         html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-pic { display: grid; place-items: center; color: var(--svp-soft); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-pic > .svp-none { padding: 11px 0 0 11px; }
+        html.sv-phone-new.sv-client-next #svp .svp-days button:disabled { opacity: .3; }
+        #svp .svp-c-done.is-held { background: var(--svp-second); color: var(--svp-ink); }
         /* A planned day with nothing to show yet: an outline, so it is not taken for a picture that never came. */
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan { background: none; }
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { content: ''; position: absolute; left: calc(50% - 20px); top: 5px; width: 40px; height: 40px; border: 1.5px dashed var(--svp-line); border-radius: var(--svp-r2); }

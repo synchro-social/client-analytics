@@ -301,7 +301,7 @@ import { svpName } from './415-phone-edit.js';
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
             swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics'));      // approved or waiting: theirs to look at
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
-            put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) /, '')));
+            put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) (?!to)/, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
             put(no1, n > 1 ? `${i + 1} of ${n}` : ''); no1.hidden = n < 2;
             if (no1.type) { no1.disabled = !to; no1.setAttribute('aria-label', to ? `${i + 1} of ${n}. The next post, without an answer` : `${i + 1} of ${n}`); }
@@ -432,7 +432,7 @@ import { svpName } from './415-phone-edit.js';
             // It opens on the part whose words did not go, or were left in the box; else on what is on show.
             const first = (parts.find(p => S.why.has(key(id, p.key))) || parts.find(p => p.bad || how(p.key).words) || parts.find(p => p.key === S.part) || parts[0]).key;
             svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {
-                about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: 'Your team sees this right away.',
+                about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.every(p => st(id, p) === 'ok') ? 'It stays approved, and goes out unless your team changes it.' : 'Your team sees this right away.',
                 again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film(id)); },
                 send: (text, extra, k) => answer(id, k, 'chg', () => o.change(id, k, text, extra)) }));
         }

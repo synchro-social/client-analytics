@@ -364,6 +364,30 @@ async function went(browser, origin) {
   await t.ctx.close();
 }
 
+// Without internet the last screen does not thank them; a change of theirs shows on home; no passed day for a new idea.
+async function honest(browser, origin) {
+  let t = await client(browser, origin, cards => cards.splice(1));
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await press(t, '[data-r=yes]'); await sleep(4500);
+  const end = await t.page.evaluate(() => document.querySelector('#svp .svp-c-over')?.innerText || document.querySelector('#svp').innerText);
+  ok(/Not sent yet/.test(end) && /answers on one post are kept/.test(end) && !/thank you/.test(end), `offline, the finish says it is not sent (${end.replace(/\s+/g, ' ').slice(0, 200)})`);
+  await t.ctx.close();
+
+  t = await client(browser, origin, cards => Object.assign(cards[0], { comments: [], graphic_comments: [], caption_comments: [], video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]' }));
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed'); await sleep(2500);
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card'); await sleep(2500);
+  const card = await t.page.locator('#svp .svp-c-card[data-id="rs1"]').innerText();
+  ok(/You asked for a change to the video/.test(card), `home says what they asked for (${card.replace(/\s+/g, ' ')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 // What they wrote about the caption is read back, and the box opens where their words are.
 async function theirs(browser, origin) {
   let t = await client(browser, origin);
@@ -581,7 +605,7 @@ async function novideo(browser, origin) {
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo, deadvideo, went].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo, deadvideo, went, honest].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
