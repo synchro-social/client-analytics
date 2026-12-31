@@ -2306,6 +2306,21 @@ async function wholelines(browser, origin) {
 }
 MORE.push(wholelines);
 
+// A cover replaced after they watched the video has not been looked at: Approve shows the new one whole first.
+async function newcover(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.page.locator('#svp .is-post > .svp-rb').tap(); await sleep(900);
+  const c = row(t, 'rs1'); c.thumbnail_url = c.thumbnail_url.replace('poster-p', 'poster-l');
+  await readAgain(t.page, 'client'); await sleep(600);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1800);
+  const m = await seen(t), shown = await t.page.evaluate(q => document.querySelector(q + '.svp-pic img')?.src || '', CARD);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && m.part === 'graphic' && /poster-l/.test(shown) && !t.errors.length, `a cover replaced after the video was watched is shown before Approve counts (${signs(t, 'rs1')} | ${m.part} | ${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(newcover);
+
 
 // end of area 5.
 
