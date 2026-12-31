@@ -77,6 +77,11 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
     sa('Test Co', 'review_notes'),
     sa('Delta Co', 'vault_read'), sa('Eps Co', 'review_notes', false),
   ];
+  // A client project's daily check only looks, so it is not work that owes a save.
+  const looks = ['Daily check: Gamma Co', '[calendar_read] Daily check: Gamma Co', 'Daily check: Gamma Co [handbook: sop]']
+    .map((summary) => ({ member_name: 'Pat', tool: 'client_brain', client: 'Gamma Co', ok: true, summary }));
+  assert.strictEqual(g.saveGaps(looks).clients_with_work, 0);
+  assert.strictEqual(g.saveGaps([{ ...looks[0], summary: 'captions, after the daily check: fine' }]).clients_with_work, 1);
   const r = g.saveGaps(rows, ['test co']);
   assert.deepStrictEqual(r.no_save.map((c) => c.client), ['Beta Co']);
   assert.deepStrictEqual(r.video_work_no_profile_save.map((c) => c.client).sort(), ['Alpha Co', 'Gamma Co']);
