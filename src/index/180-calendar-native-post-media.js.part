@@ -4872,6 +4872,15 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const head = btn.closest('.cal-month-header'), over = head ? sec.getBoundingClientRect().top - head.getBoundingClientRect().bottom : 0;
         if (over < 0) window.scrollBy({ top: over, behavior: 'instant' });
     }
+    // A plain mouse wheel slides the row, as it does the Sheet. At either end the page scrolls as usual.
+    function _calTrayWheel(e, list) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        const max = list.scrollWidth - list.clientWidth, step = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? list.clientWidth : 1);
+        if (max <= 0 || !step || (step < 0 ? list.scrollLeft <= 0 : list.scrollLeft >= max - 1)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        list.scrollLeft += step;
+    }
     function _calTrayToggle(btn) {
         const row = document.querySelector('#calBody .cal-unscheduled.is-in-head.is-open'), head = btn.closest('.cal-month-header');
         // Open, but most of it is out of sight: bring it back instead of closing it unseen.
@@ -4896,7 +4905,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const open = _calTrayIsOpen(), inHead = _calTrayInHead();
         return `<section class="cal-unscheduled cal-unscheduled-top${inHead ? ' is-in-head' : ''}${open ? ' is-open' : ''}" aria-label="Posts without a date">
             ${inHead ? '<p class="cal-tray-hint">Drag a card onto a day</p>' : `<button type="button" class="cal-notyet-tog" aria-expanded="${open}" aria-controls="calTrayList" onclick="_calTrayToggle(this)"><span>Without a date <span class="cal-notyet-n">${unsched.length}</span> <span class="cal-tray-hint">Drag a card onto a day</span></span>${_CAL_FOLD_CHEV}</button>`}
-            <div class="cal-unscheduled-list" id="calTrayList">
+            <div class="cal-unscheduled-list" id="calTrayList" onwheel="_calTrayWheel(event,this)">
                 ${unsched.map(p => p && p.__reserve ? _calReservePillHtml(p) : _calMonthPillHtml(p)).join('')}
             </div>
         </section>`;
@@ -5625,7 +5634,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         _calRedoKey, _calResetCaptionPromptToDefault, _calResetThumbTitlePromptToDefault,
         _calResetYtTitlePromptToDefault, _calSaveCaptionPrompt, _calSaveThumbTitlePrompt,
         _calSaveYtTitlePrompt, _calSubmitCaptionTranscript, _calSubmitNativePost, _calSubmitRedo,
-        _calToggleSelectMode, _calTrayToggle, _calYtGenerate, _calYtPick, _calYtPicksClose, addCalBlankCard,
+        _calToggleSelectMode, _calTrayToggle, _calTrayWheel, _calYtGenerate, _calYtPick, _calYtPicksClose, addCalBlankCard,
         archiveCalPost, calGoWaiting, calMonthShift, calMonthToday, calWeekShift, calWeekToday
     });
 export {
