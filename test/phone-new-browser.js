@@ -1852,7 +1852,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const days = () => p.evaluate(() => [...document.querySelectorAll('.svp-calmonth h2')].map((x) => x.innerText).join());
     await p.locator('#svp').getByText('Month', { exact: true }).filter({ visible: true }).first().click(); await sleep(900); const now = await days(); await p.locator('.svp-calmonth [data-m="1"]').click(); await sleep(900);
     const was = await days(), heard = await p.evaluate(() => { window.__days = 0; svpHear.push((k) => { if (k === 'day') window.__days++; return false; }); __shift(864e5); document.dispatchEvent(new Event('visibilitychange')); return window.__days; }); await sleep(500);
-    ok(heard === 1 && was && was !== now && await days() === was, `a new day is told once to an open app, and the month somebody went to stays (${heard}, ${was})`);
+    // A month is named with its year only when that is not this year: on 31 December "January 2027" is rightly "January" a day later.
+    const stays = was.replace(' ' + await p.evaluate(() => new Date().getFullYear()), ''), stood = await days();
+    ok(heard === 1 && was && was !== now && stood === stays, `a new day is told once to an open app, and the month somebody went to stays (${heard}, ${was}, then ${stood})`);
     const past = await p.evaluate(() => { const v = document.createElement('div'), names = {}; return typeof _svpTdyTop === 'function' ? _svpTdyTop({ first: 'Made' }, { loaded: true }, [], 'post', 2) + '' : 'none'; });
     ok(/missed their day/.test(past) && !/All clear/.test(past), `Today does not say All clear over posts that missed their day (${past.slice(0, 80)})`);
     await p.evaluate(() => svpGo('templates')); await sleep(1200);
