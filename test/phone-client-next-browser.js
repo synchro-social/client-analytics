@@ -909,6 +909,23 @@ async function heldcard(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(heldcard);
+// Writing the caption themselves: it says what stays as it is, and that goes on staying.
+async function stays(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { caption_alt: 'A second caption.', cta: 'Book a visit.' }));
+  await watch(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  const note = () => t.page.locator('.svp-write p').innerText();
+  ok(/second caption and the call to action stay/.test(await note()), `it says what stays (${await note()})`);
+  ok(await t.page.locator('.svp-write p').evaluate(n => { const c = getComputedStyle(n).color.match(/\d+/g).map(Number); return !(c[0] > c[1] + 60); }), 'in the quiet colour, not the red of a fault');
+  await t.page.locator('.svp-write textarea').fill('My own words.');
+  ok(/stay as they are/.test(await note()), 'also while they type');
+  await t.page.locator('.svp-write .svp-main1').tap();
+  await settles(() => row(t, 'rs1').caption === 'My own words.' && row(t, 'rs1').caption_status === 'Approved');
+  ok(row(t, 'rs1').caption_alt === 'A second caption.' && row(t, 'rs1').cta === 'Book a visit.', 'and both are still on the post');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(stays);
 // end of area 2.
 
 
