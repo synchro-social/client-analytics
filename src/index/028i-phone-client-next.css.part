@@ -218,3 +218,5 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan { background: none; }
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { content: ''; position: absolute; left: calc(50% - 20px); top: 5px; width: 40px; height: 40px; border: 1.5px dashed var(--svp-line); border-radius: var(--svp-r2); }
         #svp .svp-c-row.is-n b { -webkit-line-clamp: 1; }
+        /* The weekday letters stay whole under the month's name while the days scroll, instead of being cut in half. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-days > .svp-c-grid { position: sticky; top: 0; z-index: 2; background: var(--svp-page); }

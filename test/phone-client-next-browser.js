@@ -2007,6 +2007,15 @@ async function suggestrefused(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(suggestrefused);
+// Scrolled a little (as after suggesting a post), the weekday letters are still whole.
+async function weekdays(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  const m = await t.page.evaluate(() => { const box = document.querySelector('#svp .svp-c-cal .svp-scroll'); box.scrollTop = 14; const b = box.querySelector('.svp-c-days b'), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + 3); return { moved: box.scrollTop, cut: Math.round(box.getBoundingClientRect().top - r.top), seen: !!hit && (hit === b || b.contains(hit)) }; });
+  ok(m.moved > 0 && m.cut <= 0 && m.seen, `the weekday letters are whole after a scroll (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(weekdays);
 
 
 // end of area 4.
