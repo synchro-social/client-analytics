@@ -19,7 +19,7 @@ import {
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
-  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel, svPostSignInWords
+  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel, svPostSignInWords, _igTodayIso
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
 import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
@@ -1082,8 +1082,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         const schedHours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         const schedMinutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
         if (schedParts.minute && !schedMinutes.includes(schedParts.minute)) schedMinutes.push(schedParts.minute);
-        const _td = new Date();
-        const schedTodayISO = `${_td.getFullYear()}-${String(_td.getMonth() + 1).padStart(2, '0')}-${String(_td.getDate()).padStart(2, '0')}`;
+        const schedTodayISO = _igTodayIso(tkState.schedule.tz);   // today where the post goes out
         const schedPreview = _tkFormatScheduledLong(tkState.schedule.at, tkState.schedule.tz);
 
         col.innerHTML = `
@@ -1484,6 +1483,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         });
         $('tkScheduleTz')?.addEventListener('change', (e) => {
             tkState.schedule.tz = e.target.value;
+            const day = $('tkScheduleDate'); if (day) day.min = _igTodayIso(tkState.schedule.tz);
             _tkUpdateSchedulePreview();
             _tkSaveDraft();
         });

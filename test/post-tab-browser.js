@@ -253,6 +253,22 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await context.close();
     }
 
+    // ---- New Year's night: a computer already in January can still schedule for 31 December in the client's zone
+    {
+      const { context, page, errors } = await newPage(browser, { timezoneId: 'Europe/Madrid' });
+      await page.clock.setFixedTime(new Date('2027-01-01T00:30:00Z'));   // 01:30 in Madrid, 19:30 the day before in New York
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await page.click('label.tk-toggle:has(#tkPostNow)');
+      assert.equal(await page.getAttribute('#tkScheduleDate', 'min'), '2026-12-31', 'TikTok: today where the post goes out'); checks++;
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igFormCol:not([hidden]) #igSubmit');
+      await page.click('label.tk-toggle:has(#igPostNow)');
+      assert.equal(await page.getAttribute('#igDate', 'min'), '2026-12-31', 'Instagram: the same'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
     // ---- phone: the header names the platform, and the wash and labels hold
     {
       const { context, page, errors } = await newPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });

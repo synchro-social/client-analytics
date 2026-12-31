@@ -1512,8 +1512,10 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (s.ampm === 'AM' && h === 12) h = 0;
         return s.date + 'T' + String(h).padStart(2, '0') + ':' + String(s.minute).padStart(2, '0');
     }
-    function _igTodayIso() {
+    // With a zone: today there, which is the earliest day a post in that zone can be scheduled for.
+    function _igTodayIso(tz) {
         const d = new Date();
+        if (tz) try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch (e) { /* a zone this browser does not know: the computer's own day */ }
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
     const _igItems = (pairs) => pairs.map(([value, label]) => ({ value: String(value), label: String(label) }));
@@ -1617,7 +1619,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (d.ytTitle) igState.yt = { title: String(d.ytTitle), edited: true, format: 'short', fromCard: '' };
         igState.yt.format = d.ytFormat === 'regular' ? 'regular' : 'short';
         igState.schedule = Object.assign({}, igState.schedule, d.schedule);
-        if (igState.schedule.date && igState.schedule.date < _igTodayIso()) igState.schedule.date = '';   // that day is over
+        if (igState.schedule.date && igState.schedule.date < _igTodayIso(igState.schedule.tz)) igState.schedule.date = '';   // that day is over
         igState.schedule.cardDay = '';   // the card is not kept with the draft
         igState.kind = insta && d.kind === 'carousel' ? 'carousel' : 'reel';
         igState.trial = insta && igState.kind === 'reel' && d.trial === true;
@@ -1725,7 +1727,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 </div>
                 ${igState.schedule.postNow ? '<div class="tk-step-note">Posts to ' + IG_NET_LABEL[_igNet()] + ' as soon as you press Post to ' + IG_NET_LABEL[_igNet()] + '. Switch off to pick a date and time.</div>' : ''}
                 <div id="igScheduleFields" ${igState.schedule.postNow ? 'hidden' : ''}>
-                    ${_svDateHtml('igDate', igState.schedule.date, { min: _igTodayIso(), placeholder: 'Choose date', disabled: igState.submitting })}
+                    ${_svDateHtml('igDate', igState.schedule.date, { min: _igTodayIso(igState.schedule.tz), placeholder: 'Choose date', disabled: igState.submitting })}
                     <div style="display:flex;gap:8px;margin-top:10px">
                         ${_svSelectHtml('igHour', _igItems(Array.from({ length: 12 }, (_, i) => [i + 1, i + 1])), igState.schedule.hour, 'Hour', { disabled: igState.submitting })}
                         ${_svSelectHtml('igMin', _igItems(Array.from({ length: 12 }, (_, i) => { const m = String(i * 5).padStart(2, '0'); return [m, m]; })), igState.schedule.minute, 'Min', { disabled: igState.submitting })}
@@ -1801,7 +1803,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         $('igHour')?.addEventListener('change', (e) => { igState.schedule.hour = e.target.value; syncSubmit(); });
         $('igMin')?.addEventListener('change', (e) => { igState.schedule.minute = e.target.value; syncSubmit(); });
         $('igAmPm')?.addEventListener('change', (e) => { igState.schedule.ampm = e.target.value; syncSubmit(); });
-        $('igTz')?.addEventListener('change', (e) => { igState.schedule.tz = e.target.value; });
+        $('igTz')?.addEventListener('change', (e) => { igState.schedule.tz = e.target.value; const day = $('igDate'); if (day) day.min = _igTodayIso(igState.schedule.tz); });
         $('igFile')?.addEventListener('change', (e) => { _igDropForget(); _igHandleFile(e.target.files && e.target.files[0]); });
         document.querySelectorAll('input[name="igCoverMode"]').forEach(r => r.addEventListener('change', (e) => { igState.cover.mode = e.target.value; igState.cover.note = ''; _igRenderForm(); }));
         $('igCoverFile')?.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) _igSetCoverImage(f, f.name, 'upload'); });
@@ -2667,7 +2669,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
 
 export {
-  instagramResumePolling, instagramUnsent, svPostSignInWords, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
+  instagramResumePolling, instagramUnsent, svPostSignInWords, _igTodayIso, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
