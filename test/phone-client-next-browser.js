@@ -731,6 +731,22 @@ async function deadcover(browser, origin) {
 }
 MORE.push(deadcover);
 
+// A post that is only words: longer than the screen, it is read to the end before it is approved.
+async function wordsonly(browser, origin) {
+  const long = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long caption for this post.`).join('\n');
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { video_status: 'N/A', graphic_status: 'N/A', asset_url: '', thumbnail_url: '', caption: long }); });
+  await opened(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  const m = await seen(t);
+  ok(row(t, 'rs1').caption_status === 'Client Approval' && /to the end/.test(m.say), `words past the foot of the screen are not approved unread (${signs(t, 'rs1')} | ${m.say})`);
+  await t.page.evaluate(q => { const b = document.querySelector(q + '.svp-rvt'); b.scrollTop = b.scrollHeight; }, CARD); await sleep(600);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').caption_status === 'Approved');
+  ok(row(t, 'rs1').caption_status === 'Approved', `read to the end, one press approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(wordsonly);
+
 // end of area 1.
 
 
