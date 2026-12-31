@@ -33,7 +33,7 @@ import { _calLoaderHtml, _svSkel, _svWait } from './133-core-loading-skeletons.j
 import { svTypedKeep } from './137-core-typed-boxes.js';
 import {
   _calArchivedRefs, _calArchivedRemove, _calFlushAllPending, _calGetPins, _calIsArchivedRef,
-  _calLinkKey, _calLoadClientFilters, _calSaveClientFilters, _calSavePins, _calSavePrefs,
+  _calLinkKey, _calLoadClientFilters, _calSaveClientFilters, _calSavePins, _calSavePrefs, _calSaveScroll,
   _calSetClient, calToggleClientPin
 } from './134-calendar-prefs-mount.js';
 import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
@@ -467,6 +467,8 @@ import { svDatesFollow } from './199-dates-follow.js';
         }
         _calSaveClientFilters();
         if (desktop && unchanged && !revealed) return false;
+        // A different set of cards is read from its first one, not from wherever the old set was left.
+        if (desktop && !modeOnly) _calSaveScroll(calClientSlug(calState.client), 0);
         if (!desktop || revealed || !modeOnly) _calRenderBody({ preserveScroll: false, filterOnly: desktop });
         return true;
     }

@@ -1775,6 +1775,7 @@
         /* Title — reads as a heading, not a form field */
         .cal-fld-name { width: 100%; box-sizing: border-box; border: 0; outline: 0; background: transparent;
             padding: 3px 4px; font-family: inherit; font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); }
+        .cal-fld-name:not(:focus) { text-overflow: ellipsis; }
         .cal-fld-name::placeholder { color: var(--sv-fg-c2c2bd); }
         .cal-fld-name:focus { background: var(--field-bg); border-radius: 7px; }
 

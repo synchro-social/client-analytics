@@ -1836,6 +1836,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-filter-starts-at-first-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/calendar-filter-starts-at-first-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-name-find-quick-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

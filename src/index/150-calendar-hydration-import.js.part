@@ -2497,8 +2497,9 @@ import { svArxMissing } from './186-archived-restore.js';
         if (!menu) return;
         const open = !menu.classList.contains('open');
         _calSetOrganizeOpen(open);
-        // On a computer the cursor waits in "Find a card by name", so typing looks for one at once.
-        if (open && !_isClientLink && matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => {
+        // Opened with the mouse, the cursor waits in "Find a card by name", so typing looks for one at once. Opened from
+        // the keyboard it stays on the first choice, as every menu here does.
+        if (open && e?.detail > 0 && !_isClientLink && matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => {
             if (menu.classList.contains('open')) menu.querySelector('#calNameFind')?.focus({ preventScroll: true });
         }, 30);
     }
