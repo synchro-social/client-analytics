@@ -2567,7 +2567,9 @@ ${RS_CORNERS}
             const m = _rsModel(K.item.post, 'kasper', K.item);
             m.client = K.item.client || K.item.post.client || '';
             m.gone = true; m.note = '';
-            out[K.sec === 'tweaks' ? 'tweaks' : 'waiting'].push(m);
+            // Where it was, not at the end: the list does not jump under him, and Next post goes on to the card after it.
+            const list = out[K.sec] || out.waiting;
+            list.splice(K.at >= 0 ? Math.min(K.at, list.length) : list.length, 0, m);
         }
         return out;
     }
@@ -2630,7 +2632,7 @@ ${RS_CORNERS}
             // the client's list, so its box closes with it. A box with words in it is left to the person.
             if (!String(R.S.note.text || '').trim()) _rsLeaveChange(R.S.step);
         }
-        if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec };
+        if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec, at: all.filter(x => x.sec === m.sec).findIndex(x => x.id === m.id) };
         return m;
     }
     /* A refresh right after a press: his answer can still be on its way, so the list shows that card waiting. The page
@@ -6064,6 +6066,7 @@ ${RS_CORNERS}
         ['video', 'graphic', 'caption'].forEach(k => S.acted.add(m.id + '|' + k));
         S.menu = '';
         _rsTrialLast = entry;
+        if (R.mode === 'kasper' && _rsItem(m)) _rsItem(m)._heldPlace = true;   // answered: it keeps its place in his list (330)
         const tell = () => {
             if (R.mode === 'client' || (R.mode === 'smm' && !drop)) return;
             showToast(svTrialAnswerName(entry) + (drop ? ' dropped' : ' approved'), { actionLabel: 'Undo', onAction: () => _rsTrialUndo(entry, letter) });
