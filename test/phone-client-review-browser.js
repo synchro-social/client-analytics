@@ -156,8 +156,15 @@ async function extrasLate(browser, origin) {
 async function carousel(browser, origin) {
   const folder = n => `https://drive.google.com/drive/folders/FOLDER${n}_abcdefgh123`, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
-  for (const late of [false, true]) {
-    const t = await client(browser, origin, cards => { Object.assign(cards[0], { thumbnail_url: '', asset_url: folder('ONE') }); }, null, async page => {
+  for (const [late, swap] of [[false, true], [true, true], [false, false], [true, false]]) {
+    let t;
+    t = await client(browser, origin, cards => { Object.assign(cards[0], { thumbnail_url: '', asset_url: folder('ONE') }); }, null, async page => {
+      // One card read back by the page: only the columns it asked for, as the real server answers.
+      await page.route(/\/rest\/v1\/calendar_posts\?select=[a-z_,]+&client=eq\.[^&]+&id=eq\./, r => {
+        const u = new URL(r.request().url()), id = u.searchParams.get('id').slice(3), cols = u.searchParams.get('select').split(',');
+        if (r.request().method() !== 'GET') return r.fallback();
+        return r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify(t.state.cards.filter(c => c.id === id).map(c => Object.fromEntries(cols.map(k => [k, c[k] ?? null])))) });
+      });
       await page.route(/thumbnail-folder-resolve/, r => { const ids = [1, 2, 3].map(i => (/FOLDERTWO/.test(r.request().postData() || '') ? 'BBBBBBBBBBBBBBBB' : 'AAAAAAAAAAAAAAAA') + i);
         return r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }); });
       await page.route(/drive\.google\.com\/thumbnail/, r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture }));
@@ -167,13 +174,15 @@ async function carousel(browser, origin) {
     if ((await seen(t)).part !== 'graphic') await press(t, '[data-p=graphic]');
     await until(t, x => x.part === 'graphic'); await sleep(1800);
     ok(await slides() === 'AAA', `the carousel's slides are on screen (${await slides()})`);
-    if (late) t.state.writeOffline = true; else Object.assign(row(), { asset_url: folder('TWO'), updated_at: new Date().toISOString() });
+    if (late) t.state.writeOffline = true; else if (swap) Object.assign(row(), { asset_url: folder('TWO'), updated_at: new Date().toISOString() });
     await press(t, '[data-r=yes]'); await sleep(3000);
     if (late) {
-      Object.assign(row(), { asset_url: folder('TWO'), updated_at: new Date().toISOString() });
+      if (swap) Object.assign(row(), { asset_url: folder('TWO'), updated_at: new Date().toISOString() });
       t.state.writeOffline = false; await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(8000);
-      ok(row().graphic_status !== 'Approved', `an OK that waited for internet does not approve slides swapped meanwhile (${row().graphic_status})`);
-    } else {
+      if (swap) ok(row().graphic_status !== 'Approved', `an OK that waited for internet does not approve slides swapped meanwhile (${row().graphic_status})`);
+      else ok(row().graphic_status === 'Approved', `an OK that waited for internet approves the slides they saw (${row().graphic_status})`);
+    } else if (!swap) ok(row().graphic_status === 'Approved', `slides nobody changed are approved (${row().graphic_status})`);
+    else {
       ok(row().graphic_status !== 'Approved', `slides swapped while they look are not approved unseen (${row().graphic_status})`);
       ok(await slides() === 'BBB', `and the new ones come on screen (${await slides()})`);
     }
