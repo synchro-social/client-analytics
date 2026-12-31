@@ -340,7 +340,9 @@ import { svpShort } from './435-phone-notes.js';
             // Their own words on a part that is with the team, where the picture does not already quote them.
             const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<span class="svp-rvsaid">${svpEsc(word(id, p))}: <q>${svpEsc(p.said)}</q></span>`).join('');
             // What the team wrote and they have not read, on the post itself; a tap opens the conversation.
-            const news_ = it.news && !why ? `<button type="button" class="svp-rvnew" data-r="notes"><b>New message from your team</b><span>${svpEsc(svpShort(it.news, 120))}</span></button>` : '';
+            const banner = (head, text) => `<button type="button" class="svp-rvnew" data-r="notes"><b>${head}</b><span>${svpEsc(svpShort(text, 120))}</span></button>`;
+            // And what they typed to the team and did not send: a tap opens the box with it.
+            const news_ = why ? '' : it.news ? banner(it.unsent ? 'New message. Yours is not sent yet' : 'New message from your team', it.news) : it.unsent ? banner('Finish your message', it.unsent) : '';
             const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') ? 'There is no video here yet, so it cannot be approved. ' : 'The picture did not open, so it cannot be approved yet. ';
             w.hidden = !news_ && !none_ && (!say || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
             put(w, svpEsc(none_ + say) + (back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '') + quotes + (done && !why && it.result || '') + news_);
