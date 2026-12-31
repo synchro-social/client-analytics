@@ -144,10 +144,22 @@
         html.sv-phone-new body #content .tk-drop-icon { border: 0; background: var(--svp-second); }
         html.sv-phone-new body #content .tk-page label { font-size: var(--svp-t5); }
         html.sv-phone-new body #content .tk-page :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), select, textarea) { border-color: transparent; background-color: var(--field-bg); }
-        /* The button waits at the end of the form; once the post is ready it stays in thumb reach. */
+        /* The button waits at the end of the form; once the post is ready it stays in thumb reach, and so does what is
+           happening to it: uploading, what went wrong, sent. */
         html.sv-phone-new body #content .tk-submit-bar { position: static !important; margin: 22px 0 10px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; backdrop-filter: none !important; }
-        html.sv-phone-new body #content .tk-submit-bar:has(.tk-submit-btn:not(:disabled)) { position: sticky !important; bottom: calc(var(--svp-room) + 4px) !important; }
+        html.sv-phone-new body #content .tk-submit-bar:has(.tk-submit-btn:not(:disabled), .tk-mini-btn, .tk-step-note, .tk-error) { position: sticky !important; bottom: calc(var(--svp-room) + 4px) !important; }
         html.sv-phone-new.svp-typing body #content .tk-submit-bar { position: static !important; }
+        /* One thing under another, on the page's own ground: side by side, an error or "Sent" squashed the button to a
+           sliver, and the floating bar's words lay over the fields behind it. */
+        html.sv-phone-new body #content .tk-submit-bar { flex-direction: column !important; flex-wrap: nowrap !important; align-items: stretch !important; gap: 10px; }
+        html.sv-phone-new body #content .tk-submit-bar:has(.tk-submit-btn:not(:disabled), .tk-mini-btn, .tk-step-note, .tk-error) { background: var(--svp-page) !important; padding: 8px 0 !important; }
+        html.sv-phone-new body #content .tk-submit-bar > :is(.tk-submit-btn, .tk-progress) { flex: none; }
+        /* The line that fills while a post uploads sits under the button: the older phone layer pinned it to the top of a
+           bar that is not pinned here, which threw it off the screen. */
+        html.sv-phone-new body #content .tk-submit-bar .tk-progress { position: static; height: 6px; border-radius: 3px; background: var(--svp-second); }
+        html.sv-phone-new body #content .tk-submit-bar:not(:has(.tk-mini-btn, .tk-step-note)) .tk-progress { display: none; }
+        html.sv-phone-new body #content .tk-progress-bar { background: var(--svp-ink); }
+        html.sv-phone-new body #content .tk-submit-bar .tk-mini-btn { min-height: 44px; justify-content: center; text-align: center; }
         html.sv-phone-new body #content .tk-submit-btn { min-height: 46px; border-radius: var(--svp-r) !important; font-size: var(--svp-t4); font-weight: 600; }
         html.sv-phone-new body #content .tk-submit-btn:not(:disabled) { background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new body #content .tk-q-tabs:not(.tk-platform-switch) { padding: 4px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }

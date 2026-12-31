@@ -118,10 +118,10 @@ const WORDS = 'Made-up words for a post';
 
 // Every request of the upload forms is answered here; `drop` names the one that the internet loses.
 async function publish(browser, origin) {
-  const creates = [], net = { drop: '' };
+  const creates = [], net = { drop: '', hold: false };
   const put = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'PUT,OPTIONS' };
   const t = await open(browser, origin, '/post', { first: async page => {
-    await page.route('https://storage.postforme.test/**', route => route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, headers: put, body: '' }));
+    await page.route('https://storage.postforme.test/**', route => net.hold && route.request().method() === 'PUT' ? null : route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, headers: put, body: '' }));
     // As live: TikTok uploads go through the function (tiktok_upload_source).
     await page.route('**/rest/v1/syncview_runtime_flags*', route => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, headers: CORS, contentType: 'application/json',
       body: JSON.stringify(/tiktok_upload_source/.test(route.request().url()) ? [{ key: 'tiktok_upload_source', value: { source: 'supabase' } }] : []) }));
@@ -139,6 +139,13 @@ async function publish(browser, origin) {
   await t.page.locator('#tkClientInput').waitFor(); await sleep(800);
   return Object.assign(t, { creates, net });
 }
+// The button and what is said about it: each on its own lines, on a ground of their own (the bar floats over the form).
+const barLook = (page, col) => page.locator(col + ' .tk-submit-bar').evaluate(bar => {
+  const btn = bar.querySelector('.tk-submit-btn').getBoundingClientRect(), said = bar.querySelector(':scope > :is(.tk-error, .tk-step-note)');
+  const b = said && said.getBoundingClientRect(), ground = (getComputedStyle(bar).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+  return { wide: Math.round(btn.width), bar: Math.round(bar.getBoundingClientRect().width), tall: Math.round(btn.height), apart: !b || b.bottom <= btn.top + 1 || b.top >= btn.bottom - 1, solid: ground.length === 3 || ground[3] === 1 };
+});
+const barReads = m => m.wide >= m.bar - 2 && m.tall <= 60 && m.apart && m.solid;
 const errorWords = (page, col) => page.locator(col + ' .tk-error').first().innerText();
 
 // A lost connection was said as the browser says it ("Failed to fetch"), or by naming a button that is not there
@@ -156,13 +163,25 @@ async function postLostNet(browser, origin) {
   let said = await errorWords(t.page, '#igFormCol');
   ok(/nothing was sent/i.test(said) && !/fetch|load failed/i.test(said), `Instagram, no internet: said in plain words (${said})`);
   ok(await t.page.locator('#igTitle').inputValue() === WORDS && !t.creates.length, 'Instagram, no internet: the words are still there and nothing was made');
+  let bar = await barLook(t.page, '#igFormCol');
+  ok(barReads(bar), `Instagram: what went wrong does not squash the button or lie over the form (${JSON.stringify(bar)})`);
   t.net.drop = '';
+  // While the video is on its way: the line that fills is on the screen, under the button.
+  t.net.hold = true;
+  await t.page.locator('#igSubmit').tap();
+  await t.page.locator('#igAbort').waitFor(); await sleep(500);
+  const line = await t.page.locator('#igFormCol .tk-progress').evaluate(e => { const r = e.getBoundingClientRect(), b = document.getElementById('igSubmit').getBoundingClientRect(); return { top: Math.round(r.top), button: Math.round(b.bottom), tall: r.height, window: innerHeight, track: getComputedStyle(e).backgroundColor }; });
+  ok(line.top >= line.button && line.top < line.window && line.tall >= 3 && line.track !== 'rgba(0, 0, 0, 0)', `Instagram, while it uploads: the progress line is on the screen (${JSON.stringify(line)})`);
+  await t.page.locator('#igAbort').tap(); await sleep(500);
+  t.net.hold = false;
   // Two quick taps of the button make one post.
   const at = await t.page.locator('#igSubmit').boundingBox();
   await t.page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
   await t.page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
   await sleep(2500);
   ok(t.creates.length === 1, `Instagram: two quick taps send one post (${t.creates.length})`);
+  bar = await barLook(t.page, '#igFormCol');
+  ok(barReads(bar), `Instagram: nor does the word that it was sent (${JSON.stringify(bar)})`);
   ok(!t.errors.length, `Publish a post, Instagram: no page errors (${t.errors})`);
   await t.ctx.close();
 
@@ -176,6 +195,13 @@ async function postLostNet(browser, origin) {
   await t.page.locator('#tkSubmit').tap();
   said = await errorWords(t.page, '#tkFormCol');
   ok(/nothing was sent/i.test(said) && !/fetch|load failed/i.test(said), `TikTok photos, no internet: said in plain words (${said})`);
+  // Tapped from the top of the form, where the button floats: what went wrong must not be somewhere further down.
+  t.net.drop = 'mint';
+  await t.page.evaluate(() => document.querySelector('#content .tk-error')?.remove());
+  await t.page.locator('#content .tk-platform-switch').evaluate(e => e.scrollIntoView({ block: 'start' })); await sleep(300);
+  await t.page.locator('#tkSubmit').tap(); await sleep(800);
+  const seen = await t.page.locator('#tkFormCol .tk-error').evaluate(e => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), window: innerHeight }; });
+  ok(seen.top >= 0 && seen.bottom <= seen.window - 60, `TikTok: what went wrong is on the screen after the tap (${JSON.stringify(seen)})`);
   t.net.drop = 'create';
   await t.page.locator('#tkSubmit').tap();
   await t.page.locator('#tkFormCol .tk-error', { hasText: 'could not be reached' }).waitFor();

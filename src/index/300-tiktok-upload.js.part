@@ -1228,7 +1228,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 </div>
             </div>
 
-            ${errorBlock}
+            ${globalThis.svPhoneNew?.() ? '' : errorBlock}
 
             <div class="tk-submit-bar">
                 <div class="tk-miss-sent">${svMissedSentHtml()}</div>
@@ -1239,6 +1239,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 ${tkState.submitting
                     ? `<button class="tk-mini-btn" onclick="_tkCancelUpload()">Cancel</button>`
                     : ''}
+                ${globalThis.svPhoneNew?.() ? errorBlock : ''}
             </div>
         `;
 
