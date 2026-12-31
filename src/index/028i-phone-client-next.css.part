@@ -122,6 +122,8 @@
         #svp .svp-c-meta span { flex: none; font-size: var(--svp-t6); color: var(--svp-soft); }
         #svp .svp-c-card em { flex: none; padding: 2px 16px 0; font-style: normal; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-dot); }
         #svp .svp-c-card em.is-bad { color: var(--svp-bad); }
+        #svp .svp-c-card .svp-c-msg { position: relative; z-index: 1; flex: none; padding: 2px 16px 0; text-align: left; font-size: var(--svp-t6); font-weight: 700; color: var(--svp-dot); }
+        #svp .svp-c-card .svp-c-msg::after { content: ''; position: absolute; inset: -12px 0 -8px; }
         #svp .svp-c-card em.is-mine, html.sv-phone-new.sv-client-next #svp .svp-c-row em.is-mine { color: var(--svp-soft); font-weight: 500; }
         #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
         #svp .svp-c-over { flex: 1; }

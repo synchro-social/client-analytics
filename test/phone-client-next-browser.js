@@ -793,7 +793,7 @@ async function question(browser, origin) {
 }
 MORE.push(question);
 
-// Their request under a post: only their own words are inside the quote marks.
+// A team message and a change of theirs on one post: both are on its card, and the quote holds only their words.
 async function both(browser, origin) {
   const t = await client(browser, origin);
   await watch(t, 'rs1');
@@ -804,6 +804,13 @@ async function both(browser, origin) {
   await settles(() => row(t, 'rs1').caption_status === 'Tweaks Needed'); await sleep(1500);
   const quote = await t.page.locator(CARD + '.svp-rvsaid').evaluate(n => [n.textContent, n.querySelector('q').textContent]);
   ok(quote[0] === 'Caption: Leave out the last line.' && quote[1] === 'Leave out the last line.', `the label is outside the quote marks (${quote})`);
+  await home(t);
+  const card = await flat(t, '#svp .svp-c-card[data-id=rs1]');
+  ok(/New message from your team.*You asked for a change to the caption/.test(card), `the card says both (${card})`);
+  await t.page.locator('#svp .svp-c-card[data-id=rs1] .svp-c-msg').tap(); await sleep(1200);
+  ok(/two seconds shorter/i.test(await flat(t, '.svp-c-says')) && /Leave out the last line/.test(await flat(t, '.svp-c-says')), 'the message line opens the conversation');
+  await t.page.evaluate(() => history.back()); await sleep(1100);
+  ok(!/New message/.test(await flat(t, '#svp .svp-c-card[data-id=rs1]')), 'read, only their change is left on the card');
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
