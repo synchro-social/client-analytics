@@ -726,6 +726,20 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         return svPostButtonLabel(_igNet(), igState.schedule.postNow);
     }
 
+    /* What went wrong, in plain words, on the new phone interface only (a computer keeps the words it had). A lost
+       connection arrives as the browser's own "Failed to fetch" or "Load failed", always before the post is asked for, so
+       nothing was sent by that press (an earlier one may have been). Other messages name a "Submit" button and a column
+       on the right that a phone does not have. */
+    function svPostPlainError(text) {
+        if (!globalThis.svPhoneNew?.()) return text;
+        if (/^(failed to fetch|load failed|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|the internet connection appears to be offline\.?|signal timed out\.?|the operation timed out\.?)$/i.test(text)) {
+            return 'The internet did not answer, so nothing was sent this time. What you picked and typed is still here. Tap the button again.';
+        }
+        return String(text).replace(/(Press|Try) Submit again/g, 'Tap the button again').replace(/press Submit again/g, 'tap the button again')
+            .replace(/and submit again/g, 'and tap the button again').replace(/on the right/g, 'below')
+            .replace(/Check the n8n workflow\./g, 'Try again in a minute.').replace(/\bn8n\b/g, 'the server');
+    }
+
     function _igRecordFailure(operation, status, network) {
         const shape = { message: status ? 'HTTP ' + status : (network ? 'network error' : 'upload rejected') };
         if (status) shape.status = status;
@@ -1738,7 +1752,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 ${igState.submitting
                     ? `<div class="tk-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="tk-progress-bar" id="igProgress" style="width:${igState.progress}%"></div></div>${igState.phase === 'creating' ? '<span class="tk-step-note">Finishing…</span>' : '<button type="button" class="tk-mini-btn" id="igAbort">Cancel</button>'}`
                     : ''}
-                ${igState.error ? `<div class="tk-error" role="alert">${_igEsc(igState.error)}${igState.error === IG_NO_ACCOUNT_MSG ? svPostForMeLinkHtml() : ''}</div>` : (igState.notice ? `<div class="tk-step-note" role="status">${_igEsc(igState.notice)}</div>` : '')}
+                ${igState.error ? `<div class="tk-error" role="alert">${_igEsc(svPostPlainError(igState.error))}${igState.error === IG_NO_ACCOUNT_MSG ? svPostForMeLinkHtml() : ''}</div>` : (igState.notice ? `<div class="tk-step-note" role="status">${_igEsc(igState.notice)}</div>` : '')}
             </div>
         `;
         _igWireForm();
@@ -2648,7 +2662,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 
 export {
   instagramResumePolling, instagramUnsent, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostPlainError, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus

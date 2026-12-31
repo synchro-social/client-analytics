@@ -5,9 +5,10 @@
  * Real browser, fully offline: a fictional admin, every request that leaves the page is answered here, nothing is sent.
  * PHONE_NEW_ENGINE=webkit runs it in WebKit. Run: node test/phone-team-pages-browser.js
  */
+const fs = require('fs'), path = require('path');
 const playwright = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffIdentity, STAFF_GATE_MEMBER } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, STAFF_GATE_MEMBER, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 
 const failures = [];
 let checks = 0;
@@ -16,7 +17,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
 const LEAD = { id: '00000000-0000-4000-8000-000000000001', display_name: 'Made-up Studio', instagram_handle: 'madeup.studio', lead_type: 'dream100', niche: 'Fitness', stage: 'to_contact', owner: 'Made Up Owner', next_step: 'First DM', next_step_due: '2026-10-20', source_id: 's1', tags: [], state_version: 1, updated_at: '2026-10-20T10:00:00Z' };
 
-async function open(browser, origin, address, { dark = false, width = 390 } = {}) {
+async function open(browser, origin, address, { dark = false, width = 390, first = async () => {} } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 664 }, isMobile: true, hasTouch: true, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
   const page = await ctx.newPage(), errors = [];
   page.setDefaultTimeout(15000);
@@ -42,6 +43,7 @@ async function open(browser, origin, address, { dark = false, width = 390 } = {}
     if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
     return route.abort();
   });
+  await first(page);   // answers that must be in place before the first request: the later route wins
   await page.goto(origin + address, { waitUntil: 'domcontentloaded' });
   return { page, ctx, errors };
 }
@@ -107,10 +109,87 @@ async function postTabs(browser, origin) {
   await t.ctx.close();
 }
 
+// Publish a post: the one client the upload forms can be filled in for, and made-up accounts for it.
+const TEST_CLIENT = (fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '070-core-client-names.js.part'), 'utf8').match(/'[^']+'/g) || [])
+  .map(q => q.slice(1, -1)).find(n => n.toLowerCase().replace(/[^a-z]/g, '') === 'sidneylaruel');
+const ACCOUNTS = 'client_name,postforme_account_id,postforme_instagram_account_id\r\n"' + TEST_CLIENT + '","spc_fixtureTikTok0001","spc_fixtureInstagram01"\r\n';
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const WORDS = 'Made-up words for a post';
+
+// Every request of the upload forms is answered here; `drop` names the one that the internet loses.
+async function publish(browser, origin) {
+  const creates = [], net = { drop: '' };
+  const put = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'PUT,OPTIONS' };
+  const t = await open(browser, origin, '/post', { first: async page => {
+    await page.route('https://storage.postforme.test/**', route => route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, headers: put, body: '' }));
+    // As live: TikTok uploads go through the function (tiktok_upload_source).
+    await page.route('**/rest/v1/syncview_runtime_flags*', route => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, headers: CORS, contentType: 'application/json',
+      body: JSON.stringify(/tiktok_upload_source/.test(route.request().url()) ? [{ key: 'tiktok_upload_source', value: { source: 'supabase' } }] : []) }));
+    await page.route('**/functions/v1/analytics-read', route => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill(analyticsReplyFromTable(route.request(), ACCOUNTS, CORS)));
+    await page.route(/functions\/v1\/(tiktok|instagram)-upload/, async route => {
+      const r = route.request(); if (r.method() === 'OPTIONS') return route.fallback();
+      const b = JSON.parse(r.postData() || '{}');
+      if (b.action === net.drop) return route.abort('internetdisconnected');
+      const answer = body => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
+      if (b.action === 'mint') return answer({ ok: true, upload_url: 'https://storage.postforme.test/put/x', media_url: 'https://data.postforme.dev/up/x' });
+      if (b.action === 'create') { creates.push(b); await sleep(600); return answer({ ok: true, id: 'row_1', status: 'scheduled', row: { id: 'row_1', status: 'scheduled', client_name: b.clientName, title: b.title, created_at: new Date().toISOString() } }); }
+      return answer({ ok: true, posts: [], uploads: [], rows: [], items: [] });
+    });
+  } });
+  await t.page.locator('#tkClientInput').waitFor(); await sleep(800);
+  return Object.assign(t, { creates, net });
+}
+const errorWords = (page, col) => page.locator(col + ' .tk-error').first().innerText();
+
+// A lost connection was said as the browser says it ("Failed to fetch"), or by naming a button that is not there
+// ("Press Submit again") and a column a phone does not have ("on the right").
+async function postLostNet(browser, origin) {
+  const video = { name: 'made-up.mp4', mimeType: 'video/mp4', buffer: PNG };
+  let t = await publish(browser, origin);
+  await t.page.locator('#tkPlatInstagram').tap();
+  await t.page.locator('#igClientBtn').tap();
+  await t.page.locator('#igClientMenu').getByText(TEST_CLIENT, { exact: true }).tap();
+  await t.page.locator('#igFile').setInputFiles(video);
+  await t.page.locator('#igTitle').fill(WORDS);
+  t.net.drop = 'mint';
+  await t.page.locator('#igSubmit').tap();
+  let said = await errorWords(t.page, '#igFormCol');
+  ok(/nothing was sent/i.test(said) && !/fetch|load failed/i.test(said), `Instagram, no internet: said in plain words (${said})`);
+  ok(await t.page.locator('#igTitle').inputValue() === WORDS && !t.creates.length, 'Instagram, no internet: the words are still there and nothing was made');
+  t.net.drop = '';
+  // Two quick taps of the button make one post.
+  const at = await t.page.locator('#igSubmit').boundingBox();
+  await t.page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+  await t.page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+  await sleep(2500);
+  ok(t.creates.length === 1, `Instagram: two quick taps send one post (${t.creates.length})`);
+  ok(!t.errors.length, `Publish a post, Instagram: no page errors (${t.errors})`);
+  await t.ctx.close();
+
+  t = await publish(browser, origin);
+  await t.page.locator('#tkClientInput').fill(TEST_CLIENT);
+  await t.page.locator('[data-tk-client-pick]').first().tap();
+  await t.page.locator('input[name="tkMediaType"][value="photo"]').check({ force: true });
+  await t.page.locator('#tkPhotoFile').setInputFiles([1, 2].map(n => ({ name: `photo_${n}.png`, mimeType: 'image/png', buffer: PNG })));
+  await t.page.locator('#tkTitle').fill(WORDS);
+  t.net.drop = 'mint';
+  await t.page.locator('#tkSubmit').tap();
+  said = await errorWords(t.page, '#tkFormCol');
+  ok(/nothing was sent/i.test(said) && !/fetch|load failed/i.test(said), `TikTok photos, no internet: said in plain words (${said})`);
+  t.net.drop = 'create';
+  await t.page.locator('#tkSubmit').tap();
+  await t.page.locator('#tkFormCol .tk-error', { hasText: 'could not be reached' }).waitFor();
+  said = await errorWords(t.page, '#tkFormCol');
+  ok(/tap the button again/i.test(said) && !/submit|n8n/i.test(said), `TikTok, the last answer lost: it names the button that is there (${said})`);
+  ok(await t.page.locator('#tkTitle').inputValue() === WORDS, 'TikTok, the last answer lost: the words are still there');
+  ok(!t.errors.length, `Publish a post, TikTok: no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs])) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -17,7 +17,7 @@ import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, instagramUnsent, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
-  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
+  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostPlainError, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
@@ -1062,7 +1062,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         const photoCard = `${photoGrid}${photoDropZone}${photoReattachHint}`;
 
         const opts = tkState.options;
-        const errorBlock = tkState.error ? `<div class="tk-error" style="margin-bottom:12px">${_tkEscape(tkState.error)}${tkState.client && !tkState.profile ? svPostForMeLinkHtml() : ''}</div>` : '';
+        const errorBlock = tkState.error ? `<div class="tk-error" style="margin-bottom:12px">${_tkEscape(svPostPlainError(tkState.error))}${tkState.client && !tkState.profile ? svPostForMeLinkHtml() : ''}</div>` : '';
 
         // Scheduling: parse stored "YYYY-MM-DDTHH:MM" into date / 12-hr / minute / AM-PM pieces.
         // If the current minute isn't on the 5-min grid we add it as its own option so picking it
