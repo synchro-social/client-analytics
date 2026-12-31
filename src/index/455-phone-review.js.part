@@ -77,7 +77,6 @@ function svpSawOwn(id, parts, how) {
     svpSawSave();
 }
 const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 + t.charCodeAt(i) | 0; return t.length + '.' + h; };
-    const _svpCoverSeen = new Set();                          // covers that stood whole before their video was first played (id|cover)
     function svpReview(o) {
         const post = o.look === 'post', full = !post && o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
         const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, side: [], span: 0, part: '', done: '', back: null, had: {}, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0, pre: o.pre };
@@ -161,8 +160,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 out: () => sawFilm(card.id), off: () => { stage.classList.remove('is-moving'); clear(card, false); },
                 // (on(true) is only the first picture of a video drawn at rest, which is not watching it.)
                 on: rest => {
-                    const small = !rest && c.classList.contains('is-unseen') && filmBox(card);
-                    if (!rest) { if (small && svpOne('.svp-pic img.ok', c)) _svpCoverSeen.add(stillKey(card.id)); sawFilm(card.id); }
+                    const whole = !rest && c.classList.contains('is-unseen'), small = whole && filmBox(card);
+                    // A cover that stood whole until this Play has been seen: kept like everything else they have seen.
+                    if (!rest) { if (whole && svpOne('.svp-pic img.ok', c)) saw(card.id, 'graphic', coverKey(card.id)); sawFilm(card.id); }
                     stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
                 } });
             return card;
@@ -186,7 +186,6 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         /* The post look. A video's words stand under it until there is nothing of the cover left to see: while the cover
            waits for their answer and the video was never played, the cover is whole and Play is a button of its own. From
            the first picture on, a tall video has the screen and the words lie over its end. */
-        const stillKey = id => id + '|' + looks(item(id), 'graphic');
         function frame(card) {
             const c = card.el, id = card.id, k = c.dataset.part, at = svpOne('.svp-rvs', c), btn = svpOne('.svp-rvp', c);
             const video = k === 'video' && !btn.hidden && !['is-shut', 'is-pics'].some(x => c.classList.contains(x)) && !svpOne('.svp-rvn', c).firstChild;
@@ -487,7 +486,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         function covered(card) {
             const it = item(card.id), pic = it.pic || it.post, g = post && partOf(card.id, 'graphic');
             // On the post look words lie over a video once it was played: a cover that waits counts only if it stood whole before.
-            if (g && st(card.id, g) === 'wait' && !card.el.classList.contains('is-unseen') && !_svpCoverSeen.has(stillKey(card.id))) return false;
+            if (g && st(card.id, g) === 'wait' && card.el.classList.contains('is-over') && !seenIt(card.id, coverKey(card.id))) return false;
             return !!svpPicUrl(pic) && !svCarouselFolderOf(pic) && svpHasVideo(film(card.id)) === 'here' && !card.news.has('graphic');
         }
         function cover(on, asked) {
