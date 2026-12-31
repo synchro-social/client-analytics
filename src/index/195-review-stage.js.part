@@ -5637,8 +5637,20 @@ ${RS_CORNERS}
         if (!all.length) th = asked ? '' : '<p class="ch-empty">No messages on this post yet. Anything you send shows up here.</p>';
         return asked + th;
     }
+    /* A side board drops a part the moment a change is asked on it, so its box is no longer drawn: let go of it, or
+       the part picker and the message box stay hidden behind a box nobody can see. Words still in it move to the message
+       box. Returns the part let go, or ''. */
+    function _rsReleaseDropped(m) {
+        const S = R.S, key = S.note.part;
+        if (!window.__svAlfredBoard || !key || S.note.where !== 'stage' || !m || !m.parts || !m.parts.length
+                || m.parts.some(p => p.key === key && !p.kept) || svTrialReviewIsPartByPart(m)) return '';
+        S.note.where = 'chat';
+        if (!String(S.note.text || '').trim()) S.note.part = null;
+        return key;
+    }
     function _rsChat(m) {
         const S = R.S, c = _rsQ('chat');
+        _rsReleaseDropped(m);
         // what was read when the post came on screen (its "New" marks); the notes are marked read once they show
         if (R.cp && R.mode === 'client' && m && m.id) _rsCpSeenFrom(m);
         const th = _rsThreadHtml(m);
@@ -7305,6 +7317,9 @@ ${RS_CORNERS}
             return;
         }
         const active = _rsActive(m);
+        // The part just asked about can be gone from a side board: see _rsReleaseDropped.
+        const asked = _rsReleaseDropped(m);
+        if (asked) { S.choice = { id: m.id, key: asked }; _rsChat(m); }
         const pick = S.note.part && S.note.where === 'stage' ? S.note.part : S.choice && S.choice.id === m.id ? S.choice.key : S.step;
         const x = m.parts.find(p => p.key === pick) || m.parts.find(p => p.st === 'wait') || m.parts[0];
         if (S.pop && S.popCard !== m.id) _rsDismissPop(false);
