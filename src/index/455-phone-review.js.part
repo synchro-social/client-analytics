@@ -209,6 +209,9 @@ import { svpShort } from './435-phone-notes.js';
         // The first of these parts that is no longer what they saw when they pressed.
         const moved = parts => parts.find(k => S.cur.saw[k] !== undefined && (S.cur.saw[k] !== looks(item(S.cur.id), k) || (k in S.had && S.had[k] !== S.cur.saw[k])));
         const film = id => item(id).film || item(id).post;
+        // A cover or picture with no picture to show here, only a page of its own.
+        const pageOf = id => { const pic = item(id).pic || item(id).post, info = !svCarouselFolderOf(pic) && _calDeriveThumbInfo(pic); return info && !info.url && info.frame ? _calFrameOpenUrl(info.frame) : ''; };
+        const pageKey = id => id + '|page|' + pageOf(id);
         // The video, the pictures, or what stands in their place. Answers whether a video can play here.
         function stage(card, k) {
             const c = card.el, it = item(card.id), p = partOf(card.id, k), kind = k === 'video' ? svpHasVideo(film(card.id)) : '';
@@ -216,7 +219,7 @@ import { svpShort } from './435-phone-notes.js';
             const film_ = k === 'video' && !kind && folder;       // a carousel sent as the "video": its pictures are what is judged
             c.classList.toggle('is-pics', !!film_ || (k === 'graphic' && !!folder));
             c.classList.toggle('is-shut', !!p?.hold);
-            const frame = k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post), page = frame && frame.frameKind === 'frame' && !frame.url ? _calFrameOpenUrl(frame.frame) : '';
+            const page = k === 'graphic' ? pageOf(card.id) : '';
             none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>${p.said ? `<q>${svpEsc(p.said)}</q>` : ''}` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
             if (p?.hold) { svpAll('.svp-slides, .svp-count', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
@@ -409,9 +412,11 @@ import { svpShort } from './435-phone-notes.js';
             else if (!box && pics && (folder ? card.pics === undefined : parts.includes('graphic') && svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
             const read_ = (parts.includes('caption') || parts.includes('title')) && !card.capRead, cut = read_ && !c.classList.contains('is-cap') && text.scrollHeight > text.clientHeight + 2;
             if (cut) what.push('read the whole caption');
+            const door = parts.includes('graphic') && !!pageOf(card.id) && !_svpPlayed.has(pageKey(card.id));
+            if (door) what.push(`open the ${word(card.id, partOf(card.id, 'graphic')).toLowerCase()} and look at it`);
             // A post that is only words shows them where the picture would be: those are read to their end.
             else if (read_ && /caption|title/.test(c.dataset.part) && more_(svpOne('.svp-rvt', c))) what.push('read the words to the end');
-            return { what, video, box, next, cut };
+            return { what, video, box, next, cut, door };
         }
         function yesAll(only) {                              // only: one part by itself, chosen under More
             const id = S.cur?.id, card = S.cur;
@@ -425,11 +430,12 @@ import { svpShort } from './435-phone-notes.js';
             const rest = unseen(card, parts);
             if (cov || rest.what.length) {
                 const todo = rest.what.join(' and ');
-                card.hint = !todo ? '' : cov ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
+                card.hint = !todo ? '' : cov && !rest.door ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
                 S.done = '';
                 if (rest.cut) card.el.classList.add('is-cap');
                 if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
-                if (cov) cover(true, true);
+                if (cov && !rest.door) cover(true, true);
+                else if (rest.door && S.part === 'video') cover(true, false);
                 else {
                     if (rest.video && card.cover) cover(false);
                     if (rest.video === 'here') { card.tried = true; if (!card.player.playing) card.player.toggle(film(id)); }
@@ -630,6 +636,7 @@ import { svpShort } from './435-phone-notes.js';
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
             if (post && c && S.part === 'video' && e.target.closest('.svp-rvn a, .svp-rvn button')) sawFilm(c.id);
+            if (post && c && S.part === 'graphic' && e.target.closest('.svp-rvn a')) _svpPlayed.set(pageKey(c.id), {});
             if (!c || S.drag || svpReal(e) && performance.now() < (r !== 'no' && e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
             if (tab) return show(tab.dataset.p);
             // The caption opens in full and closes again: on the words, on "more", or on the handle of the sheet.

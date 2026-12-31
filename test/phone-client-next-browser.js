@@ -804,6 +804,25 @@ async function newslides(browser, origin) {
 }
 MORE.push(newslides);
 
+// A cover that has its own page is opened before it is approved, like a video that plays elsewhere.
+async function coverpage(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = 'https://f.io/fixture-cover'; });
+  await t.ctx.route(/f\.io\//, r => r.fulfill({ contentType: 'text/html', body: 'cover' }));
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  let m = await seen(t);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && m.part === 'graphic' && /open the cover picture/i.test(m.say), `Approve shows where the cover is, and waits (${signs(t, 'rs1')} | ${m.part} | ${m.say})`);
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval', `again without opening it, still not (${signs(t, 'rs1')})`);
+  const [tab] = await Promise.all([t.ctx.waitForEvent('page').catch(() => null), t.page.locator(CARD + '.svp-rvn a').tap()]);
+  await tab?.close(); await sleep(900);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').graphic_status === 'Approved');
+  ok(row(t, 'rs1').graphic_status === 'Approved', `opened, one press approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(coverpage);
+
 // end of area 1.
 
 
