@@ -113,6 +113,11 @@ import { svpShort } from './435-phone-notes.js';
             f._svpTall = height; fits.unobserve(f); shape(f._svpCard);
             requestAnimationFrame(() => fits.observe(f));
         }));
+        // The post look: the buttons' height ends the frame of a tall video, the sheet's height is what lies over it.
+        const feet = post && new ResizeObserver(all => all.forEach(({ target: t }) => {
+            const h = t.offsetHeight;
+            if (h) requestAnimationFrame(() => t.closest('.svp-rvc')?.style.setProperty(t.classList.contains('svp-pair') ? '--rv-btns' : '--rv-low', h + 'px'));
+        }));
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
@@ -120,6 +125,7 @@ import { svpShort } from './435-phone-notes.js';
             if (S.pre?.dataset.id === String(id)) { const was = S.pre.closest('.svp-rvc'); if (was) { c.style.cssText = was.style.cssText; c.classList.toggle('is-near', was.classList.contains('is-near')); } svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }       // it is on screen already: it stays, in the same frame
             const card = { id, el: c, face: 'play', saw: {}, news: new Set(), came: new Set(), waited: new Map(), took: new Map() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
+            if (post) { feet.observe(svpOne('.svp-rvl', c)); feet.observe(svpOne('.svp-pair', c)); }
             fits.observe(stage); stage._svpCard = card;
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
@@ -143,18 +149,21 @@ import { svpShort } from './435-phone-notes.js';
             const c = card.el, mid = q => { const r = svpOne(q, c).getBoundingClientRect(); return r.top + r.height / 2; };
             if (on === c.classList.contains('is-clear')) return;
             if (full && on && S.part === 'video') c.style.setProperty('--rv-dn', Math.round(mid('.svp-rvi') - mid('.svp-scrub')) + 'px');
-            c.classList.toggle('is-clear', full && on);
+            c.classList.toggle('is-clear', (full || post) && on);
         };
         // A tall picture or video fills the page; a wide or square one sits between the words above and below.
         function shape(card, fresh) {
             const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tall = svpRatio(svpOne('.svp-pic', c));
             const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : tall) : svpOne('.svp-slides', c) ? 1.2 : tall;
             if (r || fresh) c.classList.toggle('is-short', !!r && r < 1.5);
+            // The post look: only over a tall video that plays here do the words lie; a picture is never under them.
+            if (post) c.classList.toggle('is-over', k === 'video' && !['is-short', 'is-shut', 'is-pics'].some(x => c.classList.contains(x)) && !svpOne('.svp-rvn', c).firstChild);
             // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut, and the client's frame gets as narrow as a tall picture.
             const f = svpOne('.svp-rvs', c);
             if (!f.clientHeight) return;            // not on the page yet: it is asked again there (fits)
             if (c.style.getPropertyValue('--rv-w')) c.style.removeProperty('--rv-w');
-            const all = /caption|title/.test(k) || c.classList.contains('is-shut') ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
+            // (A client signs what they see: on the post look hardly anything is cut away.)
+            const all = /caption|title/.test(k) || c.classList.contains('is-shut') ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > (post ? .98 : .84) && box / all < (post ? 1.02 : 1.06);
             if (all) c.classList.toggle('is-near', near);
             if (all > box && !near && !svpOne('.svp-slides', c)) c.style.setProperty('--rv-w', Math.round(f.clientHeight / all) + 'px');
         }

@@ -819,6 +819,33 @@ async function done(browser, origin) {
 }
 MORE.push(done);
 
+// The post screen is for seeing the post: a tall video has the screen down to the buttons, and playing moves nothing.
+async function bigpicture(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].caption = 'Most people decide in the first second. '.repeat(8); });
+  await opened(t, 'rs1');
+  const at = () => t.page.evaluate(q => {
+    const c = document.querySelector(q.trim()), box = n => n.getBoundingClientRect(), stage = box(c.querySelector('.svp-rvs'));
+    const tappable = n => { const r = box(n), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return n.contains(top) && r.bottom <= innerHeight + 1; };
+    return { stage: Math.round(stage.height), bottom: Math.round(stage.bottom), sheet: Math.round(box(c.querySelector('.svp-rvh')).top), buttons: [...c.querySelectorAll('.svp-pair button')].every(tappable),
+      words: +getComputedStyle(c.querySelector('.svp-rvcap')).opacity, screen: innerHeight, pair: Math.round(box(c.querySelector('.svp-pair')).top) };
+  }, CARD);
+  const rest = await at();
+  ok(rest.stage >= rest.screen * .8 && rest.bottom <= rest.pair + 1 && rest.buttons && rest.words === 1, `a tall video has the screen down to the buttons (${rest.stage} of ${rest.screen}, ${rest.bottom} | ${rest.pair})`);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(3600);
+  const playing = await at();
+  ok(playing.stage === rest.stage && playing.words === 0 && playing.buttons, `playing, the words step aside, the buttons stay and the picture does not move (${rest.stage} -> ${playing.stage}, words ${playing.words})`);
+  await t.page.locator(CARD + '.svp-rvs').tap({ position: { x: 60, y: 160 } }); await sleep(700);
+  const paused = await at();
+  ok(paused.words === 1 && paused.stage === rest.stage, `paused, they are back (words ${paused.words})`);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(900);
+  const read = await at();
+  ok(read.bottom <= read.sheet + 1 && read.buttons, `a caption they open takes its room under the video, not on it (video ends ${read.bottom}, words from ${read.sheet})`);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', 'and nothing is answered by any of it');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(bigpicture);
+
 
 // end of area 5.
 
