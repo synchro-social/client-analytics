@@ -36,6 +36,7 @@ async function open(browser, origin, address, { dark = false, width = 390 } = {}
       if (b.action === 'get') return json({ ok: true, person: Object.assign({ email: 'made-up@example.invalid', phone: '555 010 0000', lost_reason: null }, LEAD), source: { id: 's1', name: 'Made-up batch' }, events: [] });
       return json({ ok: true, due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], rows: [], sources: [], groups: [] });
     }
+    if (p === '/rest/v1/clients') return json([{ slug: 'maplelanecoffee', display_name: 'Maple Lane Coffee', kind: 'client', active: true }]);
     if (/\/rest\/v1\//.test(p)) return json([]);
     if (/\/functions\/v1\/|\/webhook\//.test(p)) return json({ ok: true });
     if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
@@ -78,10 +79,24 @@ async function leadBoxes(browser, origin) {
   }
 }
 
+// Submit: "No filming plan found for this client" stood there while the name was still being typed.
+async function submitHalfName(browser, origin) {
+  const t = await open(browser, origin, '/submit'), plan = () => t.page.evaluate(() => document.getElementById('linearFilmingPlansDisplay').textContent.replace(/\s+/g, ' ').trim());
+  await t.page.locator('#linearClientSearch').tap(); await t.page.locator('#linearClientSearch').pressSequentially('Ma');
+  await t.page.locator('.linear-search-suggestion', { hasText: 'Maple Lane Coffee' }).waitFor(); await sleep(1200);
+  const half = await plan();
+  ok(half === 'Found from the client you pick', `Submit: nothing is said of a filming plan before a client is picked (${half})`);
+  await t.page.locator('.linear-search-suggestion', { hasText: 'Maple Lane Coffee' }).tap(); await sleep(1500);
+  const picked = await plan();
+  ok(/No filming plan found|Could not load|https?:/.test(picked), `Submit: once one is picked, the plan is looked up (${picked})`);
+  ok(!t.errors.length, `Submit: no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [leadBoxes]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName }[process.env.ONLY]] : [leadBoxes, submitHalfName])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
