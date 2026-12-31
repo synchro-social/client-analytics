@@ -4,7 +4,8 @@
  *   1  Filming plans: the failed list is asked for once, not over and over (on 31 Dec 2026 the page redrew itself and
  *      asked again for as long as it was open), and grey rows give way to "did not open" with Try again, which asks
  *      once more and shows the list when it answers.
- *   2  Leads, the front page: every tile says it could not load instead of keeping a grey block for good.
+ *   2  Templates still opens when the numbers the first page waits for never arrive: it asks for its rows itself.
+ *   3  Leads, the front page: every tile says it could not load instead of keeping a grey block for good.
  */
 require('./helpers/closed-browser');
 const { chromium } = require('playwright');
@@ -43,11 +44,20 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
     await page.waitForTimeout(500);
     ok(asks === 2 && !await page.$('.fp-loading'), '1: Try again asks once more and the list shows (' + asks + ')');
 
+    // The calendar fixture: a landing whose client list and numbers do not come as the first page expects.
+    const { page: other } = await require('../qa/calendar-scroll-perf/measure.js').openSheet(browser, `http://127.0.0.1:${server.address().port}`, 3, {});
+    other.on('pageerror', e => errors.push(e.message));
+    await other.evaluate(() => navTo('templates'));
+    await other.waitForSelector('#content .tpl-view, #content [class*="tpl-"]', { timeout: 30000 });
+    await other.waitForTimeout(2500);
+    const grey = await other.$$eval('#content [class*="skeleton"]', els => els.filter(el => el.getBoundingClientRect().height).length);
+    ok(grey === 0, '2: Templates shows itself, no grey shapes left (' + grey + ')');
+
     await page.evaluate(() => navTo('leads'));
     await page.waitForSelector('#crmHome .crm-tile-fact b', { timeout: 15000 });
     await page.waitForFunction(() => !document.querySelector('#crmHome .crm-fact-skel'), null, { timeout: 15000 }).catch(() => {});
     const facts = await page.$$eval('#crmHome .crm-home-tile .crm-tile-fact', els => els.map(el => el.textContent));
-    ok(facts.length > 3 && facts.every(text => /could not load/.test(text)), '2: every tile says it could not load ' + JSON.stringify(facts));
+    ok(facts.length > 3 && facts.every(text => /could not load/.test(text)), '3: every tile says it could not load ' + JSON.stringify(facts));
     ok(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } catch (e) { ok(false, 'stopped: ' + String(e.message || e).slice(0, 400)); }
   finally { await browser.close(); server.close(); }
