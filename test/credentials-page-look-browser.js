@@ -1,6 +1,7 @@
 'use strict';
 /* credentials-page-look-browser.js -- /client-credentials on a computer. Fully offline.
- *   1  Search and buttons sit in one centred row (the standalone page had only half of its look). */
+ *   1  Search and buttons sit in one centred row (the standalone page had only half of its look).
+ *   2  A line in the More menu already shows its name: no black hint pops up over the line above it. */
 require('./helpers/closed-browser');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -19,6 +20,11 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
     ok(tops.length >= 3 && Math.max(...tops) - Math.min(...tops) < 3, '1: search and buttons sit in one row (' + tops + ')');
     const off = await page.$eval('#kasperContent .cc-topbar .cc-actions', box => { const k = [...box.children].map(el => el.getBoundingClientRect()), b = box.getBoundingClientRect(); return Math.abs((Math.min(...k.map(r => r.left)) - b.left) - (b.right - Math.max(...k.map(r => r.right)))); });
     ok(off < 3, '1: and they are centred (' + Math.round(off) + ')');
+    await page.evaluate(() => navTo('kasper'));
+    await page.locator('[data-kasper-more-trigger]').click();
+    await page.locator('#kasperMoreMenu [data-kasper-tab="clients"]').hover();
+    await page.waitForTimeout(200);
+    ok(await page.locator('#kasperMoreMenu').isVisible() && !(await page.locator('#globalTooltip').count()), '2: no hint over the open More menu');
     ok(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } catch (e) { ok(false, 'stopped: ' + String(e.message || e).slice(0, 400)); }
   finally { await browser.close(); server.close(); }

@@ -3,3 +3,4 @@
 - Workload's Try again was a bare browser button outside the calm look (010).
 - The calendar's "Couldn't refresh" mark was pill shaped (020), and it and two failure lines had a dash.
 - Undo: revert the merge.
+- A line in the More menu on the team review page no longer pops a black hint over the line above it (it only repeated the name).
