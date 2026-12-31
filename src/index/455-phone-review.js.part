@@ -121,6 +121,7 @@ import { svpShort } from './435-phone-notes.js';
             c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button>${post ? '<button type="button" class="svp-rvsw" data-r="cover" hidden></button>' : ''}</div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 20)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 20)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${(full || post) && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes && !post ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 20)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 20)}</button>` : ''}</div></div>${post ? '<div class="svp-rvcap"><div class="svp-rvct" data-r="cap"></div><button type="button" class="svp-rvmore" data-r="cap" hidden>more</button></div>' : ''}<p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
             if (S.pre?.dataset.id === String(id)) { const was = S.pre.closest('.svp-rvc'); if (was) { c.style.cssText = was.style.cssText; c.classList.toggle('is-near', was.classList.contains('is-near')); } svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }       // it is on screen already: it stays, in the same frame
             const card = { id, el: c, face: 'play', saw: {}, news: new Set(), came: new Set(), waited: new Map(), took: new Map() }, stage = svpOne('.svp-rvs', c);
+            if (post) svpOne('.svp-rvt', c).addEventListener('scroll', e => { if (e.target.clientHeight && !more_(e.target)) card.capRead = true; }, { passive: true });
             if (full) lows.observe(svpOne('.svp-rvl', c));
             fits.observe(stage); stage._svpCard = card;
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
@@ -390,6 +391,7 @@ import { svpShort } from './435-phone-notes.js';
         const filmKey = id => id + '|' + String(film(id).asset_url || ''), filmAt = id => String(item(id).post?.video_status_at || '');
         const sawFilm = id => _svpPlayed.set(filmKey(id), { at: filmAt(id), when: Date.now() });
         const watchedFilm = id => { const w = _svpPlayed.get(filmKey(id)); return !!w && (w.at === filmAt(id) || Date.now() - w.when < 6e5); };
+        const more_ = t => t.scrollHeight - t.scrollTop - t.clientHeight > 24;
         /* What an Approve would answer that they have not seen: a video never played, pictures not swiped to or not there
            yet, a caption cut short. Approve shows it instead, until it has been seen. (A cut caption is opened once.) */
         function unseen(card, parts) {
@@ -400,8 +402,10 @@ import { svpShort } from './435-phone-notes.js';
             const next = box ? [...box.children].findIndex((m, i) => !card.slid.has(i) || !m.naturalWidth) : -1;
             if (next >= 0) what.push(`swipe through all ${card.pics} pictures`);
             else if (!box && pics && (folder ? card.pics === undefined : parts.includes('graphic') && svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
-            const cut = (parts.includes('caption') || parts.includes('title')) && !card.capRead && !c.classList.contains('is-cap') && text.scrollHeight > text.clientHeight + 2;
+            const read_ = (parts.includes('caption') || parts.includes('title')) && !card.capRead, cut = read_ && !c.classList.contains('is-cap') && text.scrollHeight > text.clientHeight + 2;
             if (cut) what.push('read the whole caption');
+            // A post that is only words shows them where the picture would be: those are read to their end.
+            else if (read_ && /caption|title/.test(c.dataset.part) && more_(svpOne('.svp-rvt', c))) what.push('read the words to the end');
             return { what, video, box, next, cut };
         }
         function yesAll(only) {                              // only: one part by itself, chosen under More
