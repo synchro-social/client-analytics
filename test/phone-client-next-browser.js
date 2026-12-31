@@ -747,6 +747,17 @@ async function wordsonly(browser, origin) {
 }
 MORE.push(wordsonly);
 
+// A part with nothing to see is not offered to be approved by itself either.
+async function onlyblind(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].asset_url = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  await press(t, '[data-r=more]'); await sleep(900);
+  const rows = (await t.page.locator('.svp-sheet .svp-row').allInnerTexts()).join('/');
+  ok(!/only the video/i.test(rows) && /only the caption/i.test(rows), `More offers only what can be approved (${rows})`);
+  await t.ctx.close();
+}
+MORE.push(onlyblind);
+
 // end of area 1.
 
 
