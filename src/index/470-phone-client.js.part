@@ -121,6 +121,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     function svpCTag(p) {
         const st = svpCParts(p).map(x => x[1]);
+        if (svpCNext() && _calNewPostUnmade(String(p.id))) return svpTag('Not sent yet', 'Tweaks Needed');     // theirs, suggested, and the server does not have it
         if (svTrialEnded(p)) return svpTag('Trial ended', 'N/A');
         if (svTrialSkipsClient(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
         if (st.includes('wait')) return svpTag('Waiting for you', 'Client Approval');
@@ -156,6 +157,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         p = Object.assign({}, p, turn?.main === false ? { asset_url: turn.asset_url, thumbnail_url: turn.thumbnail_url, caption: turn.caption, cta: turn.cta, caption_alt: '', _trvAskLink: true } : null);          // as it was: a post that left their list stays on screen (455), and what the server says of it later is not theirs
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svpCTrial(), parts = [], open = {};
         const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
+        const unmade = svpCNext() && _calNewPostUnmade(pid) ? 'Not with your team yet. It is kept on this phone and sent by itself.' : '';
         for (const [part, is] of svpCParts(p)) {
             const K = pid + '|' + part, noted = is === 'ok' && svpCNoted(p, part), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) || is === 'chg';        // asked for a change: from that moment it is with the team, before the status has moved too
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
@@ -164,7 +166,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
             const entry = svpCNext() && _calCrqEntry(pid, part), sending = entry ? held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : 'Sending to your team. Keep this page open.' : '';
             parts.push({ key: part, sending, draft: svpCNext() && st === 'wait' && !no && !held && !S.errors[K] && !!svpCDraft(p, part), label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
-                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
+                say: unmade || (part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept) });
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;

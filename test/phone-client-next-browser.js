@@ -1214,6 +1214,30 @@ async function suggestlastday(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(suggestlastday);
+// A post they suggested with no internet is not said to be with the team, on its row or inside it.
+async function suggestoffline(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('A reel about our winter menu');
+  t.state.writeOffline = true;
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+  const mine = t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'winter menu' });
+  const words = (await mine.innerText()).replace(/\s+/g, ' ');
+  ok(/Not sent yet/.test(words) && !/working on it/.test(words), `its row says it is not sent (${words})`);
+  await mine.tap(); await sleep(1400);
+  const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(/Not with your team yet/.test(inside) && !/still working on/.test(inside), `and so does the post (${inside})`);
+  await t.page.goBack(); await sleep(900);
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await t.page.waitForFunction(() => !/Not sent yet/.test(document.querySelector('#svp .svp-c-rows').innerText), null, { timeout: 45000 }).catch(() => {});
+  const after = (await mine.innerText()).replace(/\s+/g, ' ');
+  ok(t.state.upserts.some(c => /winter menu/.test(c.name)) && !/Not sent yet/.test(after), `with the internet back it goes by itself and says so (${after})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestoffline);
 
 
 // end of area 4.
