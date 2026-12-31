@@ -501,7 +501,19 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 return still(900);
             }
             card.hint = '';
-            const run = () => { if (S.open && S.cur?.id === id) all(id, parts, seen => o.approveAll(id, parts, seen)); };
+            // A question (470) can stand over the post for as long as they like, and the team can send a new one meanwhile, under
+            // the same link too: the part's time tells them apart. Then nothing is approved, and they are asked to look again.
+            const turns = parts.map(k => turnAt(id, k));
+            const run = () => {
+                if (!S.open || S.cur?.id !== id) return false;
+                read();
+                const newer = parts.filter((k, i) => turnAt(id, k) !== turns[i]);
+                if (!newer.length) return all(id, parts, seen => o.approveAll(id, parts, seen));
+                newer.forEach(k => card.news.add(k)); card.tried = false; card.hint = ''; S.done = '';
+                S.calm = Math.max(S.calm, performance.now() + 900); faint();
+                if (newer.includes(S.part)) draw(); else show(newer[0]);
+                return false;
+            };
             if (!parts.length) return draw();
             if (!o.check?.(id, parts, run)) run();
         }
@@ -671,7 +683,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         function all(id, parts, run) {
             read();
             const k = moved(parts);
-            if (k) return k === S.part ? draw() : show(k);
+            if (k) { if (k === S.part) draw(); else show(k); return false; }
             const seen = item(id).post, one = Promise.resolve().then(() => run(seen)), press = {};
             parts.forEach(k => answer(id, k, 'ok', () => one.then(why => why && typeof why === 'object' ? why[k] : why), press));
             later(SVP_RV_SOFT, () => { if (post && S.done?.startsWith(id + '|')) S.done = ''; if (S.open && S.cur?.id === id) next(false, true); });
