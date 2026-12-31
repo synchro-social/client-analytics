@@ -4045,8 +4045,14 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const kept = {};
         Object.keys(edits).forEach(k => { if (k.charAt(0) !== '_') kept[k] = edits[k]; });
         if (!_CAL_ROLLBACK_FIELDS.some(k => k in kept)) return;
-        cur._calFailedIntent = { edits: kept, at: Date.now(), by, signedOut: !!signedOut };
-        cur._calFailedIntentLabel = _calIntentLabel(kept);
+        // Another change of theirs may still wait from an earlier save that failed (a date, then a status, with the
+        // connection down). It goes along; this one wins where both chose the same thing. The overall status is worked
+        // out from both, not taken from the later one alone.
+        const before = cur._calFailedIntent;
+        const edits2 = before && before.by === by ? Object.assign(_calIntentWithout(before.edits, Object.keys(kept)), kept) : kept;
+        if (edits2 !== kept && 'status' in edits2) edits2.status = computeOverallStatus(Object.assign({}, cur, edits2));
+        cur._calFailedIntent = { edits: edits2, at: Date.now(), by, signedOut: !!(signedOut || (before && before.by === by && before.signedOut)) };
+        cur._calFailedIntentLabel = _calIntentLabel(edits2);
     }
     // A failed change without the parts chosen again since (Undo is one too). With no part left, nothing of it is.
     const _calIsPart = k => k !== 'status' && /_status$|^(scheduled_date|order_index|sample)$/.test(k);
