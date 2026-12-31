@@ -68,7 +68,13 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
 
     // Words for a change, typed and not sent (455 keeps them at every letter). A newer version of the part is a new question.
-    const svpCDraft = (p, part) => { const key = svpCKey(p.id, part), w = svpCWords(key).trim(), e = w && _svpCKept[calClientSlug(calState.client) + '|' + key]; return w && !(Date.parse(p[part + '_status_at']) > e.at) ? w : ''; };
+    const svpCEntry = (pid, part) => svpCWords(svpCKey(pid, part)) ? _svpCKept[calClientSlug(calState.client) + '|' + svpCKey(pid, part)] : null;
+    // Their own Undo moves the part's time too: `own` is when they did that, and a time about then is not the team's.
+    const svpCNewer = (p, part, e) => { const t = Date.parse(p[part + '_status_at']); return t > e.at && !(Math.abs(t - e.own) < 6e4); };
+    const svpCDraft = (p, part) => { const e = svpCEntry(p.id, part); return e && !svpCNewer(p, part, e) ? e.t.trim() : ''; };
+    const svpCStamp = (pid, part, more) => { const e = svpCEntry(pid, part); if (!e) return; Object.assign(e, more); try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(_svpCKept)); } catch (x) {} };
+    // Before an Approve or an Undo of theirs: were the words about what is on show? After an Undo of an Approve they still are.
+    function svpCWasFresh(pid, part) { const p = svpPost(pid), e = p && svpCEntry(pid, part); return !!e && (!!e.fresh || !svpCNewer(p, part, e)); }
     const svpCNote_ = pid => svpCNext() ? svpCWords(pid + '|note').trim() : '';      // typed to the team, not sent
     const svpCNoun = (p, part) => part !== 'graphic' ? part : svCarouselFolderOf(p) ? 'carousel' : svpCParts(p).some(x => x[0] === 'video') ? 'cover picture' : 'picture';
 
@@ -235,6 +241,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     // Approved for what they saw, and nothing newer.
     async function svpCApprove(pid, part, quiet) {
+        if (svpCNext()) svpCStamp(pid, part, { fresh: svpCWasFresh(pid, part) });
         const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
         if (!why) svpSawOwn(pid, [part], 'ok');
         if (!row) { if (!why && quiet !== true && svpUndoOn(p, part)) svpCSaidYes(p, part); return why; }
@@ -247,11 +254,11 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     const svpCWhich = pid => ((_svpC.one || _svpC.r)?.id ?? pid) === String(pid) && !(svpCNext() && !_svpC.one && _svpC.r) ? '' : ': ' + _svpShort(svpName(svpPost(pid) || {}));
     const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved' + svpCWhich(p.id), 'Undo', () => svpCUndo(p.id, part), 7000);
     async function svpCUndo(pid, part) {
-        const name = svpCName(svpPost(pid) || {}, part), slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), how = await svpUndo(pid, part), K = pid + '|' + part;
+        const fresh = svpCNext() && svpCWasFresh(pid, part), name = svpCName(svpPost(pid) || {}, part), slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), how = await svpUndo(pid, part), K = pid + '|' + part;
         clearTimeout(slow);
         if (!how) return;
         if (how === 'done') {
-            _svpC.acted.delete(K); svpSawOwn(pid, [part], 'undid');
+            _svpC.acted.delete(K); svpSawOwn(pid, [part], 'undid'); if (fresh) svpCStamp(pid, part, { own: Date.now() });
             (_svpC.one || _svpC.r)?.undone(pid, [part]);
             svpCPaint();
             svpSay(name + ' is not approved any more', '', null, 4000);
@@ -275,8 +282,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     async function svpCUndoAll(pid, parts, late = false) {          // late: a part was already too late on an earlier try
         const slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), done = [], lost = [];
         for (const part of parts) {
-            const how = await svpUndo(pid, part);
-            if (how === 'done') { done.push(part); _svpC.acted.delete(pid + '|' + part); }
+            const fresh = svpCNext() && svpCWasFresh(pid, part), how = await svpUndo(pid, part);
+            if (how === 'done') { done.push(part); _svpC.acted.delete(pid + '|' + part); if (fresh) svpCStamp(pid, part, { own: Date.now() }); }
             else if (how === 'lost') lost.push(part);
             else if (how === 'late') late = true;
         }
