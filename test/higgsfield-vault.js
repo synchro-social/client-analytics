@@ -147,6 +147,17 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   out = await sa.studioAction(mk({ ok: true, status: 200, text: async () => 'x'.repeat(40000) }), 'vault_read', { path: 'p' });
   assert.ok(out.length < 31000 && /cut/.test(out), 'long answer cut');
 
+  // Reading by file name (no path): the one matching file in the context area, or the choices.
+  const files = ['clients/testclient/context/sessions/r.md', 'clients/testclient/context/a.md', 'clients/testclient/context/old/a.md'];
+  const read = [];
+  const byName = mk(ok({}));
+  const listing = { vault: () => ({ ...byName.vault(), fetch: async (_u, init) => { const b = JSON.parse(init.body); read.push(b); return ok(b.action === 'list' ? { files: files.map((f) => ({ path: f })) } : { text: 'hello' }); } }) };
+  assert.ok(/hello/.test(await sa.studioAction(listing, 'vault_read', { client: 'testclient', name: 'r.md' })));
+  assert.deepStrictEqual(read.pop(), { action: 'read_text', client: 'testclient', path: files[0] });
+  assert.ok(/More than one file/.test(await sa.studioAction(listing, 'vault_download_link', { client: 'testclient', name: 'a.md' })));
+  assert.ok(/No file called/.test(await sa.studioAction(listing, 'vault_read', { client: 'testclient', name: 'none.md' })));
+  assert.ok(/Give "path"/.test(await sa.studioAction(listing, 'vault_read', {})), 'neither path nor name: said plainly');
+
   // No service key anywhere in the forwarding.
   const src = fs.readFileSync(path.join(dir, 'vault.mjs'), 'utf8');
   assert.ok(!/SERVICE_ROLE|service_role/.test(src), 'vault.mjs never uses a service key');

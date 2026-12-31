@@ -771,6 +771,8 @@ function installBfcacheSyntheticNetwork(config) {
       if (url.pathname === '/functions/v1/instagram-upload' && /"action":"card_posts"/.test(String((init && init.body) || ''))) {
         return jsonResponse({ ok: true, cards: {} });
       }
+      // Beside it: the live post of each card and its numbers (posts-live-read, a read only).
+      if (url.pathname === '/functions/v1/posts-live-read') return jsonResponse({ ok: true, live: {}, stats: {} });
       if (url.pathname === '/functions/v1/production-comments') {
         state.supportReads.push({ at, kind: 'messages_inbox', url: url.href });
         return jsonResponse({ ok: true, scope: 'all', conversations: [] });
@@ -1334,6 +1336,11 @@ async function installSyntheticNetwork(context, origin, config = {}) {
       // function checks the link's own key itself, so it is not one of the reads that must wait for the check.
       if (url.pathname === '/functions/v1/trial-reels') {
         await fulfillJson(route, { ok: true, trials: [], versions: [] });
+        return;
+      }
+      // The live post of each card and its numbers (posts-live-read, a read only): none here.
+      if (url.pathname === '/functions/v1/posts-live-read') {
+        await fulfillJson(route, { ok: true, live: {}, stats: {} });
         return;
       }
       // Staff fixtures boot with a stored identity, and the entry gate makes

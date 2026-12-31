@@ -250,7 +250,7 @@ import { svpName } from './415-phone-edit.js';
             const why = p && S.why.get(key(id, k))?.why, gone = !p || (!here && (!full || !!why || s === 'wait')), word = (p ? svpPartWord(p) : COMP_LABELS[k]).toLowerCase();
             const say = why || (gone || taken(id, k) ? o.gone || `${here ? 'The ' + word : 'This post'} is not waiting for you any more` : s === 'wait' && card.news.has(k) ? svpChanged(word, k) : p.say || ''), w = svpOne('.svp-rvw', c);
             // Answered just now: the next one comes in a moment, so no line takes room from the picture for that long.
-            w.hidden = !say || !why && S.done === key(id, k); w.classList.toggle('is-bad', !!why || s === 'wait' && !!p?.bad); put(w, svpEsc(say) + (p?.act && !why && !gone && s === 'ok' ? `<button type="button" data-r="act">${svpEsc(p.act[0])}</button>` : ''));
+            w.hidden = !say || !why && S.done === key(id, k); w.classList.toggle('is-bad', !!why || s === 'wait' && !!p?.bad); put(w, svpEsc(say) + (p?.act && !why && !gone && s === 'ok' ? `<button type="button" data-r="act">${svpEsc(p.act[0])}</button>` : !why && !gone && s === 'ok' && it.result || ''));        // result: the post itself is out, its numbers and the doors to it
             const no = !p || (gone && !(why && full)) ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
             const more = here && nextPart(id, k), on2 = more ? 'Next: ' + svpPartWord(partOf(id, more)).toLowerCase() : nextId(id) ? 'Next post' : 'Done';
             const right = gone && (p || !o.stay) ? [here ? 'next' : 'skip', on2] : s === 'wait' ? yes && ['yes', yes] : o.stay && !more ? ['notes', o.stay] : ['next', on2];

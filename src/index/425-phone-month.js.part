@@ -1,3 +1,4 @@
+import { svCardStatsHtml } from './198-card-posts.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { CAL_COMPONENTS, _calIsSample } from './120-calendar-flags-write-repair.js';
 import { _calIsCollabOn, calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -47,7 +48,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         if (rows.length !== host.children.length || rows.some((c, i) => host.children[i] !== c)) host.replaceChildren(...rows);
         rows.forEach((c, i) => {
             const [k, x] = all[i], post = k[0] === 'p', w = post ? { name: svpName(x) } : _svpIdeaWords(x), pic = post && svpPicUrl(x), go = post || _calPhCanEdit(), fix = post ? svpTroubleHtml(x.id) : _svpDayLine(x.un);
-            const html = `<b>${svpEsc(w.name)}</b>${post ? _svpMonTag(x) : `<small>${svpEsc(w.sub)}</small>`}`, was = [post, !!pic, go, fix].join('|');
+            const html = `<b>${svpEsc(w.name)}</b>${post ? `<span class="svp-tagline">${_svpMonTag(x)}${svCardStatsHtml(x, 'svp-rownums')}</span>` : `<small>${svpEsc(w.sub)}</small>`}`, was = [post, !!pic, go, fix].join('|');
             if (c._was !== was) { c._was = was; c._html = ''; c.innerHTML = `<button type="button" class="svp-mw-open"${go ? '' : ' disabled'}><span class="svp-pic${post ? '' : ' svp-mw-idea'}">${pic ? '' : svpIcon(post ? 'graphic' : 'idea', 24)}</span><span class="svp-mw-text"></span>${go ? `<i>${svpIcon(post ? end : 'right', 20)}</i>` : ''}</button>${fix}`; }
             if (c._html !== html) { c._html = html; svpOne('.svp-mw-text', c).innerHTML = html; }
             if (pic) svpPicIn(svpOne('.svp-pic', c), x, 72);

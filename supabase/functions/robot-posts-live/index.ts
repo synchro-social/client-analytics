@@ -13,7 +13,7 @@ import { buildRobotHandler, KEY_HEADER } from "../_shared/robot-timer.mjs";
 import { configured } from "../_shared/analytics-weekly-followers.mjs";
 import { readPostsScrapeCreators } from "../_shared/analytics-weekly-posts.mjs";
 import { findClientProfile } from "../_shared/tiktok-queue.mjs";
-import { cardsToCheck, decide, LOOK_BACK_DAYS, linksOnly, needsSecondLook, PER_TICK, readTiktokEmbed, withSecondLook } from "../_shared/posts-live.mjs";
+import { cardsToCheck, countedAt, decide, LOOK_BACK_DAYS, linksOnly, needsSecondLook, olderPosts, PER_TICK, readTiktokEmbed, withSecondLook } from "../_shared/posts-live.mjs";
 
 const env = (k: string) => (Deno.env.get(k) || "").trim();
 const FETCH_MS = 25000;
@@ -63,7 +63,7 @@ async function checkOne(db: Any, q: Any): Promise<string> {
     // These rows carry the client's display name, not its slug, so they are matched below as the posting pages do.
     network !== "tiktok" ? [] : db.from("tiktok_uploads").select("client,title,options_json,posted_at,scheduled_for").eq("status", "posted")
       .gte("posted_at", from).order("posted_at", { ascending: false }).limit(1000).then((r: Any) => rows(r, "sent")),
-    db.from("post_live_checks").select("card_id,state,reason,url,posted_at,score,views,likes,comments,first_found_at,misses").eq("client_slug", slug).eq("network", network).order("card_day", { ascending: false }).limit(1000).then((r: Any) => rows(r, "before")),
+    db.from("post_live_checks").select("card_id,card_day,state,reason,url,posted_at,score,views,likes,comments,first_found_at,misses,checked_at").eq("client_slug", slug).eq("network", network).order("card_day", { ascending: false }).limit(1000).then((r: Any) => rows(r, "before")),
   ]);
   const handle = String(profiles[0]?.[HANDLE[network]] || "").trim();
   if (!configured(handle)) { await done({ state: "failed", error_class: "no_account" }); return "no_account"; }
@@ -78,10 +78,11 @@ async function checkOne(db: Any, q: Any): Promise<string> {
     answers = withSecondLook(mine, answers, embed, before);
   }
   const now = new Date().toISOString(), was = new Map(before.map((b: Any) => [b.card_id, b]));
-  if (answers.length) {
-    const { error } = await db.from("post_live_checks").upsert(answers.map((a: Any) => {
+  const all = [...answers, ...olderPosts(before, page.posts, answers)];
+  if (all.length) {
+    const { error } = await db.from("post_live_checks").upsert(all.map((a: Any) => {
       const b = was.get(a.card_id) as Any;
-      return { ...a, client_slug: slug, network, checked_at: now, first_found_at: b?.first_found_at || (a.state === "found" ? now : null), misses: a.state === "not_found" || a.state === "gone" ? (b?.misses || 0) + 1 : 0 };
+      return { ...a, client_slug: slug, network, checked_at: countedAt(a, page.posts || [], b, now), first_found_at: b?.first_found_at || (a.state === "found" ? now : null), misses: a.state === "not_found" || a.state === "gone" ? (b?.misses || 0) + 1 : 0 };
     }), { onConflict: "client_slug,card_id,network" });
     if (error) throw new Error("checks_not_saved");
   }
@@ -109,7 +110,7 @@ async function december(db: Any) {
       .gte("scheduled_date", DECEMBER[0]).lte("scheduled_date", DECEMBER[1]).order("client").order("id").range(a, b)),
     all("trials", (a, b) => db.from("trial_reel_cards").select("client,post_id").eq("trial_only", true).order("client").order("post_id").range(a, b)),
     all("sent", (a, b) => db.from("tiktok_uploads").select("id,client,title,options_json,posted_at,scheduled_for").eq("status", "posted").gte("posted_at", "2026-11-25").order("id").range(a, b)),
-    all("posts", (a, b) => db.from("analytics_weekly_top_posts").select("client_slug,platform,url,title,posted_at,views,likes,comments").in("platform", ["instagram", "tiktok"]).gte("posted_at", "2026-11-25").order("client_slug").order("url").order("week_of").range(a, b)),
+    all("posts", (a, b) => db.from("analytics_weekly_top_posts").select("client_slug,week_of,platform,url,title,posted_at,views,likes,comments").in("platform", ["instagram", "tiktok"]).gte("posted_at", "2026-11-25").order("client_slug").order("url").order("week_of").range(a, b)),
     all("before", (a, b) => db.from("post_live_checks").select("card_id,client_slug,network,url").order("client_slug").order("card_id").order("network").range(a, b)),
   ]);
   const now = new Date().toISOString(), today = now.slice(0, 10), end = today <= DECEMBER[1] ? today : "2027-01-01", added: Record<string, number> = { instagram: 0, tiktok: 0 };
@@ -121,7 +122,9 @@ async function december(db: Any) {
     const page = [...new Map(posts.filter((p) => p.client_slug === slug && p.platform === network).map((p) => [p.url, p])).values()];
     const found = linksOnly(mine, page, before.filter((b) => b.client_slug === slug && b.network === network));
     if (!found.length) continue;
-    const { error } = await db.from("post_live_checks").upsert(found.map((a: Any) => ({ ...a, client_slug: slug, network, checked_at: now, first_found_at: now, misses: 0 })), { onConflict: "client_slug,card_id,network", ignoreDuplicates: true });
+    // These numbers were counted on that Monday, not now.
+    const monday = new Map(page.map((p) => [p.url, p.week_of]));
+    const { error } = await db.from("post_live_checks").upsert(found.map((a: Any) => ({ ...a, client_slug: slug, network, checked_at: monday.get(a.url) || DECEMBER[0], first_found_at: now, misses: 0 })), { onConflict: "client_slug,card_id,network", ignoreDuplicates: true });
     if (error) throw new Error("links_not_saved");
     added[network] += found.length;
   }

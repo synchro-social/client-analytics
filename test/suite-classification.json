@@ -15,6 +15,7 @@
     "calendar-samples.js",
     "crm-call-marks.js",
     "posts-live.js",
+    "posts-live-read.js",
     "early-warnings.js",
     "staff-usage.js",
     "safety-checks.js",
@@ -1955,6 +1956,14 @@
       "ci": "representative"
     },
     {
+      "file": "posts-live-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness), no hosted credentials and no live data. The icons that open a card's live post and its views, likes and comments: team and client link, Sheet, Month, Week and phones, the client's cards all one height, and nothing shown when the read fails.",
+      "reproduce": "node test/posts-live-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "post-from-card-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2390,6 +2399,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. After writing in a long open caption one press is enough on Set all, a status, Show less, the next card's menu and Notes, and the caption folds afterwards; the wheel slides the cards when only empty pixels under them do not fit the window, and moves the page when the cards themselves do not.",
       "reproduce": "node test/calendar-press-after-caption-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-two-offline-changes-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. A status and a date changed while the connection is down (either order) both reach the server when it returns or Retry is pressed, and the card shows both.",
+      "reproduce": "node test/calendar-two-offline-changes-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

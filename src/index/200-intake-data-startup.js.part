@@ -212,7 +212,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 </div>
                 <div class="linear-field">
                     <label class="linear-label" for="linearNotes">${_linearHelpLabel('notes', 'Notes')} ${_linearOptional}</label>
-                    <textarea class="linear-textarea" id="linearNotes" placeholder="Anything about the whole shoot" oninput="saveLinearForm()">${saved.notes || ''}</textarea>
+                    <textarea class="linear-textarea" id="linearNotes" placeholder="Anything about the whole shoot" oninput="saveLinearForm()">${_calEsc(saved.notes || '')}</textarea>
                 </div>
                 </section>
                 <section class="uf-section uf-videos" aria-labelledby="linearVideosHeading">

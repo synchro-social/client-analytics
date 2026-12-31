@@ -932,6 +932,7 @@ jobs:
           Notes on a switched-on client link opens straight into the player view (no old dialog first, final shape from the first frame)|node test/review-stage-notes-browser.js
           The client link's "Open the thumbnail" card fits its tile (Frame.io thumbnail, small icon, whole label, light and dark, 1440 and 390)|node test/review-stage-thumb-frame-browser.js
           A card shows what the Post page did with it (goes out, posted, did not go out; no taller; nothing guessed)|node test/card-posts-browser.js
+          The live post on a card: icons and numbers (team and client link, Sheet, Month, Week, phones; client cards one height)|node test/posts-live-browser.js
           One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
           Production opens within its boot budget (visible root, no Analytics skeleton leak)|node docs/syncview-design/tests/prod-boot-budget.js
           Post tab (name, platform tint, caption from the Calendar)|node test/post-tab-browser.js
@@ -1057,6 +1058,7 @@ jobs:
           Back to the Calendar Sheet without measuring every card again, and the view buttons stay in place|node test/calendar-sheet-return-browser.js
           The everyday basics on every main page (opens, fits the window, the real mouse wheel, nothing out of reach, covered or cut, tabs, Back and refresh)|node test/everyday-basics-browser.js
           One press is enough right after writing a caption|node test/calendar-press-after-caption-browser.js
+          Two changes made while the connection is down are both sent when it comes back|node test/calendar-two-offline-changes-browser.js
           The posts without a date open in sight in Month and Week, wherever the page stands|node test/calendar-undated-drawer-in-sight-browser.js
           The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)|node test/calendar-sheet-quick-repaint-browser.js
           A staff refresh draws the Calendar Sheet's cards once, with the Trial button and the play icon already there (the two switch reads are sent when the page opens and never asked twice)|node test/calendar-boot-switches-browser.js

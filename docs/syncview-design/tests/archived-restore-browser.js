@@ -401,6 +401,7 @@ async function runRoles(browser, origin) {
     const json = b => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     if (u.pathname === '/functions/v1/client-token-verify') return json({ ok: true, valid: true, allowed: true, slug: SLUG, display_name: CLIENT, view: 'calendar', strict: true, active: true, protocol: 'syncview-client-entry-v1' });
+    if (u.pathname === '/functions/v1/posts-live-read') return json({ ok: true, live: {}, stats: {} });   // a read sent as a POST too: where each card's post is
     if (u.pathname === '/functions/v1/analytics-read') return json({ ok: false });   // the page asks for its numbers by POST: a read
     if (r.method() !== 'GET') { w.writes.push({ route: u.pathname }); return json({ ok: true }); }
     if (u.pathname === '/rest/v1/calendar_posts') return json(w.live);
