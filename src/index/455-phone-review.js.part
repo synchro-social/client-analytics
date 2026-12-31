@@ -357,11 +357,24 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const fresh = signed.filter(p => p.act);
             return !left.length && signed.length === all.length ? signed[0].say || 'Approved' : fresh.length ? `The ${listed(id, fresh)} ${fresh.length > 1 ? 'are' : 'is'} approved.` : '';
         }
+        /* Pictures swiped to belong to one turn of the team's: the same folder can come back with other pictures, so they are
+           fetched and shown again. What stays seen over their own Approve and Undo is in the kept marks (seenIt). */
+        function turnedPics(card) {
+            const video = svCarouselFolderOf(film(card.id)) ? 'video' : '', waiting = ['graphic', video].some(k => { const p = partOf(card.id, k); return p && st(card.id, p) === 'wait'; });
+            if (!waiting) return;
+            const turn = turnAt(card.id, 'graphic') + ' ' + (video && turnAt(card.id, video));
+            if (card.picTurn !== undefined && card.picTurn !== turn) {
+                card.folder = card.pics = undefined; card.slid = new Set(); card.seen = false;
+                if (card.el.classList.contains('is-pics')) slides(card, item(card.id));
+            }
+            card.picTurn = turn;
+        }
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
             if (card.cover && !it.parts.some(p => p.key === 'graphic' && !p.hold)) card.cover = false;
             if (on && S.part && m !== S.part && !card.cover && !S.did.has(key(id, S.part))) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
             if (on) arrived(card);
+            turnedPics(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
             swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics'));      // approved or waiting: theirs to look at
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
