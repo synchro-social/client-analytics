@@ -25,7 +25,7 @@ import { svpShort } from './435-phone-notes.js';
              approve(id, part, post), // post: as it was on screen. Promise of '' (saved, or on its way), of the words why not, or of { calm: words } when it was answered already
              change(id, part, words, { tick, notes }),   // the same, for a change asked in words
              ask(id, part),           // how the box for a change looks, see svpAskChange below (all optional)
-             check(id, part, go),     // optional, before an approval: true = you ask something first and call go() yourself
+             check(id, part, go),     // optional, before an approval ('post': part is the list of parts): true = you ask something first and call go() yourself
              answered(id),            // optional: the person answered here, leaves the post, and nothing on it waits any more
              more(id), notes(id),     // optional: small buttons next to the name
              has(id),                 // optional: false = the post itself is gone (archived), and those two buttons with it
@@ -300,6 +300,11 @@ import { svpShort } from './435-phone-notes.js';
         // What the parts say of themselves beyond what the two buttons already show.
         const PLAIN = ['', 'Approved', 'Posted', 'A trial, for people who do not follow you yet', 'You asked for a change. Your team is on it.'];
         function said(id) {
+            // Words for a change, typed and not sent (470): added to whatever else is said.
+            const open = item(id).parts.filter(p => p.draft && st(id, p) === 'wait');
+            return [state(id), open.length ? `You wrote a change to the ${listed(id, open)}. It was not sent yet.` : ''].filter(Boolean).join(' ');
+        }
+        function state(id) {
             const all = item(id).parts, told = all.find(p => !PLAIN.includes(p.say || ''));
             if (told) return (told.bad && all.length > 1 ? word(id, told) + ': ' : '') + told.say;
             if (!all.length) return 'Your team is working on this.';
@@ -453,7 +458,7 @@ import { svpShort } from './435-phone-notes.js';
             card.hint = '';
             const run = () => { if (S.open && S.cur?.id === id) all(id, parts, seen => o.approveAll(id, parts, seen)); };
             if (!parts.length) return draw();
-            if (!(parts.includes('caption') && o.check?.(id, 'caption', run))) run();
+            if (!o.check?.(id, parts, run)) run();
         }
         // Something they open just after answering (the box, the menu) holds the post there: it does not move on under it.
         const stay = () => { clearTimeout(S.timer); if (S.done) { S.done = ''; draw(); } };
@@ -815,11 +820,11 @@ import { svpShort } from './435-phone-notes.js';
              about: [[key, words]], at, how(key),     // a choice of what the words are about: how() gives that one's words, keep and hint
              cancel,                      // a Cancel button beside the title
              send(text, { tick, notes }, key), again() }) */
-    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again, about = [], at: on = '', how, cancel }) {
+    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again, about = [], at: on = '', how, cancel, closed }) {
         const at = moments?.now?.() || null;
         let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
         const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span>${cancel ? '<button type="button" class="svp-cancel" data-k="cancel">Cancel</button>' : ''}</div><div class="svp-box">${about.length > 1 ? `<div class="svp-about" role="group" aria-label="What it is about">${about.map(a => `<button type="button" data-about="${a[0]}" aria-pressed="${a[0] === on}">${svpEsc(a[1])}</button>`).join('')}</div>` : ''}<div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments || quick.length ? `<div class="svp-quick">${moments ? '<button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button>' : ''}${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}</div><div class="svp-ask">${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button>${plain ? `<button type="button" class="svp-main2" data-k="plain">${svpEsc(plain[0])}</button>` : ''}</div>`,
+        return svpSheet({ label: title, post, cls: 'svp-askc', onClose: closed, html: `<div class="svp-sh"><span>${svpEsc(title)}</span>${cancel ? '<button type="button" class="svp-cancel" data-k="cancel">Cancel</button>' : ''}</div><div class="svp-box">${about.length > 1 ? `<div class="svp-about" role="group" aria-label="What it is about">${about.map(a => `<button type="button" data-about="${a[0]}" aria-pressed="${a[0] === on}">${svpEsc(a[1])}</button>`).join('')}</div>` : ''}<div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments || quick.length ? `<div class="svp-quick">${moments ? '<button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button>' : ''}${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}</div><div class="svp-ask">${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button>${plain ? `<button type="button" class="svp-main2" data-k="plain">${svpEsc(plain[0])}</button>` : ''}</div>`,
             wire(el, sheet) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
                 ta.value = words;

@@ -125,7 +125,11 @@ async function change(browser, origin) {
   await sleep(1500);
   const m = await seen(t);
   ok(m.id === 'rs1' && m.buttons === 'Ask for a change/Approve the rest' && /change to the caption/.test(m.say) && /still wait/.test(m.say), `the post stays, and says what still waits (${m.say} | ${m.buttons})`);
-  await press(t, '[data-r=yes]');
+  // The words for the video were typed and never sent: asked about before the video is approved over them.
+  await press(t, '[data-r=yes]'); await sleep(900);
+  const ask = t.page.locator('.svp-sheet:not([data-gone])');
+  ok(await ask.count() === 1 && /Words about the video/.test(await ask.innerText()) && row(t, 'rs1').video_status === 'Client Approval', 'the words never sent are asked about first');
+  await ask.locator('.svp-main2').tap();
   await settles(() => signs(t, 'rs1') === 'Approved/Approved/Tweaks Needed');
   ok(signs(t, 'rs1') === 'Approved/Approved/Tweaks Needed', `Approve the rest leaves the change standing (${signs(t, 'rs1')})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
@@ -855,6 +859,34 @@ MORE.push(onepicture);
 
 /* ---- asking for a change, messages, captions ---- */
 // (area 2 adds here)
+
+// Words for a change left in the box (the sheet closed, or Back) are not approved over without a word.
+async function unsent(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('Cut the first two seconds');
+  await t.page.evaluate(() => history.back()); await sleep(1000);
+  const m = await seen(t);
+  ok(/You wrote a change to the video\. It was not sent yet/.test(m.say), `the post says the words were not sent (${m.say})`);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  const ask = t.page.locator('.svp-sheet:not([data-gone])');
+  ok(await ask.count() === 1 && /Cut the first two seconds/.test(await ask.innerText()) && row(t, 'rs1').video_status === 'Client Approval', `Approve asks first, and approves nothing (${signs(t, 'rs1')})`);
+  await ask.locator('.svp-main1').tap(); await sleep(1100);
+  ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Cut the first two seconds', '"Look at my words" opens the box with them');
+  await t.page.evaluate(() => history.back()); await sleep(1000);
+  await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1000);
+  ok(/did not send it yet/.test(await t.page.locator('#svp .svp-c-card[data-id=rs1]').innerText()), 'the first screen says so on its card');
+  await opened(t, 'rs1'); await watched(t);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap();
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `"Approve without sending" approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(unsent);
+
 
 
 // end of area 2.
