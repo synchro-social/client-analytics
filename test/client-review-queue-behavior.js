@@ -50,6 +50,7 @@ function sandbox(opts) {
         _calSaveFailure: saveFailure,
         _calClientCaptionToTeam: (pid, text) => log.toTeam.push(text),
         _calRenderBody: () => {},
+        svCarouselFolderOf: p => /\/folders\//.test(p.thumbnail_url || p.asset_url || '') ? 'folder' : '',
         _svDraftRead: () => o.draft || null,
         _calCurrentAuthor: () => 'Client',
         _calCommentsFor: (p, c) => p[c + '_comments'] || [],
