@@ -1310,6 +1310,49 @@ MORE.push(mail);
 const large = t => t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
 const sheetGone = '.svp-sheet:not([data-gone])';
 
+// Words kept back when they approved are found again from the first screen, and sent from there.
+async function keptback(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; }));
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=caption]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Say Friday, not Thursday.');
+  await t.page.evaluate(() => history.back()); await sleep(1100);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  await t.page.locator(sheetGone + ' .svp-main2').tap();
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(900);
+  await home(t);
+  const line = '#svp .svp-c-mail';
+  ok(/Not sent yet: your words on Why the first second matters/.test(await flat(t, line)), `the first screen says which post holds unsent words (${await flat(t, line)})`);
+  await t.page.locator(line).tap(); await sleep(1600);
+  const box = () => t.page.locator('.svp-askc textarea').inputValue({ timeout: 3000 }).catch(() => '');
+  ok(await box() === 'Say Friday, not Thursday.', `one tap opens the box with them (${await box()})`);
+  await t.page.locator('.svp-askc .svp-main1').tap({ timeout: 3000 }).catch(() => {});
+  await settles(() => /Say Friday, not Thursday/.test(JSON.stringify(row(t, 'rs1')))); await sleep(900);
+  ok(/Say Friday, not Thursday/.test(JSON.stringify(row(t, 'rs1'))), 'they reach the team');
+  await t.page.evaluate(() => history.back()); await sleep(1300);
+  ok(!await t.page.locator(line).isVisible(), 'and the line is gone');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+
+  // The last post of all: the "all done" screen offers them too.
+  const u = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; if (c.id !== 'rs1') for (const k of ['video', 'graphic', 'caption', 'title']) if (c[k + '_status'] === 'Client Approval') c[k + '_status'] = 'Approved'; }));
+  await watch(u, 'rs1');
+  await press(u, '[data-r=no]'); await sleep(700);
+  await u.page.locator('.svp-askc textarea').fill('Say Friday, not Thursday.');
+  await u.page.evaluate(() => history.back()); await sleep(1100);
+  await press(u, '[data-r=yes]'); await sleep(900);
+  await u.page.locator(sheetGone + ' .svp-main2').tap();
+  const send = u.page.locator('#svp .svp-c-over [data-c=words]');
+  await u.page.waitForSelector('#svp .svp-rv.is-post', { state: 'detached', timeout: 12000 }).catch(() => {}); await sleep(900);
+  ok(await send.innerText({ timeout: 2000 }).catch(() => '') === 'Send what you wrote', 'on the "all done" screen there is a button for them');
+  await send.tap({ timeout: 3000 }).catch(() => {}); await sleep(1600);
+  ok(await u.page.locator('.svp-askc textarea').inputValue({ timeout: 3000 }).catch(() => '') === 'Say Friday, not Thursday.', 'and it opens the box with them');
+  ok(!u.errors.length, `no page errors (${u.errors})`);
+  await u.ctx.close();
+}
+MORE.push(keptback);
+
 // Words typed about a video the team has since replaced: they are still in the box, and it says which video they were about.
 async function earlier(browser, origin) {
   const t = await client(browser, origin);

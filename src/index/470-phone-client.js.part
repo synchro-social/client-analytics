@@ -752,7 +752,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     // The finish: short, and honest about what is still on its way.
     function svpCEnd() {
-        const told = svpCTold()[0], did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && !svpCIdea(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
+        const told = svpCTold()[0], left = svpCNext() ? svpCLeftOn(svpCSeen().sort(svpCByDay)) : null, did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && !svpCIdea(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
         // Next look: nothing is finished while something of theirs is only on this phone, also from before the page was opened again.
         const answers = !held && !going && svpCNext() ? new Set(_crqMine().map(e => String(e.pid))).size : 0;
         const message = !held && !going && !answers && svpCNext() ? svpCSeen().find(p => _noteOutboxFor(p.id).some(e => e.state !== 'sent' && !e.server_id)) : null;
@@ -763,6 +763,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done${unsent ? ' is-held' : ''}">${svpIcon(unsent ? 'clock' : 'check', 34)}</span>`) + (going ? '<b>One moment</b>' : unsent ? '<b>Not sent yet</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
             + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
             + (told ? `<button type="button" class="svp-main1" data-c="open" data-id="${svpEsc(told.id)}">Read your team's new message</button>` : '')
+            + (left ? `<button type="button" class="${told ? 'svp-main2' : 'svp-main1'}" ${svpCLeftGo(left)}>Send what you wrote</button>` : '')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
     }
     // Posts that do not wait for them and hold words from the team they have not read (next look).
@@ -891,21 +892,25 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             return r?.height ? Math.round(innerHeight - r.top + 10) : 84;
         });
     }
-    // "I sent you a message": one tap from the link, also when it is on a post that is not the card in front.
     // What they typed and did not send on a post that no longer waits for them (a waiting one says so on its card).
     const svpCLeft = p => svpCNote_(p.id) ? 'note' : svpCItem(p).parts.find(x => x.no && svpCWords(svpCKey(p.id, x.key)).trim() && !svpCEarlier(p.id, x.key))?.key || '';
     const svpCLeftOn = posts => { for (const p of posts) { const part = !svpCWaits(p) && svpCLeft(p); if (part) return { p, part }; } return null; };
     const svpCLeftGo = x => `data-c="${x.part === 'note' ? 'msg' : 'words'}" data-id="${svpEsc(x.p.id)}" data-part="${x.part}"`;
+    // "I sent you a message": one tap from the link, also when it is on a post that is not the card in front.
     function svpCMail(lead, list) {
-        const news = svpCSeen().filter(p => _calHasUnreadNotes(p) && String(p.id) !== String(list[0]?.id)).sort(svpCByDay), p = news[0];
+        const others = svpCSeen().filter(p => String(p.id) !== String(list[0]?.id)).sort(svpCByDay), news = others.filter(p => _calHasUnreadNotes(p));
+        const kept = news.length ? null : svpCLeftOn(others), p = news[0] || kept?.p;
         let b = svpOne('.svp-c-mail', lead);
-        if (!b) { if (!p) return; lead.insertAdjacentHTML('beforeend', '<button type="button" class="svp-c-mail" data-c="msg"></button>'); b = lead.lastElementChild; }
+        if (!b) { if (!p) return; lead.insertAdjacentHTML('beforeend', '<button type="button" class="svp-c-mail"></button>'); b = lead.lastElementChild; }
         b.hidden = !p;
         if (!p) return;
-        b.dataset.id = p.id;
-        const html = `<span>${news.length > 1 ? `New messages on ${news.length} posts` : 'New message: ' + svpEsc(svpName(p))}</span>${svpIcon('right', 20)}`;
+        b.dataset.c = kept && kept.part !== 'note' ? 'words' : 'msg'; b.dataset.id = p.id; b.dataset.part = kept?.part || '';
+        b.classList.toggle('is-left', !!kept);
+        const html = `<span>${kept ? 'Not sent yet: your words on ' + svpEsc(svpName(p)) : news.length > 1 ? `New messages on ${news.length} posts` : 'New message: ' + svpEsc(svpName(p))}</span>${svpIcon('right', 20)}`;
         if (b._was !== html) { b._was = html; b.innerHTML = html; }
     }
+    // That post, and the box for a change with their words in it.
+    function svpCWordsGo(pid, part) { svpCOpen(pid); _svpC.one?.ask(part); }
     // The calendar begins at the month of the first post that waits, once; after that their arrows decide.
     function svpCLand() {
         if (_svpC.landed || !svpCMine().length) return;
@@ -1018,7 +1023,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             }
             if (view) { _svpC.last = view; calState.view = view; _calSavePrefs(); svpCTop(); return svpCPaint(); }
             if (a === 'prev' || a === 'next') svpCTo(svpCShift(a === 'next' ? 1 : -1));
-            else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'newday') svpCSuggest(b.dataset.day); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'idea') svpCSuggest('', b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id); else if (a === 'msg') svpCThread(b.dataset.id);
+            else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'newday') svpCSuggest(b.dataset.day); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'idea') svpCSuggest('', b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id); else if (a === 'msg') svpCThread(b.dataset.id); else if (a === 'words') svpCWordsGo(b.dataset.id, b.dataset.part);
             else if (a === 'day') { _svpC.day = _svpC.picked = b.dataset.day; svpCPaint(); }
             else if (a === 'else') {      // to the month where posts wait, on the first of them
                 const at = b.dataset.day;
