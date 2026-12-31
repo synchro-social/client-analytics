@@ -132,7 +132,8 @@ import { svpShort } from './435-phone-notes.js';
             for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card && svpOne('.svp-pic .svp-none', card.el)) draw(); });      // its shape is often known after the picture itself
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
                 face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
-                out: () => sawFilm(card.id), on: () => { sawFilm(card.id); stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
+                // (on() is also said for the first picture of a video at rest, which is not watching it.)
+                out: () => sawFilm(card.id), on: () => { if (!post || card.player.playing) sawFilm(card.id); stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
             return card;
         }
         // The post leaves the screen: its video stops, and what was on show stays on it, as a picture, until it is gone.
