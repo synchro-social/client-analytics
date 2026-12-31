@@ -124,6 +124,18 @@ const old = [post('OLD1', 5, 'something else entirely from long before'), post('
   ok(!/maple|fixtureclient|sc-secret/.test(out.text), 'the answer holds counts only');
   ok(wrote.every((w) => /^post_live_/.test(w[0])), 'SILENT: nothing is written but its own record');
 
+  // Older posts on the same page get new numbers for free; a look that proves nothing keeps the old day with the old numbers.
+  const olderRow = (id, n, more) => ({ card_id: id, card_day: '2026-06-01', state: 'found', reason: null, url: `https://www.instagram.com/p/${n}/`, posted_at: on(1), score: 1, views: 1, likes: 1, comments: 1, misses: 0, first_found_at: 'then', checked_at: 'then', ...more });
+  data.post_live_checks = [olderRow('old', 'O'), olderRow('gone', 'O2', { state: 'gone' }), olderRow('off', 'OFF'), olderRow('a', 'NOTHERE', { posted_at: on(1) })];
+  page = () => ({ status: 200, body: { items: [{ code: 'O', caption: { text: 'something from long before' }, taken_at: unix(2), play_count: 500, like_count: 50, comment_count: 5 }] } });
+  await call();
+  const saved = Object.fromEntries(wrote.find((w) => w[0] === 'post_live_checks')[2].map((x) => [x.card_id, x]));
+  same([saved.old.views, saved.old.likes, saved.old.comments, saved.old.card_day, saved.old.first_found_at], [500, 50, 5, '2026-06-01', 'then'], 'an older post on the page gets its new numbers');
+  ok(saved.old.checked_at !== 'then' && fetched.length === 1, 'counted today, with the one read');
+  ok(!saved.off && !saved.gone, 'what is not on the page is left alone');
+  same([saved.a.state, saved.a.likes, saved.a.checked_at], ['found', 1, 'then'], 'numbers that were not counted again keep their day');
+  data.post_live_checks = [];
+
   claims = claim('tiktok');
   page = (u) => u.includes('/embed/') ? { status: 200, body: embed([{ id: vid(15), desc: A }]) } : { status: 200, body: { aweme_list: [{ share_url: 'https://www.tiktok.com/@maple/video/1?x=1', desc: 'something from long before', create_time: unix(2) }] } };
   await call();
@@ -141,7 +153,7 @@ const old = [post('OLD1', 5, 'something else entirely from long before'), post('
 
   // ── December, from what the Monday numbers stored ──
   const D = (d) => `2026-12-${String(d).padStart(2, '0')}T17:00:00.000Z`, dec = (id, d, caption, more) => card(id, 1, caption, { client: 'fixtureclient', scheduled_date: D(d).slice(0, 10), ...more });
-  const stored = (n, d, title) => ({ client_slug: 'fixtureclient', platform: 'instagram', url: `https://www.instagram.com/p/${n}/`, title, posted_at: D(d), views: 70, likes: 7, comments: 1 });
+  const stored = (n, d, title) => ({ client_slug: 'fixtureclient', platform: 'instagram', url: `https://www.instagram.com/p/${n}/`, title, posted_at: D(d), week_of: '2026-12-07', views: 70, likes: 7, comments: 1 });
   data = { clients: [{ slug: 'fixtureclient' }], client_profiles: [{ slug: 'fixtureclient', display_name: 'Fixture Client' }],
     calendar_posts: [dec('a', 3, A), dec('b', 4, B), dec('c', 5, C), dec('x', 3, A, { client: 'someoneelse' })],
     tiktok_uploads: [{ client: 'Fixture Client', title: A, options_json: {}, posted_at: D(3) }],
@@ -151,6 +163,7 @@ const old = [post('OLD1', 5, 'something else entirely from long before'), post('
   same(wrote.flatMap((w) => w[2].map((x) => [w[0], x.card_id, x.network, x.state])), [['post_live_checks', 'a', 'instagram', 'found'], ['post_live_checks', 'a', 'tiktok', 'found']], 'links only: no missing post is written, and an answer already there stays');
   ok(!fetched.length && /"instagram":1,"tiktok":1/.test(out.text), 'and no paid read');
   ok(wrote.every((w) => w[2].every((x) => x.views === 70 && x.likes === 7 && x.comments === 1)), 'with the numbers that were stored');
+  ok(wrote.every((w) => w[2].every((x) => x.checked_at === '2026-12-07')), 'and the Monday they were counted on');
 
   // ── the database holds the switch and the limit ──
   const sql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261231000000_posts_live.sql'), 'utf8');

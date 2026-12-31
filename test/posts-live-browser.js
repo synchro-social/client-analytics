@@ -26,7 +26,7 @@ const posted = { status: 'Posted', video_status: 'Posted', graphic_status: 'Post
 const RESULT = {
   ok: true,
   live: { c1: { instagram: IG, tiktok: TT }, c2: { instagram: IG }, c4: { instagram: 'https://example.invalid/x' } },
-  stats: { c1: { instagram: { views: 12430, likes: 832, comments: 41 }, tiktok: { views: 8120, likes: 604, comments: 17 } }, c2: { instagram: { likes: 468, comments: 0 } }, c4: { instagram: { views: 5 } } },
+  stats: { c1: { instagram: { views: 12430, likes: 832, comments: 41, day: '2027-01-04' }, tiktok: { views: 8120, likes: 604, comments: 17, day: '2027-01-03' } }, c2: { instagram: { likes: 468, comments: 0 } }, c4: { instagram: { views: 5 } } },
 };
 const NAMES = ['The first one', 'Three habits that keep you stuck', 'What nobody tells you about rest', 'The question I ask every morning', 'A letter to my younger self'];
 const LONG = Array(12).fill('Most people try harder when they feel stuck. Try smaller instead.').join('\n\n');
@@ -60,7 +60,7 @@ const LONG = Array(12).fill('Most people try harder when they feel stuck. Try sm
       const [a, b, c, d] = [await of('c1'), await of('c2'), await of('c3'), await of('c4')];
       same(a.links, [IG, TT]); same(b.links, [IG]);
       same(a.nums, ['21K', '1.4K', '58'], 'the two networks added up');
-      same(a.say, 'Instagram: 12,430 views, 832 likes, 41 comments. TikTok: 8,120 views, 604 likes, 17 comments', 'each network on hover');
+      same(a.say, 'Instagram on Jan 4: 12,430 views, 832 likes, 41 comments. TikTok on Jan 3: 8,120 views, 604 likes, 17 comments', 'each network on hover, with the day it was counted');
       same(b.nums, ['468', '0'], 'views Instagram does not give are left out, a real zero is said');
       ok(!c.links.length && !c.nums.length, 'a post nobody found looks as before');
       ok(!d.links.length && !d.nums.length, 'only Instagram and TikTok addresses are links');

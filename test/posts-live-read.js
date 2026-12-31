@@ -17,10 +17,11 @@ if (!process.env.POSTS_LIVE_READ_CHILD) {
   let checks = 0;
   const ok = (v, m) => { assert.ok(v, m); checks++; }, same = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   const IG = 'https://www.instagram.com/p/Fixture0001/', TT = 'https://www.tiktok.com/@fixture/video/7000000000000000001';
-  const row = (o) => ({ client_slug: 'fixtureone', card_id: 'a', network: 'instagram', state: 'found', reason: null, url: IG, views: null, likes: 40, comments: 0, score: 1, card_day: '2026-06-15', ...o });
+  const row = (o) => ({ client_slug: 'fixtureone', card_id: 'a', network: 'instagram', state: 'found', reason: null, url: IG, views: null, likes: 40, comments: 0, score: 1, card_day: '2026-06-15', checked_at: '2027-06-20T14:10:00+00:00', ...o });
   const { publicResults } = await import(pathToFileURL(path.join(ROOT, 'supabase/functions/_shared/posts-live-read.mjs')).href);
   same(publicResults([row(), row({ network: 'tiktok', url: TT, views: '900', likes: 12, comments: 3 })]),
-    { live: { a: { instagram: IG, tiktok: TT } }, stats: { a: { instagram: { likes: 40, comments: 0 }, tiktok: { views: 900, likes: 12, comments: 3 } } } }, 'links and numbers; an unknown number is absent, a zero stays');
+    { live: { a: { instagram: IG, tiktok: TT } }, stats: { a: { instagram: { likes: 40, comments: 0, day: '2027-06-20' }, tiktok: { views: 900, likes: 12, comments: 3, day: '2027-06-20' } } } }, 'links and numbers; an unknown number is absent, a zero stays');
+  same(publicResults([row({ checked_at: '2026-12-31T01:24:00+00:00' }), row({ card_id: 'b', checked_at: null })]), { live: { a: { instagram: IG }, b: { instagram: IG } }, stats: {} }, 'numbers from before the first daily check are old: only the link leaves');
   for (const [o, m] of [[{ state: 'not_found' }, 'missing'], [{ state: 'gone' }, 'taken down'], [{ state: 'unsure' }, 'unsure'], [{ reason: 'more_than_one_fits' }, 'two posts fit'], [{ url: 'https://example.invalid/x' }, 'another site'], [{ url: 'javascript:alert(1)' }, 'a script'], [{ url: TT }, 'the other network'], [{ url: null }, 'no address']])
     same(publicResults([row(o)]), { live: {}, stats: {} }, m + ': nothing leaves');
   same(publicResults(null), { live: {}, stats: {} });
@@ -43,7 +44,7 @@ if (!process.env.POSTS_LIVE_READ_CHILD) {
   await import(pathToFileURL(path.join(ROOT, 'supabase/functions/posts-live-read/index.ts')).href);
   const call = async (headers, body = { client: 'fixtureone' }, method = 'POST') => { const r = await handler(new Request('https://x.invalid', { method, headers, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined })); return { status: r.status, body: await r.json().catch(() => null) }; };
   const staff = { 'x-syncview-key': 'fixture-staff-key' }, link = (t) => ({ 'x-syncview-client-token': t });
-  const yes = { ok: true, live: { a: { instagram: IG } }, stats: { a: { instagram: { likes: 40, comments: 0 } } } };
+  const yes = { ok: true, live: { a: { instagram: IG } }, stats: { a: { instagram: { likes: 40, comments: 0, day: '2027-06-20' } } } };
   same(await call(staff), { status: 200, body: yes }, 'the team');
   same(await call(link('token-one')), { status: 200, body: yes }, "the client's own link");
   for (const [h, m] of [[{}, 'nobody'], [{ 'x-syncview-key': 'wrong' }, 'a wrong key'], [link('wrong'), 'a wrong link'], [link('token-two'), "another client's link"], [{ ...staff, ...link('token-one') }, 'two at once']]) {
