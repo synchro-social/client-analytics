@@ -606,12 +606,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // The Notes button of a card whose Notes will hold the player: warm the video and its comments like the play doors.
     // `next`: said by the review page (195) for a post, or a trial card's version, that is likely to come next: the only
     // thing a client link warms. One that was on stage a moment ago gave its video away: it is loaded again.
-    function svFrameWarm(post, next) {
+    // whole (client link only): called once this video can be played to its end without waiting, or has no warm copy.
+    function svFrameWarm(post, next, whole) {
         if (_isClientLink && !next) return false;
         const link = svFrameStageFor(post);
         if (!link) return false;
         const rec = _fvGetVideo(link, post.id, false, !!post._trvAskLink);
-        if (_isClientLink) return true;
+        if (_isClientLink) {
+            if (whole) rec.video.then(() => { const v = rec.warm; if (!v || v.readyState > 3) whole(); else v.addEventListener('canplaythrough', whole, { once: true }); });
+            return true;
+        }
         if (next) {
             Object.assign(rec, { next: true, ttl: FV_PRE_NEXT_TTL_MS });
             if (rec.adopted && FV_STAGE.rec !== rec) { rec.adopted = false; rec.video.then(res => { if (res.ok && !rec.adopted && !rec.warm) _fvWarmUp(rec, res); }); }
