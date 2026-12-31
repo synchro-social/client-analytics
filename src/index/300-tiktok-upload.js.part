@@ -626,8 +626,10 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     }
 
     // Convert a wall-clock "YYYY-MM-DDTHH:MM" in an IANA timezone to a proper UTC ISO instant.
-    // Standard one-pass approximation: build a "naive UTC" date with the same numbers,
-    // ask Intl what those numbers look like in the target timezone, and use the delta as the offset.
+    // A zone is at one offset a day before and at another a day after when the clocks change in between, so both are
+    // tried: the one whose clock shows the picked time wins. A time that happens twice takes the first; a time the
+    // clock skips moves on by the hour it skips. One guess from the picked numbers put the hours after a change an
+    // hour out.
     function _tkWallClockToUTC(wallClock, tz) {
         const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(wallClock || '');
         if (!m || !tz) return null;
@@ -639,9 +641,14 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 year: 'numeric', month: '2-digit', day: '2-digit',
                 hour: '2-digit', minute: '2-digit', second: '2-digit'
             });
-            const parts = Object.fromEntries(dtf.formatToParts(new Date(naiveUTC)).map(p => [p.type, p.value]));
-            const asTz = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
-            return new Date(naiveUTC - (asTz - naiveUTC)).toISOString();
+            const offsetAt = t => {
+                const p = Object.fromEntries(dtf.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+                return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - t;
+            };
+            const before = naiveUTC - offsetAt(naiveUTC - 86400000);
+            const after = naiveUTC - offsetAt(naiveUTC + 86400000);
+            const shows = t => t + offsetAt(t) === naiveUTC;
+            return new Date(shows(before) || !shows(after) ? before : after).toISOString();
         } catch { return null; }
     }
 
