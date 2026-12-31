@@ -1076,6 +1076,10 @@ async function stays(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(stays);
+const teamNote = (cards, id, body, part = 'video') => {
+  const at = new Date().toISOString();
+  cards.find(c => c.id === id)[part + '_tweaks'] = JSON.stringify([{ id: 'n-' + id, parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body, created_at: at, updated_at: at, done: false }]);
+};
 const home = async t => { await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200); };
 const flat = async (t, sel) => (await t.page.locator(sel).first().innerText({ timeout: 4000 }).catch(() => '')).replace(/\s+/g, ' ');
 // The question before Approve: never over blanks, and it opens on the words it quoted, not on older ones of another part.
@@ -1173,6 +1177,25 @@ async function halfsent(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(halfsent);
+
+// "I sent you a message": one tap from the link, also when it is not on the post in front; read, the marks go.
+async function mail(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.forEach(c => { c.video_tweaks = '[]'; }); teamNote(cards, 'rs3', 'We moved this one a day later.'); });
+  const line = '#svp .svp-c-mail';
+  ok(/New message: The question nobody asks/.test(await flat(t, line)), `the first screen says which post has a message (${await flat(t, line)})`);
+  await t.page.locator(line).tap(); await sleep(1200);
+  ok(/We moved this one a day later\./.test(await flat(t, '.svp-c-says')), 'one tap shows the words');
+  await t.page.evaluate(() => history.back()); await sleep(1200);
+  ok(!await t.page.locator(line).isVisible() && !/New message/.test(await flat(t, '#svp .svp-c-card[data-id=rs3]')), 'read, the line and the card mark are gone');
+  await opened(t, 'rs3');
+  ok(!/New message/.test(await flat(t, CARD.trim())), 'and the one on the post');
+  await home(t);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  ok(!/New message/.test(await flat(t, '#svp .svp-c-rows')), 'and the one in the calendar');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(mail);
 
 // end of area 2.
 

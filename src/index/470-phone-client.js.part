@@ -846,10 +846,22 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold), id = svpEsc(p.id), name = svpEsc(svpName(p));
             return [String(p.id), `<article class="svp-c-card" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? '<em class="is-bad">Your answer was not saved</em>' : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : svpCNext() && it.parts.some(x => _calCrqEntry(String(p.id), x.key)) ? `${_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : ''}<em class="is-mine">${it.parts.some(x => _calCrqHeld(String(p.id), x.key)) ? 'Your answer is not sent yet. It goes by itself.' : 'Your answer is on its way. Keep this page open.'}</em>` : (_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : '') + (svpCUnfinished(p) || svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCUnfinished(p) || svpCAsked(p))}</em>` : '')}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button></article>`, it.pic];
         }), 390);
+        svpCMail(lead, list);
         if (window.svpEarly.left) { strip.scrollLeft = window.svpEarly.left; window.svpEarly.left = 0; }
         window.svpEarly.done();         // from here a tap is the app's: what 030 holds back is for its own early screen, and is replayed on these cards
         // A message ("Approved · Undo") stands above the card's button, never on it: a tap for the next post took back the last.
         if (svpCNext()) svpToastAt(() => { const b = svpOne('.svp-c-card .svp-main1', box), r = b?.getBoundingClientRect(); return r?.height ? Math.round(innerHeight - r.top + 10) : 84; });
+    }
+    // "I sent you a message": one tap from the link, also when it is on a post that is not the card in front.
+    function svpCMail(lead, list) {
+        const news = svpCSeen().filter(p => _calHasUnreadNotes(p) && String(p.id) !== String(list[0]?.id)).sort(svpCByDay), p = news[0];
+        let b = svpOne('.svp-c-mail', lead);
+        if (!b) { if (!p) return; lead.insertAdjacentHTML('beforeend', '<button type="button" class="svp-c-mail" data-c="msg"></button>'); b = lead.lastElementChild; }
+        b.hidden = !p;
+        if (!p) return;
+        b.dataset.id = p.id;
+        const html = `<span>${news.length > 1 ? `New messages on ${news.length} posts` : 'New message: ' + svpEsc(svpName(p))}</span>${svpIcon('right', 20)}`;
+        if (b._was !== html) { b._was = html; b.innerHTML = html; }
     }
     // The calendar begins at the month of the first post that waits, once; after that their arrows decide.
     function svpCLand() {
