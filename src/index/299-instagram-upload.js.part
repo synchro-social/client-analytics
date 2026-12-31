@@ -2589,7 +2589,17 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const on = _igPeopleShown() && !igState.trial;
         return { collabs: on ? _igNames(igState.collabs) : [], tags: on ? _igNames(igState.tags) : [] };
     }
+    // "John Smith" is a person's name, not two usernames: split up it would invite two strangers. A space may only
+    // separate names that are marked as usernames, with "@" or a link.
+    function _igTypedName(text) {
+        return String(text || '').split(/[,;\n]+/).map(s => s.trim()).find(s => {
+            const words = s.split(/\s+/);
+            return words.length > 1 && !words.some(w => /^@|instagram\.com\//i.test(w));
+        }) || '';
+    }
     function _igPeopleWrong(kind, names) {
+        const typed = names.length ? _igTypedName(igState[kind]) : '';
+        if (typed) return '"' + typed.slice(0, 60) + '" looks like a name. Type the username, with a comma between two usernames.';
         if (names.some(n => IG_NOT_A_PERSON.includes(n))) return 'That is a link to a post, not a person. Type the username instead.';
         const bad = names.find(n => !IG_NAME_RE.test(n));
         if (bad) return '"' + bad.slice(0, 60) + '" is not an Instagram username.';
