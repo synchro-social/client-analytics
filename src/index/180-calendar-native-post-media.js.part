@@ -575,6 +575,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             const desc = document.getElementById('calNativeDesc');
             if (desc && keptDescScroll) desc.scrollTop = keptDescScroll;
         } catch (e) {}
+        if (typeof _calNativeCursorInName === 'function') _calNativeCursorInName(state, modal);
         svPlanSync();
         /*
          * The ends, on the FIRST paint.
@@ -593,6 +594,16 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
          * out is how a caller silently gets a stepper with both ends live.
          */
         if (typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
+    }
+    /* On a computer the cursor waits in the post's name, so it can be typed at once. Once only, and only
+       while the window itself holds the focus, so it never takes it from a choice already made. A touch
+       screen is left alone: a keyboard sliding up unasked would cover the choices. */
+    function _calNativeCursorInName(state, modal) {
+        if (state.cursorPlaced || document.activeElement !== modal || !globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
+        const box = modal.querySelector('.cal-native-name-input');
+        if (!box) return;
+        state.cursorPlaced = true;
+        box.focus({ preventScroll: true });
     }
 
     /* ---------- The saved-post box in Create Post (owner rule 2026-09-28) ----------
