@@ -1024,6 +1024,67 @@ async function tootaptoosoon(browser, origin) {
 }
 MORE.push(tootaptoosoon);
 
+// A change asked for while the line is down is in the messages, but never as "Sent": it is only on the phone.
+async function queuedsent(browser, origin) {
+  const clean = c => Object.assign(c, { comments: [], graphic_comments: [], caption_comments: [], video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]' });
+  const t = await client(browser, origin, cards => clean(cards[0]));
+  const talk = () => t.page.evaluate(() => { const s = document.querySelector('.svp-c-talk .svp-c-says'); return { text: (s?.innerText || '').replace(/\s+/g, ' '), del: !!s?.querySelector('[data-k=mine]') }; });
+  const thread = async () => { await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1100); };
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  if (!await t.page.locator(CARD).count()) await opened(t, 'rs1');
+  await thread();
+  let now = await talk();
+  ok(/Start faster\./.test(now.text) && /Waiting for your internet/.test(now.text) && !/\bSent\b/.test(now.text) && !now.del, `offline, the request waits and cannot be deleted as if sent (${now.text} | delete ${now.del})`);
+  // The line is back but the server is not: after the page loads again it is still not "Sent".
+  await t.ctx.setOffline(false); await sleep(1500);
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 30000 }); await sleep(2500);
+  if (!await t.page.locator(CARD).count()) await opened(t, 'rs1');
+  await sleep(900); await thread();
+  now = await talk();
+  ok(/Start faster\./.test(now.text) && /(Not sent yet|Sending)/.test(now.text) && !/\bSent\b/.test(now.text) && !now.del, `after a reload with the server away, still not sent (${now.text} | delete ${now.del})`);
+  // The server answers: then it says Sent.
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed', 20000); await sleep(2500);
+  now = await talk();
+  ok(row(t, 'rs1').video_status === 'Tweaks Needed' && /Start faster\./.test(now.text) && !/Not sent yet|Sending|Waiting/.test(now.text), `once the server has it, no more waiting (${row(t, 'rs1').video_status} | ${now.text})`);
+  await t.ctx.close();
+
+  // A caption of their own, saved while the line is down: the same.
+  const u = await client(browser, origin, cards => clean(cards[0]));
+  await watch(u, 'rs1');
+  await u.ctx.setOffline(true); u.state.writeOffline = true; await sleep(600);
+  await u.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await u.page.locator('.svp-write textarea').fill('My own words.');
+  await u.page.locator('.svp-write .svp-main1').tap(); await sleep(3500);
+  if (!await u.page.locator(CARD).count()) await opened(u, 'rs1');
+  await press(u, '[data-r=more]'); await sleep(700); await u.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1100);
+  const m = await u.page.evaluate(() => { const s = document.querySelector('.svp-c-talk .svp-c-says'); return { text: (s?.innerText || '').replace(/\s+/g, ' '), del: !!s?.querySelector('[data-k=mine]') }; });
+  ok(!/\bSent\b/.test(m.text) && !m.del && (!/changed the caption/i.test(m.text) || /Waiting for your internet/.test(m.text)), `a caption still on the phone is not "Sent" either (${m.text} | delete ${m.del})`);
+  await u.ctx.close();
+
+  // A server that never answers: the post does not say the team is at work on it yet.
+  const w = await client(browser, origin, cards => clean(cards[0]));
+  await watch(w, 'rs1');
+  w.state.writeHang = true;
+  await press(w, '[data-r=no]'); await sleep(700);
+  await w.page.locator('.svp-askc [data-about=video]').tap();
+  await w.page.locator('.svp-askc textarea').fill('Start faster.');
+  await w.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  if (!await w.page.locator(CARD).count() || (await seen(w)).id !== 'rs1') await opened(w, 'rs1');
+  await sleep(900);
+  const said = (await w.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(!/team is making the change/i.test(said) && /Sending to your team|not with your team yet/i.test(said), `on its way, not "your team is making the change" (${said})`);
+  await w.ctx.close();
+}
+MORE.push(queuedsent);
+
 // end of area 1.
 
 

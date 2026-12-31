@@ -167,7 +167,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const K = pid + '|' + part, noted = is === 'ok' && svpCNoted(p, part), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) || is === 'chg';        // asked for a change: from that moment it is with the team, before the status has moved too
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
             open[part] = !shut || st === 'wait';
-            const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
+            const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held || svpCNext() && _calCrqEntry(pid, part) ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
             const entry = svpCNext() && _calCrqEntry(pid, part), sending = entry ? held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : 'Sending to your team. Keep this page open.' : '';
             parts.push({ key: part, sending, draft: svpCNext() && st === 'wait' && !no && !held && !S.errors[K] && !!svpCDraft(p, part), label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
@@ -491,11 +491,20 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const T = _svpC.thread, p = T && svpPost(T.pid);
         if (!p) return;
         const out = new Map(_noteOutboxFor(p.id).map(e => [e.id, e.state])), all = new Map(), box = svpOne('.svp-c-says', T.el), scroll = box.parentElement;
+        // Words in the review queue (185: a change asked for, a rewritten caption) are only on this phone until the server
+        // has them. id: waiting for a re-send (true) or on their way (false). Never "Sent", and nothing to delete yet.
+        const waits = new Map();
+        for (const e of svpCNext() ? _crqMine() : []) if (e.pid === p.id && _calCrqEntry(p.id, e.comp)) {
+            for (const id of [e.actionId, e.note?.id]) if (id) waits.set(id, _calCrqHeld(p.id, e.comp));
+        }
         for (const c of svpCMinds(p)) {
             for (const n of _calCommentsForView(p, c)) if (!n.deleted) all.set(n.id, [n, c]);
             const now = _calReviewSendingNote(p.id, c);
             if (now && !all.has(now.id)) all.set(now.id, [now, c]);
+            if (svpCNext() && now && !now.landed && !waits.has(now.id)) waits.set(now.id, now.held);
         }
+        // A change kept from before (185 'words') stays in view even when a new read of the post does not have it.
+        for (const e of svpCNext() ? _crqMine() : []) if (e.pid === p.id && e.kind !== 'approve' && e.body && waits.has(e.actionId) && !all.has(e.actionId)) all.set(e.actionId, [{ id: e.actionId, role: 'client', is_tweak: true, body: String(e.body).trim(), created_at: new Date(Number(e.at) || Date.now()).toISOString() }, e.on || e.comp]);
         // Not in the post's own notes (a refresh, a new read): still theirs, still not with the team.
         for (const e of _noteOutboxFor(p.id, x => !_noteOutboxInList(p, x.id))) all.set(e.id, [_noteOutboxAsComment(e), e.comp || 'video']);
         let day = '';
@@ -503,8 +512,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const mine = n.role === 'client', st = out.get(n.id), when = svpWhen(svpIso(new Date(n.created_at))), head = when !== day && !/NaN|undefined/.test(when) ? `<h3>${when === svpWhen(svpIso(new Date())) ? 'Today' : svpEsc(day = when)}</h3>` : '';
             if (head) day = when;
             const words = _calCaptionEditOf(n) ? 'I changed the caption.' : svTrialClientWords(p, n), about = n.is_tweak ? `<small>Change on the ${svpCName(p, c).toLowerCase()}</small>` : '';
-            const foot = st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
-            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${st === 'sending' ? ' is-going' : ''}">${mine && st !== 'sending' ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && st !== 'sending' ? '</button>' : '</div>'}${foot}</div>`;
+            const wait = waits.get(n.id), going = wait !== undefined || st === 'sending';
+            const foot = wait !== undefined ? `<em>${navigator.onLine === false ? 'Waiting for your internet' : wait ? 'Not sent yet' : 'Sending'}</em>` : st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
+            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${going ? ' is-going' : ''}">${mine && !going ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && !going ? '</button>' : '</div>'}${foot}</div>`;
         }).join('') || '<div class="svp-say"><b>Say anything about this post</b>Your team reads it and answers here.</div>';
         if (down) T.low = true;
         if (T.was !== html) {
