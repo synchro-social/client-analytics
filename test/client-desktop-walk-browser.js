@@ -3,11 +3,13 @@
  * THE CLIENT LINK ON A COMPUTER, walked (31 Dec 2026). Real browser, fully offline, the review stage fixture
  * (fictional client, cards and token).
  *   - a tab picked after Month scrolled down to today opens at its top, so Week's day names are on screen;
- *   - Week's year stands apart from its last date ("3 Jan 2027", not "3 Jan2027").
+ *   - Week's year stands apart from its last date ("3 Jan 2027", not "3 Jan2027");
+ *   - Notes calls a client's change "Change asked", never the team's "Tweak";
+ *   - a post waiting on the client with no video link offers no "Approve the video", only Ask for a change.
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { openClient, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { open, openClient, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
@@ -39,12 +41,40 @@ async function topAfterMonth(browser, origin) {
   await t.ctx.close();
 }
 
+async function nothingToApprove(browser, origin) {
+  const seed = await open(browser, origin, { stage: 'client' });
+  const state = seed.state; await seed.ctx.close();
+  state.cards[0].asset_url = '';
+  const t = await openClient(browser, origin, { flags: 'on', width: 1280, state });
+  await waitNew(t);
+  const stage = t.page.locator('#svReviewStage');
+  await stage.locator('[data-chg="video"]').first().waitFor();
+  expect(await stage.locator('[data-ok="video"]').count() === 0, 'no Approve for a video that is not there');
+  expect((await stage.locator('.ap-note').first().innerText()).includes('no video to approve yet'), 'the page says why');
+  expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
+  await t.ctx.close();
+}
+
+async function notesWords(browser, origin) {
+  const t = await openClient(browser, origin, { flags: 'on', width: 1280, height: 720, thread: true, finished: true, collab: true });
+  await waitNew(t);
+  await tab(t, 'organizer');
+  await t.page.getByRole('button', { name: 'Notes' }).first().click({ timeout: 30000 });
+  const tag = t.page.locator('.cal-cm-type-tag.is-tweak').first();
+  await tag.waitFor();
+  expect((await tag.textContent()).trim() === 'Change asked', 'Notes says Change asked to a client');
+  expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
     await topAfterMonth(browser, origin);
+    await nothingToApprove(browser, origin);
+    await notesWords(browser, origin);
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error(failures.length + ' failed'); process.exit(1); }
   console.log('client desktop walk ok');
