@@ -494,7 +494,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                 let done = false;
                 const draw = () => { go.disabled = done || !(v.name || '').trim() && !(v.caption || '').trim(); svpOne('[data-a=day] span', el).textContent = v.scheduled_date ? svpWhen(v.scheduled_date) : 'Any day'; };
                 const keep = () => { svpCWords('new', Object.values(v).some(x => String(x || '').trim()) ? JSON.stringify(v) : ''); draw(); };
-                all.forEach(t => { t.value = v[t.dataset.f] || ''; t.oninput = () => { v[t.dataset.f] = t.value; keep(); }; });
+                // Next look: a box grows with its words, so nothing they typed is cut off in half.
+                const grow = t => { if (!svpCNext()) return; t.style.height = 'auto'; if (t.scrollHeight > t.clientHeight) t.style.height = t.scrollHeight + 'px'; };
+                all.forEach(t => { t.value = v[t.dataset.f] || ''; t.oninput = () => { v[t.dataset.f] = t.value; grow(t); keep(); }; });
                 svpOne('[data-a=day]', el).onclick = () => svpDayPick({ title: 'Which day?', from: svpCNext() ? svpIso(new Date()) : '', day: v.scheduled_date || '', off: v.scheduled_date ? 'Any day' : '', then: iso => { v.scheduled_date = iso; keep(); } });
                 go.onclick = async () => {
                     if (done) return;
@@ -509,7 +511,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                     svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid)?.scrollIntoView({ block: 'center' });
                     if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
-                draw(); all[0].focus({ preventScroll: true });
+                draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
             } });
     }
 

@@ -949,6 +949,24 @@ async function deadpicture(browser, origin) {
 }
 MORE.push(deadpicture);
 
+// The team works together with them on the calendar, so they may suggest a post.
+const collab = cards => { cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) }); };
+const clientCalendar = async t => { await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900); };
+
+// Suggesting a post: every word typed stays in view in its box.
+async function suggestbox(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  const name = t.page.locator('.svp-c-new textarea[data-f=name]');
+  await name.fill('Behind the scenes of a very early morning bake with the whole team, the new oven, the dog and the first customer of the day'); await sleep(300);
+  const hidden = await name.evaluate(x => x.scrollHeight - x.clientHeight);
+  ok(hidden <= 1, `the box grows with the words, none cut off (${hidden}px hidden)`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestbox);
+
 
 // end of area 3.
 
