@@ -184,7 +184,11 @@ import { svpShort } from './435-phone-notes.js';
             box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
             let at = 0, wide = 0;
             card.slid = new Set([0]);
-            const see = () => { if (box.clientWidth !== wide) return; const i = at = Math.round(box.scrollLeft / (wide || 1)); card.slid.add(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
+            // One that does not open is marked (blind), and asked for again when they swipe back to it.
+            const marked = (e, bad) => { e.target.toggleAttribute('data-bad', bad); if (post && S.open && S.cur === card) draw(); };
+            box.addEventListener('error', e => marked(e, true), true);
+            box.addEventListener('load', e => { if (e.target.hasAttribute('data-bad')) marked(e, false); }, true);
+            const see = () => { if (box.clientWidth !== wide) return; const i = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; if (i !== at && m?.hasAttribute('data-bad')) m.src = m.src; at = i; card.slid.add(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
             box.addEventListener('scroll', see, { passive: true });
             svpOne('.svp-pic', card.el).after(box, n); wide = box.clientWidth; see(); shape(card);
             // The phone is turned: the same picture stays on show.
@@ -341,7 +345,7 @@ import { svpShort } from './435-phone-notes.js';
             const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<q>${svpEsc(word(id, p))}: ${svpEsc(p.said)}</q>`).join('');
             // What the team wrote and they have not read, on the post itself; a tap opens the conversation.
             const news_ = it.news && !why ? `<button type="button" class="svp-rvnew" data-r="notes"><b>New message from your team</b><span>${svpEsc(svpShort(it.news, 120))}</span></button>` : '';
-            const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') ? 'There is no video here yet, so it cannot be approved. ' : 'The picture did not open, so it cannot be approved yet. ';
+            const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') && !c.classList.contains('is-pics') ? 'There is no video here yet, so it cannot be approved. ' : 'The picture did not open, so it cannot be approved yet. ';
             w.hidden = !news_ && !none_ && (!say || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
             put(w, svpEsc(none_ + say) + (back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '') + quotes + (done && !why && it.result || '') + news_);
             const right = !here ? [nextId(id) ? 'next' : 'skip', nextId(id) ? 'Next post' : 'Done'] : signs.length ? ['yes', cant.length ? `Approve the ${listed(id, signs)}` : it.parts.some(p => st(id, p) === 'chg') ? 'Approve the rest' : 'Approve']
@@ -379,9 +383,10 @@ import { svpShort } from './435-phone-notes.js';
         // A part with nothing to see cannot be approved: no video at all, or a picture that did not open.
         function blind(card, k) {
             const it = item(card.id), pic = it.pic || it.post, folder = svCarouselFolderOf(pic);
-            if (k === 'video') return !svpHasVideo(film(card.id)) && !(folder && card.pics !== 0);
+            const broke = !!svpOne('.svp-slides img[data-bad]', card.el);
+            if (k === 'video') return !svpHasVideo(film(card.id)) && !(folder && card.pics !== 0 && !broke);
             if (k !== 'graphic') return false;
-            if (folder) return card.pics === 0;
+            if (folder) return card.pics === 0 || broke;
             const url = svpPicUrl(pic);
             return url ? !!svpOne('.svp-pic .svp-none', card.el) : !_calDeriveThumbInfo(pic).frame;
         }
