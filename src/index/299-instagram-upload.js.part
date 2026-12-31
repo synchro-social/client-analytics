@@ -746,7 +746,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const resp = track ? await _writeUiTrackSave('tiktok', track, {}, send) : await send();
         let json = null;
         try { json = await resp.json(); } catch { json = null; }
-        return { ok: !!(resp.ok && json && json.ok !== false), status: resp.status, json };
+        return { ok: !!(resp.ok && json && json.ok !== false), status: resp.status, json: svPostSignInWords(resp.status, json) };
     }
 
     function _igClientNames() {
@@ -2660,8 +2660,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     function instagramUnsent() { return { sending: igState.submitting, failed: !!igState.error }; }
     function instagramResumePolling() { if (_igMounted) { Promise.resolve(_igFetchQueue()).finally(_igSchedulePoll); } }
 
+    // The server says only "unauthorized", which tells nobody what to do.
+    function svPostSignInWords(status, json) {
+        return (status === 401 || status === 403) && json && json.error === 'unauthorized'
+            ? { ...json, error: 'your staff sign-in could not be verified. Sign in again and retry' } : json;
+    }
+
 export {
-  instagramResumePolling, instagramUnsent, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
+  instagramResumePolling, instagramUnsent, svPostSignInWords, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
