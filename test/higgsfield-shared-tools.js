@@ -39,6 +39,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   const got = await run('Bo', 'tool_get', { name: 'kit-example' });
   assert.ok(got.includes('print("hello")') && got.includes('made by Ana'));
   assert.ok(/^Could not find a shared tool called/.test(await run('Bo', 'tool_get', { name: 'nope' })));
+  assert.ok(/graphic_kit/.test(await run('Bo', 'tool_get', { name: 'kit-nope' })), 'a missing kit points at graphic_kit');
 
   // Same member replaces; another member is refused.
   assert.ok(/^Updated/.test(await run('Ana', 'tool_save', { ...good, bundle: 'print("v2")' })));

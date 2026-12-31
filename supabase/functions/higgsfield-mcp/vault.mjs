@@ -47,6 +47,13 @@ export async function vault(deps, actionName, args) {
     const stop = await oneCardPerName(deps, body);
     if (stop) return stop;
   }
+  // Reading takes the file's path, but it is often asked for by name, the way it was saved. Find that one file.
+  if (BY_PATH.has(actionName) && !body.path) {
+    const found = await pathByName(deps, pass, body, typedName(args));
+    if (found.say) return found.say;
+    body.path = found.path;
+    delete body.name;
+  }
   let got = await send(deps, pass, body);
   // The vault only knows clients by their slug. People type the normal name, so when the vault does not know the
   // client, look the name up and ask once more. A name it already knows is never changed.
@@ -90,6 +97,22 @@ async function oneCardPerName(deps, body) {
   });
   if (!choose.length) return "";
   return `Nothing was linked: ${choose.length === 1 ? "a name fits" : "some names fit"} more than one card. Pick the right card for each (ask the person if the date and status do not settle it), then call vault_link_videos again with card ids.\n${JSON.stringify(choose)}`;
+}
+
+// { path } of the one file with that name in the client's area (context when none is given), or { say } in plain words.
+async function pathByName(deps, pass, body, name) {
+  const how = 'Give "path" exactly as vault_list or vault_everything shows it.';
+  if (!name || !body.client) return { say: how };
+  const area = body.area || "context";
+  const client = await fullSlug(deps, body.client);
+  const listed = await send(deps, pass, { action: "list", client, area, ...(body.who ? { who: body.who } : {}) });
+  if (listed.why !== undefined) return { say: `The Client Vault said no (${listed.status}): ${listed.why}` };
+  let paths;
+  try { paths = JSON.parse(listed.out).files.map((f) => String(f.path)); } catch { return { say: listed.lost || how }; }
+  const hits = paths.filter((p) => p === name || p.endsWith(`/${name}`));
+  if (hits.length === 1) return { path: hits[0] };
+  if (hits.length) return { say: `More than one file is called that. ${how}\n${hits.slice(0, 10).join("\n")}` };
+  return { say: `No file called "${name.slice(0, 120)}" in that client's ${area} files. ${how}` };
 }
 
 // The slug for a client given as a slug or a full name. A partial name is left as typed, so nothing follows a guess.
@@ -167,6 +190,7 @@ function mark(text) {
 }
 
 const NAMED = new Set(["vault_save", "vault_upload_link"]);
+const BY_PATH = new Set(["vault_read", "vault_download_link"]);
 
 // The file name as the caller gave it, under any of the spellings Claude uses.
 export const typedName = (a) => String(a?.name || a?.filename || a?.file || "").trim();
