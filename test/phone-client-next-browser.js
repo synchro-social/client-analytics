@@ -782,7 +782,7 @@ async function deadslide(browser, origin) {
   const t = await carousel(browser, origin, true);
   await t.got.swipe(); await sleep(900);
   const m = await seen(t);
-  ok(/picture did not open/i.test(m.say) && !/\/Approve$/.test(m.buttons), `it says so, and offers no Approve of all (${m.say} | ${m.buttons})`);
+  ok(/picture 3 did not open/i.test(m.say) && !/\/Approve$/.test(m.buttons), `it says so, and offers no Approve of all (${m.say} | ${m.buttons})`);
   await press(t, '[data-r=yes]'); await sleep(2000);
   ok(row(t, 'rs1').graphic_status === 'Client Approval' && row(t, 'rs1').caption_status === 'Approved', `the carousel stays unanswered, the caption can be approved (${signs(t, 'rs1')})`);
   await t.ctx.close();
@@ -937,7 +937,8 @@ async function deadpicture(browser, origin) {
   for (const i of [1, 2]) await t.slide(i);
   await press(t, '[data-r=yes]'); await sleep(1600);
   const say = (await seen(t)).say;
-  ok(row(t, 'rs1').graphic_status === 'Client Approval' && /did not open/.test(say) && !/swipe through all/.test(say), `not approved, and it says a picture did not open (${say})`);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && /Picture 2 did not open/.test(say) && !/swipe through all/.test(say), `not approved, and it says which picture did not open (${say})`);
+  await t.slide(1);
   ok(await t.page.locator(CARD + '.svp-gone').isVisible(), 'and the picture\'s place says so');
   down = false;
   await t.slide(2); await t.slide(1); await sleep(900);
