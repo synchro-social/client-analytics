@@ -943,6 +943,34 @@ async function lockedphone(browser, origin) {
 }
 MORE.push(lockedphone);
 
+// A cover of several pictures: looking at the first and going back to the video does not sign the others (C).
+async function swipecover(browser, origin) {
+  const folder = 'https://drive.google.com/drive/folders/FOLDERTWO_abcdefgh123', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await client(browser, origin);
+  const ids = [1, 2, 3].map(i => 'CCCCCCCCCCCCCCCC' + i);
+  await t.page.route(/thumbnail-folder-resolve/, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }));
+  await t.page.route(/drive\.google\.com\/thumbnail/, r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture }));
+  Object.assign(row(t, 'rs1'), { thumbnail_url: folder, updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(2000);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1800);
+  const swap = t.page.locator(CARD + '.svp-rvsw');
+  ok((await seen(t)).part === 'graphic', `Approve shows the cover (${(await seen(t)).part})`);
+  await swap.tap(); await sleep(900);
+  await watched(t);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const m = await seen(t);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && m.part === 'graphic', `back on the video without swiping: not signed, shown again (${signs(t, 'rs1')} | ${m.part} | ${m.say})`);
+  for (const i of [1, 2]) { await t.page.evaluate(([q, i]) => { const b = document.querySelector(q + '.svp-slides'); b.scrollTo({ left: i * b.clientWidth, behavior: 'instant' }); }, [CARD, i]); await sleep(500); }
+  await swap.tap(); await sleep(900);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').graphic_status === 'Approved', 5000);
+  ok(row(t, 'rs1').graphic_status === 'Approved', `all swiped, one press from the video approves (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(swipecover);
+
 // Today's page is left as it was: a folder that is not Drive's gets no new "opens in a new tab" (D).
 async function todayfolder(browser, origin) {
   const t = await client(browser, origin, cards => { cards[0].thumbnail_url = 'https://www.dropbox.com/sh/fixturefolder/abc'; }, '');
