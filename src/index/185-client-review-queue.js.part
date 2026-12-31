@@ -74,7 +74,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     // held: the entries whose part this page shows as waiting.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), refused: [] };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), ver: new Map(), refused: [] };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -285,6 +285,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // Staged by 170, picked up by the approval that follows at once.
     function _calCrqEdit(pid, edit) { if (_crqActive()) _crqRun.edits.set(pid, edit); }
 
+    /* The new phone interface (470), around one press: the trial version on show when it is not the card's own, so an answer
+       given back goes to that version's box and no other. It stays on the entry through every re-send. */
+    function _calCrqVersion(pid, letter) { if (letter === null) _crqRun.ver.delete(pid); else _crqRun.ver.set(pid, letter); }
+
     /* Hand-off 1: the click. Records the action before anything is sent.
        A newer action on the same part replaces a held approve for it. */
     function _calCrqBegin(kind, pid, comp, data) {
@@ -316,6 +320,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // send, or of a later automatic re-send, lands on ONE record.
         const diag = String(replay && prior && prior.diag || _writeRefusalNewId());
         _writeRefusalStageAttempt(pid, diag);
+        const ver = _crqRun.ver.has(pid) ? _crqRun.ver.get(pid) : prior && prior.ver;
+        if (ver) data.ver = ver;
         const entry = Object.assign({ kind, pid, comp, diag, at: replay && prior && prior.at || Date.now(),
             seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev) }, data);
         _crqPut(entry);
@@ -863,7 +869,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calReviewState.drafts[key] = _calReviewState.errors[key] = '';
             delete _calReviewState.draftActionIds[key];
             delete _calReviewState.errorActionIds[key];
-            window.svpTell?.('unsent', { noted: entry.actionId, pid: entry.pid, comp: entry.comp });
+            window.svpTell?.('unsent', { noted: entry.actionId, pid: entry.pid, comp: entry.comp, ver: entry.ver });
             _crqTellNoted();
             _calRenderBody({ preserveScroll: true });
             return true;
@@ -969,7 +975,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion,
   _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged,
   calCrqSetTrial
 };
