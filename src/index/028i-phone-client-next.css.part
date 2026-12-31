@@ -1,0 +1,133 @@
+        /* THE CLIENT'S PAGE, THE NEXT LOOK (?phone=next, parts 455 'post' and 470). The team's phone look: its cards, its
+           letter sizes, its bar. Nothing here reaches the look clients have today: every rule needs .is-post, a class only
+           the new screens make, or sv-client-next. */
+
+        html.sv-phone-new.sv-client-next #svp {
+            --svp-wait: #a78bfa;                       /* the team calendar's "waits for the client" */
+            --svp-onwait: #111215;
+            --svp-glass: rgba(255,255,255,.86);        /* a button that lies on a picture, in both themes */
+        }
+
+        /* ---- one post: the video on top, a sheet under it ---- */
+        #svp .svp-rv.is-post.is-page { background: var(--svp-lift); }
+        #svp .is-post .svp-rvc { position: absolute; inset: env(safe-area-inset-top, 0px) 0 0; display: flex; flex-direction: column; background: var(--svp-lift); touch-action: pan-y; }
+        #svp .is-post.is-end .svp-rvc { display: none; }
+        #svp .is-post .svp-rvg, #svp .is-post .svp-rvd, #svp .is-post .svp-rvq, #svp .is-post .svp-rvas, #svp .is-post .svp-tabs { display: none; }
+        #svp .is-post .svp-rvs { position: relative; flex: 1; min-height: 120px; background: linear-gradient(var(--svp-press), var(--svp-press)), var(--svp-fog, none) center/cover, var(--svp-card); }
+        #svp .is-post .svp-rvc[data-part=caption] .svp-rvs, #svp .is-post .svp-rvc[data-part=title] .svp-rvs, #svp .is-post .svp-rvc.is-shut .svp-rvs { background: var(--svp-card); }
+        #svp .is-post .svp-rvc[data-part=caption] .svp-rvs, #svp .is-post .svp-rvc[data-part=title] .svp-rvs { padding-top: 60px; }
+        #svp .is-post .svp-rvt { top: 60px; padding: 8px 20px 40px; touch-action: pan-y; }
+        #svp .is-post .svp-rvc.is-shut .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-shut .svp-rvt, #svp .is-post .svp-rvc.is-shut .svp-rvp { display: none; }
+        #svp .is-post .svp-rvc.is-shut .svp-rvn, #svp .is-post .svp-rvn { padding-bottom: 40px; }
+        #svp .is-post .svp-rvc.is-shut .svp-rvn { color: var(--svp-soft); }
+        #svp .is-post .svp-rvn q { display: block; margin-top: 10px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
+        #svp .is-post .is-near .svp-rvs > .svp-pic img, #svp .is-post .is-near .svp-vid video, #svp .is-post .is-near .svp-still { object-fit: cover; }
+        #svp .is-post .svp-rvs > .svp-count { bottom: 34px; }
+        #svp .is-post .svp-rvsw { position: absolute; z-index: 3; left: 12px; bottom: 36px; min-height: 44px; padding: 0 14px; border-radius: var(--svp-r2); color: var(--svp-onwait); background: var(--svp-glass); font-size: var(--svp-t5); font-weight: 700; }
+        #svp .is-post .svp-rvsw[hidden] { display: none; }
+        #svp .is-post .svp-rvp { top: calc(50% - 12px); color: var(--svp-onwait); background: var(--svp-glass); box-shadow: none; }
+
+        #svp .is-post .svp-rvl { flex: none; z-index: 2; display: flex; flex-direction: column; margin-top: -24px; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 32px 32px 0 0; background: var(--svp-lift); box-shadow: 0 -8px 30px var(--svp-press), inset 0 1px 0 var(--svp-line); }
+        #svp .is-post .svp-rvl::before { content: ''; flex: none; width: 38px; height: 5px; margin: 9px auto 0; border-radius: 3px; background: currentColor; opacity: .22; pointer-events: none; }
+        #svp .is-post .svp-rvx { position: relative; height: 0; margin: 0 16px; }
+        #svp .is-post .svp-rvx .svp-scrub { position: absolute; left: 0; right: 0; bottom: 30px; }
+        #svp .is-post .svp-rvh { position: static; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; padding: 2px 8px 0 20px; }
+        #svp .is-post .svp-rvc h2 { font-size: var(--svp-t3); }
+        #svp .is-post .svp-rvh p { grid-column: 2; grid-row: 1; font-size: var(--svp-t6); color: var(--svp-soft); }
+        #svp .is-post .svp-rvi { grid-column: 3; grid-row: 1; margin: 0; }
+        #svp .is-post .svp-rvi button { position: relative; width: 44px; }
+        #svp .is-post .svp-rvi button.has-news::after { content: ''; position: absolute; top: 9px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--svp-dot); }
+        #svp .is-post .svp-rvi button.has-news.is-bad::after { background: var(--svp-bad); }
+        /* How many there are, and the way to the next one without an answer. */
+        #svp .is-post .svp-rvo { position: absolute; z-index: 3; top: 16px; right: 12px; height: 32px; padding: 0 11px; border-radius: var(--svp-r2); display: flex; align-items: center; color: var(--svp-ink); background: var(--svp-round); box-shadow: inset 0 0 0 1px var(--svp-roundline); font-size: var(--svp-t5); font-weight: 700; }
+        #svp .is-post .svp-rvo[hidden] { display: none; }
+        #svp .is-post > .svp-rb { top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; color: var(--svp-ink); }
+        #svp .is-post .svp-rvcap { flex: none; display: flex; flex-direction: column; align-items: flex-start; padding: 0 20px; }
+        #svp .is-post .svp-rvct { width: 100%; max-height: 66px; overflow: hidden; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #svp .is-post .svp-rvct:empty { display: none; }
+        #svp .is-post .svp-rvct h3 { font-size: var(--svp-t6); font-weight: 600; color: var(--svp-soft); line-height: 22px; }
+        #svp .is-post .svp-rvct .is-none { color: var(--svp-soft); }
+        #svp .is-post .is-cap .svp-rvct { max-height: 220px; max-height: round(down, 34vh, 22px); overflow-y: auto; overscroll-behavior: none; touch-action: pan-y; }
+        #svp .is-post .svp-rvmore { position: relative; min-width: 44px; height: 22px; font-size: var(--svp-t5); font-weight: 600; color: var(--svp-soft); text-align: left; }
+        #svp .is-post .svp-rvmore::after { content: ''; position: absolute; inset: -11px -8px; }
+        #svp .is-post .svp-rvmore[hidden] { display: none; }
+        #svp .is-post .svp-rvw { flex: none; padding: 8px 20px 0; color: var(--svp-soft); }
+        #svp .is-post .svp-rvw.is-bad { color: var(--svp-bad); }
+        #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 14px 16px 0; }
+        #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; }
+        /* Sideways: the video on the left, the sheet beside it. */
+        @media (orientation: landscape) and (max-height: 500px) {
+            #svp .is-post .svp-rvc { flex-direction: row; }
+            #svp .is-post .svp-rvl { width: 320px; margin: 0; justify-content: center; border-radius: 0; overflow-y: auto; }
+            #svp .is-post .svp-rvl::before { display: none; }
+            #svp .is-post .svp-rvx { display: none; }
+            #svp .is-post .svp-rvo { right: 332px; }
+        }
+
+        /* ---- what the words are about ---- */
+        #svp .svp-about { display: flex; gap: 8px; padding: 0 0 10px; }
+        #svp .svp-about button { flex: 1 1 auto; min-width: 0; min-height: 44px; display: grid; place-items: center; padding: 0 8px; border-radius: var(--svp-r2); background: var(--svp-second); font-size: var(--svp-t5); font-weight: 600; line-height: 1.2; text-align: center; }
+        /* A plain sheet here, not glass: a client reads it against their own video. */
+        html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-fog::before { display: none; }
+        html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-fog::after { background: var(--svp-lift); }
+        #svp .svp-about [aria-pressed=true] { background: none; box-shadow: inset 0 0 0 2px var(--svp-ink); font-weight: 700; }
+        #svp .svp-sh .svp-cancel { margin: -10px 0 -10px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
+
+        /* ---- the bar, as the team's ---- */
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme] #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme]:not([data-theme="dark"]) #svp .svp-c-bar { height: 56px; margin: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 0 10px; border-radius: 30px; background: linear-gradient(180deg, var(--svp-bar1), var(--svp-bar2)); box-shadow: inset 0 0 0 1px var(--svp-barline), 0 4px 18px var(--svp-press); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar button { flex-direction: column; gap: 3px; font-size: var(--svp-t7); font-weight: 500; line-height: 1.2; color: var(--svp-ink); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar button[aria-current] { font-weight: 700; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar button b { position: absolute; left: calc(50% + 9px); top: 3px; display: grid; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 6px; font-size: var(--svp-t7); font-weight: 700; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar button b[hidden] { display: none; }
+
+        /* ---- their name, and what waits ---- */
+        #svp .svp-c-id { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 56px; padding: 0 60px; font-size: var(--svp-t3); font-weight: 700; letter-spacing: -.01em; }
+        #svp .svp-c-id span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-c-me { position: absolute; left: 14px; top: 6px; width: 44px; height: 44px; display: grid; place-items: center; }
+        #svp .svp-c-me b { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--svp-second); font-size: var(--svp-t5); font-weight: 600; }
+        #svp .svp-c-lead { flex: none; padding: 0 20px; }
+        #svp .svp-c-lead[hidden] { display: none; }
+        #svp .svp-c-lead h1 { font-size: var(--svp-t1); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
+        #svp .svp-c-lead p { margin-top: 2px; font-size: var(--svp-t5); color: var(--svp-soft); }
+        #svp .svp-c-strip { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 12px; padding: 12px 11.5% 2px; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        #svp .svp-c-strip::-webkit-scrollbar { display: none; }
+        #svp .svp-c-strip[hidden] { display: none; }
+        #svp .svp-c-card { flex: 0 0 100%; min-height: 0; max-height: 540px; display: flex; flex-direction: column; scroll-snap-align: center; scroll-snap-stop: always; border-radius: 24px; background: var(--svp-card); box-shadow: inset 0 0 0 1px var(--svp-line); overflow: hidden; }
+        #svp .svp-c-card > .svp-pic { flex: 1; min-height: 0; width: 100%; border-radius: 24px; }
+        #svp .svp-c-meta { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 16px 0; }
+        #svp .svp-c-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--svp-t3); font-weight: 700; letter-spacing: -.01em; }
+        #svp .svp-c-meta span { flex: none; font-size: var(--svp-t6); color: var(--svp-soft); }
+        #svp .svp-c-card em { flex: none; padding: 2px 16px 0; font-style: normal; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-dot); }
+        #svp .svp-c-card em.is-bad { color: var(--svp-bad); }
+        #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
+        #svp .svp-c-over { flex: 1; }
+        #svp .svp-c-over[hidden] { display: none; }
+        @media (max-width: 359px) { #svp .svp-c-strip { padding-inline: 7%; } #svp .svp-c-lead h1 { font-size: var(--svp-t2); } }
+        @media (orientation: landscape) and (max-height: 500px) {
+            #svp .svp-c-lead p { display: none; }
+            #svp .svp-c-id { height: 44px; }
+            #svp .svp-c-me { top: 0; }
+            #svp .svp-c-strip { padding: 8px 18px 0; }
+            #svp .svp-c-card { flex-basis: 280px; }
+        }
+
+        /* ---- their calendar ---- */
+        html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-tabs, html.sv-phone-new.sv-client-next #svp .svp-c-else, html.sv-phone-new.sv-client-next #svp .svp-c-top [data-c=more] { display: none; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-top { padding-top: 0; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-c-grid { row-gap: 0; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days button { aspect-ratio: auto; height: 50px; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-head.is-wait { padding-top: 8px; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-pic { inset: 5px auto auto calc(50% - 20px); width: 40px; height: 40px; border-radius: var(--svp-r2); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .has > i { position: absolute; left: calc(50% - 20px); top: 5px; min-width: 21px; height: 19px; padding: 0 3px; line-height: 19px; font-size: var(--svp-t6); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days em { right: calc(50% - 22px); bottom: 3px; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask::after { display: none; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > .svp-pic { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 5px var(--svp-wait); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > i { color: var(--svp-onwait); background: var(--svp-wait); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-days [data-on] { box-shadow: inset 0 0 0 2px var(--svp-ink); }
+        #svp .svp-c-head.is-wait h2 { display: flex; align-items: center; gap: 9px; }
+        #svp .svp-c-head.is-wait h2::before { content: ''; width: 11px; height: 11px; border-radius: 3px; background: var(--svp-wait); }
+        #svp .svp-c-row.is-n { gap: 14px; padding: 4px 16px 4px 20px; min-height: 60px; }
+        #svp .svp-c-row.is-n > .svp-pic { width: 32px; height: 54px; border-radius: 8px; }
+        #svp .svp-c-row.is-n > span:not(.svp-pic) { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 2px; text-align: left; }
+        #svp .svp-c-row.is-n > svg { flex: none; }
+        #svp .svp-c-row.is-n b { -webkit-line-clamp: 1; }

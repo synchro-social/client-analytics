@@ -3618,6 +3618,22 @@
       "ci": "representative"
     },
     {
+      "file": "kasper-archived-card-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. A post archived while Kasper has it open stays archived when he answers it.",
+      "reproduce": "node test/kasper-archived-card-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "phone-client-next-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. The preview of the client's phone page (?phone=next): off unless asked for, one Approve answers video, cover picture and caption, words the team changed are not approved unread, a change is about the part chosen, answers wait without internet, the calendar lists what waits.",
+      "reproduce": "node test/phone-client-next-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "phone-client-review-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

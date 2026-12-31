@@ -1,7 +1,8 @@
     <script>
     /* THE NEW PHONE INTERFACE, its switch and its Back button (parts 400 to 480, session Phone Redesign, 2026-12-24).
        Before the first paint, so a phone that has it never shows the old page first. Off for everyone unless
-         - this browser asked for it: ?phone=new (kept here; ?phone=old goes back, ?phone=auto forgets the choice), or
+         - this browser asked for it: ?phone=new (kept here; ?phone=old goes back, ?phone=auto forgets the choice;
+           ?phone=next is ?phone=new with the client page's next look, a preview), or
          - the switch phone_ui_v1 named this person or client the last time it was read (400 keeps that answer here).
        Decided once, here, for as long as this page is open: the live switch, a choice made in another tab, or a store that
        lost its key count from the next opening, so nothing changes under a person's hands. Only the width of the window
@@ -13,7 +14,7 @@
        has it asks for that file now and runs it at the end of the head (030), still before the first paint. The page
        waits for it there, white: after 4 s it is read again without it (LATE) and the old page opens, until the next time. */
     (function () {
-        var de = document.documentElement, KEY = 'sv-phone-ui', SEEN = 'sv-phone-ui-seen', cur = false, mine = '';
+        var de = document.documentElement, KEY = 'sv-phone-ui', NEXT = 'sv-client-next', SEEN = 'sv-phone-ui-seen', cur = false, mine = '';
         var FILE = '%SV_PHONE_START%', head = true, asked = null, LATE = 'sv-phone-late', late = false;
         try { late = sessionStorage.getItem(LATE) === '1'; sessionStorage.removeItem(LATE); } catch (e) {}
         function keep(v) {
@@ -26,9 +27,11 @@
         try {
             var q = /[?&]phone=([^&]*)/.exec(location.search);
             if (q) {
-                keep(q[1] === 'new' || q[1] === 'old' ? q[1] : '');
+                keep(q[1] === 'new' || q[1] === 'next' ? 'new' : q[1] === 'old' ? 'old' : '');
+                // ?phone=next also asks for the client page's next look (470), a preview. Any other value puts it away.
+                try { if (q[1] === 'next') localStorage.setItem(NEXT, '1'); else localStorage.removeItem(NEXT); } catch (e) {}
                 // Gone back: where its screens stood goes too. Words not sent and changes not saved stay.
-                if (q[1] !== 'new') { ['svp_place', 'sv-phone-today-place', 'sv-phone-review-at'].forEach(function (k) { sessionStorage.removeItem(k); }); localStorage.removeItem('sv-phone-today'); }
+                if (q[1] !== 'new' && q[1] !== 'next') { ['svp_place', 'sv-phone-today-place', 'sv-phone-review-at'].forEach(function (k) { sessionStorage.removeItem(k); }); localStorage.removeItem('sv-phone-today'); }
                 var rest = location.search.replace(/([?&])phone=[^&]*(&|$)/, function (m, a, b) { return b ? a : ''; });
                 history.replaceState(history.state, '', location.pathname + rest + location.hash);
             }
@@ -40,6 +43,8 @@
         var yes = !late && allowed && (function () {
             try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
         })(), knew = yes;      // stays true when its first file does not come and this opening is the old page after all
+        // The class only counts beside sv-phone-new (028i), and only on a client's link.
+        try { if (who && localStorage.getItem(NEXT) === '1') de.classList.add('sv-client-next'); } catch (e) {}
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
            choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
            live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */

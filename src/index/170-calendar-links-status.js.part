@@ -3695,7 +3695,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         _calCrqMoved(post.id, 'caption', { status: now.status, caption: fresh.caption, caption_status: now.caption_status, ...words });
         delete edits.caption;
         if (back) throw new Error('Your team changed this post a moment ago. Please look at it again.');
-        Object.assign(calState.posts.find(p => p.id === post.id) || post, words, { caption: fresh.caption });
+        const shown = calState.posts.find(p => p.id === post.id) || post;
+        unread.forEach(k => { shown[k] = fresh[k]; });
+        shown.caption = fresh.caption;
         throw new Error('Your team changed this caption a moment ago. Please read it again, then approve it.');
     }
     // The fresh read can take longer than the next keystroke. Take only
