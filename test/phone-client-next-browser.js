@@ -1643,6 +1643,29 @@ async function suggestoffline(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(suggestoffline);
+// A suggestion the server turns down is not said to go by itself: it says so, and one tap sends it again.
+async function suggestrefused(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('A reel about our winter menu');
+  t.state.writeRefuse = 1;
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+  const mine = t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'winter menu' });
+  const words = (await mine.innerText()).replace(/\s+/g, ' '), said = await toasts(t);
+  ok(/Not sent$/i.test(words) && !/by itself/.test(said), `its row says it was not sent, and nothing says it goes by itself (${words} | ${said})`);
+  await mine.tap(); await sleep(1400);
+  const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(/was not sent/i.test(inside) && !/by itself/.test(inside), `the post says the same (${inside})`);
+  const before = t.state.upserts.length;
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=again]').tap(); await sleep(3500);
+  const after = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(t.state.upserts.length > before && /Your team has it/.test(after), `"Send it again" sends it (${after})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestrefused);
 
 
 // end of area 4.
