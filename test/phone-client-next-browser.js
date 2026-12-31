@@ -919,6 +919,30 @@ async function pageafterchange(browser, origin) {
 }
 MORE.push(pageafterchange);
 
+// Both of the team's moves come between two reads (a locked phone): the video waits again, with a newer time (B).
+async function lockedphone(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  const at = new Date(Date.now() + 1000).toISOString();
+  Object.assign(row(t, 'rs1'), { video_status_at: at, updated_at: at });
+  await readAgain(t.page, 'client'); await sleep(2000);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `a new turn of the team's, minutes after watching: watched again (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  await t.ctx.close();
+
+  // Taken back where they could see it go, and returned: the same.
+  const u = await client(browser, origin);
+  await watch(u, 'rs1');
+  Object.assign(row(u, 'rs1'), { video_status: 'In Progress', status: 'In Progress', updated_at: new Date().toISOString() });
+  await readAgain(u.page, 'client'); await sleep(2000);
+  Object.assign(row(u, 'rs1'), { video_status: 'Client Approval', status: 'Client Approval', updated_at: new Date().toISOString() });
+  await readAgain(u.page, 'client'); await sleep(2500);
+  await press(u, '[data-r=yes]'); await sleep(2000);
+  ok(row(u, 'rs1').video_status === 'Client Approval', `taken back and sent again under the same link: watched again (${signs(u, 'rs1')} | ${(await seen(u)).say})`);
+  await u.ctx.close();
+}
+MORE.push(lockedphone);
+
 // Today's page is left as it was: a folder that is not Drive's gets no new "opens in a new tab" (D).
 async function todayfolder(browser, origin) {
   const t = await client(browser, origin, cards => { cards[0].thumbnail_url = 'https://www.dropbox.com/sh/fixturefolder/abc'; }, '');
@@ -928,6 +952,25 @@ async function todayfolder(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(todayfolder);
+
+// Their own Approve and Undo move the video's time too: that is not a new turn, one press approves again.
+async function undoagain(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]');
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(1500);
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap();
+  await sleep(3000);
+  const at = new Date().toISOString();           // the server's copy of the work item onto the card, with its own stamp
+  Object.assign(row(t, 'rs1'), { video_status: 'Client Approval', graphic_status: 'Client Approval', status: 'Client Approval', client_video_approved_at: '', client_graphic_approved_at: '', video_status_at: at, updated_at: at });
+  await readAgain(t.page, 'client'); await sleep(2000);
+  if ((await seen(t)).id !== 'rs1') await opened(t, 'rs1');
+  const before = signs(t, 'rs1');
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved', 5000);
+  ok(/^Client Approval/.test(before) && row(t, 'rs1').video_status === 'Approved', `after their own Undo, one press approves again (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  await t.ctx.close();
+}
+MORE.push(undoagain);
 
 // end of area 1.
 
