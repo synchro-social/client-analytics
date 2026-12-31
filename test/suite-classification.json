@@ -4130,6 +4130,14 @@
       "ci": "representative"
     },
     {
+      "file": "credentials-page-look-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks the look of the Client Credentials page on a computer and its main button in dark theme.",
+      "reproduce": "node test/credentials-page-look-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "templates-asks-for-itself-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
