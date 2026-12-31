@@ -1287,6 +1287,51 @@ async function clearname(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(clearname);
+const inSheet = async t => (await flat(t, sheetGone));
+const newTurn = (t, ...parts) => Object.assign(row(t, 'rs1'), Object.fromEntries(parts.map(k => [k + '_status_at', new Date().toISOString()])), { updated_at: new Date().toISOString() });
+const unsigned = 'Client Approval/Client Approval/Client Approval';
+// Their Undo, then the server's copy of the work item onto the card, with its own time (this practice server does not copy it).
+const undoAll = async t => {
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(3000);
+  const at = new Date().toISOString();
+  Object.assign(row(t, 'rs1'), { status: 'Client Approval', updated_at: at }, Object.fromEntries(['video', 'graphic', 'caption'].flatMap(k => [[k + '_status', 'Client Approval'], [k + '_status_at', at], ['client_' + k + '_approved_at', '']])));
+  await readAgain(t.page, 'client'); await sleep(2500);
+};
+
+// A question stands over the post and the team sends a new cut under the same link: nothing is approved unplayed.
+async function stalecut(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.evaluate(() => history.back()); await sleep(1100);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  ok(/You wrote a change/.test(await inSheet(t)), 'the question is up');
+  newTurn(t, 'video'); await readAgain(t.page, 'client'); await sleep(1200);
+  await t.page.locator(sheetGone + ' .svp-main2').tap(); await sleep(2500);
+  ok(signs(t, 'rs1') === unsigned, `the new cut is not approved (${signs(t, 'rs1')})`);
+  const m = await seen(t);
+  ok(/The video was just changed\. Look at it again\./.test(m.say), `and they are asked to look again (${m.say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+
+  // The same under "You wrote a new caption": nothing approved, and their words stay.
+  const u = await client(browser, origin);
+  await watch(u, 'rs1');
+  await u.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  await u.page.locator('.svp-write textarea').fill('My own words.');
+  await u.page.evaluate(() => history.back()); await sleep(1100);
+  await press(u, '[data-r=yes]'); await sleep(900);
+  ok(/You wrote a new caption/.test(await inSheet(u)), 'the caption question is up');
+  newTurn(u, 'video'); await readAgain(u.page, 'client'); await sleep(1200);
+  await u.page.locator(sheetGone + ' .svp-main2').tap(); await sleep(2500);
+  const kept = await u.page.evaluate(() => localStorage.getItem('sv-phone-client-words-v1') || '');
+  ok(signs(u, 'rs1') === unsigned && /My own words\./.test(kept), `not approved, and the words are still there (${signs(u, 'rs1')} ${/My own words/.test(kept)})`);
+  ok(!u.errors.length, `no page errors (${u.errors})`);
+  await u.ctx.close();
+}
+MORE.push(stalecut);
+
 // end of area 2.
 
 

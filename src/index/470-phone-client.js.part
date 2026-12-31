@@ -357,7 +357,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             return true;
         }
         if (part !== 'caption' || !p || !svpCOwn(p) || !svpCMayWrite(p)) return false;
-        svpAsk({ title: 'You wrote a new caption', text: 'It was not sent yet. Which one do you want?', yes: 'Look at mine', no: 'Approve the one shown', act: () => svpCWrite(pid), or() { svpCDone(pid); run(); } });
+        svpAsk({ title: 'You wrote a new caption', text: 'It was not sent yet. Which one do you want?', yes: 'Look at mine', no: 'Approve the one shown', act: () => svpCWrite(pid), or() { if (run() !== false) svpCDone(pid); } });      // nothing approved: their words stay
         return true;
     }
     const svpCDone = pid => svpCWords(pid + '|caption-words', '');
