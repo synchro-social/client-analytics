@@ -717,6 +717,20 @@ async function versionwords(browser, origin) {
 }
 MORE.push(versionwords);
 
+// A phone keyboard leaves a space after the last word: sent words are still not left in the box for next time.
+async function sentwords(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await asking(t).fill('Make the start shorter \n'); await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed'); await sleep(1500);
+  const left = await t.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).filter(k => /\|rs1\|video$/.test(k)));
+  ok(row(t, 'rs1').video_status === 'Tweaks Needed' && !left.length, `sent, the words are not kept for the box (${signs(t, 'rs1')} ${left})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(sentwords);
+
 
 // end of area 3.
 

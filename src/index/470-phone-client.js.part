@@ -278,7 +278,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             return '';
         }, text);
         if (why && !svpPost(pid)) { svpCWords(key, text); return 'Your team took this post off your calendar, so this was not sent.'; }
-        if (!why) { if (svpCWords(key) === text) svpCWords(key, ''); }
+        // The box is kept letter by letter and the words are sent trimmed: a space the keyboard left behind is the same words.
+        if (!why) { const left = svpCWords(key); if ((svpCNext() ? left.trim() : left) === text) svpCWords(key, ''); }
         else if (!svpCWords(key)) svpCWords(key, text);
         return why && /was not saved\. Please try again\.$/.test(why) ? 'Your request was not sent. Your words are kept, please send it again.' : why;
     }
