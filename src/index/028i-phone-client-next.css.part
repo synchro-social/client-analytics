@@ -129,6 +129,13 @@
         #svp .svp-c-card em.is-bad { color: var(--svp-bad); }
         #svp .svp-c-card em.is-mine, html.sv-phone-new.sv-client-next #svp .svp-c-row em.is-mine { color: var(--svp-soft); font-weight: 500; }
         #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
+        /* Large letters: the date goes under the name, so the name has the whole width and is not cut to a few letters. */
+        html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh { grid-template-columns: minmax(0, 1fr) auto; }
+        html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc h2 { grid-column: 1; grid-row: 1; }
+        html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh p { grid-column: 1; grid-row: 2; }
+        html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvi { grid-column: 2; grid-row: 1 / span 2; }
+        html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta { flex-wrap: wrap; row-gap: 0; }
+        html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
         #svp .svp-c-over { flex: 1; }
         #svp .svp-c-over[hidden] { display: none; }
         @media (max-width: 359px) { #svp .svp-c-strip { padding-inline: 7%; } #svp .svp-c-lead h1 { font-size: var(--svp-t2); } }
