@@ -105,6 +105,14 @@ async function send(t) {
     expect(!t.errors.length, 'no page errors ' + t.errors.join(' | '));
     await t.context.close();
 
+    // Notes come back exactly as typed after a refresh: a link's &section= is not turned into a sign, and nothing in them is read as page code.
+    t = await start(browser, origin); page = t.page;
+    const note = 'Use https://drive.invalid/f?a=1&copy=2&section=3 </textarea><img src=x onerror="window.__x=1">';
+    await page.fill('#linearNotes', note);
+    await page.reload(); await page.waitForSelector('#linearNotes'); await sleep(600);
+    expect(await page.inputValue('#linearNotes') === note && !await page.evaluate(() => window.__x), 'notes come back exactly as typed after a refresh');
+    await t.context.close();
+
     // Typed in full, never picked; the answer comes late, and Create is pressed before it is there.
     t = await start(browser, origin); page = t.page; t.net.delay = 700;
     await page.type(BOX, 'dr. paper lantern');

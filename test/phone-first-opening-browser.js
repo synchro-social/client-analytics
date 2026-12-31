@@ -31,6 +31,9 @@ const places = async ctx => ctx.route(u => /^\/(calendar|today|kasper|messages)(
 const is = page => page.evaluate(() => document.documentElement.classList.contains('sv-phone-new') && !!document.querySelector('#svp .svp-v')).catch(() => false);
 async function until(read, wanted = Boolean, ms = 9000) { for (const end = Date.now() + ms; ;) { const v = await read(); if (wanted(v) || Date.now() > end) return v; await sleep(80); } }
 
+// Every opening asks for the page once. Not 'domcontentloaded': the page can open again before the first one got that far.
+const counts = (page, add) => page.on('request', r => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) add(); });
+
 /* A browser that has never been here, with the switch as it is. held: the answer who is signed in waits for go(). */
 async function first(value, { wide = 390, high = 844, query = '', held = false, before } = {}) {
   const S = await createEnv(ENGINE), t = { S, loads: 0, go: null, seen: 0 };
@@ -45,7 +48,7 @@ async function first(value, { wide = 390, high = 844, query = '', held = false, 
   const page = t.page = await S.newPage();
   await page.addInitScript(id => { try { const k = 'syncview_staff_identity_v1', v = JSON.parse(localStorage.getItem(k) || 'null'); if (v?.member) { v.member.id = id; localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {} }, ME);
   await page.setViewportSize({ width: wide, height: high });
-  page.on('domcontentloaded', () => { t.loads++; });
+  counts(page, () => { t.loads++; });
   await page.goto(S.origin + '/calendar' + query, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof navTo === 'function' && typeof svWouldLoseWork === 'function', null, { timeout: 30000 });
   t.close = async () => { ok(!page.errors.length, `no page errors (${page.errors})`); await S.close(); };
@@ -98,7 +101,7 @@ async function lost(browser, origin) {
   await t.close();
   const c = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 844, context: { isMobile: true, hasTouch: true } }); let loads = 0;
   await missing(c.page); await c.page.route('**/rest/v1/syncview_runtime_flags**', flag({ all: true }));
-  c.page.on('domcontentloaded', () => { loads++; });
+  counts(c.page, () => { loads++; });
   await c.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' }); await sleep(9000);
   ok(loads === 2 && !await is(c.page), `the same on a client's link (${loads})`);
   await c.ctx.close();
@@ -108,7 +111,7 @@ async function clients(browser, origin) {
   for (const [name, value, wanted] of [['a client who came after the switch was written', { all: true, clients: ['another-client'] }, true], ['a client it does not name', { clients: ['another-client'] }, false]]) {
     const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 844, context: { isMobile: true, hasTouch: true } }); let loads = 0;
     await t.page.route('**/rest/v1/syncview_runtime_flags**', flag(value));
-    t.page.on('domcontentloaded', () => { loads++; });
+    counts(t.page, () => { loads++; });
     await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
     if (wanted) await until(async () => loads > 1 && await is(t.page), Boolean, 15000); else await sleep(6000);
     ok(await is(t.page) === wanted && loads === (wanted ? 2 : 1), `${name}: ${wanted ? 'the new interface, by itself' : 'the page as it was'} (${loads})`);
