@@ -1374,6 +1374,30 @@ async function undone(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(undone);
+// Done what the line under the post asked for: the line goes. And a second tap right after Approve started the video does not approve it.
+async function asked(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  if (await t.page.locator(CARD + '.svp-rvmore').isVisible()) { await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(400); }
+  await press(t, '[data-r=yes]'); await sleep(1300);
+  ok(/Before you approve, watch the video/.test((await seen(t)).say), 'Approve says to watch, and starts it');
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  ok(signs(t, 'rs1') === unsigned, `a second tap a moment later approves nothing (${signs(t, 'rs1')})`);
+  await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+  ok(!/Before you approve/.test((await seen(t)).say), `watched, the line stops asking (${(await seen(t)).say})`);
+  await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and one tap approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+  const c = await carousel(browser, origin);
+  await press(c, '[data-r=yes]'); await sleep(1500);
+  ok(/swipe through all/.test((await seen(c)).say), 'pictures: Approve says to swipe');
+  await c.got.swipe(); await sleep(1200);
+  ok(!/swipe through all/.test((await seen(c)).say), `swiped, the line stops asking (${(await seen(c)).say})`);
+  ok(!c.errors.length, `no page errors (${c.errors})`);
+  await c.ctx.close();
+}
+MORE.push(asked);
 // end of area 2.
 
 
