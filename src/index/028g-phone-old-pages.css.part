@@ -1420,6 +1420,8 @@
         html.sv-phone-new body #content #tkOptsLabel { font-size: var(--svp-t5); }
         html.sv-phone-new body #content .tk-q-tabs .tk-q-tab { font-size: var(--svp-t5); }
         html.sv-phone-new body #content .tk-q-tabs .tk-q-tab b { font-size: var(--svp-t6); font-weight: 700; }
+        /* The narrowest phones: each list takes the room its words need, or "Upcoming" ran out of its own tab. */
+        @media (max-width: 359px) { html.sv-phone-new body #content .tk-q-tabs:not(.tk-platform-switch) .tk-q-tab { flex: 1 1 auto; gap: 4px; padding: 0 2px; } }
         html.sv-phone-new body #crmPage .crm-home-tile .crm-tile-fact b { font-weight: 700; }
         html.sv-phone-new body #content .obv-wrap .obv-empty { font-size: var(--svp-t4); }
         html.sv-phone-new body #content .cc-actions .cc-btn { font-weight: 700; }

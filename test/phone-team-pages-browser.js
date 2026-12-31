@@ -93,10 +93,24 @@ async function submitHalfName(browser, origin) {
   await t.ctx.close();
 }
 
+// Publish a post, narrow phone: "Upcoming 0" ran out of its own tab, past the mark that shows which list is open.
+async function postTabs(browser, origin) {
+  const t = await open(browser, origin, '/post', { width: 320 });
+  const tabs = t.page.locator('#content .tk-q-tabs:not(.tk-platform-switch) .tk-q-tab:visible'); await tabs.first().waitFor(); await sleep(800);
+  const look = () => tabs.evaluateAll(all => all.map(e => ({ words: e.textContent.trim().replace(/\s+/g, ' '), room: e.clientWidth, needs: e.scrollWidth })));
+  let m = await look();
+  ok(m.length === 3 && m.every(x => x.needs <= x.room), `Publish a post, 320 wide: each list's name and number fit its tab (${JSON.stringify(m)})`);
+  await tabs.locator('b').evaluateAll(all => all.forEach(b => { b.textContent = '24'; }));
+  m = await look();
+  ok(m.every(x => x.needs <= x.room), `Publish a post, 320 wide: also with two figures (${JSON.stringify(m)})`);
+  ok(!t.errors.length, `Publish a post: no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName }[process.env.ONLY]] : [leadBoxes, submitHalfName])) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
