@@ -62,6 +62,7 @@ import { svpName } from './415-phone-edit.js';
     const SVP_RV_LOOK = 1000;   // ms a part or post is on screen before its buttons answer, when it came under the finger by itself
     const svpPartWord = p => p.label || COMP_LABELS[p.key];
     const svpChanged = (word, k) => `The ${word.toLowerCase()} was just changed. ${k === 'caption' || k === 'title' ? 'Read' : 'Look at'} it again.`;
+    const _svpPlayed = new Set();                             // videos whose picture has moved in this visit (id|link)
     function svpReview(o) {
         const post = o.look === 'post', full = !post && o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
         const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, side: [], span: 0, part: '', done: '', back: null, had: {}, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0, pre: o.pre };
@@ -124,7 +125,7 @@ import { svpName } from './415-phone-edit.js';
             for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card && svpOne('.svp-pic .svp-none', card.el)) draw(); });      // its shape is often known after the picture itself
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
                 face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
-                on: () => { card.played = true; stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
+                on: () => { sawFilm(card.id); stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
             return card;
         }
         // The post leaves the screen: its video stops, and what was on show stays on it, as a picture, until it is gone.
@@ -191,7 +192,7 @@ import { svpName } from './415-phone-edit.js';
             const now = looks(item(card.id), k), was = card.saw[k];
             if (was === now || (was !== undefined && st(card.id, partOf(card.id, k)) !== 'wait')) return false;
             card.saw[k] = now;
-            if (was !== undefined) { card.told = false; card.hint = ''; if (k === 'video') card.played = false; if (k === 'caption' || k === 'title') card.capRead = false; if (k === 'graphic') card.pics = undefined; }
+            if (was !== undefined) { card.tried = false; card.hint = ''; if (k === 'caption' || k === 'title') card.capRead = false; if (k === 'graphic') card.pics = undefined; }
             if (was !== undefined) { if (!/^<p class="is-none"/.test(was)) card.news.add(k); if (k === 'graphic') card.seen = false; S.calm = Math.max(S.calm, performance.now() + 900); faint(); }
             return was !== undefined;
         }
@@ -374,20 +375,21 @@ import { svpName } from './415-phone-edit.js';
             if (folder) return card.pics === 0;
             return !svpPicUrl(pic) && !_calDeriveThumbInfo(pic).frame || card.part === 'graphic' && !!svpOne('.svp-pic .svp-none', card.el);
         }
-        /* The first Approve on a post shows what is still unseen: the video never played, pictures not swiped to, a caption cut
-           short. Once: they are told, shown, and the next press approves. */
-        function unseen(card, parts, cov) {                  // cov: the cover is about to be put on show, so nothing is started under it
-            const c = card.el, what = [], text = svpOne('.svp-rvct', c), box = c.classList.contains('is-pics') && svpOne('.svp-slides', c);
-            const video = parts.includes('video') && !card.played && svpHasVideo(film(card.id));
+        // A video counts as seen once its picture has moved, or its own page was opened. Remembered while the page is open.
+        const filmKey = id => id + '|' + String(film(id).asset_url || ''), sawFilm = id => _svpPlayed.add(filmKey(id));
+        /* What an Approve would answer that they have not seen: a video never played, pictures not swiped to or not there
+           yet, a caption cut short. Approve shows it instead, until it has been seen. (A cut caption is opened once.) */
+        function unseen(card, parts) {
+            const c = card.el, it = item(card.id), pic = it.pic || it.post, folder = svCarouselFolderOf(pic), text = svpOne('.svp-rvct', c), what = [];
+            const video = parts.includes('video') && !_svpPlayed.has(filmKey(card.id)) ? svpHasVideo(film(card.id)) : '';
             if (video) what.push(video === 'here' ? 'watch the video' : 'open the video and watch it');
-            const more = box && parts.some(k => k === 'graphic' || k === 'video') && card.slid?.size < card.pics;
-            if (more) what.push(`swipe through all ${card.pics} pictures`);
+            const pics = parts.includes('graphic') || parts.includes('video') && !svpHasVideo(film(card.id)), box = pics && c.classList.contains('is-pics') && svpOne('.svp-slides', c);
+            const next = box ? [...box.children].findIndex((m, i) => !card.slid.has(i) || !m.naturalWidth) : -1;
+            if (next >= 0) what.push(`swipe through all ${card.pics} pictures`);
+            else if (!box && pics && (folder ? card.pics === undefined : parts.includes('graphic') && svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
             const cut = (parts.includes('caption') || parts.includes('title')) && !card.capRead && !c.classList.contains('is-cap') && text.scrollHeight > text.clientHeight + 2;
             if (cut) what.push('read the whole caption');
-            if (cut) c.classList.add('is-cap');
-            if (more) box.scrollTo({ left: [...Array(card.pics).keys()].find(i => !card.slid.has(i)) * box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
-            if (video === 'here' && !cov && !card.player.playing) card.player.toggle(film(card.id));
-            return what;
+            return { what, video, box, next, cut };
         }
         function yesAll(only) {                              // only: one part by itself, chosen under More
             const id = S.cur?.id, card = S.cur;
@@ -398,12 +400,19 @@ import { svpName } from './415-phone-edit.js';
             // Nothing is approved unseen: a cover the video stage cannot show is shown first.
             // (A carousel sent as the "video" is on screen as its pictures already.)
             const cov = S.part === 'video' && parts.includes('graphic') && !card.seen && !covered(card) && !card.el.classList.contains('is-pics');
-            const rest = parts.length && !card.told ? unseen(card, parts, cov) : [];
-            if (cov || rest.length) {
-                const todo = rest.join(' and ');
-                card.hint = !todo ? '' : cov ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.`;
-                card.told = true; S.done = '';
-                if (cov) cover(true, true); else draw();
+            const rest = unseen(card, parts);
+            if (cov || rest.what.length) {
+                const todo = rest.what.join(' and ');
+                card.hint = !todo ? '' : cov ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
+                S.done = '';
+                if (rest.cut) card.el.classList.add('is-cap');
+                if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+                if (cov) cover(true, true);
+                else {
+                    if (rest.video && card.cover) cover(false);
+                    if (rest.video === 'here') { card.tried = true; if (!card.player.playing) card.player.toggle(film(id)); }
+                    draw();
+                }
                 return still(900);
             }
             card.hint = '';
@@ -598,7 +607,7 @@ import { svpName } from './415-phone-edit.js';
         // Only an answer has to wait until the post was seen (calm). Asking for a change opens a box that sends nothing, so it is ready before that.
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
-            if (post && c && S.part === 'video' && e.target.closest('.svp-rvn a, .svp-rvn button')) c.played = true;
+            if (post && c && S.part === 'video' && e.target.closest('.svp-rvn a, .svp-rvn button')) sawFilm(c.id);
             if (!c || S.drag || svpReal(e) && performance.now() < (r !== 'no' && e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
             if (tab) return show(tab.dataset.p);
             // The caption opens in full and closes again: on the words, on "more", or on the handle of the sheet.
@@ -676,7 +685,7 @@ import { svpName } from './415-phone-edit.js';
                 S.turned = ''; card.saw = {}; card.news.clear();
                 // Another version: its own video, and nothing seen of the last one counts for it.
                 // Said under the post, so nobody thinks their answer was not taken when the same post is still there.
-                if (post) { card.played = card.told = card.capRead = false; card.hint = ''; card.pics = undefined; card.player.stop(); card.cover = card.asked = card.seen = false; card.had = null; card.came.clear(); card.waited.clear(); card.took.clear(); card.el.classList.remove('is-cap'); card.after = S.after?.id === card.id ? S.after.say : ''; }
+                if (post) { card.tried = card.capRead = false; card.hint = ''; card.pics = undefined; card.player.stop(); card.cover = card.asked = card.seen = false; card.had = null; card.came.clear(); card.waited.clear(); card.took.clear(); card.el.classList.remove('is-cap'); card.after = S.after?.id === card.id ? S.after.say : ''; }
                 if (waits(card.id)) { S.done = ''; show(opens(card.id)); return hush(); }
             }
             const to = !full && !post && S.cur && taken(S.cur.id, S.part) && nextPart(S.cur.id, S.part);

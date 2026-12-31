@@ -215,9 +215,14 @@ async function unshown(browser, origin) {
   await press(t, '[data-r=yes]'); await sleep(1500);
   let m = await seen(t);
   ok(row(t, 'rs1').graphic_status !== 'Approved' && m.part === 'graphic' && /Look at it, then/.test(m.say), `Approve shows the cover first (${signs(t, 'rs1')} | ${m.say})`);
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  m = await seen(t);
+  ok(row(t, 'rs1').video_status !== 'Approved' && m.part === 'video' && /open the video and watch it/.test(m.say), `nor before the video was opened (${signs(t, 'rs1')} | ${m.say})`);
+  const [tab] = await Promise.all([t.ctx.waitForEvent('page').catch(() => null), press(t, '.svp-rvn button')]);
+  await tab?.close(); await sleep(600);
   await press(t, '[data-r=yes]');
   await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
-  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and the next press approves (${signs(t, 'rs1')})`);
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `opened, it is approved (${signs(t, 'rs1')})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 
@@ -348,6 +353,14 @@ async function rewrite(browser, origin) {
   ok(!await pen.count(), 'approved, it cannot be rewritten from the review screen');
   ok(/caption is approved/i.test(m.say) && /Undo/.test(m.say), `and the approval can be undone while the rest still waits (${m.say})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
+// A post that already went out keeps its caption, also for a client who may write captions.
+async function went(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted' }));
+  const may = await t.page.evaluate(() => { _calIsCollabOn = () => true; const was = calState.view; calState.view = 'month'; const yes = svpCMayWrite(svpPost('rs1')); calState.view = was; return yes; });      // as from the calendar
+  ok(may === false, `a posted post's caption is not offered for rewriting (${may})`);
   await t.ctx.close();
 }
 
@@ -508,6 +521,8 @@ async function pictures(browser, origin) {
       ok(row(t, 'rs1').video_status === 'Client Approval' && row(t, 'rs1').graphic_status === 'Client Approval' && await at() === 1, `the first press does not approve: it shows the second picture (${signs(t, 'rs1')}, at ${await at()})`);
       const say = (await seen(t)).say;
       ok(/swipe through all 3 pictures/.test(say), `and says why (${say})`);
+      await press(t, '[data-r=yes]'); await sleep(1600);
+      ok(row(t, 'rs1').graphic_status !== 'Approved' && row(t, 'rs1').video_status !== 'Approved', `a second press does not sign the third picture unseen (${signs(t, 'rs1')})`);
       await press(t, '[data-r=yes]');
     }
     await settles(() => row(t, 'rs1').video_status === 'Approved');
@@ -535,6 +550,18 @@ async function first(browser, origin) {
   await t.ctx.close();
 }
 
+// A video that will not play: however often Approve is pressed, it is not approved.
+async function deadvideo(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.route(/media\.fixture\.test\/clip/, r => r.abort());
+  await opened(t, 'rs1');
+  for (let i = 0; i < 3; i++) { await t.page.locator(CARD + '[data-r=yes]').tap({ timeout: 5000 }).catch(() => {}); await sleep(1700); }
+  const m = await seen(t);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `three presses approve nothing (${signs(t, 'rs1')})`);
+  ok(/watch the video\. If it will not play, tell your team/.test(m.say), `and it says what to do (${m.say})`);
+  await t.ctx.close();
+}
+
 // No video at all: it cannot be approved, the rest can.
 async function novideo(browser, origin) {
   const t = await client(browser, origin, cards => { cards[0].asset_url = ''; });
@@ -554,7 +581,7 @@ async function novideo(browser, origin) {
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told, pictures, first, novideo, deadvideo, went].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
