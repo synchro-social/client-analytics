@@ -718,6 +718,25 @@ async function labels(browser, origin) {
 }
 MORE.push(labels);
 
+async function bigbox(browser, origin) {
+  const t = await small(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  const spill = await t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-askc .svp-about button')].filter(b => {
+    const word = document.createRange(); word.selectNodeContents(b);
+    const w = word.getBoundingClientRect(), x = b.getBoundingClientRect();
+    return w.left < x.left + 6 || w.right > x.right - 6;
+  }).map(b => b.textContent));
+  ok(!spill.length, `with large letters on a small phone every choice holds its own word (${spill.join(', ')})`);
+  const room = await t.page.evaluate(() => {
+    const sh = document.querySelector('#svp .svp-askc'), word = document.createRange(); word.selectNodeContents(sh.querySelector('.svp-cancel'));
+    return Math.round(sh.getBoundingClientRect().right - word.getBoundingClientRect().right);
+  });
+  ok(room >= 16, `and the word Cancel keeps clear of the edge of the box (${room}px)`);
+  await t.ctx.close();
+}
+MORE.push(bigbox);
+
 
 // end of area 5.
 

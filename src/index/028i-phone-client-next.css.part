@@ -88,7 +88,12 @@
         html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-fog::before { display: none; }
         html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-fog::after { background: var(--svp-lift); }
         #svp .svp-about [aria-pressed=true] { background: none; box-shadow: inset 0 0 0 2px var(--svp-ink); font-weight: 700; }
-        #svp .svp-sh .svp-cancel { margin: -10px 0 -10px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
+        /* Large letters or a small phone: a choice that does not fit goes to a second line, never past its own edge. */
+        html.sv-phone-new.sv-client-next #svp .svp-about { flex-wrap: wrap; }
+        html.sv-phone-new.sv-client-next #svp .svp-about button { min-width: min-content; padding: 0 10px; }
+        html.sv-phone-new.sv-client-next.svp-big #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); }
+        @media (max-width: 359px) { html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); } }
+        #svp .svp-sh .svp-cancel { flex: none; margin: -10px 0 -10px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
 
         /* Writing the caption themselves: a plain page and a field, as the box for a change is. */
         html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::before { display: none; }
