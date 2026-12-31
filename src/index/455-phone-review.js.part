@@ -388,9 +388,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const say = going ? going : why ? (it.parts.length > 1 ? word(id, bad) + ': ' : '') + why : !here ? o.gone || 'This post is not waiting for you any more' : news ? card.came.has(news.key) ? `The ${word(id, news).toLowerCase()} has just arrived. Look at it.` : svpChanged(word(id, news), news.key) : card.cover && card.asked ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then approve.` : card.hint ? card.hint : card.took.size ? `The ${[...card.took.values()].join(' and ')} went back to your team.` : said(id) || card.after || '';
             const waiting = here ? toSign(id) : [], cant = on ? waiting.filter(p => blind(card, p.key)) : [], signs = waiting.filter(p => !cant.includes(p)), asks = here ? toAsk(id) : [], done = !waiting.length && it.parts.every(p => st(id, p) === 'ok'), back = it.parts.some(p => p.act);
             // Their own words on a part that is with the team, where the picture does not already quote them.
-            const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<q>${svpEsc(word(id, p))}: ${svpEsc(p.said)}</q>`).join('');
+            const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<span class="svp-rvsaid">${svpEsc(word(id, p))}: <q>${svpEsc(p.said)}</q></span>`).join('');
             // What the team wrote and they have not read, on the post itself; a tap opens the conversation.
-            const news_ = it.news && !why ? `<button type="button" class="svp-rvnew" data-r="notes"><b>New message from your team</b><span>${svpEsc(svpShort(it.news, 120))}</span></button>` : '';
+            const banner = (head, text) => `<button type="button" class="svp-rvnew" data-r="notes"><b>${head}</b><span>${svpEsc(svpShort(text, 120))}</span></button>`;
+            // And what they typed to the team and did not send: a tap opens the box with it.
+            const news_ = why ? '' : it.news ? banner(it.unsent ? 'New message. Yours is not sent yet' : 'New message from your team', it.news) : it.unsent ? banner('Finish your message', it.unsent) : '';
             const dead = c.classList.contains('is-pics') ? svpAll('.svp-slides img', c).findIndex(m => m.hasAttribute('data-bad')) : -1;      // which one, when they are several
             const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') && !c.classList.contains('is-pics') ? 'There is no video here yet, so it cannot be approved. ' : dead >= 0 ? `Picture ${dead + 1} did not open, so the pictures cannot be approved yet. ` : 'The picture did not open, so it cannot be approved yet. ';
             w.hidden = !news_ && !none_ && (!say || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
@@ -497,14 +499,14 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         // Something they open just after answering (the box, the menu) holds the post there: it does not move on under it.
         const stay = () => { clearTimeout(S.timer); if (S.done) { S.done = ''; draw(); } };
         // One box for the whole post, with a choice of what the words are about.
-        function noPost() {
+        function noPost(want) {
             const id = S.cur.id, card = S.cur, parts = toAsk(id);
             if (!parts.length) return;
             stay();
             if (card.player.playing) card.player.toggle(film(id));
             const how = k => Object.assign({}, o.ask?.(id, k), k === 'graphic' && { hint: 'For example: use a brighter picture' });
             // It opens on the part whose words did not go, or were left in the box; else on what is on show.
-            const first = (parts.find(p => S.why.has(key(id, p.key))) || parts.find(p => p.bad || how(p.key).words) || parts.find(p => p.key === S.part) || parts[0]).key;
+            const first = (parts.find(p => p.key === want) || parts.find(p => S.why.has(key(id, p.key))) || parts.find(p => p.bad || how(p.key).words) || parts.find(p => p.key === S.part) || parts[0]).key;
             svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {
                 about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.every(p => st(id, p) === 'ok') ? 'It stays approved, and goes out unless your team changes it.' : 'Your team sees this right away.',
                 again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film(id)); },
@@ -528,7 +530,12 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (o.stay || navigator.connection?.saveData) return;
             S.warm = setTimeout(() => {
                 const at = S.cur && S.open && !document.hidden && el.clientHeight ? S.cur.id : '';
-                if (at) [nextId(at), full && S.ids[S.ids.indexOf(at) - 1]].forEach(id => { if (id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here') svFrameWarm(film(id), true); });
+                if (!at) return;
+                const has = id => id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here';
+                const others = () => { if (S.open && S.cur?.id === at) [nextId(at), full && S.ids[S.ids.indexOf(at) - 1]].forEach(id => { if (has(id)) svFrameWarm(film(id), true); }); };
+                // A post on a screen of its own: its video first, so Play answers at once, and the others once it is all here.
+                if (o.look === 'post' && has(at) && svFrameWarm(film(at), true, others)) return;
+                others();
             }, 700);
         }
         function toast() {              // above the buttons, the line over them and the client's pen (470); measured inside the card, because it can still be sliding in
