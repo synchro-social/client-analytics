@@ -187,7 +187,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // cannot certify a component whose native write was refused.
         const comps = _crqComps(entry);
         // (The new client page: a caption has no work item, so it is never "saved already".)
-        const kinds = document.documentElement.classList.contains('sv-client-next') ? ['video', 'graphic'] : ['video', 'graphic', 'caption'];
+        const kinds = typeof document !== 'undefined' && document.documentElement.classList.contains('sv-client-next') ? ['video', 'graphic'] : ['video', 'graphic', 'caption'];
         if (!comps.length || !comps.every(c => kinds.includes(c)
             && entry.edits[c + '_status'] === 'Approved'
             && !!entry.edits['client_' + c + '_approved_at'])) return false;
@@ -197,7 +197,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             && pending[k] === entry.edits[k]);
     }
     function _crqTellSavedSyncing() {
-        if (document.documentElement.classList.contains('sv-client-next')) return;    // nothing for them to do, and it is retried
+        if (typeof document !== 'undefined' && document.documentElement.classList.contains('sv-client-next')) return;    // nothing for them to do, and it is retried
         _crqTell('Approval saved; card still syncing',
             'Your approval was saved. The card will retry syncing automatically. If the warning remains, tell your team.');
     }
