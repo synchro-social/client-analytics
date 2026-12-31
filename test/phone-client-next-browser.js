@@ -1085,6 +1085,35 @@ async function queuedsent(browser, origin) {
 }
 MORE.push(queuedsent);
 
+// A cover that did not arrive is asked for again by itself; one that never does has a Try again button.
+async function covertryagain(browser, origin) {
+  let n = 0;
+  const t = await client(browser, origin);
+  await t.page.route(/media\.fixture\.test\/flaky/, r => n++ < 1 ? r.abort() : r.fallback());
+  Object.assign(row(t, 'rs1'), { thumbnail_url: 'https://media.fixture.test/flaky-l.png', updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(1500);
+  await opened(t, 'rs1'); await sleep(5000);
+  const m = await seen(t);
+  ok(n >= 2 && !/did not open/.test(m.say) && !await t.page.locator(CARD + '.svp-pic .svp-none').count(), `it comes by itself on the second try (${n} asked | ${m.say})`);
+  await t.ctx.close();
+
+  let dead = true, m2;
+  const u = await client(browser, origin);
+  await u.page.route(/media\.fixture\.test\/flaky/, r => dead ? r.abort() : r.fallback());
+  Object.assign(row(u, 'rs1'), { thumbnail_url: 'https://media.fixture.test/flaky-l.png', updated_at: new Date().toISOString() });
+  await readAgain(u.page, 'client'); await sleep(1500);
+  await opened(u, 'rs1'); await sleep(9000);
+  m2 = await seen(u);
+  const again = u.page.locator(CARD + '.svp-rvw [data-r=retry]');
+  ok(/The cover picture did not open\./.test(m2.say) && await again.count() === 1, `said in one sentence, with a button (${m2.say})`);
+  dead = false; await again.tap(); await sleep(1500);
+  m2 = await seen(u);
+  ok(!/did not open/.test(m2.say) && /^Ask for a change\/Approve$/.test(m2.buttons), `Try again brings it, and Approve is whole again (${m2.say} | ${m2.buttons})`);
+  ok(!u.errors.length, `no page errors (${u.errors})`);
+  await u.ctx.close();
+}
+MORE.push(covertryagain);
+
 // end of area 1.
 
 
