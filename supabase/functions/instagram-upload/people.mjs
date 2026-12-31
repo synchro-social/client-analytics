@@ -12,12 +12,16 @@ export const COLLABS_MAX = 3;
 export const TAGS_MAX = 20;
 export const USERNAME_RE = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
 
+// Instagram's own page addresses, so nobody's username. A pasted post link ("instagram.com/reel/DAbc/") must never tag "@reel".
+export const NOT_A_PERSON = new Set(['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 'direct', 'accounts']);
+
 const nameOf = (v) => String(v == null ? '' : v).trim().replace(/^@/, '').toLowerCase();
 
 function readList(raw, what, max) {
   if (raw == null || raw === '') return { error: '', names: [] };
   if (!Array.isArray(raw)) return { error: what + ' must be a list of usernames', names: [] };
   const names = [...new Set(raw.map(nameOf).filter(Boolean))];
+  if (names.some((n) => NOT_A_PERSON.has(n))) return { error: 'That is a link to a post, not a person. Type the username instead.', names: [] };
   const bad = names.find((n) => !USERNAME_RE.test(n));
   if (bad) return { error: '"' + bad.slice(0, 60) + '" is not an Instagram username.', names: [] };
   if (names.length > max) return { error: 'Instagram takes at most ' + max + ' ' + what + ' on a post.', names: [] };
@@ -57,7 +61,7 @@ export function applyPeople({ row, postBody }, { collabs, tags }, firstIsImage) 
 
 /** ask(name) -> { status, body } from the profile look-up; may throw. Answers { name: 'ok' | 'missing' | 'private' | 'unknown' }. */
 export async function checkPeople(raw, ask) {
-  const names = [...new Set((Array.isArray(raw) ? raw : []).map(nameOf))].filter((n) => USERNAME_RE.test(n)).slice(0, COLLABS_MAX + TAGS_MAX);
+  const names = [...new Set((Array.isArray(raw) ? raw : []).map(nameOf))].filter((n) => USERNAME_RE.test(n) && !NOT_A_PERSON.has(n)).slice(0, COLLABS_MAX + TAGS_MAX);
   const said = { not_found: 'missing', private_profile: 'private' };
   const all = await Promise.all(names.map(async (n) => {
     try {

@@ -14,4 +14,7 @@
 - **Known and left:** nobody has made a real post with these yet, so the first one is watched. An account can also refuse tags or
   invites in its own settings, which no look-up can see: that post then shows as failed, with the reason. "Try again" on a failed post does not
   fill the two boxes in again; the queue shows the names. Tags on a carousel go on the first item only.
+- **31 Dec 2026, a pasted post link became a username** (found by a test before the team had it): `instagram.com/reel/...` turned into
+  "@reel", which could have tagged a stranger. Instagram's own page addresses (reel, reels, p, tv, stories, explore, share, direct,
+  accounts) are now refused on the page and in the function, and a link to another site is refused whole.
 - Guards: `test/instagram-people.js`, `test/instagram-people-browser.js`. Undo: set the switch to `{"staff": []}`, or revert the merge.

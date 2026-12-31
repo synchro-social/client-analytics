@@ -43,6 +43,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 
   // Refused, with words a person can use.
   eq(reel({ collabs: ['not a name'] }).error, '"not a name" is not an Instagram username.', 'a space');
+  for (const link of ['reel', '@reels', 'p', 'tv', 'Stories', 'explore', 'share']) eq([reel({ tags: [link] }).error, reel({ collabs: ['studio', link] }).error].every(e => /link to a post, not a person/.test(e)), true, 'a post link is nobody: ' + link);
   for (const bad of ['.dot', 'dot.', 'a..b', 'é', 'x'.repeat(31), 'a-b']) eq(/is not an Instagram username/.test(reel({ tags: [bad] }).error), true, bad);
   eq(reel({ collabs: ['a', 'b', 'c', 'd'] }).error, 'Instagram takes at most 3 collabs on a post.', 'four collabs');
   eq(reel({ collabs: ['a', 'b', 'c'] }).ok, true, 'three are fine');
