@@ -723,6 +723,26 @@ async function firstsight(browser, origin) {
   await k.ctx.close();
 }
 MORE.push(firstsight);
+// An answer the server did not take is said on the first screen too, also after the page is opened again, until it is sent.
+async function keptsaid(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  t.state.writeFail = 1e6;
+  await press(t, '[data-r=yes]'); await sleep(4000);
+  const lead = () => t.page.evaluate(() => document.querySelector('#svp .svp-c-lead p')?.textContent || '');
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card'); await sleep(5000);
+  if (await t.page.locator('#svp .svp-rv.is-post').count()) { await t.page.evaluate(() => history.back()); await sleep(1200); }
+  const said = await lead();
+  ok(/not with your team yet/.test(said) && row(t, 'rs1').video_status === 'Client Approval', `after opening the page again, the first screen says one answer is not with the team (${said})`);
+  t.state.writeFail = 0;
+  const sent = await settles(() => row(t, 'rs1').video_status === 'Approved', 40000);
+  await sleep(3000);
+  const then = await lead();
+  ok(sent && !/not with your team/.test(then), `and the words go once it is sent (${signs(t, 'rs1')}; ${then})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(keptsaid);
 
 
 // end of area 4.
