@@ -2487,6 +2487,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             _tkSavePending(prunedPending.filter(r => !knownIds.has(r.id)));
             tkState.queueFromCache = false;
             tkState.queueReadState = 'ready';
+            tkState.queueReadOnce = true;
             tkState.queueFailures = 0;
             // Count consecutive reads that changed nothing, so the poll can back off.
             const readSig = JSON.stringify(tkState.uploads);
@@ -2612,7 +2613,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         };
         const tabBtn = (key, label) => `<button type="button" class="tk-q-tab${tab === key ? ' on' : ''}${key === 'failed' && groups.failed.length ? ' alert' : ''}" role="tab" aria-selected="${tab === key}" onclick="_tkSetQueueTab('${key}')">${label}<b>${tkState.queueReadState === 'ready' ? groups[key].length : '—'}</b></button>`;
         const empty = { upcoming: 'Nothing scheduled yet.', failed: 'No failed uploads.', done: 'No posts yet.' }[tab];
-        const readNotice = tkState.queueReadState === 'loading'
+        // Coming back to the tab: the list this visit already read stays up, without grey lines, while it is read again.
+        const rechecking = tkState.queueReadState === 'loading' && tkState.queueReadOnce;
+        const readNotice = tkState.queueReadState === 'loading' && !rechecking
             ? '<div class="tk-queue-empty">' + _svWait('Loading uploads', ['72%', '54%', '66%', '46%']) + '</div>'
             : tkState.queueReadState === 'error'
                 ? `<div class="tk-queue-empty" role="alert">Couldn't load your uploads. ${visible.length ? 'Showing available rows. ' : ''}Trying again shortly.</div>`
@@ -2623,7 +2626,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <h3>Uploads</h3>
                 <div class="tk-q-tabs" role="tablist">${tabBtn('upcoming', 'Upcoming')}${tabBtn('failed', 'Failed')}${tabBtn('done', 'Done')}</div>
                 ${readNotice}
-                ${shown.length ? shown.map(itemHTML).join('') : tkState.queueReadState === 'ready' ? `<div class="tk-queue-empty">${empty}</div>` : ''}
+                ${shown.length ? shown.map(itemHTML).join('') : tkState.queueReadState === 'ready' || rechecking ? `<div class="tk-queue-empty">${empty}</div>` : ''}
                 ${remaining > 0 ? `<button type="button" class="tk-q-more" onclick="_tkQueueShowMore()">Show ${Math.min(remaining, TK_QUEUE_PAGE)} more <span>· ${remaining} left</span></button>` : ''}
             </div>
         `;
