@@ -2016,6 +2016,24 @@ async function weekdays(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(weekdays);
+// A caption past 2,200 characters cannot be saved and says by how much; emptied, it says why nothing can be saved.
+async function captionlimit(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  const box = t.page.locator('.svp-write textarea'), go = t.page.locator('.svp-write .svp-main1'), line = async () => (await t.page.locator('.svp-write p[role=status]').innerText()).replace(/\s+/g, ' ');
+  await box.fill(('Ahora sí, ¡qué café! ☕ https://www.example.com/menu\n\n').repeat(60).slice(0, 2249) + '.'); await sleep(300);
+  ok(await go.isDisabled() && /^50 too long\. A caption can be up to 2,200/.test(await line()), `too long: says by how much and does not save (${await line()})`);
+  await box.fill(''); await sleep(300);
+  ok(await go.isDisabled() && /cannot be left empty/.test(await line()), `empty: says why (${await line()})`);
+  await box.fill('x'.repeat(2150)); await sleep(300);
+  ok(!await go.isDisabled() && /^50 characters left/.test(await line()), `near the end: counts down and saves (${await line()})`);
+  await box.fill('Up at four, bread by six.'); await sleep(300);
+  ok(!await go.isDisabled() && !/characters|empty/.test(await line()), `a short one says neither (${await line()})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(captionlimit);
 
 
 // end of area 4.
