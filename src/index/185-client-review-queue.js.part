@@ -523,7 +523,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        network failure; resolves null when the row is gone. */
     async function _crqReadServerRow(entry) {
         const cols = ['status'].concat(..._crqComps(entry).map(c => [c + '_status', c + '_status_at',
-            'client_' + c + '_approved_at', ...CLIENT_REVIEW_QUEUE_SHOWS[c]].concat(entry.kind === 'approve' ? [] : [c + '_tweaks']))).join(',');
+            // A carousel's folder may sit in the video field, so a picture answer asks for it too (_crqSeen).
+            'client_' + c + '_approved_at', ...CLIENT_REVIEW_QUEUE_SHOWS[c], ...(c === 'graphic' ? ['asset_url'] : [])].concat(entry.kind === 'approve' ? [] : [c + '_tweaks']))).join(',');
         const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + cols
             + '&client=eq.' + encodeURIComponent(_crqSlug()) + '&id=eq.' + encodeURIComponent(entry.pid) + '&limit=2';
         const response = await fetch(url, { cache: 'no-store', headers: {
