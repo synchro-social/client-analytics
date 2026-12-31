@@ -1034,10 +1034,14 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const seen = Object.assign({}, post);
         showConfirm('Mark this post as Posted?', 'The post moves to Posted.', () => {
             const now = find();
-            if (!now || !_calSetAllStage(now, pid, parts(now), 'Posted')) return;
+            if (!now) return;
+            // A part whose own earlier pick is still unsaved (queued, on its way or refused) keeps its base: see _calNoteEditBase.
+            const unsaved = CAL_COMPONENTS.map(c => c + '_status').filter(k => k in (_calEditBase[pid] || {})
+                && (_calSaveInFlight[pid] || now._saveError || (_calPendingEdits[pid] && k in _calPendingEdits[pid])));
+            if (!_calSetAllStage(now, pid, parts(now), 'Posted')) return;
             // So that a status somebody else set meanwhile is asked about, not written over.
             const bases = _calEditBase[pid] || {};
-            CAL_COMPONENTS.forEach(c => { if (c + '_status' in bases) bases[c + '_status'] = seen[c + '_status']; });
+            CAL_COMPONENTS.map(c => c + '_status').forEach(k => { if (k in bases && !unsaved.includes(k)) bases[k] = seen[k]; });
             _calRenderBody({ preserveScroll: true });
             _calFlushCardSave(pid);
         }, 'Post it');

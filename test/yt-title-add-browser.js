@@ -214,6 +214,14 @@ const cards = [
     await card('c7').locator('.cal-conflict').waitFor();
     assert(!saves.slice(unposted).some(s => s.post.id === 'c7' && s.post.caption_status === 'Posted'), 'their status is left alone');
 
+    // A status pick not sent yet is this page's own, not "somebody else": Post it right after it asks nothing.
+    await card('c7').locator('[data-conflict-theirs]').click();
+    await page.waitForFunction(() => !_calPendingEdits.c7 && !_calSaveInFlight.c7 && !_calSaveTimers.c7);
+    await page.evaluate(() => { const p = calState.posts.find(x => x.id === 'c7'); _calSetAllStage(p, 'c7', ['caption'], 'Approved'); _calRenderBody(); _calMarkPosted('c7'); });
+    await post.click();
+    await saved('c7', p => p.caption_status === 'Posted');
+    assert.equal(await card('c7').locator('.cal-conflict').count(), 0, 'no false conflict over a pick still queued');
+
     // A title typed while its own removal is still on the way is saved: the removal is not "somebody else".
     await page.evaluate(() => { calState.settings = { ...calState.settings, title_review: false }; _calRenderBody(); });
     await page.waitForFunction(() => !_calPendingEdits.c2 && !_calSaveInFlight.c2 && !_calSaveTimers.c2);
