@@ -154,12 +154,35 @@ async function getStuck(page, net, port) {
       check(!(await saved(page)), 'and it is no longer saved afterwards');
       await context.close();
     }
+    // 3b. Discard pressed while the saved one is going out: it waits for the answer and says what happened.
+    {
+      const { context, page, net } = await harness(browser, port);
+      await getStuck(page, net, port);
+      let answer; net.slow = new Promise(done => { answer = done; });
+      await page.click('#linearSavedBox >> text=Discard it');
+      await page.evaluate(() => { _resumeNativeIntakeJob('online').catch(() => {}); });
+      for (let i = 0; i < 60 && net.intake.length < 2; i++) await page.waitForTimeout(50);
+      await page.click('#confirmYes');
+      await page.waitForTimeout(300);
+      answer();
+      await page.waitForTimeout(1200);
+      const said = await status(page);
+      check(net.intake.length === 2 && !(await saved(page)) && !/was discarded/.test(said), 'a saved submission that got out first is never called discarded (' + said + ')');
+      await context.close();
+    }
     // 4. Discard, then a fresh submission works.
     {
       const { context, page, net } = await harness(browser, port);
       await getStuck(page, net, port);
       const before = await saved(page);
       await page.click('#linearSavedBox >> text=Discard it');
+      check(/Discard the saved submission\?/.test(await page.locator('#confirmOverlay.active').innerText()) && (await saved(page)).rid === before.rid,
+        'Discard it asks in SyncView\'s own box, and nothing is removed yet');
+      await page.locator('#confirmOverlay.active .brief-action-btn:not(.primary)').click();
+      await page.waitForTimeout(600);
+      check((await saved(page)).rid === before.rid && await box(page), 'Cancel keeps the saved submission');
+      await page.click('#linearSavedBox >> text=Discard it');
+      await page.click('#confirmYes');
       await page.waitForTimeout(400);
       check(!(await saved(page)) && !(await box(page)) && /discarded/.test(await status(page)), 'Discard it (after the confirm) removes the saved submission');
       check(net.intake.length === 1, 'discarding sends nothing');

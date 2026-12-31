@@ -415,6 +415,54 @@ async function behaviour(browser, port) {
     check(!errors.length, 'staff: no page errors ' + errors.join(' | '));
     await context.close();
   }
+  // The Submit tab with nothing but a client on it asks before it makes anything; any other press goes straight out.
+  {
+    const { context, page, net, errors } = await harness(browser, port, { staff: true });
+    const question = page.locator('#confirmOverlay.active .confirm-box'), press = () => page.locator('#linearSubmitBtn').click();
+    const kept = p => p.evaluate(() => Object.keys(localStorage).filter(k => /intake/i.test(k) && /request_id/.test(localStorage.getItem(k))));
+    const pick = () => page.evaluate(([n, s]) => selectLinearProject(n, s), [NAME, SLUG]);
+    await open(page, port, 'staff');
+    await press(); await page.waitForTimeout(400);
+    check(!(await question.count()) && /select/i.test(await page.locator('#linearStatus').innerText()), 'no client: the page still says to pick one, with no question');
+    await pick(); await press();
+    const asked = await question.innerText();
+    check(/Create 24 empty items\?/.test(asked) && /12 videos and 12 thumbnails/.test(asked) && asked.includes(NAME), 'an empty form asks first, with how many and for whom');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'empty-question.png') });
+    await page.locator('#confirmOverlay .brief-action-btn:not(.primary)').click(); await page.waitForTimeout(600);
+    check(!net.intake.length && !(await kept(page)).length && await page.locator('#linearSubmitBtn').isEnabled(), 'Cancel sends nothing and keeps nothing to send');
+    const other = await context.newPage();
+    await open(other, port, 'staff'); await page.reload(); await page.waitForSelector('#linearClientSearch'); await page.waitForTimeout(2500);
+    check(!net.intake.length && !(await kept(other)).length, 'nor does another open page, or a refresh, send it later');
+    await other.close();
+    await pick(); await page.locator('#linearSubmitBtn').scrollIntoViewIfNeeded();
+    const at = await page.locator('#linearSubmitBtn').boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    await page.mouse.click(x, y); await page.waitForTimeout(120); await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 }); await page.waitForTimeout(600);   // a person's double click
+    check(!net.intake.length && await question.count() === 1, 'a double click leaves the question standing and answers nothing');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    check(!(await question.count()) && !net.intake.length, 'Escape is Cancel');
+    await page.locator('label[for="linearMakeThumbnail"] .uf-switch-track').click(); await setCount(page, 1); await press();
+    check(/Create 1 empty item\?/.test(await question.innerText()) && /makes 1 video for/.test(await question.innerText()), 'one video and no thumbnail reads as one item');
+    await page.locator('#confirmYes').click(); await page.waitForTimeout(1500);
+    check(net.intake.length === 1 && JSON.parse(net.intake[0]).items.length === 1, 'yes sends it once');
+    for (const [sel, word] of [['#linearGeneralDrive', 'a folder'], ['#linearNotes', 'a note'], ['#vid_main_1', 'a link'], ['#vid_notes_1', 'a note for one video']]) {
+      const before = net.intake.length;
+      await pick(); await page.locator(sel).fill('https://drive.invalid/' + before); await press();
+      check(!(await question.count()), 'with ' + word + ' there is no question');
+      await page.waitForTimeout(1500);
+      check(net.intake.length === before + 1, 'and it goes straight out');
+    }
+    check(!errors.length, 'empty form: no page errors ' + errors.join(' | '));
+    await context.close();
+  }
+  // The client upload link is as it was: no question.
+  {
+    const { context, page, net } = await harness(browser, port);
+    await open(page, port, 'link');
+    await page.evaluate(([n, s]) => selectLinearProject(n, s), [NAME, SLUG]);
+    await page.locator('#linearSubmitBtn').click(); await page.waitForTimeout(1500);
+    check(!(await page.locator('#confirmOverlay.active').count()) && net.intake.length === 1, 'the client upload link asks nothing');
+    await context.close();
+  }
   // A saved video-only submission comes back as video only after "Restore it".
   {
     const { context, page, net, errors } = await harness(browser, port, { staff: true });
