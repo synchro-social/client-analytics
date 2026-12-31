@@ -2450,11 +2450,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _fpRefresh() {
         _fpLivePending = null;
         if (window.svPhoneNew?.()) filmingPlansLoadError = '';   // grey rows while it tries again
-        const read = _fpEnsureLoaded(true);   // before any redraw: a redraw through mount would ask a second time
-        _fpStatusMsg = '';
-        if (!filmingPlansData) _fpFailed();
-        else _fpSetStatus('');   // grey rows in place of "did not open" while it tries again
-        read.then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => !filmingPlansData ? _fpFailed() : _fpSetStatus(window.svPhoneNew?.() ? 'Not refreshed' : e instanceof TypeError ? 'Not refreshed, no connection' : (e && e.message) || 'Refresh failed'));
+        _fpSetStatus('');
+        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => !window.svPhoneNew?.() ? _fpSetStatus(e instanceof TypeError ? 'Not refreshed, no connection' : (e && e.message) || 'Refresh failed') : filmingPlansData ? _fpSetStatus('Not refreshed') : _fpFailed());
     }
     function _fpUpsertLocal(row) {
         _fpLivePending = null;   // read before this save; the next poll re-reads
@@ -2582,7 +2579,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _fpBringBack(rows);
         const status = _fpStatusMsg ? `<span class="fp-count">${svBusyHtml(_fpStatusMsg)}</span>` : window.svPhoneNew?.() ? '' : `<span class="fp-count">${rows.length} / ${_fpRows().length}</span>`;
         const body = !hasData
-            ? (filmingPlansLoadError && !filmingPlansLoadPromise && (window.svpOldFail?.('The filming plans did not open', 'onclick="_fpRefresh()"', filmingPlansLoadError) || '<div class="fp-empty fp-failed" role="alert">The filming plans did not open.<br><button class="fp-btn" type="button" onclick="_fpRefresh()" style="margin-top:12px;">Try again</button></div>')) || `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
+            ? (filmingPlansLoadError && !filmingPlansLoadPromise && window.svpOldFail?.('The filming plans did not open', 'onclick="_fpRefresh()"', filmingPlansLoadError)) || `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
             : rows.length
                 ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
                 : `<div class="fp-empty">${window.svPhoneNew?.() ? (_fpRows().length ? (window.svpOldOf?.()?.name ? 'No filming plan yet' : 'No filming plan with that name') : 'No filming plans yet') : 'No filming plans found.'}</div>`;
@@ -2627,7 +2624,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             }
         }
         const hadData = !!filmingPlansData;
-        _fpEnsureLoaded(false).then(() => { if (currentNav === 'filming-plans' && !hadData) _fpRenderPage(); }, _fpFailed);   // never a redraw through mount: that asks again, and a failing read would go round without end
+        _fpEnsureLoaded(false).then(() => { if (currentNav === 'filming-plans' && !hadData) _fpRenderPage(); }, e => window.svPhoneNew?.() ? _fpFailed() : _fpSetStatus((e && e.message) || 'Could not load filming plans'));
     }
 
     window._fpSetQuery = _fpSetQuery;
