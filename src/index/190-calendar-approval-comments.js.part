@@ -1801,6 +1801,18 @@ import { svWhoPaint } from './199-who-has-it.js';
         const box = document.getElementById('calPreview');
         (box.querySelector(`[data-step="${n}"]:enabled`) || box.querySelector('[data-step]:enabled'))?.focus({ preventScroll: true });
     }
+    // Left and Right go to the post before and after, as the two arrows do. Never while the arrows mean something else:
+    // typing, a menu or row of tabs, or the video that is playing.
+    document.addEventListener('keydown', e => {
+        if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !calState.previewId || _isClientLink
+            || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        const box = document.getElementById('calPreview'), at = e.target;
+        if (!box || (at !== document.body && !box.contains(at))) return;
+        if (at.isContentEditable || at.closest?.('input, textarea, select, video, iframe, [role="menu"], [role="listbox"], [role="tablist"], [role="slider"], dialog')) return;
+        if (box.querySelector('.cal-preview-stage:not([hidden])')) return;
+        e.preventDefault();
+        _calPreviewStep(e.key === 'ArrowRight' ? 1 : -1);
+    });
     function openCalPreview(id) {
         if (!calState.posts.some(p => p.id === id)) return;
         if (window.svpTell?.('open', { pid: id })) return;   // the new phone interface (470) opens it itself
