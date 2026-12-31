@@ -541,7 +541,7 @@ Object.assign(STUDIO_ACTIONS, {
   vault_everything: vaultAction("Client Vault: one client's whole vault in one answer: every file by area with sizes, footage folders with their linked videos and delete date. Read only.", ["client"]),
   vault_list: vaultAction("Client Vault: the files in one area of a client's vault. Read only.", ["client", "area"]),
   vault_save: vaultAction("Client Vault: save a text file (up to 1 MB) into the client's context area or your own smm space.", ["area", "client", "name", "text"]),
-  vault_read: vaultAction("Client Vault: read a text file from the vault. Read only.", ["path"]),
+  vault_read: vaultAction("Client Vault: read a text file from the vault, by its path, or by client and name (context files unless area is given). Read only.", ["path", "client", "name", "area"]),
   vault_upload_link: vaultAction("Client Vault: a 2 hour link to upload any file (up to 5 GB) to context, footage/<shoot> or your smm space. Ask the person which video numbers the footage is for, then vault_link_videos.", ["area", "client", "name", "shoot"]),
   vault_download_link: vaultAction("Client Vault: a 1 hour link to download one file.", ["path"]),
   vault_link_videos: vaultAction("Client Vault: say which videos a shoot's footage is for (numbers like \"13\" or \"Video 14\", or card ids). A name that fits several cards links nothing and lists their ids to pick from. Footage is deleted 30 days after the video posts.", ["client", "shoot", "videos"]),

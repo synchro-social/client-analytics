@@ -122,7 +122,7 @@ export async function toolGet(deps, args) {
   const name = text(args.name, 80).toLowerCase().replace(/\s+/g, "-");
   if (!name) return "Give name: the tool to get (see tool_list).";
   const row = await deps.get(name);
-  if (!row) return `Could not find a shared tool called "${name}". Use tool_list to see the names.`;
+  if (!row) return `Could not find a shared tool called "${name}". Use tool_list to see the names.${name.startsWith("kit-") ? " A client's graphic kit (covers, title graphics) is not a shared tool: read it with studio_action graphic_kit, args client_slug." : ""}`;
   return `Shared tool "${row.name}" (${row.status}), made by ${row.member}, saved ${when(row.updated_at || row.created_at)}.\nWhat: ${row.what}\nUse: ${row.use}\nClient: ${row.client || "any"}\n--- bundle ---\n${row.bundle}`;
 }
 
