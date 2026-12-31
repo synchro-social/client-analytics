@@ -1418,6 +1418,53 @@ async function versionwords(browser, origin) {
 }
 MORE.push(versionwords);
 
+// An answer about version B that was not saved after all (kept without internet, then given up) says so on B and puts its
+// words back in B's box, never in the box of the card's own version.
+async function versionback(browser, origin) {
+  const C = await twoVersions(browser, origin);
+  await C.approve('A');
+  C.hook = b => b.action === 'answer' ? { drop: true } : null;       // the version never hears it either
+  C.state.writeOffline = true;
+  await C.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
+  await asking(C).fill('Only about B, sent without internet'); await C.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  // Eight days later it is given up (185), and the version's own job with it.
+  await C.page.evaluate(() => { const q = 'sv-client-review-queue-v1', all = JSON.parse(localStorage.getItem(q) || '{}'); for (const k in all) all[k].at -= 8 * 864e5; localStorage.setItem(q, JSON.stringify(all));
+    for (const k of Object.keys(localStorage)) if (/trv|trial/i.test(k)) localStorage.removeItem(k); });
+  C.state.writeOffline = false; await C.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(5000);
+  const kept = await C.page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).filter(([k]) => k.includes('|rs1|')).map(([k, v]) => [k.split('|').slice(1).join('|'), v.t]));
+  const box = async () => { await C.page.locator(CARD + '[data-r=no], ' + CARD + '[data-r=again]').first().tap(); await sleep(900); return asking(C).inputValue(); };
+  const main = kept.filter(([k]) => k === 'rs1|video' || k === 'rs1|video|unsent'), b = kept.filter(([k]) => k === 'rs1|video|B' || k === 'rs1|video|B|unsent');
+  ok(!main.length && b.some(([k, t]) => k === 'rs1|video|B' && t === 'Only about B, sent without internet') && b.some(([k]) => k.endsWith('unsent')), `the words and the notice are kept under version B (${JSON.stringify(kept)})`);
+  // The page again, with the version's own job gone too: B's video waits, and its box holds the words as they were typed.
+  await C.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/trv|trial/i.test(k)) localStorage.removeItem(k); });
+  await C.page.reload({ waitUntil: 'domcontentloaded' }); await C.page.waitForSelector('#svp', { timeout: 30000 }); await sleep(5000);
+  if (!await C.page.locator(CARD.trim()).count()) { await C.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000); }
+  const typed = await box();
+  ok(typed === 'Only about B, sent without internet', `and are back in B's box, as typed (${typed})`);
+  ok(!C.errors.length, `no page errors (${C.errors})`);
+  await C.close();
+}
+MORE.push(versionback);
+
+// The same for an Approve of version B.
+async function versionbackyes(browser, origin) {
+  const C = await twoVersions(browser, origin);
+  await C.approve('A');
+  C.hook = b => b.action === 'answer' || b.action === 'read' ? { drop: true } : null;
+  await watched(C); await sleep(400);
+  C.state.writeOffline = true;
+  await C.page.locator(CARD + '[data-r=yes]').tap(); await sleep(1800);
+  await C.page.locator(CARD + '[data-r=yes]').tap({ timeout: 2000 }).catch(() => {}); await sleep(2000);
+  await C.until(() => C.page.evaluate(() => _calCrqHeld('rs1', 'video') && _calCrqHeld('rs1', 'caption')), 60000);
+  await C.page.evaluate(() => { const q = 'sv-client-review-queue-v1', all = JSON.parse(localStorage.getItem(q) || '{}'); for (const k in all) all[k].at -= 8 * 864e5; localStorage.setItem(q, JSON.stringify(all)); });
+  C.state.writeOffline = false; await C.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(5000);
+  const keys = await C.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).filter(k => /\|rs1\|.*unsent$/.test(k)).map(k => k.split('|').slice(1).join('|')));
+  ok(keys.length && keys.every(k => /\|B\|unsent$/.test(k)), `the "not saved" notice of version B is kept under version B (${keys.join(', ')})`);
+  ok(!C.errors.length, `no page errors (${C.errors})`);
+  await C.close();
+}
+MORE.push(versionbackyes);
+
 // A phone keyboard leaves a space after the last word: sent words are still not left in the box for next time.
 async function sentwords(browser, origin) {
   const t = await client(browser, origin);
@@ -1647,6 +1694,34 @@ async function notdone(browser, origin) {
   }
 }
 MORE.push(notdone);
+// Their own suggestion is not "your next post going out": the finish reads as words.
+async function nextidea(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  t.state.cards.forEach(c => ['video', 'graphic', 'caption', 'title'].forEach(k => { if (c[k + '_status'] === 'Client Approval') c[k + '_status'] = 'Approved'; }));
+  const later = new Date(Date.now() + 3 * 864e5), day = [later.getFullYear(), later.getMonth() + 1, later.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const idea = { ...t.state.cards[0], id: 'idea1', name: 'My idea', scheduled_date: day, asset_url: '', thumbnail_url: '', status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', title_status: 'N/A' };
+  t.state.cards.forEach(c => { c.scheduled_date = '2020-01-01'; });
+  t.state.cards.push(idea);
+  const slug = CLIENT.toLowerCase().replace(/[^a-z0-9&]+/g, '');
+  await t.page.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); } catch (e) {} }, ['sv-phone-client-words-v1', JSON.stringify({ [slug + '|mine|idea1']: { t: '1', at: Date.now() } })]);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-over b', { timeout: 30000 }); await sleep(2500);
+  const end = await t.page.evaluate(() => document.querySelector('#svp .svp-c-over').innerText.replace(/\s+/g, ' '));
+  ok(/Nothing needs you/.test(end) && !/guggested|next post/i.test(end), `a suggestion of theirs is not called the next post going out (${end.slice(0, 140)})`);
+  await t.ctx.close();
+}
+MORE.push(nextidea);
+// Today's client page is left as it was: words given back keep the version's name in front.
+async function todayback(browser, origin) {
+  const t = await client(browser, origin, null, '');
+  await t.page.evaluate(() => window.svpTell('unsent', { pid: 'rs1', comp: 'video', on: 'video', body: 'Version A: Start faster.', keepStatus: true, refusedAt: Date.now(), actionId: 'gb1' }));
+  await sleep(1500);
+  const kept = await t.page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).find(([k]) => k.endsWith('|rs1|video'))?.[1].t || '');
+  ok(kept === 'Version A: Start faster.', `on today's page the box holds the version's name with their words (${kept})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(todayback);
 // The app comes late, its own read of the posts fails, then "Try again": the first screen drawn early is taken over once only.
 async function againafter(browser, origin) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
