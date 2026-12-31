@@ -3610,6 +3610,14 @@
       "ci": "representative"
     },
     {
+      "file": "phone-team-pages-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); a fictional admin and made-up answers, every request that leaves the page is answered locally, nothing is sent anywhere, no hosted credentials and no live data. The team's other phone pages with the new phone interface: faults found by using them on a phone, such as a box of Leads that could not be seen while typed in.",
+      "reproduce": "node test/phone-team-pages-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "phone-client-undo-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

@@ -508,6 +508,8 @@
         html.sv-phone-new body #crmPanel:not(.is-page) .crm-panel-body { overflow: visible; }
         html.sv-phone-new body :is(#crmPanel .crm-x, #crmScrim) { display: none; }
         html.sv-phone-new body :is(#crmPanel, #crmPage) .crm-btn, html.sv-phone-new body #crmPanel .crm-reason-opts button { min-height: 44px; font-size: var(--svp-t5); }
+        /* A box keeps its grey while it is typed in: the computer's white, with no edge here, left nothing to be seen on a white page. */
+        html.sv-phone-new body .crm-input:focus { background: var(--field-bg); }
         /* More places: how many wait, after the name. */
         #svp .svp-places [data-pto]:not(:empty) { margin-left: 10px; font-size: var(--svp-t5); font-weight: 500; }
         html.sv-phone-new body #crmHome > .crm-home-head { display: none !important; }
