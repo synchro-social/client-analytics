@@ -1470,6 +1470,108 @@ async function glance(browser, origin) {
 MORE.push(glance);
 
 
+// A suggestion, sent from the calendar of a client who makes things together with their team.
+async function suggest(t, name, caption, day) {
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill(name);
+  if (caption) await t.page.locator('.svp-c-new textarea[data-f=caption]').fill(caption);
+  if (day) { await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700); await t.page.locator(`.svp-sheet [data-d="${day}"], .svp-sheet [data-day="${day}"]`).first().tap(); await sleep(700); }
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+}
+const openRow = async (t, name) => { await t.page.locator('#svp .svp-c-rows [data-id]', { hasText: name }).first().tap(); await sleep(1500); };
+const removeIt = async t => {
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(700);
+};
+const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(4000); };
+const allText = t => t.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+
+// Removing a suggestion the team does not have yet: it is gone here at once, and no later send brings it back.
+async function ideaunsent(browser, origin) {
+  const t = await making(browser, origin);
+  t.state.writeOffline = true;
+  await suggest(t, 'A night bake', 'Lights on at two.');
+  await openRow(t, 'A night bake');
+  await t.page.evaluate(() => { window.__said = ''; new MutationObserver(() => { for (const e of document.querySelectorAll('.sv-toast')) if (!window.__said.includes(e.textContent)) window.__said += ' | ' + e.textContent; }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  await removeIt(t);
+  const said = await t.page.evaluate(() => window.__said) + ' ' + await allText(t);
+  ok(/\| Removed\b/.test(said) && !/It was not removed|scheduled, posted or changed/.test(said), `removing it says so (${(said.match(/Removed\b|It was not removed[^.]*/) || ['nothing'])[0]})`);
+  const rows = () => t.page.locator('#svp .svp-c-rows').innerText().catch(() => '');
+  ok(!/A night bake/.test(await rows()), 'and it is off the calendar');
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(4000);
+  await reload(t); await clientCalendar(t).catch(() => {}); await sleep(3000);
+  ok(!t.state.cards.some(c => c.name === 'A night bake' && c.status !== 'N/A' && c.caption_status !== 'N/A'), `it is never sent after all (${JSON.stringify(t.state.cards.filter(c => c.name === 'A night bake').map(c => c.status))})`);
+  ok(!/A night bake/.test(await rows()), 'and stays off after the page is opened again');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideaunsent);
+
+// The send arrived and only its answer was lost, so the server has what they removed: it is taken off there too.
+async function idealost(browser, origin) {
+  const t = await making(browser, origin);
+  t.state.writeOffline = true;
+  await suggest(t, 'A slow Sunday', 'No alarm.');
+  const id = await t.page.evaluate(() => JSON.parse(localStorage.getItem('sv-client-new-posts-v1'))[0].id);
+  await openRow(t, 'A slow Sunday');
+  await removeIt(t);
+  t.state.cards.push({ id, client: t.state.cards[0].client, name: 'A slow Sunday', caption: 'No alarm.', status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', order_index: 50, updated_at: new Date().toISOString(), scheduled_date: '', asset_url: '', thumbnail_url: '', video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [] });
+  t.state.writeOffline = false;
+  await reload(t);
+  await settles(() => row(t, id).caption_status === 'N/A', 15000);
+  ok(row(t, id).caption_status === 'N/A' && row(t, id).video_status === 'N/A', `what arrived after all is removed on the server (${row(t, id).video_status}/${row(t, id).caption_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(idealost);
+
+// Words typed under "Change it" and not saved: once that door shuts they wait as a message to the team, never out of reach.
+async function ideakept(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A rainy open', 'Come in and dry off.');
+  await openRow(t, 'A rainy open');
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Come in, the oven is warm.');
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  await reload(t);
+  const kept = () => t.page.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}'); return Object.entries(all).map(([k, v]) => [k.split('|').slice(1).join('|'), v.t]); });
+  const id = t.state.cards.find(c => c.name === 'A rainy open').id, words = await kept();
+  const note = (words.find(([k]) => k === id + '|note') || [])[1] || '';
+  ok(/Come in, the oven is warm\./.test(note), `after the page is opened again they are the unsent message of that post (${JSON.stringify(words)})`);
+  if (!await t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'A rainy open' }).count()) await clientCalendar(t);
+  ok(/Finish your message/.test(await t.page.locator(`#svp .svp-c-rows [data-id="${id}"]`).innerText()), 'its row says there is a message to finish');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideakept);
+
+// Only what they changed is kept and sent: what the team wrote meanwhile is not written over.
+async function ideaonly(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A spring menu', 'First try.');
+  await openRow(t, 'A spring menu');
+  const card = () => t.state.cards.find(c => c.name === 'A spring menu');
+  const change = async () => { await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900); };
+  const pickDay = async () => { await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700); await t.page.locator('.svp-sheet button:not([disabled])').filter({ hasText: /^\d+$/ }).last().tap(); await sleep(700); };
+  await change(); await pickDay();
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  Object.assign(card(), { caption: 'The team wrote this.', updated_at: new Date(Date.now() + 60000).toISOString() });
+  // It is on this screen too (a later read brings it; put there now rather than waited for).
+  await t.page.evaluate(() => { calState.posts.find(p => p.name === 'A spring menu').caption = 'The team wrote this.'; svpCPaint(); }); await sleep(900);
+  await change();
+  const box = await t.page.locator('.svp-c-new textarea[data-f=caption]').inputValue();
+  ok(box === 'The team wrote this.', `the box shows the caption the team wrote since (${box})`);
+  await t.page.locator('.svp-c-new .svp-main1').tap();
+  await settles(() => !!card().scheduled_date, 12000); await sleep(1000);
+  ok(card().caption === 'The team wrote this.' && !!card().scheduled_date, `saving the day leaves their caption (${card().scheduled_date} | ${card().caption})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideaonly);
+
 // end of area 3.
 
 
