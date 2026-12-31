@@ -873,7 +873,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
              about: [[key, words]], at, how(key),     // a choice of what the words are about: how() gives that one's words, keep and hint
              cancel,                      // a Cancel button beside the title
              send(text, { tick, notes }, key), again() }) */
-    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again, about = [], at: on = '', how, cancel, closed }) {
+    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again, about = [], at: on = '', how, cancel, closed, was }) {
         const at = moments?.now?.() || null;
         let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
         const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -881,6 +881,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             wire(el, sheet) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
                 ta.value = words;
+                // What the caller has to say about words already in the box (470: written about an earlier version).
+                const note = t => { svpOne('.svp-askwas', el)?.remove(); if (t) ta.insertAdjacentHTML('beforebegin', `<p class="svp-askwas">${svpEsc(t)}</p>`); };
+                note(was);
                 const whole = () => { const t = ta.value.trim(); return notes().concat(t ? [{ t: when, text: t, file: at?.file || '' }] : []); };
                 const draw = () => {
                     const list = notes(), has = !!ta.value.trim();
@@ -896,7 +899,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                     if (!b || done) return;
                     if (b.dataset.k === 'cancel') return sheet.close();
                     // Each choice keeps words of its own: what was typed for one is never sent about another.
-                    if (b.dataset.about) { if (b.dataset.about === on) return; on = b.dataset.about; const h = how(on); keep = h.keep; ta.value = h.words || ''; ta.placeholder = h.hint || hint; svpAll('[data-about]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); return draw(); }
+                    if (b.dataset.about) { if (b.dataset.about === on) return; on = b.dataset.about; const h = how(on); keep = h.keep; ta.value = h.words || ''; ta.placeholder = h.hint || hint; note(h.was); svpAll('[data-about]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); return draw(); }
                     if (b.dataset.k === 'when') { when = when == null ? Math.floor(at.seconds) : null; draw(); }
                     else if (b.dataset.k === 'add') { moments.set(whole()); ta.value = ''; keep?.(''); sheet.close(); again?.(); }
                     else if (b.dataset.x) { moments.set(notes().filter((n, i) => i !== +b.dataset.x)); draw(); }

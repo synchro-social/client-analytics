@@ -39,11 +39,11 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     /* ---- words typed and not sent yet: kept on this phone for two weeks ---- */
     const SVP_C_WORDS = 'sv-phone-client-words-v1';
     let _svpCKept = null;
-    function svpCWords(key, text) {
+    function svpCWords(key, text, about) {
         if (!_svpCKept) { try { _svpCKept = JSON.parse(localStorage.getItem(SVP_C_WORDS)) || {}; } catch (e) { _svpCKept = {}; } }
         const all = _svpCKept, at = calClientSlug(calState.client) + '|' + key;
         if (text === undefined) return all[at] ? all[at].t : '';
-        if (text) all[at] = { t: text, at: Date.now() }; else delete all[at];
+        if (text) all[at] = { t: text, at: Date.now(), v: about ?? all[at]?.v }; else delete all[at];
         for (const k in all) if (Date.now() - all[k].at > 12096e5) delete all[k];
         try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(all)); } catch (e) {}
         return text;
@@ -53,6 +53,18 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCKey(pid, part) {
         const p = svpCNext() && svpPost(pid), turn = p && svpCTrial()?.turn(p);
         return pid + '|' + part + (turn?.main === false ? '|' + turn.letter : '');
+    }
+
+    /* What words are written about: the video, the picture, the words themselves. A newer one since then, and the box says
+       so over them (they stay: nothing typed is thrown away). Not for trial versions, which keep words of their own. */
+    function svpCAbout(pid, part) {
+        const p = svpCNext() && svpPost(pid);
+        if (!p || svpCKey(pid, part) !== pid + '|' + part) return undefined;
+        return String(part === 'video' ? p.asset_url || '' : part === 'graphic' ? [p.thumbnail_url, p.thumb_rev].join(' ') : part === 'caption' ? p.caption || '' : p.youtube_title || p.name || '').trim();
+    }
+    function svpCEarlier(pid, part) {
+        const key = svpCKey(pid, part), was = svpCWords(key) && _svpCKept[calClientSlug(calState.client) + '|' + key].v, now = svpCAbout(pid, part);
+        return !!was && now !== undefined && was !== now;
     }
 
     // Words for a change, typed and not sent (455 keeps them at every letter). A newer version of the part is a new question.
@@ -311,8 +323,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         return why && /was not saved\. Please try again\.$/.test(why) ? 'Your request was not sent. Your words are kept, please send it again.' : why;
     }
     function svpCAsk(pid, part) {
-        const key = svpCKey(pid, part);
-        return { hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(key), keep: t => svpCWords(key, t), tells: 'Your team gets this at once.', label: 'Send to your team', closed: svpCNext() ? () => setTimeout(svpCPaint) : undefined };
+        const key = svpCKey(pid, part), about = svpCAbout(pid, part), p = svpCEarlier(pid, part) && svpPost(pid);
+        return { was: p ? `You wrote this about the earlier ${svpCNoun(p, part)}. Check it before you send it.` : '', hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(key), keep: t => svpCWords(key, t, about), tells: 'Your team gets this at once.', label: 'Send to your team', closed: svpCNext() ? () => setTimeout(svpCPaint) : undefined };
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
     const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';
@@ -880,6 +892,10 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         });
     }
     // "I sent you a message": one tap from the link, also when it is on a post that is not the card in front.
+    // What they typed and did not send on a post that no longer waits for them (a waiting one says so on its card).
+    const svpCLeft = p => svpCNote_(p.id) ? 'note' : svpCItem(p).parts.find(x => x.no && svpCWords(svpCKey(p.id, x.key)).trim() && !svpCEarlier(p.id, x.key))?.key || '';
+    const svpCLeftOn = posts => { for (const p of posts) { const part = !svpCWaits(p) && svpCLeft(p); if (part) return { p, part }; } return null; };
+    const svpCLeftGo = x => `data-c="${x.part === 'note' ? 'msg' : 'words'}" data-id="${svpEsc(x.p.id)}" data-part="${x.part}"`;
     function svpCMail(lead, list) {
         const news = svpCSeen().filter(p => _calHasUnreadNotes(p) && String(p.id) !== String(list[0]?.id)).sort(svpCByDay), p = news[0];
         let b = svpOne('.svp-c-mail', lead);

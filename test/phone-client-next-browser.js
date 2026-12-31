@@ -1310,6 +1310,32 @@ MORE.push(mail);
 const large = t => t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
 const sheetGone = '.svp-sheet:not([data-gone])';
 
+// Words typed about a video the team has since replaced: they are still in the box, and it says which video they were about.
+async function earlier(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  const open = async () => { await press(t, '[data-r=no]'); await sleep(900); };
+  await open();
+  ok(!await t.page.locator('.svp-askc .svp-askwas').count(), 'an empty box says nothing about versions');
+  await t.page.locator('.svp-askc textarea').fill('Cut the first two seconds.');
+  await t.page.evaluate(() => history.back()); await sleep(1000);
+  await open();
+  ok(!await t.page.locator('.svp-askc .svp-askwas').count(), 'nor do words about the video still on show');
+  await t.page.evaluate(() => history.back()); await sleep(900);
+  Object.assign(row(t, 'rs1'), { asset_url: row(t, 'rs1').asset_url + '#2', video_status_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(3500);
+  await until(t, x => x.id === 'rs1'); await watched(t);
+  await open();
+  const was = await flat(t, '.svp-askc .svp-askwas');
+  ok(/You wrote this about the earlier video\. Check it before you send it\./.test(was), `a newer video: the box says the words were about the earlier one (${was})`);
+  ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Cut the first two seconds.', 'and they are still there');
+  await t.page.locator('.svp-askc [data-about=caption]').tap(); await sleep(200);
+  ok(!await t.page.locator('.svp-askc .svp-askwas').count(), 'the note belongs to the video, not to the caption');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(earlier);
+
 // Large letters on a small phone: the message with Undo leaves the next post's name, date and button free.
 async function clearname(browser, origin) {
   const t = await client(browser, origin);
