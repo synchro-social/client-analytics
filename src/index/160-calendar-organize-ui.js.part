@@ -3799,6 +3799,8 @@ import { svDatesFollow } from './199-dates-follow.js';
             if (tools && getComputedStyle(tools).position === 'sticky') window.scrollTo(0, 0);
         }
         if (_isClientLink && v !== calState.view) window.svRsTabHistory?.(v);   // browser Back goes back a tab (195)
+        // A client's next tab opens at its top on a computer: Month's scroll to today must not hide Week's day names.
+        if (_isClientLink && v !== calState.view && window.scrollY > 0 && matchMedia('(min-width: 1024px)').matches) window.scrollTo(0, 0);
         calState.visitView = visit ? calState.visitView || calState.view : null;
         calState.view = v;
         if (!calState.embedded) svUsageOpen('calendar', v);

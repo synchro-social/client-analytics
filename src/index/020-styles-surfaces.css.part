@@ -3400,6 +3400,8 @@
         /* Posts waiting in another month (180 _calElsewhereHtml): one row beside the month's name, never a second one (the
            weekday names stick at this header's height). On a narrower window it says it in fewer words. */
         @media (min-width: 768px) { .cal-month-label:has(> .cal-elsewhere) { display: flex; align-items: baseline; white-space: nowrap; } }
+        /* As a flex item the year loses its leading space ("3 Jan2027"). */
+        @media (min-width: 768px) { .cal-month-label:has(> .cal-elsewhere) > .cal-week-year { white-space: pre; } }
         @media (max-width: 1279px) { .cal-elsewhere-long { display: none; } }
         @media (min-width: 1024px) and (max-width: 1279px) {
             .cal-month-header:has(.cal-elsewhere) .cal-month-sum { min-width: 0; column-gap: 8px; }
