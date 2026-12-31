@@ -1092,6 +1092,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        its margin at 390 wide), so the room under the page is a little over twice the desktop allowance, or the bar
        covers the client's message box buttons at the bottom right (session Curtain Eight). */
     + `
+/* A client on a computer: the same message stands at the bottom left and wraps. In the middle it covered Finish
+   reviewing and Send message on screens under about 1600 px (31 Dec 2026). */
+@media (min-width:861px){.rs.client .toast{left:28px;transform:translate(0,8px);max-width:min(430px,40vw)}
+.rs.client .toast.on{transform:none}
+.rs.client .toast .tx{white-space:normal}
+.rs.client .toast button{flex:none}}
 @media (min-width:861px){.app:not(.bar){height:calc(100vh - var(--rs-top,0px) - var(--rs-bar,0px) - var(--rs-toast,0px));height:calc(100dvh - var(--rs-top,0px) - var(--rs-bar,0px) - var(--rs-toast,0px))}}
 @media (max-width:860px){.app:not(.bar){padding-bottom:calc(14px + var(--rs-bar,0px) * 2.2 + var(--rs-toast,0px))}}
 /* Phone controls keep their hit area in both orientations. The player uses the available width, with the video

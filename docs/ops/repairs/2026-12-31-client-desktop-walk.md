@@ -6,3 +6,4 @@
 - Guards: `test/client-desktop-walk-browser.js`. Undo: revert the merge.
 - A post waiting on the client with no video link said "No video yet." and still offered "Approve the video". It now says the team is adding it and offers only "Ask for a change", as a missing thumbnail already did. None of the 105 videos waiting on clients that day was in this state.
 - The Notes window called a client's change request "Tweak", a staff word; a client now reads "Change asked".
+- The "Done. … Undo" message after Finish reviewing stood in the middle of the bottom edge and covered Finish reviewing and Send message on screens under about 1600 px. On a computer it now stands at the bottom left and wraps.
