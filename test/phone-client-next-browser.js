@@ -743,6 +743,25 @@ async function keptsaid(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(keptsaid);
+// The finish never reads as done while something of theirs is only on this phone.
+async function notdone(browser, origin) {
+  const only = cards => cards.forEach(c => ['video', 'graphic', 'caption', 'title'].forEach(k => { if (c[k + '_status'] === 'Client Approval') c[k + '_status'] = 'Approved'; }));
+  const slug = CLIENT.toLowerCase().replace(/[^a-z0-9&]+/g, '');
+  for (const [what, key, value] of [
+    ['a message that did not go', 'sv-note-outbox-v1', { m1: { id: 'm1', pid: 'rs1', owner: 'client:' + slug, comp: 'video', kind: 'review-comment', role: 'client', author: 'Client', body: 'Please call me first.', state: 'failed', at: Date.now() - 13 * 36e5 } }],
+    ['an answer still kept', 'sv-client-review-queue-v1', { [slug + '|rs1|video']: { kind: 'approve', pid: 'rs1', comp: 'video', trial: true, at: Date.now(), seen: {} } }]]) {
+    const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+    only(t.state.cards);
+    await t.page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, [key, JSON.stringify(value)]);
+    await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'domcontentloaded' });
+    await t.page.waitForSelector('#svp .svp-c-over b', { timeout: 30000 }); await sleep(2500);
+    const end = await t.page.evaluate(() => document.querySelector('#svp .svp-c-over').innerText.replace(/\s+/g, ' '));
+    ok(/Not sent yet/.test(end) && !/Nothing needs you|everything/.test(end), `with ${what}, the finish says it is not sent (${end.slice(0, 110)})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(notdone);
 
 
 // end of area 4.
