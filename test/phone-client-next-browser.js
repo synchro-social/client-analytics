@@ -688,6 +688,61 @@ const MORE = [];
 
 /* ---- speed and bad internet ---- */
 // (area 4 adds here)
+// The first screen is drawn from the posts before the app's own files have arrived (030), and the app takes it over.
+async function firstsight(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  const early = await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 }).then(() => true, () => false);
+  const home = early ? await body(t) : '';
+  ok(early && /7 posts are waiting for you/.test(home) && !/Loading|Approval|Tweaks|In Progress|Kasper|SMM/.test(home), `the posts that wait are listed before the app has arrived (${home.slice(0, 80).replace(/\n/g, ' ')})`);
+  if (early) {
+    await t.page.evaluate(() => { document.querySelector('.svp-c-card[data-id="rs1"] .svp-pic').dataset.early = '1'; });
+    await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap();
+    const clear = await t.page.waitForFunction(() => document.querySelector('.sv-toast.show'), null, { timeout: 16000 }).then(() => sleep(500)).then(() => t.page.evaluate(() => { const a = document.querySelector('.sv-toast').getBoundingClientRect(), b = document.querySelector('.svp-c-card[data-id="rs1"] .svp-main1').getBoundingClientRect(); return a.bottom <= b.top || a.top >= b.bottom; }), () => false);
+    ok(clear, 'and what is said while the app is on its way does not lie on the button');
+  }
+  go();
+  const m = await until(t, x => x.id === 'rs1', 20000);
+  ok(m.id === 'rs1', `the tap made before the app arrived opens that post (${m.id || 'no post'})`);
+  ok(await t.page.evaluate(() => document.querySelector('.svp-c-card[data-id="rs1"] .svp-pic')?.dataset.early === '1'), 'and the app keeps the pictures already drawn');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+  // An answer of theirs still kept on this phone: only the app can say what waits, so nothing is listed before it.
+  const k = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  await k.page.addInitScript(client => { try { localStorage.setItem('sv-client-review-queue-v1', JSON.stringify({ [client.toLowerCase().replace(/[^a-z0-9&]+/g, '') + '|rs1|video']: { at: Date.now() } })); } catch (e) {} }, CLIENT);
+  let come; const held = new Promise(done => { come = done; });
+  await k.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await held; await r.fallback().catch(() => {}); });
+  await k.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await sleep(5000);
+  ok(await k.page.locator('#svp .svp-c-card .svp-skel').count() > 0 && !await k.page.locator('#svp .svp-c-card[data-id]').count(), 'with an answer of theirs not sent yet, the first screen stays grey until the app is here');
+  come();
+  const drawn = await k.page.waitForSelector('#svp .svp-c-card[data-id] .svp-main1', { timeout: 25000 }).then(() => true, () => false);
+  ok(drawn && !k.errors.length, `and then the app draws it (${k.errors})`);
+  await k.ctx.close();
+}
+MORE.push(firstsight);
+// An answer the server did not take is said on the first screen too, also after the page is opened again, until it is sent.
+async function keptsaid(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  t.state.writeFail = 1e6;
+  await press(t, '[data-r=yes]'); await sleep(4000);
+  const lead = () => t.page.evaluate(() => document.querySelector('#svp .svp-c-lead p')?.textContent || '');
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card'); await sleep(5000);
+  if (await t.page.locator('#svp .svp-rv.is-post').count()) { await t.page.evaluate(() => history.back()); await sleep(1200); }
+  const said = await lead();
+  ok(/not with your team yet/.test(said) && row(t, 'rs1').video_status === 'Client Approval', `after opening the page again, the first screen says one answer is not with the team (${said})`);
+  t.state.writeFail = 0;
+  const sent = await settles(() => row(t, 'rs1').video_status === 'Approved', 40000);
+  await sleep(3000);
+  const then = await lead();
+  ok(sent && !/not with your team/.test(then), `and the words go once it is sent (${signs(t, 'rs1')}; ${then})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(keptsaid);
 
 
 // end of area 4.
