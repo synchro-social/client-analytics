@@ -9,6 +9,7 @@
  *      client of the alphabet by one press.
  *   5  On the Client Credentials page, on a computer, every button of an opened client's logins stays inside its card
  *      (three narrow cards side by side used to cut Copy password, Edit and Archive off, 31 Dec 2026).
+ *   6  Escape closes the Add, History and Import boxes, the keyboard starts inside them, and a changed box asks first.
  *
  * Every backend answer is local. Made-up words only.
  */
@@ -116,6 +117,23 @@ function ok(value, message) { if (value) console.log('  ok  ' + message); else {
       }).length);
       ok(cut === 0 && await page.locator('#ccKasperBody .cc-row button').count() > 0, `5: at ${width} wide no button is cut off (${cut} cut)`);
     }
+    const boxes = () => page.locator('.cc-sensitive-overlay').count(), focused = () => page.evaluate(() => document.activeElement.id);
+    await page.getByRole('button', { name: 'Add credential' }).first().click();
+    ok(await focused() === 'ccEditHandle', '6: Add starts with the keyboard in the box (' + await focused() + ')');
+    await page.keyboard.type('@typed');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('#confirmOverlay.active').count() === 1 && await boxes() === 1, '6: Escape on a changed box asks first');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('#confirmOverlay.active').count() === 0 && await boxes() === 1, '6: Escape on the question keeps the box');
+    await page.keyboard.press('Escape');
+    await page.click('#confirmYes');
+    ok(await boxes() === 0, '6: Discard closes it');
+    await page.locator('#ccKasperBody .cc-row [aria-label=History]').first().click();
+    await page.keyboard.press('Escape');
+    ok(await boxes() === 0, '6: Escape closes History');
+    await page.getByRole('button', { name: 'Import from onboarding' }).click();
+    await page.keyboard.press('Escape');
+    ok(await boxes() === 0, '6: and Import from onboarding');
     ok(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } catch (e) { ok(false, 'stopped: ' + String(e.message || e).slice(0, 400)); }
   finally { await browser.close(); server.close(); }

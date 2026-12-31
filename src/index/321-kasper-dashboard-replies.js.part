@@ -1487,6 +1487,14 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         }).join('');
     }
 
+    /* Escape closes these boxes and focus goes back to the button that opened them, as with every other window (on a
+       computer; the phone has its own Back). The keyboard starts inside the box, not on the page behind it. */
+    function _ccBoxKeys(key, ov, id, close) {
+        if (window.svPhoneNew?.()) return;
+        ov.id = id;
+        svLayerOverlay(key, '#' + id, '#' + id + ' .cal-import-modal', close, { outside: false });
+        (ov.querySelector('.cal-import-body input:not([type=hidden])') || ov.querySelector('.cal-import-x'))?.focus({ preventScroll: true });
+    }
     function _ccOpenEdit(id, scope, clientSlug) {
         scope = scope || 'kasper';
         const only = !id && !clientSlug && scope === 'kasper' && window.svpOldOf?.()?.name;   // the new phone interface: for the client in its header
@@ -1527,7 +1535,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             window.svpKeep('login', keptAt, same ? null : now);
         };
         if (window.svPhoneNew?.()) for (const k of ['input', 'change']) ov.addEventListener(k, keep);
-        const close = () => { _ccCloseSelect(); ov.remove(); window.svpKeep?.('login', keptAt, null); };
+        const close = () => { _ccCloseSelect(); ov.remove(); svLayerRelease('cc-edit', { focus: true }); window.svpKeep?.('login', keptAt, null); };
         if (kept) ov.querySelector('#ccEditDiscard').onclick = () => { close(); _ccOpenEdit(id, scope, clientSlug); };
         const written = () => JSON.stringify(['ccEditClient', 'ccEditPlatform', 'ccEditHandle', 'ccEditPassword', 'ccEditNotes'].map(id => { const el = ov.querySelector('#' + id); return el ? el.value : ''; }));
         const atFirst = kept ? '' : written();
@@ -1539,6 +1547,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         };
         ov.querySelector('#ccEditClose').onclick = leave;
         ov.querySelector('#ccEditCancel').onclick = leave;
+        _ccBoxKeys('cc-edit', ov, 'ccEditOverlay', leave);   // Escape asks the same way the × does
         if (noteHidden) ov.querySelector('#ccEditNotesShow').onclick = e => {
             e.currentTarget.remove();
             const box = ov.querySelector('#ccEditNotes');
@@ -1711,7 +1720,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true"><div class="cal-import-head"><button class="cal-import-x" type="button" id="ccHistClose">×</button>${window.svPhoneNew?.() ? '<h3>History</h3>' : '<h3>Credential history</h3><p>Every change, reveal, import, and reassignment.</p>'}</div><div class="cal-import-body" id="ccHistBody">${_calLoaderHtml('Loading history…')}</div></div>`;
         document.body.appendChild(ov);
-        const close = () => ov.remove();
+        const close = () => { ov.remove(); svLayerRelease('cc-history', { focus: true }); };
+        _ccBoxKeys('cc-history', ov, 'ccHistOverlay', close);
         ov.querySelector('#ccHistClose').onclick = close;
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
         _ccApi('history', id ? { credential_id: id } : { client_slug: clientSlug })
@@ -1812,7 +1822,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             <div class="cal-import-foot"><span class="cc-ob-summary" id="ccObSummary"></span><button class="cal-import-btn-ghost" type="button" id="ccObAllBtn" disabled onclick="_ccObAll(true)">Select all</button><button class="cal-import-btn-ghost" type="button" id="ccObNoneBtn" disabled onclick="_ccObAll(false)">Select none</button><button class="cal-import-btn-primary" type="button" id="ccObImportBtn" disabled>Import selected</button></div>
         </div>`;
         document.body.appendChild(ov);
-        const close = () => ov.remove();
+        const close = () => { ov.remove(); svLayerRelease('cc-import', { focus: true }); };
+        _ccBoxKeys('cc-import', ov, 'ccObOverlay', close);
         ov.querySelector('#ccObClose').onclick = close;
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
         const body = ov.querySelector('#ccObBody');
