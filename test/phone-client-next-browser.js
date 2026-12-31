@@ -1464,6 +1464,24 @@ async function samefolder(browser, origin) {
 }
 MORE.push(samefolder);
 
+// Words kept back, approved, taken back with Undo: the next Approve asks about them again.
+async function undone(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.evaluate(() => history.back()); await sleep(1100);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  await t.page.locator(sheetGone + ' .svp-main2').tap();
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(900);
+  await undoAll(t);
+  await watched(t);
+  await press(t, '[data-r=yes]'); await sleep(1200);
+  ok(/You wrote a change/.test(await inSheet(t)) && signs(t, 'rs1') === unsigned, `Approve asks about the words again (${await inSheet(t)} | ${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(undone);
 // end of area 2.
 
 
