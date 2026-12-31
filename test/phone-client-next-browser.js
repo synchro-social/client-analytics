@@ -955,7 +955,12 @@ async function versionwords(browser, origin) {
   const C = await twoVersions(browser, origin);
   await C.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
   await asking(C).fill('Only about version A'); await C.page.locator('.svp-askc [data-k=cancel]').tap(); await sleep(700);
-  await C.approve('A');
+  // Words still in the box are asked about before an approval (the walk `unsent`): approving without them is a choice.
+  await watched(C); await sleep(400);
+  await C.page.locator(CARD + '[data-r=yes]').tap(); await sleep(1800);
+  const without = C.page.getByRole('button', { name: 'Approve without sending' });
+  ok(await without.isVisible(), 'words about version A are asked about before it is approved');
+  await without.tap(); await C.until(() => C.part('rs1', 'video', 'A') === 'Approved'); await sleep(1500);
   ok(/Version B/.test(await C.text()), 'version B is on show after A is approved');
   await C.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
   ok(await asking(C).inputValue() === '', `the box for version B is empty, not holding what was written about A (${await asking(C).inputValue()})`);
