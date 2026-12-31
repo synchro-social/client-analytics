@@ -545,18 +545,16 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 const todo = [...unswiped ? [`swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what].join(' and ');
                 card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
                 S.done = '';
-                let hold = 900;
                 if (rest.cut) { card.el.classList.add('is-cap'); readDone(card); }
                 if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
                 if (cov && !rest.door && !unswiped) cover(true, true);
                 else if ((rest.door || unswiped) && S.part === 'video') cover(true, false);
                 else {
                     if (rest.video && card.cover) cover(false);
-                    // Approve starts the video itself: it stays faint a little, so a second tap does not approve a video just begun.
-                    if (rest.video === 'here') { card.tried = true; if (!card.player.playing) { card.player.toggle(film(id)); hold = 2500; } }
+                    if (rest.video === 'here') { card.tried = true; if (!card.player.playing) card.player.toggle(film(id)); }
                     draw();
                 }
-                return still(hold);
+                return still(900);
             }
             card.hint = '';
             // A question (470) can stand over the post for as long as they like, and the team can send a new one meanwhile, under

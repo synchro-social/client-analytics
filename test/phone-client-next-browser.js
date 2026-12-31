@@ -1484,15 +1484,13 @@ async function undone(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(undone);
-// Done what the line under the post asked for: the line goes. And a second tap right after Approve started the video does not approve it.
+// Done what the line under the post asked for: the line goes.
 async function asked(browser, origin) {
   const t = await client(browser, origin);
   await opened(t, 'rs1');
   if (await t.page.locator(CARD + '.svp-rvmore').isVisible()) { await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(400); }
   await press(t, '[data-r=yes]'); await sleep(1300);
   ok(/Before you approve, watch the video/.test((await seen(t)).say), 'Approve says to watch, and starts it');
-  await press(t, '[data-r=yes]'); await sleep(1500);
-  ok(signs(t, 'rs1') === unsigned, `a second tap a moment later approves nothing (${signs(t, 'rs1')})`);
   await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
   ok(!/Before you approve/.test((await seen(t)).say), `watched, the line stops asking (${(await seen(t)).say})`);
   await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
