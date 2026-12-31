@@ -379,8 +379,12 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                 rest();
                 svpFogOn(el, svpCItem(p).pic);
                 ta.value = svpCWords(key) || from;
-                const draw = () => { go.disabled = sent || !ta.value.trim() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
-                ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); rest(); draw(); };
+                // Next look: Instagram and TikTok take 2,200 (a longer one of the team's own stays theirs to trim), and an empty box says why nothing can be saved.
+                const max = Math.max(2200, from.trim().length), long = () => svpCNext() && ta.value.trim().length > max;
+                const count = () => { const n = ta.value.trim().length, words = !svpCNext() ? '' : long() ? `${n - max} too long. A caption can be up to 2,200 characters.` : n > 2000 && ta.value !== from ? `${max - n} characters left` : !n && from.trim() ? 'A caption cannot be left empty. To have none, message your team.' : ''; if (words) { say.textContent = words; say.hidden = false; say.className = long() ? '' : 'is-quiet'; } };
+                const draw = () => { go.disabled = sent || !ta.value.trim() || long() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
+                ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); rest(); count(); draw(); };
+                count();
                 const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(false), 420); };
                 // Nothing waits for them any more, so there is nothing to save their words on.
                 const moved = p => svpCMoved(p, () => ta.value, over, gone);
