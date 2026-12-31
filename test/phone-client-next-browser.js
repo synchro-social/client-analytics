@@ -889,6 +889,26 @@ MORE.push(unsent);
 
 
 
+// Asked without internet, then back on the first screen: its card says it has not gone yet.
+async function heldcard(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  t.state.writeOffline = true;
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=caption]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Leave out the last line.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200);
+  const card = () => t.page.locator('#svp .svp-c-card[data-id=rs1]').innerText();
+  ok(/not sent yet|on its way/.test(await card()), `the card of the post says the answer has not gone (${(await card()).replace(/\s+/g, ' ')})`);
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => row(t, 'rs1').caption_status === 'Tweaks Needed', 25000); await sleep(1500);
+  ok(!/not sent yet|on its way/.test(await card()), `and stops saying it once it went (${(await card()).replace(/\s+/g, ' ')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(heldcard);
 // end of area 2.
 
 
