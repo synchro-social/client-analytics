@@ -201,6 +201,7 @@
                                 // Judged as the page judges it (260 _syncviewPreflightClientEntry); a renamed client's cards wait for the page.
                                 if (!(j && j.ok === true && j.valid === true && j.active === true && j.strict === true && j.display_name
                                     && j.protocol === 'syncview-client-entry-v1' && j.slug === cvSlug && j.view === cvView)) throw new Error('verify');
+                                if (window.__svEarlyCalendar) window.__svEarlyCalendar.name = j.display_name;
                             });
                             var cvUrl = svBase + '/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)&client=eq.' + encodeURIComponent(cvSlug)
                                 + '&order=id.asc,client.asc&limit=1000';
