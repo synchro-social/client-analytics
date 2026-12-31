@@ -1128,6 +1128,28 @@ MORE.push(keptsaid);
 
 /* ---- the look ---- */
 // (area 5 adds here)
+// The smallest phone with large letters, as the phone's own setting gives them (030).
+async function small(browser, origin, change) {
+  const t = await client(browser, origin, change);
+  await t.page.setViewportSize({ width: 320, height: 568 });
+  await t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
+  await sleep(900);
+  return t;
+}
+
+async function labels(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards.find(c => c.id === 'rs1'), { platforms: 'youtube', title_status: 'Client Approval', youtube_title: 'A slow walk through the whole shop before we open the doors in the morning' }));
+  await opened(t, 'rs1');
+  const at = await t.page.evaluate(q => {
+    const h = [...document.querySelectorAll(q + '.svp-rvct h3')].find(x => x.textContent === 'Caption'), p = h?.nextElementSibling;
+    if (!p) return null;
+    const line = document.createRange(); line.selectNodeContents(p);
+    return { label: h.getBoundingClientRect().top, first: line.getClientRects()[0].top };
+  }, CARD);
+  ok(at && Math.abs(at.label - at.first) < 8, `the word "Caption" stands on the line of the caption it names, never alone at the foot (${JSON.stringify(at)})`);
+  await t.ctx.close();
+}
+MORE.push(labels);
 
 
 // end of area 5.
