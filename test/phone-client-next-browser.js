@@ -1183,6 +1183,22 @@ async function warmfirst(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(warmfirst);
+// A change asked on a part someone else approved a moment ago still goes, and they are told it takes the approval's place.
+async function overapproval(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', client_video_approved_at: new Date().toISOString() });      // the other person
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  const told = await t.page.waitForFunction(() => [...document.querySelectorAll('.sv-toast.show')].some(n => /approved already/i.test(n.innerText)), null, { timeout: 9000 }).then(() => true, () => false);
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed');
+  ok(told && row(t, 'rs1').video_status === 'Tweaks Needed' && /Start faster/.test(row(t, 'rs1').video_tweaks), `the change goes and they are told it was approved (${told} ${signs(t, 'rs1')} | ${await toasts(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(overapproval);
 
 
 // end of area 4.
