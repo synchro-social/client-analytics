@@ -828,6 +828,7 @@ async function halfsent(browser, origin) {
   await t.page.locator(banner).tap(); await sleep(900);
   ok(await t.page.locator('.svp-c-talk textarea').inputValue() === 'Can this go out a day later?', 'a tap opens the box with the words');
   await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(2000);
+  ok(/day later\? Sent$/.test(await flat(t, '.svp-c-says')), `sent, it says Sent (${await flat(t, '.svp-c-says')})`);
   await t.page.evaluate(() => history.back()); await sleep(1100);
   ok(!await t.page.locator(banner).count(), 'and the post stops asking them to finish');
   ok(!t.errors.length, `no page errors (${t.errors})`);
