@@ -1307,6 +1307,27 @@ async function mail(browser, origin) {
 }
 MORE.push(mail);
 
+const large = t => t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
+const sheetGone = '.svp-sheet:not([data-gone])';
+
+// Large letters on a small phone: the message with Undo leaves the next post's name, date and button free.
+async function clearname(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(600);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(500);
+  await home(t);
+  await t.page.waitForSelector('.sv-toast.show', { timeout: 8000 }); await sleep(600);
+  const free = await t.page.evaluate(() => {
+    const said = document.querySelector('.sv-toast.show').getBoundingClientRect(), card = [...document.querySelectorAll('#svp .svp-c-card')].find(c => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; });
+    return { under: [...card.querySelectorAll('.svp-c-meta b, .svp-c-meta span, .svp-main1')].filter(n => { const r = n.getBoundingClientRect(); return said.bottom > r.top && said.top < r.bottom; }).map(n => n.textContent), said: [said.top, said.bottom, innerHeight].map(Math.round) };
+  });
+  ok(!free.under.length, `it covers neither name, date nor button (${free.under.join(', ')} ${free.said})`);
+  ok(await t.page.locator('.sv-toast.show button', { hasText: 'Undo' }).isVisible(), 'and Undo is there to tap');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(clearname);
 // end of area 2.
 
 
