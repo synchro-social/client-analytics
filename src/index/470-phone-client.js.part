@@ -849,8 +849,15 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpCMail(lead, list);
         if (window.svpEarly.left) { strip.scrollLeft = window.svpEarly.left; window.svpEarly.left = 0; }
         window.svpEarly.done();         // from here a tap is the app's: what 030 holds back is for its own early screen, and is replayed on these cards
-        // A message ("Approved · Undo") stands above the card's button, never on it: a tap for the next post took back the last.
-        if (svpCNext()) svpToastAt(() => { const b = svpOne('.svp-c-card .svp-main1', box), r = b?.getBoundingClientRect(); return r?.height ? Math.round(innerHeight - r.top + 10) : 84; });
+        /* A message ("Approved · Undo") lies over the top of the card's picture: under it are the name and date of the post that
+           is next, and its button, which a tap meant for that post must never miss. A picture too low for it: above the button. */
+        if (svpCNext()) svpToastAt(() => {
+            const card = svpOne('.svp-c-card', box), pic = card && svpOne('.svp-pic', card).getBoundingClientRect(), tall = [...document.querySelectorAll('body > .sv-toast')].at(-1)?.offsetHeight || 0;
+            const bar = svpOne('.svp-c-bar', svpRoot()), safe = bar ? parseFloat(getComputedStyle(bar).marginBottom) - 8 || 0 : 0;      // 025 adds it again
+            if (pic?.height >= tall + 24) return Math.round(innerHeight - safe - pic.top - tall - 10);
+            const r = card && svpOne('.svp-main1', card)?.getBoundingClientRect();
+            return r?.height ? Math.round(innerHeight - r.top + 10) : 84;
+        });
     }
     // "I sent you a message": one tap from the link, also when it is on a post that is not the card in front.
     function svpCMail(lead, list) {
