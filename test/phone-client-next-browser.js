@@ -1224,6 +1224,21 @@ async function againafter(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(againafter);
+// The video of the post on screen is asked for as it opens, before the ones behind it, so Play does not start from nothing.
+async function warmfirst(browser, origin) {
+  const t = await client(browser, origin);
+  const asked = [];
+  t.page.on('request', r => { if (/functions\/v1\/frameio-view/.test(r.url()) && r.method() === 'POST') try { asked.push(JSON.parse(r.postData()).card_id); } catch (e) {} });
+  await opened(t, 'rs1');
+  await sleep(1500);
+  const vids = await t.page.evaluate(() => [...document.querySelectorAll('video')].filter(v => v.currentTime > 0).length);
+  ok(asked[0] === 'rs1' && !vids, `the open post's video is asked for first, and does not play by itself (${asked.join(', ')})`);
+  await watched(t);
+  ok(asked.filter(id => id === 'rs1').length === 1, `and Play uses that one (${asked.join(', ')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(warmfirst);
 
 
 // end of area 4.

@@ -494,7 +494,12 @@ import { svpShort } from './435-phone-notes.js';
             if (o.stay || navigator.connection?.saveData) return;
             S.warm = setTimeout(() => {
                 const at = S.cur && S.open && !document.hidden && el.clientHeight ? S.cur.id : '';
-                if (at) [nextId(at), full && S.ids[S.ids.indexOf(at) - 1]].forEach(id => { if (id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here') svFrameWarm(film(id), true); });
+                if (!at) return;
+                const has = id => id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here';
+                const others = () => { if (S.open && S.cur?.id === at) [nextId(at), full && S.ids[S.ids.indexOf(at) - 1]].forEach(id => { if (has(id)) svFrameWarm(film(id), true); }); };
+                // A post on a screen of its own: its video first, so Play answers at once, and the others once it is all here.
+                if (o.look === 'post' && has(at) && svFrameWarm(film(at), true, others)) return;
+                others();
             }, 700);
         }
         function toast() {              // above the buttons, the line over them and the client's pen (470); measured inside the card, because it can still be sliding in
