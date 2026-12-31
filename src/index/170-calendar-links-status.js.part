@@ -1030,9 +1030,18 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             : !parts(post).length ? 'No part of it has a work item behind it.'
             : parts(post).every(c => _calNormStatus(post[c + '_status'] || '') === 'Posted') ? 'This post is already Posted.' : '';
         if (why) { showNotify('Nothing to mark as Posted', why); return; }
+        // What was on screen at the press: a live refresh can land while the question is open (see _calYtTitleRemove).
+        const seen = Object.assign({}, post);
         showConfirm('Mark this post as Posted?', 'The post moves to Posted.', () => {
             const now = find();
-            if (!now || !_calSetAllStage(now, pid, parts(now), 'Posted')) return;
+            if (!now) return;
+            // A part whose own earlier pick is still unsaved (queued, on its way or refused) keeps its base: see _calNoteEditBase.
+            const unsaved = CAL_COMPONENTS.map(c => c + '_status').filter(k => k in (_calEditBase[pid] || {})
+                && (_calSaveInFlight[pid] || now._saveError || (_calPendingEdits[pid] && k in _calPendingEdits[pid])));
+            if (!_calSetAllStage(now, pid, parts(now), 'Posted')) return;
+            // So that a status somebody else set meanwhile is asked about, not written over.
+            const bases = _calEditBase[pid] || {};
+            CAL_COMPONENTS.map(c => c + '_status').forEach(k => { if (k in bases && !unsaved.includes(k)) bases[k] = seen[k]; });
             _calRenderBody({ preserveScroll: true });
             _calFlushCardSave(pid);
         }, 'Post it');
