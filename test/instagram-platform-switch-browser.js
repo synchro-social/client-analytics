@@ -67,6 +67,7 @@ const SERVER_ROWS = [
       }
       if (/functions\/v1\/write-diagnostics/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' });   // the failed-saves log, which an unconfirmed create is reported to
       if (/storage\.fixture\.test/.test(url)) { calls.put.push(req.method()); return route.fulfill({ status: 200, headers: cors, body: '' }); }
+      if (/functions\/v1\/posts-live-read/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true,"live":{},"stats":{}}' });   // a read sent as a POST: where each card's post is, and its numbers
       if (req.method() !== 'GET') throw new Error('unexpected write: ' + req.method() + ' ' + url);
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: /\/rest\/v1\//.test(url) ? '[]' : '{}' });
     });

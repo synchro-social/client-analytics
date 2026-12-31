@@ -78,7 +78,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
 import { _svWait } from './133-core-loading-skeletons.js';
 import { svWhoBegun, svWhoWaits } from './199-who-has-it.js';
 import { svOffLast, svOffLine, svOffReady, svOffWords } from './199-who-is-off.js';
-import { svCardPostState } from './198-card-posts.js';
+import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -4406,7 +4406,7 @@ import { svCardPostState } from './198-card-posts.js';
         const colorAttr = color ? ` data-color="${color}"` + (_isClientLink ? ' data-tip="Color tag. Shows which batch this card is in."' : '') : '';
         const warn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
         const failed = p._saveError && !p._writeUiRetrySourceAt ? ' is-error' : '';
-        return `<div class="cal-tile ${week ? 'cal-week-card' : 'cal-month-pill'}${failed}"${colorAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')"><span class="cal-tile-pic">${grip}${door}${_isClientLink && !beside ? svTrialClientTagHtml(p, true) : ''}${lock}${play}${warn}${_calClientScrapMiniHtml(p)}</span><span class="cal-tile-side"><button type="button" class="cal-tile-name ${week ? 'cal-week-card-name' : 'cal-month-pill-name'}" data-tip="${_calEscAttr(name)}">${_calEsc(name)}</button>${_calTileBarsHtml(p, info, still)}<span class="cal-tile-foot">${_calTileNotesHtml(p)}<span onclick="event.stopPropagation()">${_calSaveChipHtml(p)}</span></span></span></div>`;
+        return `<div class="cal-tile ${week ? 'cal-week-card' : 'cal-month-pill'}${failed}"${colorAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')"><span class="cal-tile-pic">${grip}${door}${_isClientLink && !beside ? svTrialClientTagHtml(p, true) : ''}${lock}${play}${warn}${_calClientScrapMiniHtml(p)}</span><span class="cal-tile-side"><button type="button" class="cal-tile-name ${week ? 'cal-week-card-name' : 'cal-month-pill-name'}" data-tip="${_calEscAttr(name)}">${_calEsc(name)}</button>${_calTileBarsHtml(p, info, still)}<span class="cal-tile-foot">${svTileStatsHtml(p, week)}${_calTileNotesHtml(p)}<span onclick="event.stopPropagation()">${_calSaveChipHtml(p)}</span></span></span></div>`;
     }
 
     /* ── Placeholders (planned content slots) ─────────────────────────
