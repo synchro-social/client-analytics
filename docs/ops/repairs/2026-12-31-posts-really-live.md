@@ -3,6 +3,7 @@
 - **Why:** the owner, 30 Dec 2026. A card says Posted because somebody, or a timer, said so. Nothing looked at the client's page.
 - `robot-posts-live` reads each active client's public Instagram and TikTok once a day (14:00 to 15:59 UTC, a few accounts per call) and compares it with the cards of the last ten days. A post fits when 70% of its public words are in the card's words and it is within five days. One post answers one card.
 - **Numbers.** The same read gives views, likes and comments, kept with each found post and brought up to date while its card is looked at (about ten days). Null means the page did not say: Instagram gives no views for some posts.
+- **A post once found stays with its card.** An empty page, a page that is too short or a second look that fails changes nothing about it, and its post is never given to another card, however old the first one is.
 - **More than one fits.** When another post or card had the same words, the nearest post is kept with the reason `more_than_one_fits`. The card did go out, but that link is never to be shown: it can be the wrong video.
 - **Silent.** It writes only `post_live_reads` and `post_live_checks`. No card is touched, Today says nothing, nobody is written to. It stays so for two weeks, to see how often it is wrong. Showing it is a later change, after the owner has seen the look.
 - **Off until** `posts_live_check` is `{"on": true}`. Undo: set it to `{"on": false}`.

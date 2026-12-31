@@ -60,6 +60,15 @@ const old = [post('OLD1', 5, 'something else entirely from long before'), post('
   ok(r[0].state === 'gone' && r[0].url === was.url, 'taken down later: gone, and it never moves to another post');
   ok(L.decide(cards(card('a', 15, A)), [post('N', 18, B)], [was])[0].state === 'found', 'pushed off the page is not gone');
 
+  // ── a look that proves nothing, and posts of older cards ──
+  const kept = { ...was, reason: 'more_than_one_fits', views: 900, likes: 40, comments: 3 }, a15 = cards(card('a', 15, A));
+  for (const b of [was, kept, { ...was, state: 'gone' }]) {
+    const e = L.decide(a15, [], [b])[0];
+    same([e.state, e.reason, e.url], [b.state, b.reason, b.url], 'an empty page changes nothing about a post that was found');
+  }
+  same([L.decide(a15, [], [kept])[0].views, L.decide(a15, [], [kept])[0].likes], [900, 40], 'nor its numbers');
+  same(go(cards(card('new', 14, A)), [post('X', 12, A), ...old], [{ ...was, card_id: 'older', posted_at: on(12) }]), { new: 'unsure:same_words_as_another_card' }, 'the post of a card too old to be looked at is not given to a newer one');
+
   // ── the numbers ──
   const nums = (a) => [a.views, a.likes, a.comments], seen = { ...was, views: 900, likes: 40, comments: 3 }, one = cards(card('a', 15, A));
   same(nums(L.decide(one, [{ ...post('X', 15, A), views: 1200, likes: 50, comments: 0 }, ...old])[0]), [1200, 50, 0], 'the numbers of the page, and a real zero stays zero');
@@ -78,6 +87,9 @@ const old = [post('OLD1', 5, 'something else entirely from long before'), post('
   ok(L.needsSecondLook('tiktok', first) && !L.needsSecondLook('instagram', first), 'only TikTok is looked at twice');
   ok(L.withSecondLook(tk, first, E)[0].state === 'found', 'the second page has it');
   same(by(L.withSecondLook(tk, first, { error_class: 'rate_limited' })), { a: 'unsure:second_look_failed' }, 'without the second page nothing is claimed');
+  const tkWas = { ...was, url: `https://www.tiktok.com/@x/video/${vid(15)}` }, tkGone = L.decide(tk, old, [tkWas]);
+  ok(tkGone[0].state === 'gone' && L.withSecondLook(tk, tkGone, { error_class: 'rate_limited' }, [tkWas])[0].state === 'found', 'nor does it take away a post that was found');
+  ok(L.decide(tk, [{ url: `https://www.tiktok.com/@renamed/video/${vid(15)}`, title: A, posted_at: on(15) }, ...old], [tkWas])[0].state === 'found', 'the same video under another address is the same video');
   same(by(L.withSecondLook(tk, first, { posts: old })), { a: 'not_found' }, 'both pages agree');
   ok(L.withSecondLook(tk, [{ ...was, card_day: '2026-06-15', state: 'gone', url: 'https://www.tiktok.com/@old/video/' + vid(15) }], E, [{ ...was, url: 'https://www.tiktok.com/@old/video/' + vid(15) }])[0].state === 'found', 'the paid page dropped it, TikTok still has it, under any account name');
 

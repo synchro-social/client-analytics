@@ -96,14 +96,14 @@ export function cardsToCheck(network, { cards, trialOnly = [], sent = [] }, toda
  * out, and nobody is shown that link, because it can be the wrong video.
  */
 export function decide(cards, posts, before = []) {
-  const known = new Map(before.map((b) => [b.card_id, b])), here = new Map(posts.map((p) => [p.url, p]));
+  const known = new Map(before.map((b) => [b.card_id, b])), here = new Map(posts.map((p) => [videoNo(p.url), p]));
   const answers = new Map(), taken = new Set(), pairs = [];
   // Found on an earlier day: it keeps its post, so a later look never moves the link to another one.
+  // Every post ever given is taken, also when its card is too old to be looked at now: a newer card with the same words never gets it.
+  for (const b of before) if (settled(b)) taken.add(videoNo(b.url));
   for (const c of cards) {
     const b = known.get(c.id);
-    if (!b || !b.url || !["found", "gone"].includes(b.state)) continue;
-    taken.add(b.url);
-    if (here.has(b.url)) answers.set(c.id, { state: "found", reason: b.reason || null, url: b.url, posted_at: b.posted_at, score: b.score, ...numbersOf(here.get(b.url), b) });
+    if (settled(b) && here.has(videoNo(b.url))) answers.set(c.id, { state: "found", reason: b.reason || null, url: b.url, posted_at: b.posted_at, score: b.score, ...numbersOf(here.get(videoNo(b.url)), b) });
   }
   for (const c of cards) for (const p of posts) {
     const score = Math.max(...c.texts.map((t) => likeness(p.title, t))), gap = Math.abs(Date.parse(p.posted_at) - dayMs(c.day)) / DAY;
@@ -111,25 +111,26 @@ export function decide(cards, posts, before = []) {
   }
   pairs.sort((a, b) => Math.round(a.gap) - Math.round(b.gap) || b.score - a.score || a.gap - b.gap);
   // Counted before anything is handed out. A post that already belongs to a card is no choice for another one.
-  const free = pairs.filter((x) => !taken.has(x.p.url)), many = (c, p) => free.filter((x) => x.c === c).length > 1 || pairs.filter((x) => x.p === p).length > 1;
+  const free = pairs.filter((x) => !taken.has(videoNo(x.p.url))), many = (c, p) => free.filter((x) => x.c === c).length > 1 || pairs.filter((x) => x.p === p).length > 1;
   for (const { c, p, score } of pairs) {
-    if (answers.has(c.id) || taken.has(p.url)) continue;
-    const b = known.get(c.id);
-    if (b && b.url && ["found", "gone"].includes(b.state)) continue;
-    taken.add(p.url);
+    if (answers.has(c.id) || taken.has(videoNo(p.url))) continue;
+    if (settled(known.get(c.id))) continue;
+    taken.add(videoNo(p.url));
     answers.set(c.id, { state: "found", reason: many(c, p) ? "more_than_one_fits" : null, url: p.url, posted_at: p.posted_at, score: Math.round(score * 100) / 100, ...numbersOf(p) });
   }
-  const reach = reachOf(posts), said = (state, reason, more = {}) => ({ state, reason, url: null, posted_at: null, score: null, ...numbersOf(), ...more });
+  const reach = reachOf(posts), said = (state, reason) => ({ state, reason, url: null, posted_at: null, score: null, ...numbersOf() });
   return cards.map((c) => {
     let a = answers.get(c.id);
     if (!a) {
-      const b = known.get(c.id), was = b && b.url && ["found", "gone"].includes(b.state) ? { url: b.url, posted_at: b.posted_at, score: b.score, ...numbersOf(null, b) } : null;
+      const b = known.get(c.id), was = settled(b) ? { url: b.url, posted_at: b.posted_at, score: b.score, ...numbersOf(null, b) } : null;
       const from = was ? Date.parse(was.posted_at) : dayMs(c.day) - DAY;
-      if (reach === null) a = said("unsure", "page_empty", was || {});
-      else if (reach >= from) a = was ? { ...was, state: b.state, reason: b.reason } : said("unsure", "page_too_short");
+      // A look that proves nothing changes nothing about a post that was found before.
+      if (was && (reach === null || reach >= from)) a = { ...was, state: b.state, reason: b.reason || null };
+      else if (reach === null) a = said("unsure", "page_empty");
+      else if (reach >= from) a = said("unsure", "page_too_short");
       else if (was) a = { ...was, state: "gone", reason: null };
       else if (pairs.some((x) => x.c === c)) a = said("unsure", "same_words_as_another_card");
-      else if (posts.some((p) => !taken.has(p.url) && Math.abs(Date.parse(p.posted_at) - dayMs(c.day)) <= 1.5 * DAY)) a = said("unsure", "other_words_that_day");
+      else if (posts.some((p) => !taken.has(videoNo(p.url)) && Math.abs(Date.parse(p.posted_at) - dayMs(c.day)) <= 1.5 * DAY)) a = said("unsure", "other_words_that_day");
       else a = said("not_found", null);
     }
     return { card_id: c.id, card_day: c.day, ...a };
@@ -149,11 +150,14 @@ export function withSecondLook(cards, first, embed, before = []) {
   const left = first.filter((a) => a.state === "not_found" || a.state === "gone");
   if (!left.length) return first;
   const ids = new Set(left.map((a) => a.card_id)), used = new Set(first.filter((a) => a.state === "found").map((a) => videoNo(a.url)));
-  const unsure = (a) => ({ ...a, state: "unsure", reason: "second_look_failed" });
+  const known = new Map(before.map((b) => [b.card_id, b]));
+  const unsure = (a) => { const b = known.get(a.card_id); return settled(b) ? { ...a, state: b.state, reason: b.reason || null } : { ...a, state: "unsure", reason: "second_look_failed" }; };
   if (!embed || !embed.posts) return first.map((a) => (ids.has(a.card_id) ? unsure(a) : a));
   const kept = before.map((b) => ({ ...b, url: sameVideo(embed.posts, b.url) || b.url }));
   const again = new Map(decide(cards.filter((c) => ids.has(c.id)), embed.posts.filter((p) => !used.has(videoNo(p.url))), kept).map((a) => [a.card_id, a]));
   return first.map((a) => again.get(a.card_id) || a);
 }
+// This card has its post: found once, on the page or taken down since.
+const settled = (b) => !!(b && b.url && ["found", "gone"].includes(b.state));
 const videoNo = (url) => (/\/video\/(\d+)/.exec(clean(url)) || [])[1] || clean(url);
 const sameVideo = (posts, url) => { const hit = url && posts.find((p) => videoNo(p.url) === videoNo(url)); return hit ? hit.url : ""; };

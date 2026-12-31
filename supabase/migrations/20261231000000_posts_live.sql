@@ -44,9 +44,9 @@ create table if not exists public.post_live_checks (
   misses         integer not null default 0,
   first_found_at timestamptz,
   checked_at     timestamptz not null default now(),
-  primary key (card_id, network)
+  -- A card's id is only its own within its client, as in the calendar.
+  primary key (client_slug, card_id, network)
 );
-create index if not exists post_live_checks_client on public.post_live_checks (client_slug, network);
 
 alter table public.post_live_reads enable row level security;
 alter table public.post_live_checks enable row level security;
