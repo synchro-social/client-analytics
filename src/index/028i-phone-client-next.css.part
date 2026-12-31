@@ -102,6 +102,12 @@
         html.sv-phone-new.sv-client-next #svp .svp-about button { min-width: min-content; padding: 0 10px; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); }
         @media (max-width: 359px) { html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); } }
+        /* Turned sideways with the keyboard up: the words box takes only the room left under the choices, so the line being typed is never half under the edge. */
+        @media (min-width: 560px) and (max-height: 500px) {
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-box { display: flex; flex-direction: column; max-height: calc(var(--svp-h, 100dvh) - 16px); }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-about { flex: none; flex-wrap: nowrap; }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc textarea { flex: 1 1 auto; min-height: 0; }
+        }
         #svp .svp-sh .svp-cancel { flex: none; margin: -10px 0 -10px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
 
         /* Writing the caption themselves: a plain page and a field, as the box for a change is. */

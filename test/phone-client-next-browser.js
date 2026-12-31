@@ -1693,6 +1693,19 @@ async function captionlimit(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(captionlimit);
+// Turned sideways with the keyboard up (a short window), the choices and the whole words box are on screen.
+async function typedsideways(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
+  await t.page.locator('.svp-askc textarea').fill('Por favor cambien el inicio: https://www.example.com/a/very/long/path/that/never/breaks?utm_source=instagram\nY la música más alegre.\nGracias');
+  await t.page.setViewportSize({ width: 568, height: 300 }); await sleep(900);
+  const m = await t.page.evaluate(() => { const s = document.querySelector('.svp-askc'), r = q => s.querySelector(q).getBoundingClientRect(), t = r('textarea'), a = r('.svp-about'); return { typing: document.documentElement.classList.contains('svp-typing'), over: Math.round(t.bottom - Math.min(innerHeight, s.getBoundingClientRect().bottom)), choices: Math.round(a.top), box: Math.round(t.height) }; });
+  ok(m.typing && m.over <= 0 && m.choices >= 0 && m.box >= 60, `sideways while typing: nothing cut off (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(typedsideways);
 
 
 // end of area 4.
