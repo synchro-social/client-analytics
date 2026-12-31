@@ -7,7 +7,8 @@
  *   4. words left unsaved in a description say so on the page;
  *   5. "too many threads" is said in one line, what is on screen stays, and the thread comes by itself;
  *   6. a double click on Delete under a comment only asks;
- *   7. on a phone, status, person and date stand under the title and work, and the labels are in the menu.
+ *   7. on a phone, status, person and date stand under the title and work, and the labels are in the menu;
+ *   8. J and K step through the sub-issues of a post (31 Dec 2026).
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -176,6 +177,18 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     ok(t.writes.some(w => w.operation === 'status' && w.status === 'in_progress'), 'the status can be set there');
     await page.evaluate(() => _prodOpenContextMenu(new MouseEvent('contextmenu', { clientX: 200, clientY: 200 }), 'issue', 'vid-2'));
     ok(await page.locator('#prodLayer .prod-mi', { hasText: 'Labels' }).count() === 1, 'the labels are in the menu');
+    await t.close();
+    console.log('8. J and K inside a sub-issue');
+    t = await open('/?prod=1'); page = t.page;
+    await page.evaluate(() => _prodOpenDeliverable('vid-2'));
+    await page.waitForSelector('[data-prod-sibling-nav]', { timeout: 10000 });
+    const shown = () => page.evaluate(() => _prodState.openId);
+    const way = await page.locator('[data-prod-sibling-nav="next"]').isEnabled() ? ['j', 'k'] : ['k', 'j'];
+    await page.keyboard.press(way[0]); await sleep(400);
+    const moved = await shown();
+    ok(moved !== 'vid-2', 'one key steps to the neighbour (' + moved + ')');
+    await page.keyboard.press(way[1]); await sleep(400);
+    ok(await shown() === 'vid-2', 'the other comes back');
     await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }

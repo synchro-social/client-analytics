@@ -2180,6 +2180,12 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                         if (!prodRoot.contains(activeControl) || !(walks || activeControl.matches('.prod-listwrap'))) return;
                         if (walks) activeControl.blur();   // the next Enter opens the row, not this button
                     }
+                    // J and K inside a sub-issue: the next one and the one before, like the arrows at the top.
+                    if (_prodState.view === 'detail' && /^[jk]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !document.getElementById('prodLayer').innerHTML) {
+                        const step = document.querySelector('#prodRoot [data-prod-sibling-nav="' + (/j/i.test(e.key) ? 'next' : 'prev') + '"]:not([disabled])');
+                        if (step) { e.preventDefault(); step.click(); }
+                        return;
+                    }
                     if (_prodState.view === 'board') {
                         if (e.key === 'ArrowDown' || String(e.key).toLowerCase() === 'j') { e.preventDefault(); _prodMoveCardFocus(1); return; }
                         if (e.key === 'ArrowUp' || String(e.key).toLowerCase() === 'k') { e.preventDefault(); _prodMoveCardFocus(-1); return; }
