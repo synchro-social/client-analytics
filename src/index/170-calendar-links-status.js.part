@@ -3675,7 +3675,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     async function _calClientCaptionRead(slug, post, edits) {
         const phone = !!globalThis.svPhoneNew?.(), base = _calEditBase[post.id], known = [post.caption, base?.caption ?? post.caption].map(_calNormForCompare);
         _calCrqChecked(post.id, false);
-        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, phone ? 'id,caption,status,video_status,graphic_status,caption_status' : 'id,caption,status,caption_status,caption_status_at'), fresh = read && read.row;
+        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, phone ? 'id,caption,cta,caption_alt,status,video_status,graphic_status,caption_status' : 'id,caption,cta,caption_alt,status,caption_status,caption_status_at'), fresh = read && read.row;
         if (!read) throw new Error('The server has not answered yet.');
         _calCrqChecked(post.id, true);
         if (base) delete base.caption;
@@ -3687,12 +3687,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const now = _calMigratePostShape({ ...fresh }, { statusesOnly: true });
         // Somebody else on their side approved it meanwhile, as it was: words of their own do not go over that unasked (470).
         const taken = phone && 'caption' in edits && now.caption_status === 'Approved' && _calNormForCompare(fresh.caption) !== _calNormForCompare(edits.caption);
-        if (!taken && known.includes(_calNormForCompare(fresh.caption))) return;
+        // The call to action and the second caption sit under the same OK, so it needs them as they are now too.
+        const unread = ['cta', 'caption_alt'].filter(k => k in fresh && _calNormForCompare(fresh[k] || '') !== _calNormForCompare(post[k] || ''));
+        if (!taken && !unread.length && known.includes(_calNormForCompare(fresh.caption))) return;
         const back = taken || phone && 'caption_status' in fresh && !_CAL_CLIENT_SEE_STATES.has(now.caption_status) && now.caption_status !== _calNormStatus(post.caption_status);   // on the Review tab too: it is the part on show
-        _calCrqMoved(post.id, 'caption', { status: now.status, caption: fresh.caption, caption_status: now.caption_status });
+        const words = Object.fromEntries(unread.map(k => [k, fresh[k]]));
+        _calCrqMoved(post.id, 'caption', { status: now.status, caption: fresh.caption, caption_status: now.caption_status, ...words });
         delete edits.caption;
         if (back) throw new Error('Your team changed this post a moment ago. Please look at it again.');
-        (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;
+        Object.assign(calState.posts.find(p => p.id === post.id) || post, words, { caption: fresh.caption });
         throw new Error('Your team changed this caption a moment ago. Please read it again, then approve it.');
     }
     // The fresh read can take longer than the next keystroke. Take only

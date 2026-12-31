@@ -66,7 +66,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // An answer kept before 22 Dec 2026 does not say what the person saw, so it is held as long as it was then.
     const CLIENT_REVIEW_QUEUE_UNSEEN_AGE_MS = 30 * 60 * 1000;
     // What each part shows besides its status: an approval is for this and for nothing newer.
-    const CLIENT_REVIEW_QUEUE_SHOWS = { video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'], caption: ['caption'], title: ['youtube_title'] };
+    const CLIENT_REVIEW_QUEUE_SHOWS = { video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'], caption: ['caption', 'cta', 'caption_alt'], title: ['youtube_title'] };
     // own: the parts answered from this browser. left: the entries _crqLeave has sent. edits: captions rewritten on the
     // review page whose approval is being pressed. checking: the entries whose post is being read again before they may go
     // (a card id alone: its caption, read by 170). memory: the queue itself, when the browser keeps nothing for this site.
