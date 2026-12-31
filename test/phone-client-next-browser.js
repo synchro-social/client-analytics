@@ -1199,6 +1199,21 @@ async function overapproval(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(overapproval);
+// On a month's last day the days to pick from open on the next month, not on a month with one day left.
+async function suggestlastday(browser, origin) {
+  const t = await client(browser, origin, collab);
+  const now = new Date();
+  await t.page.clock.setFixedTime(new Date(now.getFullYear(), now.getMonth() + 1, 0, 12));
+  await clientCalendar(t);
+  await t.page.evaluate(() => { calState.monthCursor = svpIso(new Date()).slice(0, 8) + '01'; svpCPaint(); }); await sleep(700);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
+  const free = await t.page.locator('.svp-sheet .svp-days button:not([disabled])').count(), next = await t.page.evaluate(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1, 12).toLocaleString('en-US', { month: 'long' }); }), shown = await t.page.locator('.svp-sheet .svp-mon span').innerText();
+  ok(free >= 28 && shown.startsWith(next), `a month of days to choose from (${free} days, ${shown})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestlastday);
 
 
 // end of area 4.

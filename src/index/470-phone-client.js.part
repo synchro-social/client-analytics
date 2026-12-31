@@ -512,8 +512,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCSuggest(day) {          // day: tapped on the calendar just before
         const read = () => { try { return JSON.parse(svpCWords('new')) || {}; } catch (e) { return {}; } }, v = read();
         if (day) v.scheduled_date = day;
-        // The days to pick from open on the month they were looking at, when that one is still to come.
-        const month = svpCNext() && calState.monthCursor > svpIso(new Date()) ? calState.monthCursor : '';
+        // The days to pick from open on the month they were looking at, when that one is still to come; else, at a month's very end, on the next.
+        const now = new Date(), soon = svpIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3, 12)), month = !svpCNext() ? '' : calState.monthCursor > svpIso(now) ? calState.monthCursor : soon.slice(5, 7) !== svpIso(now).slice(5, 7) ? soon : '';
         svpPage({ label: 'Suggest a post', title: 'Suggest a post', from: 'up', cls: 'svp-c-new', html: `<div class="svp-scroll"><label>What is it about?<textarea rows="2" data-f="name" placeholder="A few words are enough"></textarea></label><label>Caption, if you have one<textarea rows="5" data-f="caption" placeholder="You can leave this empty"></textarea></label><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 20)}</i></button></div><div class="svp-c-send"><button type="button" class="svp-main1">Send to your team</button></div>`,
             wire(el, layer) {
                 const go = svpOne('.svp-main1', el), all = svpAll('textarea', el);
