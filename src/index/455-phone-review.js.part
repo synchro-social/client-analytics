@@ -202,7 +202,7 @@ import { svpShort } from './435-phone-notes.js';
             const now = looks(item(card.id), k), was = card.saw[k];
             if (was === now || (was !== undefined && st(card.id, partOf(card.id, k)) !== 'wait')) return false;
             card.saw[k] = now;
-            if (was !== undefined) { card.tried = false; card.hint = ''; if (k === 'caption' || k === 'title') card.capRead = false; if (k === 'graphic') { card.pics = card.folder = undefined; if (card.el.classList.contains('is-pics')) slides(card, item(card.id)); } }
+            if (was !== undefined) { card.tried = false; card.hint = ''; if (k === 'caption' || k === 'title') card.capRead = false; if (k === 'graphic') { card.pics = undefined; if (post) { card.folder = undefined; if (card.el.classList.contains('is-pics')) slides(card, item(card.id)); } } }
             if (was !== undefined) { if (!/^<p class="is-none"/.test(was)) card.news.add(k); if (k === 'graphic') card.seen = false; S.calm = Math.max(S.calm, performance.now() + 900); faint(); }
             return was !== undefined;
         }
@@ -386,12 +386,13 @@ import { svpShort } from './435-phone-notes.js';
         // A part with nothing to see cannot be approved: no video at all, or a picture that did not open.
         function blind(card, k) {
             const it = item(card.id), pic = it.pic || it.post, folder = svCarouselFolderOf(pic);
-            const broke = !!svpOne('.svp-slides img[data-bad]', card.el);
-            if (k === 'video') return !svpHasVideo(film(card.id)) && !(folder && card.pics !== 0 && !broke);
+            const url = svpPicUrl(pic), broke = !!svpOne('.svp-slides img[data-bad]', card.el);
+            // The one picture on show did not open (with several, the others still can).
+            const gone = !!url && !!svpOne('.svp-pic .svp-none', card.el) && !(card.pics > 1);
+            if (k === 'video') return !svpHasVideo(film(card.id)) && !(folder && card.pics !== 0 && !broke && !gone);
             if (k !== 'graphic') return false;
-            if (folder) return card.pics === 0 || broke;
-            const url = svpPicUrl(pic);
-            return url ? !!svpOne('.svp-pic .svp-none', card.el) : !_calDeriveThumbInfo(pic).frame;
+            if (folder) return card.pics === 0 || broke || gone;
+            return url ? gone : !_calDeriveThumbInfo(pic).frame;
         }
         /* A video counts as seen once its picture has moved, or its own page was opened. Remembered while the page is open,
            until the team has had the video back (read): a new cut can come under the same link. So can one that went to the
@@ -409,7 +410,7 @@ import { svpShort } from './435-phone-notes.js';
             const pics = parts.includes('graphic') || parts.includes('video') && !svpHasVideo(film(card.id)), box = pics && c.classList.contains('is-pics') && svpOne('.svp-slides', c);
             const next = box ? [...box.children].findIndex((m, i) => !card.slid.has(i) || !m.naturalWidth) : -1;
             if (next >= 0) what.push(`swipe through all ${card.pics} pictures`);
-            else if (!box && pics && (folder ? card.pics === undefined : parts.includes('graphic') && svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
+            else if (!box && pics && (folder && card.pics === undefined || svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
             const read_ = (parts.includes('caption') || parts.includes('title')) && !card.capRead, cut = read_ && !c.classList.contains('is-cap') && text.scrollHeight > text.clientHeight + 2;
             if (cut) what.push('read the whole caption');
             const door = parts.includes('graphic') && !!pageOf(card.id) && !_svpPlayed.has(pageKey(card.id));
