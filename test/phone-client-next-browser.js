@@ -857,6 +857,16 @@ async function nocover(browser, origin) {
 }
 MORE.push(nocover);
 
+// The caption's closed box holds whole lines, also with large letters on a small phone.
+async function wholelines(browser, origin) {
+  const t = await small(browser, origin, cards => { cards[0].caption = 'Most people decide in the first second. '.repeat(8); });
+  await opened(t, 'rs1');
+  const m = await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); return { box: n.clientHeight, line: parseFloat(getComputedStyle(n).lineHeight), all: n.scrollHeight }; }, CARD);
+  ok(m.all > m.box && Math.abs(m.box - Math.round(m.box / m.line) * m.line) <= 1.5, `with large letters the caption's box holds whole lines (${m.box} of lines ${m.line} high)`);
+  await t.ctx.close();
+}
+MORE.push(wholelines);
+
 
 // end of area 5.
 
