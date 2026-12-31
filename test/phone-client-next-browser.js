@@ -758,6 +758,36 @@ async function onlyblind(browser, origin) {
 }
 MORE.push(onlyblind);
 
+// A carousel on a post, its folder answered by the test. `dead`: the third picture never opens.
+async function carousel(browser, origin, dead) {
+  const folder = 'https://drive.google.com/drive/folders/FOLDERONE_abcdefgh123', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { thumbnail_url: '', asset_url: folder });
+  const got = { ids: [1, 2, 3].map(i => 'AAAAAAAAAAAAAAAA' + i), asked: [] };
+  await t.page.route(/thumbnail-folder-resolve/, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: got.ids.length, first_file_id: got.ids[0], file_ids: got.ids }) }));
+  await t.page.route(/drive\.google\.com\/thumbnail/, r => { got.asked.push(r.request().url()); return dead && r.request().url().includes(got.ids[2]) ? r.fulfill({ status: 404, headers: cors, body: '' }) : r.fulfill({ headers: cors, contentType: 'image/png', body: picture }); });
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  t.page.setDefaultTimeout(10000);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await watch(t, 'rs1'); await sleep(900);
+  got.swipe = async () => { for (const i of [1, 2]) { await t.page.evaluate(([q, i]) => { const b = document.querySelector(q + '.svp-slides'); b.scrollTo({ left: i * b.clientWidth, behavior: 'instant' }); }, [CARD, i]); await sleep(400); } };
+  return Object.assign(t, { got });
+}
+
+// One picture of a carousel that does not open: said, and the rest can be approved. No "swipe" for ever.
+async function deadslide(browser, origin) {
+  const t = await carousel(browser, origin, true);
+  await t.got.swipe(); await sleep(900);
+  const m = await seen(t);
+  ok(/picture did not open/i.test(m.say) && !/\/Approve$/.test(m.buttons), `it says so, and offers no Approve of all (${m.say} | ${m.buttons})`);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && row(t, 'rs1').caption_status === 'Approved', `the carousel stays unanswered, the caption can be approved (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(deadslide);
+
 // end of area 1.
 
 
