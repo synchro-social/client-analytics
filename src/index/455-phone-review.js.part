@@ -195,6 +195,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (!ids.length && card.folder === folder) card.folder = null;            // no answer: asked again as soon as Drive answers (below)
             if (post && !ids.length && S.cur === card) draw();
             const box = document.createElement('div'), n = document.createElement('span');
+            if (post && ids.length === 1 && S.cur === card && card.folder === folder) saw(card.id, 'graphic', allKey(card.id));
             if (!S.open || ids.length < 2 || card.folder !== folder || svpOne('.svp-slides', card.el)) return;
             box.className = 'svp-slides'; n.className = 'svp-count';
             box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-f="${svpEsc(x)}" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
@@ -211,6 +212,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 const m = box.children[i], part = card.el.dataset.part === 'video' ? 'video' : 'graphic';
                 if (!post || S.cur !== card || !card.slid.has(i) || !m?.naturalWidth) return;
                 saw(card.id, part, picKey(card.id, m));
+                if ([...box.children].every(x => seenIt(card.id, picKey(card.id, x)))) saw(card.id, part, allKey(card.id));
             };
             box.addEventListener('load', e => { if (e.target.hasAttribute('data-bad')) marked(e, false); had([...box.children].indexOf(e.target)); }, true);
             if (post) box.addEventListener('click', e => again(e.target));
@@ -238,7 +240,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         // A cover or picture with no picture to show here, only a page of its own.
         const pageOf = id => { const pic = item(id).pic || item(id).post, info = !svCarouselFolderOf(pic) && _calDeriveThumbInfo(pic); return info && !info.url && info.frame ? _calFrameOpenUrl(info.frame) : ''; };
         const pageKey = id => id + '|page|' + pageOf(id);
-        const coverKey = id => id + '|cover|' + looks(item(id), 'graphic');
+        const coverKey = id => id + '|cover|' + looks(item(id), 'graphic'), allKey = id => { const pic = item(id).pic || item(id).post; return id + '|all|' + String(pic.thumb_rev || '') + '|' + svCarouselFolderOf(pic); };
         // Seen is seen for one turn of the part: the card's own time of its status tells them apart.
         const turnAt = (id, part) => String(item(id).post?.[part + '_status_at'] || '');
         const saw = (id, part, k) => svpSawKeep(k, { ..._svpPlayed.get(k), part, at: turnAt(id, part) });
@@ -467,16 +469,19 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (parts.some(k => !card.had?.has(k))) return draw();
             // Nothing is approved unseen: a cover the video stage cannot show is shown first.
             // (A carousel sent as the "video" is on screen as its pictures already.)
-            const cov = S.part === 'video' && parts.includes('graphic') && !card.seen && !seenIt(id, coverKey(id)) && !covered(card) && !card.el.classList.contains('is-pics');
+            const under = S.part === 'video' && parts.includes('graphic') && !card.el.classList.contains('is-pics');
+            // A cover of several pictures: seeing the first of them is not seeing it.
+            const unswiped = under && !!svCarouselFolderOf(item(id).pic || item(id).post) && !seenIt(id, allKey(id));
+            const cov = unswiped || under && !card.seen && !seenIt(id, coverKey(id)) && !covered(card);
             const rest = unseen(card, parts);
             if (cov || rest.what.length) {
-                const todo = rest.what.join(' and ');
-                card.hint = !todo ? '' : cov && !rest.door ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
+                const todo = [...unswiped ? [`swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what].join(' and ');
+                card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
                 S.done = '';
                 if (rest.cut) { card.el.classList.add('is-cap'); readDone(card); }
                 if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
-                if (cov && !rest.door) cover(true, true);
-                else if (rest.door && S.part === 'video') cover(true, false);
+                if (cov && !rest.door && !unswiped) cover(true, true);
+                else if ((rest.door || unswiped) && S.part === 'video') cover(true, false);
                 else {
                     if (rest.video && card.cover) cover(false);
                     if (rest.video === 'here') { card.tried = true; if (!card.player.playing) card.player.toggle(film(id)); }
