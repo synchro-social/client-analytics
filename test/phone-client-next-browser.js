@@ -639,6 +639,12 @@ async function deadvideo(browser, origin) {
   const m = await seen(t);
   ok(row(t, 'rs1').video_status === 'Client Approval', `three presses approve nothing (${signs(t, 'rs1')})`);
   ok(/watch the video\. If it will not play, tell your team/.test(m.say), `and it says what to do (${m.say})`);
+  const link = t.page.locator('.sv-toast button', { hasText: 'Open the link' });
+  await link.waitFor({ timeout: 25000 });
+  const [tab] = await Promise.all([t.ctx.waitForEvent('page').catch(() => null), link.tap()]);
+  await tab?.close(); await sleep(1200);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved', 8000);
+  ok(row(t, 'rs1').video_status === 'Approved', `watched through the link it offers, it can be approved (${signs(t, 'rs1')})`);
   await t.ctx.close();
 }
 

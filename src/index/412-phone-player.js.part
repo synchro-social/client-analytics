@@ -24,7 +24,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         if (!svpUrl(link) || svCarouselFolderOf(p) === link) return '';
         return svFrameStageFor(p) || svFrameStagePending(p) ? 'here' : 'away';
     }
-    function svpPlayer({ host, scrub, face, on, off }) {
+    function svpPlayer({ host, scrub, face, on, off, out }) {
         let post = null, want = false, live = false, held = false, raf = 0, watch = null, asked = 0, said = null, late = 0, busy = false, from = 0, at = 0, stuck = 0, gone = 0, last = '';
         const look = n => { busy = n === 'wait'; face(n); };
         const vid = () => host.querySelector('video'), bar = scrub && scrub.querySelector('input'), [now, all] = scrub ? scrub.querySelectorAll('span') : [];
@@ -41,7 +41,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         };
         // What this player says goes when it stops: its buttons are about this video, on this screen.
         const say = (...a) => { svpSay(...a); said = _toastEl; };
-        const away = p => window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener');
+        const away = p => { window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener'); out?.(); };      // out: they went to watch it elsewhere
         const broken = () => {
             const p = post;
             me.stop(); look('play');
