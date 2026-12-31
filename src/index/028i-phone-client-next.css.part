@@ -172,6 +172,20 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > .svp-pic { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 5px var(--svp-wait); }
         html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > i { color: var(--svp-onwait); background: var(--svp-wait); }
         html.sv-phone-new.sv-client-next #svp .svp-c-days [data-on] { box-shadow: inset 0 0 0 2px var(--svp-ink); }
+        /* Today, also on a day with a post that waits: a round blue number, unlike every other day's. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .is-now.is-now > i { min-width: 24px; height: 24px; line-height: 24px; padding: 0; border-radius: 50%; color: var(--svp-onpic); background: var(--svp-dot); box-shadow: 0 0 0 2px var(--svp-page); }
+        /* A small phone: the pictures give up a little, so two waiting days side by side keep their own rings. */
+        @media (max-width: 360px) {
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-pic, html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { left: calc(50% - 17px); width: 34px; height: 34px; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > .svp-pic { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 4px var(--svp-wait); }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .has > i { left: calc(50% - 17px); }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days em { right: calc(50% - 19px); }
+        }
+        /* The line above the month: what goes out this week, and whether they have something to do. */
+        #svp .svp-c-week { flex: none; margin: 0 var(--svp-side) 6px; font-size: var(--svp-t5); line-height: 1.35; color: var(--svp-soft); }
+        #svp .svp-c-week b { display: block; font-weight: 700; color: var(--svp-ink); }
+        #svp .svp-c-week.is-wait b::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--svp-wait); }
+        #svp .svp-c-week[hidden] { display: none; }
         #svp .svp-c-head.is-wait h2 { display: flex; align-items: center; gap: 9px; }
         #svp .svp-c-head.is-wait h2::before { content: ''; width: 11px; height: 11px; border-radius: 3px; background: var(--svp-wait); }
         #svp .svp-c-row.is-n { gap: 14px; padding: 4px 16px 4px 20px; min-height: 60px; }
