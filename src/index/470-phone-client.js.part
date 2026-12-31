@@ -155,7 +155,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
+        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) ? svpCNewest(p) : '', result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -370,6 +370,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
 
     /* ---- the few other things on a post ---- */
+    // The team's latest words about a post, to show under it while they are unread.
+    const svpCNewest = p => svpCMinds(p).flatMap(c => _calCommentsForView(p, c)).filter(n => n && !n.deleted && n.role !== 'client').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1)?.body || '';
     function svpCMore(pid, part, apart = [], approve = null) {
         const p = svpPost(pid);
         if (!p) return;
@@ -642,11 +644,14 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     // The finish: short, and honest about what is still on its way.
     function svpCEnd() {
-        const did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
+        const told = svpCTold()[0], did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done">${svpIcon('check', 34)}</span>`) + (going ? '<b>One moment</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
             + (held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
+            + (told ? `<button type="button" class="svp-main1" data-c="open" data-id="${svpEsc(told.id)}">Read your team's new message</button>` : '')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
     }
+    // Posts that do not wait for them and hold words from the team they have not read (next look).
+    const svpCTold = () => svpCNext() ? svpCSeen().filter(p => !svpCWaits(p) && _calHasUnreadNotes(p)) : [];
     const svpCHeld = () => [..._svpC.acted].filter(k => { const i = k.lastIndexOf('|'); return _calCrqHeld(k.slice(0, i), k.slice(i + 1)); }).length;
 
     // Not confirmed yet: on its way, or kept for a next try (also after the page was opened again).
@@ -670,7 +675,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpOne('.svp-c-rev', root).hidden = !review; svpOne('.svp-c-cal', root).hidden = review;
         const n = svpCMine().filter(svpCWaits).length, b = svpOne('.svp-c-bar b');
         if (b && (n || !window.svpEarly.live())) { b.hidden = !n; b.textContent = n; }        // before the posts are here: the number the first drawing gave (030)
-        svpAll('.svp-c-bar button').forEach(x => { if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+        svpAll('.svp-c-bar button').forEach(x => { if (x.dataset.cGo === 'calendar') x.classList.toggle('has-news', svpCTold().length > 0); if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
         if (review) svpCReview(); else { window.svpEarly.stop(); if (!_svpC.one) svpToastAt(84); svpCCalendar(); }
         if (svpCNext()) svpCReopen();
         if (svpCMine().length) svpCGiveBack();
@@ -789,7 +794,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const rest = on('', here).filter(x => !listed.has(x[0]));
         if (rest.length) { if (items.length) items.push(head('hm', `${listed.size > (_svpC.picked ? 1 : 0) ? 'Also in' : 'In'} ${SVP_MON[d.getMonth()]}`)); items.push(...rest); listed = new Set(items.map(x => x[0])); }
         const loose = feed.filter(p => !svpDay(p) && !_calIsSample(p)).sort(svpCByDay), samples = feed.filter(p => _calIsSample(p)).sort(svpCByDay), trials = all.filter(p => svTrialOffCalendar(p));
-        const extra = (k, words, text, list) => { const rest = list.filter(p => !listed.has('p' + p.id)); if (rest.length) items.push(head(k, words, text), ...rest.map(post)); };
+        const extra = (k, words, text, list) => { const rest = list.filter(p => !listed.has('p' + p.id)); if (rest.length) { items.push(head(k, words, text), ...rest.map(post)); rest.forEach(p => listed.add('p' + p.id)); } };
+        extra('hm2', 'New messages from your team', '', svpCTold());
         extra('hl', 'No date yet', '', loose);
         extra('hs', 'Samples', 'You review these like a post. They are never posted.', samples);
         extra('ht', 'Trial only', 'These are shown to people who do not follow you yet. They never go on your feed.', trials);

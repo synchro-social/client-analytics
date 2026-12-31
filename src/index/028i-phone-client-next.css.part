@@ -56,6 +56,10 @@
         #svp .is-post .svp-rvcap .svp-c-pen::after { content: ''; position: absolute; inset: -4px -12px -4px 0; }
         #svp .is-post .svp-rvw { flex: none; padding: 8px 20px 0; color: var(--svp-soft); }
         #svp .is-post .svp-rvw.is-bad { color: var(--svp-bad); }
+        #svp .is-post .svp-rvw > .svp-rvnew { display: block; width: 100%; margin: 6px 0 0; padding: 8px 12px; border-radius: var(--svp-r2); background: var(--svp-second); text-align: left; text-decoration: none; color: var(--svp-ink); font-weight: 500; }
+        #svp .is-post .svp-rvnew::after { display: none; }
+        #svp .is-post .svp-rvnew b { display: block; font-size: var(--svp-t6); font-weight: 700; }
+        #svp .is-post .svp-rvnew span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
         #svp .is-post .svp-rvw q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 14px 16px 0; }
         #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; }
@@ -88,6 +92,7 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-bar button[aria-current] { font-weight: 700; }
         html.sv-phone-new.sv-client-next #svp .svp-c-bar button b { position: absolute; left: calc(50% + 9px); top: 3px; display: grid; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 6px; font-size: var(--svp-t7); font-weight: 700; }
         html.sv-phone-new.sv-client-next #svp .svp-c-bar button b[hidden] { display: none; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar button.has-news::after { content: ''; position: absolute; left: calc(50% + 11px); top: 7px; width: 9px; height: 9px; border-radius: 3px; background: var(--svp-dot); }
 
         /* ---- their name, and what waits ---- */
         #svp .svp-c-id { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 56px; padding: 0 60px; font-size: var(--svp-t3); font-weight: 700; letter-spacing: -.01em; }

@@ -441,12 +441,47 @@ async function apart(browser, origin) {
   await t.ctx.close();
 }
 
+// The team's unread words are on the post itself, and read once opened.
+async function news(browser, origin) {
+  const t = await client(browser, origin, cards => {
+    const at = new Date().toISOString(), one = cards.find(c => c.id === 'rs1');
+    one.video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]);
+  });
+  await watch(t, 'rs1');
+  const note = t.page.locator(CARD + '.svp-rvnew');
+  ok(await note.isVisible() && /two seconds shorter/.test(await note.innerText()), 'the post shows what the team wrote');
+  await note.tap(); await sleep(900);
+  ok(await t.page.locator('.svp-c-talk').count() === 1, 'a tap opens the conversation');
+  await t.page.locator('.svp-c-talk [aria-label=Back], .svp-c-talk .svp-back').first().tap().catch(() => t.page.goBack()); await sleep(900);
+  ok(!await note.count() || !await note.isVisible(), 'read, it is no longer called new');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
+// Nothing waits, but the team wrote: the first screen says so and takes them there.
+async function told(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  const at = new Date().toISOString();
+  for (const c of t.state.cards) { for (const k of ['video', 'graphic', 'caption']) if (c[k + '_status']) c[k + '_status'] = 'Approved'; c.status = 'Approved'; }
+  t.state.cards.find(c => c.id === 'rs2').video_tweaks = JSON.stringify([{ id: 'n2', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'We moved this one a day.', created_at: at, updated_at: at, done: false }]);
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-over .svp-main1', { timeout: 30000 }).catch(() => {});
+  const go = t.page.locator('#svp .svp-c-over .svp-main1');
+  ok(await go.count() === 1 && /new message/.test(await go.innerText()), 'with nothing to approve, the first screen offers the new message');
+  ok(await t.page.locator('#svp .svp-c-bar button.has-news').count() === 1, 'and Calendar has a dot');
+  await go.tap(); await sleep(1500);
+  ok(/New message from your team \S/.test((await t.page.locator(CARD.trim()).innerText()).replace(/\s+/g, ' ')), 'a tap opens that post with the words on it');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart, news, told].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }

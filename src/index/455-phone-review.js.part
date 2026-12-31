@@ -325,8 +325,10 @@ import { svpName } from './415-phone-edit.js';
             const signs = here ? toSign(id) : [], asks = here ? toAsk(id) : [], done = !signs.length && it.parts.every(p => st(id, p) === 'ok'), back = it.parts.some(p => p.act);
             // Their own words on a part that is with the team, where the picture does not already quote them.
             const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<q>${svpEsc(word(id, p))}: ${svpEsc(p.said)}</q>`).join('');
-            w.hidden = !say || !why && String(S.done).startsWith(id + '|'); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad));
-            put(w, svpEsc(say) + (back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '') + quotes + (done && !why && it.result || ''));
+            // What the team wrote and they have not read, on the post itself; a tap opens the conversation.
+            const news_ = it.news && !why ? `<button type="button" class="svp-rvnew" data-r="notes"><b>New message from your team</b><span>${svpEsc(svpShort(it.news, 120))}</span></button>` : '';
+            w.hidden = !news_ && (!say || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad));
+            put(w, svpEsc(say) + (back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '') + quotes + (done && !why && it.result || '') + news_);
             const right = !here ? [nextId(id) ? 'next' : 'skip', nextId(id) ? 'Next post' : 'Done'] : signs.length ? ['yes', it.parts.some(p => st(id, p) === 'chg') ? 'Approve the rest' : 'Approve']
                 : o.stay ? ['notes', o.stay] : ['next', nextId(id) ? 'Next post' : 'Done'];
             put(svpOne('.svp-pair', c), (asks.length ? '<button type="button" class="svp-main2" data-r="no">Ask for a change</button>' : '') + `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>`);
