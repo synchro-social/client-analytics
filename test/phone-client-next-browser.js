@@ -2137,6 +2137,17 @@ async function bigpicture(browser, origin) {
 }
 MORE.push(bigpicture);
 
+// A video without a cover rests on its first picture: that is not watching it.
+async function nocover(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = ''; cards[0].graphic_status = 'Approved'; });
+  await opened(t, 'rs1'); await sleep(2500);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const m = await seen(t);
+  ok(row(t, 'rs1').video_status === 'Client Approval' && /watch the video/.test(m.say), `without a cover, its first picture at rest does not count as watched (${signs(t, 'rs1')} | ${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(nocover);
+
 
 // end of area 5.
 
