@@ -1228,6 +1228,9 @@ async function suggestoffline(browser, origin) {
   await mine.tap(); await sleep(1400);
   const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
   ok(/Not with your team yet/.test(inside) && !/still working on/.test(inside), `and so does the post (${inside})`);
+  await press(t, '[data-r=more]'); await sleep(900);
+  ok(await t.page.locator('.svp-sheet [data-a=msg]').count() === 1 && await t.page.locator('.svp-sheet [data-a=scrap]').count() === 0, 'it cannot be scrapped before the team has it (that was refused as "scheduled or posted")');
+  await t.page.goBack(); await sleep(700);
   await t.page.goBack(); await sleep(900);
   t.state.writeOffline = false;
   await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
