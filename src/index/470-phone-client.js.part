@@ -49,12 +49,18 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         return text;
     }
 
+    // Trial versions: what is written about one version is never shown on, or sent about, another. The card's own has no letter.
+    function svpCKey(pid, part) {
+        const p = svpCNext() && svpPost(pid), turn = p && svpCTrial()?.turn(p);
+        return pid + '|' + part + (turn?.main === false ? '|' + turn.letter : '');
+    }
+
     /* An answer that was not saved after all (185 wrote it down): the part says so until it is answered again, also after
        the page was closed, and the words are back in the box. The same words sent again are the same request. */
     const SVP_C_BACK = 'sv-client-review-refused-v1';
     const svpCUnsent = K => { try { return JSON.parse(svpCWords(K + '|unsent')); } catch (e) { return null; } };
     // A new version since then is a new question.
-    const svpCStill = (p, part) => { const no = svpCUnsent(p.id + '|' + part); return no && !(Date.parse(p[part + '_status_at']) > no.at) ? no : null; };
+    const svpCStill = (p, part) => { const no = svpCUnsent(svpCKey(p.id, part)); return no && !(Date.parse(p[part + '_status_at']) > no.at) ? no : null; };
     function svpCGiveBack(d) {
         const slug = calClientSlug(calState.client);
         if (!slug) return;
@@ -133,7 +139,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     const svpCAfter = (p, part, st = svpCState(p, part)) => st === 'ok' && !svpOut(p) && (_svpC.acted.has(p.id + '|' + part) || !!p['client_' + part + '_approved_at']);
     // Those words, kept on this phone: they stand on the part until the team moves it.
     function svpCNoted(p, part) {
-        try { const n = JSON.parse(svpCWords(p.id + '|' + part + '|noted')); return Date.parse(p[part + '_status_at']) > n.at ? '' : n.words; } catch (e) { return ''; }
+        try { const n = JSON.parse(svpCWords(svpCKey(p.id, part) + '|noted')); return Date.parse(p[part + '_status_at']) > n.at ? '' : n.words; } catch (e) { return ''; }
     }
     // What they asked for on this part, in their own words, while the team is at it.
     function svpCSaid(p, part) {
@@ -176,14 +182,14 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (!p) return 'This post is no longer on your calendar.';
         const full = svpRoom(words ? svpRoomFor(words, _calCommentsFor(p, part)) : SVP_ROOM_YES);
         if (full) return full;
-        const had = _svpC.acted.has(K);
+        const had = _svpC.acted.has(K), about = svpCKey(pid, part);
         const turn = svpCTrial()?.turn(p)?.letter;
-        _svpC.acted.add(K); svpCWords(K + '|noted', ''); _svpC.now.add(K); S.errors[K] = '';
+        _svpC.acted.add(K); svpCWords(about + '|noted', ''); _svpC.now.add(K); S.errors[K] = '';
         if (run(p, K, S) === false || !(S.saving[K] || S.errors[K])) { _svpC.now.delete(K); if (!had) _svpC.acted.delete(K); const why = off(p); svpCPaint(); return why; }
         let held = false;
         while (S.saving[K] && !(held = _calCrqHeld(pid, part))) await svpCWait(40);
         _svpC.now.delete(K);
-        if (!S.errors[K]) svpCWords(K + '|unsent', '');
+        if (!S.errors[K]) svpCWords(about + '|unsent', '');
         if (held && !_svpC.one && !svpCOnReview()) svpSay('No internet. Your answer is kept.', '', null, 3000);        // Review and an opened post say it themselves, above the buttons
         svpCPaint();
         if (S.errors[K]) return svpCWhy(S.errors[K]);
@@ -256,27 +262,30 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         else if (done.length) svpSay('Not approved any more', '', null, 4000);
     }
     async function svpCChange(pid, part, text) {
-        const was = svpPost(pid), after = !!was && svpCAfter(was, part);
+        const was = svpPost(pid), after = !!was && svpCAfter(was, part), key = svpCKey(pid, part);      // the version they wrote about
         const why = await svpCAnswer(pid, part, (p, K, S) => {
             const api = svpCTrial();
             api?.takeBack(p, part);
             if (S.saving[K]) return false;
             const named = api?.change(p, part, text) || '', words = named || text;
-            const no = svpCUnsent(K);
+            const no = svpCUnsent(key);
             if (no?.id && no.words === words) S.draftActionIds[K] = no.id; else if (S.drafts[K] !== words) delete S.draftActionIds[K];        // the same words again are the same request
             S.drafts[K] = words;
             _calReviewRequestTweak(pid, part, named ? { keepStatus: true } : undefined);
         }, () => {
-            svpCNote(pid, part, text, true); svpCWords(pid + '|' + part + '|noted', JSON.stringify({ words: text, at: Date.now() }));
+            svpCNote(pid, part, text, true); svpCWords(key + '|noted', JSON.stringify({ words: text, at: Date.now() }));
             svpSay(after ? 'Your words go to your team as a message' : 'This post had just changed. Your words go to your team as a message.', '', null, 6000);
             return '';
         }, text);
-        if (why && !svpPost(pid)) { svpCWords(pid + '|' + part, text); return 'Your team took this post off your calendar, so this was not sent.'; }
-        if (!why) { if (svpCWords(pid + '|' + part) === text) svpCWords(pid + '|' + part, ''); }
-        else if (!svpCWords(pid + '|' + part)) svpCWords(pid + '|' + part, text);
+        if (why && !svpPost(pid)) { svpCWords(key, text); return 'Your team took this post off your calendar, so this was not sent.'; }
+        if (!why) { if (svpCWords(key) === text) svpCWords(key, ''); }
+        else if (!svpCWords(key)) svpCWords(key, text);
         return why && /was not saved\. Please try again\.$/.test(why) ? 'Your request was not sent. Your words are kept, please send it again.' : why;
     }
-    const svpCAsk = (pid, part) => ({ hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(pid + '|' + part), keep: t => svpCWords(pid + '|' + part, t), tells: 'Your team gets this at once.', label: 'Send to your team' });
+    function svpCAsk(pid, part) {
+        const key = svpCKey(pid, part);
+        return { hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(key), keep: t => svpCWords(key, t), tells: 'Your team gets this at once.', label: 'Send to your team' };
+    }
     const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen }, o));
 
     // Rewriting the caption yourself: a small button under its words.
