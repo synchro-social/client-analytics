@@ -862,6 +862,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             // The card's own status as it is once this save lands: without what waits for the next one.
             overall = computeOverallStatus(Object.assign({}, item.post, Object.fromEntries(kept.filter(k => !(k in wire)).map(k => [k, fresh[k]]))));
             wire.status = overall;
+            // Archived by somebody meanwhile: it stays archived, and his answer and note are still saved.
+            if (_calNormStatus(fresh.status) === 'Archived') delete wire.status;
             for (const cell of ['video_tweaks', 'graphic_tweaks', 'caption_tweaks', 'title_tweaks']) {
                 if (Object.prototype.hasOwnProperty.call(wire, cell)) {
                     wire[cell] = _calUnionCommentCell(wire[cell], fresh[cell]);
