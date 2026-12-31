@@ -1215,6 +1215,7 @@ async function keptback(browser, origin) {
   await home(t);
   const line = '#svp .svp-c-mail';
   ok(/Not sent yet: your words on Why the first second matters/.test(await flat(t, line)), `the first screen says which post holds unsent words (${await flat(t, line)})`);
+  ok(await t.page.locator(line).evaluate(n => { const probe = n.appendChild(document.createElement('i')); probe.style.color = 'var(--svp-dot)'; const news = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(n, '::before').backgroundColor !== news; }), 'without the dot that means news');
   await t.page.locator(line).tap(); await sleep(1600);
   const box = () => t.page.locator('.svp-askc textarea').inputValue({ timeout: 3000 }).catch(() => '');
   ok(await box() === 'Say Friday, not Thursday.', `one tap opens the box with them (${await box()})`);
