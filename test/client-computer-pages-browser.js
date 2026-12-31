@@ -3,11 +3,12 @@
  * THE CLIENT LINK ON A COMPUTER: "N posts are waiting for you in <month>" opens that month with the first waiting post in
  * view, also on a short laptop window where its week is below the fold. Real browser, fully offline, the review stage
  * fixture (fictional client, cards and token).
+ * Also: a finished post's chip in the strip shows "Video Visual Caption" whole beside its check mark.
  */
 require('./helpers/closed-browser');
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { openClient, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { open, openClient, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 function expect(value, message) { if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
@@ -32,6 +33,30 @@ function expect(value, message) { if (!value) { failures.push(message); console.
         return { top: r.top, bottom: r.bottom, under: heads.getBoundingClientRect().bottom, height: window.innerHeight };
       });
       expect(at && at.bottom <= at.height && at.top >= at.under - 1, height + ' px: the first waiting post is in view ' + JSON.stringify(at));
+      expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+    // Every post approved: each finished chip in the strip shows its three words whole.
+    {
+      const seed = await open(browser, origin, { stage: 'client' });
+      const state = seed.state;
+      await seed.ctx.close();
+      state.cards.forEach(c => { c.video_deliverable_id = 'video_' + c.id; c.graphic_deliverable_id = 'graphic_' + c.id; });
+      const t = await openClient(browser, origin, { flags: 'on', width: 1440, state, creates: true });
+      await waitNew(t);
+      const stage = t.page.locator('#svReviewStage');
+      for (let i = 0; i < 20 && !await stage.locator('.chipp.done').count(); i++) {
+        const finish = stage.locator('.finish:visible').first();
+        if (await finish.count() && await finish.isEnabled()) await finish.click();
+        else await stage.locator('[data-ok]:visible').first().click({ timeout: 2000 }).catch(() => {});
+        await sleep(600);
+      }
+      await stage.locator('.chipp.done').first().waitFor();
+      const words = await t.page.evaluate(() => {
+        const list = document.getElementById('svReviewStage').shadowRoot.querySelector('.chipp.done .cd.ct');
+        return [list.clientWidth, list.scrollWidth];
+      });
+      expect(words[1] <= words[0], 'a finished chip shows its words whole ' + words);
       expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
       await t.ctx.close();
     }
