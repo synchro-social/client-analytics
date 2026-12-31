@@ -57,6 +57,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
 
     // Words for a change, typed and not sent (455 keeps them at every letter). A newer version of the part is a new question.
     const svpCDraft = (p, part) => { const key = svpCKey(p.id, part), w = svpCWords(key).trim(), e = w && _svpCKept[calClientSlug(calState.client) + '|' + key]; return w && !(Date.parse(p[part + '_status_at']) > e.at) ? w : ''; };
+    const svpCNote_ = pid => svpCNext() ? svpCWords(pid + '|note').trim() : '';      // typed to the team, not sent
     const svpCNoun = (p, part) => part !== 'graphic' ? part : svCarouselFolderOf(p) ? 'carousel' : svpCParts(p).some(x => x[0] === 'video') ? 'cover picture' : 'picture';
 
     /* An answer that was not saved after all (185 wrote it down): the part says so until it is answered again, also after
@@ -176,7 +177,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) ? svpCNewest(p) : '', result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
+        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) ? svpCNewest(p) : '', unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -304,7 +305,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         return { hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(key), keep: t => svpCWords(key, t), tells: 'Your team gets this at once.', label: 'Send to your team', closed: svpCNext() ? () => setTimeout(svpCPaint) : undefined };
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
-    const svpCUnfinished = p => svpCNext() && svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : '';
+    const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';
     const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen }, o));
 
     // Rewriting the caption yourself: a small button under its words.
@@ -421,7 +422,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const p = svpPost(pid);
         if (!p) return;
         const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`, idea = svpCIdea(p);
-        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${apart.map(([k, words]) => row('only-' + k, 'check', `Approve only the ${words}`)).join('')}${row('msg', 'msg', 'Message your team')}${svpCIdeaOpen(p) ? row('idea', 'pen', 'Change it') : svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) ? row('scrap', 'trash', idea ? 'Remove it' : 'Scrap this clip') : ''}</div>`,
+        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${apart.map(([k, words]) => row('only-' + k, 'check', `Approve only the ${words}`)).join('')}${row('msg', 'msg', svpCNote_(pid) ? 'Finish your message' : 'Message your team')}${svpCIdeaOpen(p) ? row('idea', 'pen', 'Change it') : svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) ? row('scrap', 'trash', idea ? 'Remove it' : 'Scrap this clip') : ''}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -857,7 +858,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const first = svpCMine().filter(p => svpCWaits(p) && svpDay(p)).sort(svpCByDay)[0];
         if (first) calState.monthCursor = svpDay(first).slice(0, 7) + '-01';
     }
-    const svpCRowN = p => { const waits = svpCWaits(p), id = svpEsc(p.id); return `<button type="button" class="svp-c-row is-n" data-c="${waits ? 'watch' : 'open'}" data-id="${id}"><span class="svp-pic">${svpIcon('graphic', 20)}</span><span><b>${svpEsc(svpName(p))}</b><small>${svpEsc(svpCDay(p))}</small>${waits ? '' : `<span class="svp-tagline">${svpCTag(p)}${svCardStatsHtml(p, 'svp-rownums')}</span>`}${svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message</em>' : waits && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCAsked(p))}</em>` : ''}</span>${svpIcon('right', 20)}</button>`; };
+    const svpCRowN = p => { const waits = svpCWaits(p), id = svpEsc(p.id); return `<button type="button" class="svp-c-row is-n" data-c="${waits ? 'watch' : 'open'}" data-id="${id}"><span class="svp-pic">${svpIcon('graphic', 20)}</span><span><b>${svpEsc(svpName(p))}</b><small>${svpEsc(svpCDay(p))}</small>${waits ? '' : `<span class="svp-tagline">${svpCTag(p)}${svCardStatsHtml(p, 'svp-rownums')}</span>`}${svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message</em>' : svpCNote_(p.id) ? '<em class="is-mine">Finish your message</em>' : waits && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCAsked(p))}</em>` : ''}</span>${svpIcon('right', 20)}</button>`; };
     // A post that still waits, with a change of theirs on one of its parts: without this it looks as if nothing was asked.
     const svpCAsked = p => { const k = svpCItem(p).parts.filter(x => x.st === 'chg' && (x.said || x.hold === 'You asked for a change')).map(x => x.key === 'graphic' ? 'cover picture' : x.key); return k.length ? `You asked for a change to the ${k.join(' and ')}` : ''; };
     // Under the month: the day they tapped, then everything that waits for them, whatever its month.

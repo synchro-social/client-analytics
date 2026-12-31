@@ -1140,6 +1140,32 @@ async function both(browser, origin) {
 }
 MORE.push(both);
 
+// A message typed to the team and not sent is said on the post and its card; sent, it says so.
+async function halfsent(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; }));
+  await watch(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-talk textarea').fill('Can this go out a day later?');
+  await t.page.evaluate(() => history.back()); await sleep(1100);
+  const banner = CARD + '.svp-rvnew';
+  ok(/Finish your message Can this go out a day later\?/.test(await flat(t, banner)), `the post says the message was not sent (${await flat(t, banner)})`);
+  await press(t, '[data-r=more]'); await sleep(700);
+  ok(/Finish your message/.test(await flat(t, '.svp-sheet:not([data-gone])')), 'and so does More');
+  await t.page.evaluate(() => history.back()); await sleep(900);
+  await home(t);
+  ok(/Finish your message to your team/.test(await flat(t, '#svp .svp-c-card[data-id=rs1]')), `and its card (${await flat(t, '#svp .svp-c-card[data-id=rs1]')})`);
+  await opened(t, 'rs1');
+  await t.page.locator(banner).tap(); await sleep(900);
+  ok(await t.page.locator('.svp-c-talk textarea').inputValue() === 'Can this go out a day later?', 'a tap opens the box with the words');
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(2000);
+  await t.page.evaluate(() => history.back()); await sleep(1100);
+  ok(!await t.page.locator(banner).count(), 'and the post stops asking them to finish');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(halfsent);
+
 // end of area 2.
 
 
