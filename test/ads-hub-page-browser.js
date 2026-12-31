@@ -13,7 +13,8 @@ require('./helpers/closed-browser');
  *      with no good refresh; a failed refresh shows its notice;
  *   4. Day / Week / Month on the Dashboard, the Analysis table (sort, ranges,
  *      total row equals the sum, drawer) and the Ads page (paused ads, Fatigue);
- *   5. a refused key shows the admin-only message, and the page fits a phone.
+ *   5. a refused key shows the admin-only message, and the page fits a phone;
+ *   6. while the numbers are on their way it shows grey bars, not the word Loading.
  */
 const assert = require('assert/strict');
 const fs = require('fs');
@@ -232,6 +233,16 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       }
       if (process.env.AH_SHOTS) await ph.page.screenshot({ path: process.env.AH_SHOTS + '/phone-ads.png', fullPage: true });
       await ph.ctx.close();
+    }
+    {
+      const w = await openHub(browser, BASE, { reader: 'ads-hub-read' }, () => ({ ok: true }));
+      await w.page.route(/functions\/v1\/(ads|projects)-hub-read/, () => {});   // never answers: what the wait looks like
+      for (const section of ['ads', 'projects']) {
+        await w.page.goto(BASE + '/hub/#' + section);
+        await w.page.locator('.ah-main .ah-skel').waitFor();
+        ok(!/loading/i.test(await w.page.locator('#hubRoot').innerText()), 'waiting for ' + section + ': grey bars, never the word Loading');
+      }
+      await w.ctx.close();
     }
   } finally {
     await browser.close();
