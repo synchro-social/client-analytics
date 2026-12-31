@@ -22,7 +22,8 @@
         #svp .is-post .svp-rvc.is-shut .svp-rvn { color: var(--svp-soft); }
         #svp .is-post .svp-rvn q { display: block; margin-top: 10px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .is-near .svp-rvs > .svp-pic img, #svp .is-post .is-near .svp-vid video, #svp .is-post .is-near .svp-still { object-fit: cover; }
-        #svp .is-post .svp-rvs > .svp-count { bottom: 34px; }
+        /* Which picture of how many: at the top between Back and the post count, where no message ever lies over it. */
+        #svp .is-post .svp-rvs > .svp-count { top: calc(19px + env(safe-area-inset-top, 0px)); bottom: auto; }
         #svp .is-post .svp-rvsw { position: absolute; z-index: 3; left: 12px; bottom: 36px; min-height: 44px; padding: 0 14px; border-radius: var(--svp-r2); color: var(--svp-onwait); background: var(--svp-glass); font-size: var(--svp-t5); font-weight: 700; }
         #svp .is-post .svp-rvsw[hidden] { display: none; }
         #svp .is-post .svp-rvp { top: calc(50% - 12px); color: var(--svp-onwait); background: var(--svp-glass); box-shadow: none; }

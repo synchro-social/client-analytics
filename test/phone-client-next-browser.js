@@ -593,6 +593,8 @@ async function pictures(browser, origin) {
     await watch(t, 'rs1'); await sleep(900);
     const badge = () => t.page.locator(CARD + '.svp-count').innerText(), at = () => t.page.evaluate(q => { const b = document.querySelector(q + '.svp-slides'); return Math.round(b.scrollLeft / b.clientWidth); }, CARD);
     ok(/1 of 3 · swipe/.test(await badge()), `the first picture says there are more (${await badge()})`);
+    const where = await t.page.locator(CARD + '.svp-count').boundingBox();
+    ok(where && where.y < 70, `the count of pictures stands at the top, where no message covers it (${JSON.stringify(where)})`);
     if (swiped) for (const i of [1, 2]) { await t.page.evaluate(([q, i]) => { const b = document.querySelector(q + '.svp-slides'); b.scrollTo({ left: i * b.clientWidth, behavior: 'instant' }); }, [CARD, i]); await sleep(400); }
     await press(t, '[data-r=yes]'); await sleep(1600);
     if (!swiped) {
