@@ -3,6 +3,7 @@
  * THE CLIENT LINK ON A COMPUTER: "N posts are waiting for you in <month>" opens that month with the first waiting post in
  * view, also on a short laptop window where its week is below the fold. Real browser, fully offline, the review stage
  * fixture (fictional client, cards and token).
+ * Also: a first load that fails is retried by itself.
  * Also: a finished post's chip in the strip shows "Video Visual Caption" whole beside its check mark.
  */
 require('./helpers/closed-browser');
@@ -58,6 +59,19 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       });
       expect(words[1] <= words[0], 'a finished chip shows its words whole ' + words);
       expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+    // A first read that fails is tried again by itself once the connection is back.
+    {
+      let down = true;
+      const t = await open(browser, origin, { stage: 'client', flags: 'on', width: 1440 });
+      await t.ctx.route('**/rest/v1/calendar_posts*', route => down ? route.abort('connectionfailed') : route.fallback());
+      await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: 'Fixture Studio', v: 'calendar', t: 'fixture-review-stage-token' }), { waitUntil: 'domcontentloaded' });
+      await t.page.locator('.cal-error').waitFor({ timeout: 30000 });
+      down = false;
+      await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+      const back = await t.page.locator('#svReviewStage [data-ok]').first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+      expect(back, 'the page loads by itself when the connection returns');
       await t.ctx.close();
     }
   } finally {
