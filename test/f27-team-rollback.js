@@ -327,11 +327,18 @@ ok(/ALTER TABLE public\.mirror_outbox DISABLE TRIGGER track_b_f27_hold_guard/.te
   && /retain(?:ing)? the\s+additive F27 columns\/tables, disabled trigger\/guard function/.test(installRunbook)
   && !/DROP TRIGGER track_b_f27_hold_guard/.test(installRunbook),
 'operational rollback disables only the new guard while retaining additive schema and audit');
-const calendarF27Job = calendarWorkflow.slice(calendarWorkflow.indexOf('  f27-team-rollback-proof:'));
+const calendarF27From = calendarWorkflow.slice(calendarWorkflow.indexOf('  f27-team-rollback-proof:'));
+const calendarF27Job = calendarF27From.slice(0, calendarF27From.slice(1).search(/^  [\w-]+:$/m) + 1);
 ok(calendarF27Job.startsWith('  f27-team-rollback-proof:')
-  && /\bimage:\s*(?:public\.ecr\.aws\/docker\/library\/)?postgres:17\b/.test(calendarF27Job)
-  && !/\bimage:\s*(?:public\.ecr\.aws\/docker\/library\/)?postgres:16\b/.test(calendarF27Job),
-'the calendar workflow F27 job pins PostgreSQL 17 independently of its PostgreSQL 16 F63 job');
+  && /^ {10}pin='17\.\d+@sha256:[0-9a-f]{64}'$/m.test(calendarF27Job)
+  && (calendarF27Job.match(/\bpin=/g) || []).length === 1
+  && !/\bpostgres:\d/.test(calendarF27Job),
+'the calendar workflow F27 job pins PostgreSQL 17, by digest, independently of its PostgreSQL 16 F63 job');
+ok(/for store in public\.ecr\.aws\/docker\/library\/postgres mirror\.gcr\.io\/library\/postgres; do/.test(calendarF27Job)
+  && /docker pull --quiet "\$store:\$pin"/.test(calendarF27Job)
+  && /image="\$store:\$pin"/.test(calendarF27Job)
+  && /docker run [^\n]* "\$image"$/m.test(calendarF27Job),
+'both stores of the F27 database image use the one pinned digest');
 ok(/origin\/main/.test(snapshotTool)
   && /Release SHA must match both checked-out HEAD and independently fetched origin\/main/.test(snapshotTool),
   'live snapshot CLI keeps the independent origin/main release guard');
