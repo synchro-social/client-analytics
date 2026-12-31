@@ -923,6 +923,16 @@ async function pageafterchange(browser, origin) {
 }
 MORE.push(pageafterchange);
 
+// Today's page is left as it was: a folder that is not Drive's gets no new "opens in a new tab" (D).
+async function todayfolder(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = 'https://www.dropbox.com/sh/fixturefolder/abc'; }, '');
+  await t.page.locator('#svp .svp-rvc:not([inert]) [data-p=graphic]').tap(); await sleep(1500);
+  const stage = await t.page.locator('#svp .svp-rvc:not([inert]) .svp-rvn').innerText();
+  ok(!/opens in a new tab/i.test(stage), `today's page says what it said (${stage.replace(/\s+/g, ' ')})`);
+  await t.ctx.close();
+}
+MORE.push(todayfolder);
+
 // end of area 1.
 
 
