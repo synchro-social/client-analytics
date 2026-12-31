@@ -770,6 +770,15 @@ MORE.push(deadpicture);
 
 // The team works together with them on the calendar, so they may suggest a post.
 const collab = cards => { cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) }); };
+// As client(), with a server that takes a new post, and the team working with them on the calendar.
+async function making(browser, origin, width = 390, height = 664) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, creates: true, collab: true, width, height, context: { isMobile: true, hasTouch: true } });
+  t.page.setDefaultTimeout(10000);
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
+  return t;
+}
 const clientCalendar = async t => { await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900); };
 
 // Suggesting a post: every word typed stays in view in its box.
@@ -808,6 +817,53 @@ async function suggestday(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(suggestday);
+
+// Their own suggestion: called theirs, its caption and day can be changed, and it can be removed after being asked once.
+async function ownidea(browser, origin) {
+  const t = await making(browser, origin);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('An early bake');
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Up at four.');
+  await t.page.locator('.svp-c-new .svp-main1').tap();
+  const made = () => t.state.cards.find(c => c.name === 'An early bake');
+  await settles(made); await sleep(2500);
+  const rowOf = t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'An early bake' }).first();
+  ok(/Your suggestion/.test(await rowOf.innerText()), `the list calls it theirs (${(await rowOf.innerText()).replace(/\n/g, ' | ')})`);
+  await rowOf.tap(); await sleep(1500);
+  let text = await t.page.locator(CARD.trim()).innerText();
+  ok(/Your suggestion\. Your team has it\./.test(text) && !/still working on/.test(text) && /Change it/.test(text), `its screen says so in plain words (${text.replace(/\s+/g, ' ')})`);
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  const cap = t.page.locator('.svp-c-new textarea[data-f=caption]');
+  ok(await cap.inputValue() === 'Up at four.' && await t.page.locator('.svp-c-new .svp-main1').isDisabled(), 'changing it begins from its words, and saving nothing is not offered');
+  await cap.fill('Up at four, bread by six.');
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  ok(made().caption === 'Up at four.', 'Back saves nothing');
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  ok(await cap.inputValue() === 'Up at four, bread by six.', `and keeps the words (${await cap.inputValue()})`);
+  await t.page.locator('.svp-c-new .svp-main1').tap();
+  await settles(() => made().caption === 'Up at four, bread by six.');
+  ok(made().caption === 'Up at four, bread by six.' && made().name === 'An early bake', `Save changes its caption and not its name (${made().caption} | ${made().name})`);
+  await sleep(1500);
+  text = await t.page.locator(CARD.trim()).innerText();
+  ok(/bread by six/.test(text), 'and the screen shows the new words');
+  await press(t, '[data-r=more]'); await sleep(700);
+  const rows = (await t.page.locator('.svp-sheet .svp-row').allInnerTexts()).join(' | ');
+  ok(/Change it/.test(rows) && /Remove it/.test(rows) && !/Scrap|Change the caption/.test(rows), `More says change and remove (${rows})`);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  const ask = (await t.page.locator('.svp-sheet').last().innerText()).replace(/\s+/g, ' ');
+  ok(/Remove your suggestion\?/.test(ask) && /Yes, remove it/.test(ask), `removing asks first (${ask})`);
+  await t.page.locator('.svp-sheet .svp-main2').last().tap(); await sleep(900);
+  ok(made().status !== 'N/A', '"Not now" leaves it');
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await t.page.locator('.svp-sheet .svp-main1').last().tap();
+  await settles(() => made().caption_status === 'N/A', 12000);
+  ok(made().caption_status === 'N/A', `the second yes removes it (${made().caption_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ownidea);
 
 
 // end of area 3.
