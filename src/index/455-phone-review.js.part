@@ -63,7 +63,7 @@ import { svpShort } from './435-phone-notes.js';
     const SVP_RV_LOOK = 1000;   // ms a part or post is on screen before its buttons answer, when it came under the finger by itself
     const svpPartWord = p => p.label || COMP_LABELS[p.key];
     const svpChanged = (word, k) => `The ${word.toLowerCase()} was just changed. ${k === 'caption' || k === 'title' ? 'Read' : 'Look at'} it again.`;
-    const _svpPlayed = new Set();                             // videos whose picture has moved in this visit (id|link)
+    const _svpPlayed = new Map();                             // videos whose picture has moved in this visit (id|link)
     function svpReview(o) {
         const post = o.look === 'post', full = !post && o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
         const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, side: [], span: 0, part: '', done: '', back: null, had: {}, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0, pre: o.pre };
@@ -84,6 +84,8 @@ import { svpShort } from './435-phone-notes.js';
             S.live = new Map(list.map(it => [String(it.id), it]));
             // The next version of a trial takes the place of the one they answered (470): what was pressed was about that one.
             list.forEach(it => { const id = String(it.id), was = S.kept.get(id); if (was && was.turn !== it.turn) { S.after = was.turn && it.turn && [...S.did.keys()].some(k => k.startsWith(id + '|')) ? { id, say: `Version ${was.turn} is answered. This is version ${it.turn}.` } : null; [...S.did.keys()].filter(k => k.startsWith(id + '|')).forEach(k => S.did.delete(k)); if (S.cur?.id === id) S.turned = id; } });
+            // With the team again: what was watched of it is no longer what will come back.
+            list.forEach(it => { if (it.parts.some(p => p.key === 'video' && (p.st === 'chg' || p.st === 'make'))) for (const k of _svpPlayed.keys()) if (k.startsWith(it.id + '|')) _svpPlayed.delete(k); });
             list.forEach(it => { const id = String(it.id); S.kept.set(id, it); if (!S.ids.includes(id) && (it.parts.some(p => p.st === 'wait') || id === String(o.at))) S.ids.push(id); });
             // Gone before the person saw it (answered elsewhere): nothing to show for it.
             S.ids = S.ids.filter(id => S.live.has(id) || id === S.cur?.id || S.told.has(id));
@@ -379,13 +381,17 @@ import { svpShort } from './435-phone-notes.js';
             if (folder) return card.pics === 0;
             return !svpPicUrl(pic) && !_calDeriveThumbInfo(pic).frame || card.part === 'graphic' && !!svpOne('.svp-pic .svp-none', card.el);
         }
-        // A video counts as seen once its picture has moved, or its own page was opened. Remembered while the page is open.
-        const filmKey = id => id + '|' + String(film(id).asset_url || ''), sawFilm = id => _svpPlayed.add(filmKey(id));
+        /* A video counts as seen once its picture has moved, or its own page was opened. Remembered while the page is open,
+           until the team has had the video back (read): a new cut can come under the same link. So can one that went to the
+           team and back while nobody was looking: the card's own time of its status tells, after the ten minutes of Undo. */
+        const filmKey = id => id + '|' + String(film(id).asset_url || ''), filmAt = id => String(item(id).post?.video_status_at || '');
+        const sawFilm = id => _svpPlayed.set(filmKey(id), { at: filmAt(id), when: Date.now() });
+        const watchedFilm = id => { const w = _svpPlayed.get(filmKey(id)); return !!w && (w.at === filmAt(id) || Date.now() - w.when < 6e5); };
         /* What an Approve would answer that they have not seen: a video never played, pictures not swiped to or not there
            yet, a caption cut short. Approve shows it instead, until it has been seen. (A cut caption is opened once.) */
         function unseen(card, parts) {
             const c = card.el, it = item(card.id), pic = it.pic || it.post, folder = svCarouselFolderOf(pic), text = svpOne('.svp-rvct', c), what = [];
-            const video = parts.includes('video') && !_svpPlayed.has(filmKey(card.id)) ? svpHasVideo(film(card.id)) : '';
+            const video = parts.includes('video') && !watchedFilm(card.id) ? svpHasVideo(film(card.id)) : '';
             if (video) what.push(video === 'here' ? 'watch the video' : 'open the video and watch it');
             const pics = parts.includes('graphic') || parts.includes('video') && !svpHasVideo(film(card.id)), box = pics && c.classList.contains('is-pics') && svpOne('.svp-slides', c);
             const next = box ? [...box.children].findIndex((m, i) => !card.slid.has(i) || !m.naturalWidth) : -1;

@@ -682,6 +682,42 @@ async function restframe(browser, origin) {
 }
 MORE.push(restframe);
 
+// A new cut at the same link: what they watched of the old one does not count once the team has had the video back.
+async function samelink(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed'); await sleep(2500);
+  const at = new Date(Date.now() + 1000).toISOString();
+  Object.assign(row(t, 'rs1'), { video_status: 'Client Approval', video_status_at: at, updated_at: at, status: 'Client Approval' });
+  await readAgain(t.page, 'client'); await sleep(2500);
+  const m0 = await seen(t);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const m = await seen(t);
+  ok(row(t, 'rs1').video_status === 'Client Approval' && /watch the video/i.test(m.say), `the new cut is not approved without being watched (${m0.id} ${m0.buttons} | ${signs(t, 'rs1')} | ${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(samelink);
+
+// The same while nobody was looking: the video went to the team and back between two reads, hours after it was watched.
+async function overnight(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 36e5; });
+  const at = new Date(Date.now() + 1000).toISOString();
+  Object.assign(row(t, 'rs1'), { video_status_at: at, updated_at: at });
+  await readAgain(t.page, 'client'); await sleep(2500);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const m = await seen(t);
+  ok(row(t, 'rs1').video_status === 'Client Approval' && /watch the video/i.test(m.say), `watched before the team's newest turn on it, it is shown again (${signs(t, 'rs1')} | ${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(overnight);
+
+
 // end of area 1.
 
 
