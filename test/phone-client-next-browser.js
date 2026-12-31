@@ -863,6 +863,41 @@ MORE.push(onepicture);
 /* ---- calendar, suggesting a post, trials, picture posts ---- */
 // (area 3 adds here)
 
+// A client link with versions A and B of one post, on the next look, with that post open.
+async function twoVersions(browser, origin) {
+  const C = await clientTrials(browser, origin, { view: '', width: 390, height: 664, context: { isMobile: true, hasTouch: true }, trials: { rs1: { letters: 'AB', hand: { B: ['video', 'thumbnail', 'caption'] } } } });
+  await C.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await C.page.goto(C.url('month'), { waitUntil: 'domcontentloaded' });
+  await C.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  await C.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+  C.text = () => C.page.locator(CARD.trim()).innerText().then(x => x.replace(/\s+/g, ' '));
+  C.approve = async letter => {
+    await watched(C); await sleep(400);
+    await C.page.locator(CARD + '[data-r=yes]').tap(); await sleep(1800);
+    if (C.part('rs1', 'video', letter) !== 'Approved') await C.page.locator(CARD + '[data-r=yes]').tap().catch(() => {});
+    await C.until(() => C.part('rs1', 'video', letter) === 'Approved'); await sleep(1500);
+  };
+  return C;
+}
+const asking = C => C.page.locator('.svp-askc textarea');
+
+// Words typed about one trial version never stand in the box of the other.
+async function versionwords(browser, origin) {
+  const C = await twoVersions(browser, origin);
+  await C.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
+  await asking(C).fill('Only about version A'); await C.page.locator('.svp-askc [data-k=cancel]').tap(); await sleep(700);
+  await C.approve('A');
+  ok(/Version B/.test(await C.text()), 'version B is on show after A is approved');
+  await C.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
+  ok(await asking(C).inputValue() === '', `the box for version B is empty, not holding what was written about A (${await asking(C).inputValue()})`);
+  await asking(C).fill('Only about version B'); await C.page.locator('.svp-askc [data-k=cancel]').tap(); await sleep(700);
+  await C.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
+  ok(await asking(C).inputValue() === 'Only about version B', `and keeps its own words (${await asking(C).inputValue()})`);
+  ok(!C.errors.length, `no page errors (${C.errors})`);
+  await C.close();
+}
+MORE.push(versionwords);
+
 
 // end of area 3.
 
