@@ -624,9 +624,10 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (svpCNext()) {
             // The first screen drawn before the app was here (030): its very elements, so nothing blinks, and they stay while the posts are on their way.
             const drawn = window.svpEarly.box;
-            if (drawn && !say._home) { say.replaceChildren(...drawn.childNodes); say._home = say._early = true; }
+            if (drawn?.firstChild && !say._home) { say.replaceChildren(...drawn.childNodes); say._home = say._early = true; }      // once: moved, they are gone from there
             if (wait && say._early) { say.hidden = false; return; }
             say._early = false;
+            if (html && !wait) window.svpEarly.stop();      // their posts did not open: nothing early is left to take over or to hold a tap for
             if (!html) return svpCHome(say);
             if (say._home || say._was !== html) { say._home = false; say._was = html; say.innerHTML = wait ? window.svpCHomeSkel() : html; }
             say.hidden = false;

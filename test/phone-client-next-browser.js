@@ -762,6 +762,29 @@ async function notdone(browser, origin) {
   }
 }
 MORE.push(notdone);
+// The app comes late, its own read of the posts fails, then "Try again": the first screen drawn early is taken over once only.
+async function againafter(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"]', { timeout: 20000 });
+  await sleep(16000);       // older than the app will take over (150 _calTakeEarlyPostsPage)
+  let down = true;
+  await t.page.route(/rest\/v1\/calendar_posts/, r => down ? r.abort('internetdisconnected') : r.fallback());
+  go();
+  const failed = await t.page.waitForSelector('#svp .svp-c-rev [data-c=again]', { timeout: 30000 }).then(() => true, () => false);
+  ok(failed, 'the app says the posts did not open');
+  if (failed) {
+    down = false;
+    await t.page.locator('#svp .svp-c-rev [data-c=again]').tap();
+    const back = await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 15000 }).then(() => true, () => false);
+    ok(back, 'and "Try again" shows them, not an empty screen');
+  }
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(againafter);
 
 
 // end of area 4.
