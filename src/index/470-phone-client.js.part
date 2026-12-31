@@ -22,7 +22,7 @@ import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
 import { svpShort } from './435-phone-notes.js';
-import { svpChanged, svpReview } from './455-phone-review.js';
+import { svpChanged, svpReview, svpSawOwn } from './455-phone-review.js';
 import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
@@ -223,6 +223,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     // Approved for what they saw, and nothing newer.
     async function svpCApprove(pid, part, quiet) {
         const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
+        if (!why) svpSawOwn(pid, [part], 'ok');
         if (!row) { if (!why && quiet !== true && svpUndoOn(p, part)) svpCSaidYes(p, part); return why; }
         if (!p) return SVP_C_GONE;
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
@@ -237,7 +238,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         clearTimeout(slow);
         if (!how) return;
         if (how === 'done') {
-            _svpC.acted.delete(K);
+            _svpC.acted.delete(K); svpSawOwn(pid, [part], 'undid');
             (_svpC.one || _svpC.r)?.undone(pid, [part]);
             svpCPaint();
             svpSay(name + ' is not approved any more', '', null, 4000);
@@ -267,6 +268,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             else if (how === 'late') late = true;
         }
         clearTimeout(slow);
+        svpSawOwn(pid, done, 'undid');
         if (done.length) (_svpC.one || _svpC.r)?.undone(pid, done);
         svpCPaint();
         if (lost.length) svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndoAll(pid, lost, late), 12000);
