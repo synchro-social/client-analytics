@@ -1332,6 +1332,28 @@ async function stalecut(browser, origin) {
 }
 MORE.push(stalecut);
 
+// Other pictures in the same folder, nothing else new but the team's turn: fetched and to be swiped again.
+async function samefolder(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.got.swipe(); await sleep(600);
+  const shown = () => t.page.locator(CARD + '.svp-slides img').evaluateAll(all => all.map(i => i.dataset.f.slice(0, 1)).join(''));
+  t.got.ids = [1, 2, 3].map(i => 'CCCCCCCCCCCCCCCC' + i);
+  newTurn(t, 'video', 'graphic'); await readAgain(t.page, 'client'); await sleep(2500);
+  ok(await shown() === 'CCC', `the new pictures are fetched (${await shown()})`);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  ok(row(t, 'rs1').video_status === 'Client Approval' && row(t, 'rs1').graphic_status === 'Client Approval', `and are not approved unswiped (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  // Swiped, approved, taken back by them: nothing has to be swiped again.
+  await sleep(900); await t.got.swipe(); await sleep(900);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').graphic_status === 'Approved'); await sleep(900);
+  await undoAll(t);
+  ok(signs(t, 'rs1') === unsigned, `taken back (${signs(t, 'rs1')})`);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').graphic_status === 'Approved');
+  ok(row(t, 'rs1').graphic_status === 'Approved', `after their own Undo one press approves again (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(samefolder);
+
 // end of area 2.
 
 
