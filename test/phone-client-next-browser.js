@@ -406,12 +406,30 @@ async function trial(browser, origin) {
   await C.close();
 }
 
+// Everything of the month is in the list under it, said in plain words.
+async function whole(browser, origin) {
+  const t = await client(browser, origin, cards => {
+    const two = cards.find(c => c.id === 'rs2');
+    for (const k of ['video', 'graphic', 'caption']) two[k + '_status'] = 'Approved';
+    two.status = 'Approved';
+  });
+  await t.page.locator('#svp .svp-c-bar button').last().tap(); await sleep(600);
+  await t.page.evaluate(() => { calState.monthCursor = '2026-10-01'; svpCPaint(); }); await sleep(900);
+  const all = await t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-rows > *')].map(x => x.innerText.replace(/\s+/g, ' ')).join(' | '));
+  const ids = await t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-rows [data-id]')].map(x => x.dataset.id));
+  ok(['rs1', 'rs2'].every(id => ids.includes(id)) && ids.length === new Set(ids).size, `the month's posts are listed, each once (${ids})`);
+  ok(/Also in October \| Three habits[^|]*Approved/.test(all), `an approved one too, after those that wait, and it says so (${all.slice(-140)})`);
+  ok(!/In progress|Changes in progress|Tweaks/.test(all), 'and no status word');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }

@@ -115,9 +115,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (svTrialSkipsClient(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
         if (st.includes('wait')) return svpTag('Waiting for you', 'Client Approval');
         if (svpOut(p)) return svpTag('Posted', 'Posted');
-        if (st.includes('chg')) return svpTag('Changes in progress', 'Tweaks Needed');
+        if (st.includes('chg')) return svpTag(svpCNext() ? 'Your team is changing it' : 'Changes in progress', 'Tweaks Needed');
         if (svTrialOut(p)) return svpTag('On trial', 'On Trial');
-        return st.length && st.every(x => x === 'ok') ? svpTag('Approved', 'Approved') : svpTag('In progress', 'In Progress');
+        return st.length && st.every(x => x === 'ok') ? svpTag('Approved', 'Approved') : svpTag(svpCNext() ? 'Your team is working on it' : 'In progress', 'In Progress');
     }
 
     /* ---- the card (455): one item per post ---- */
@@ -546,7 +546,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpCSeen().filter(p => !svTrialOffCalendar(p) && svpDay(p).startsWith(month)).sort(svpCByDay).forEach(p => { const k = svpDay(p); has.set(k, (has.get(k) || []).concat(p)); });
         const html = '<span></span>'.repeat((d.getDay() + 6) % 7) + Array.from({ length: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() }, (_, i) => {
             const iso = month + '-' + String(i + 1).padStart(2, '0'), list = has.get(iso);
-            return `<button type="button" data-c="day" data-day="${iso}" class="${list ? 'has' : plan.has(iso) ? 'is-plan' : ''}${iso === today ? ' is-now' : ''}${asks(list) ? ' is-ask' : ''}" aria-label="${svpEsc(svpWhen(iso))}${list ? ', ' + list.length + (list.length > 1 ? ' posts' : ' post') : ''}${asks(list) ? ', waiting for you' : ''}">${list ? `<span class="svp-pic" data-id="${svpEsc(list[0].id)}"></span>` : ''}<i>${i + 1}</i>${list && list.length > 1 ? `<em>${list.length}</em>` : ''}</button>`;
+            return `<button type="button" data-c="day" data-day="${iso}" class="${list ? 'has' : plan.has(iso) ? 'is-plan' : ''}${iso === today ? ' is-now' : ''}${asks(list) ? ' is-ask' : ''}" aria-label="${svpEsc(svpWhen(iso))}${list ? ', ' + list.length + (list.length > 1 ? ' posts' : ' post') : ''}${asks(list) ? ', waiting for you' : ''}">${list ? `<span class="svp-pic" data-id="${svpEsc(list[0].id)}">${svpCNext() ? svpIcon('graphic', 18) : ''}</span>` : ''}<i>${i + 1}</i>${list && list.length > 1 ? `<em>${list.length}</em>` : ''}</button>`;
         }).join('');
         if (el._was !== html) { el._was = html; el.innerHTML = html; }
         svpAll('.svp-pic', el).forEach(b => { const p = svpPost(b.dataset.id); if (p) svpPicIn(b, p, 90); });
@@ -565,7 +565,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     function svpCCalendar() {
         if (svpCNext()) svpCLand();
-        const v = svpOne('.svp-c-cal', _svpC.root), C = calState, all = svpCSeen(), plans0 = day => _calPhRows().filter(r => String(r.scheduled_date || '').slice(0, 10) === day), month = String(C.monthCursor || svpIso(new Date())).slice(0, 7), grid = C.view === 'month';
+        const v = svpOne('.svp-c-cal', _svpC.root), C = calState, all = svpCSeen(), plans0 = day => _calPhRows().filter(r => String(r.scheduled_date || '').startsWith(day || month)), month = String(C.monthCursor || svpIso(new Date())).slice(0, 7), grid = C.view === 'month';
         const wait = !all.length && (C.loading || C.postsClient !== C.client) && !C.error, d = svpAt(month + '-01'), today = svpIso(new Date());
         const h1 = svpOne('h1', v), year = d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '';
         h1.textContent = SVP_MON[d.getMonth()] + year;
@@ -784,14 +784,17 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             if (soon.length) items.push(head('hn', 'Coming up'), ...soon.map(post));
             else items.push(...on('', here));
         }
-        const listed = new Set(items.map(x => x[0]));
+        let listed = new Set(items.map(x => x[0]));
+        // The rest of the month, so nothing of it is only a small picture on a day.
+        const rest = on('', here).filter(x => !listed.has(x[0]));
+        if (rest.length) { if (items.length) items.push(head('hm', `${listed.size > (_svpC.picked ? 1 : 0) ? 'Also in' : 'In'} ${SVP_MON[d.getMonth()]}`)); items.push(...rest); listed = new Set(items.map(x => x[0])); }
         const loose = feed.filter(p => !svpDay(p) && !_calIsSample(p)).sort(svpCByDay), samples = feed.filter(p => _calIsSample(p)).sort(svpCByDay), trials = all.filter(p => svTrialOffCalendar(p));
         const extra = (k, words, text, list) => { const rest = list.filter(p => !listed.has('p' + p.id)); if (rest.length) items.push(head(k, words, text), ...rest.map(post)); };
         extra('hl', 'No date yet', '', loose);
         extra('hs', 'Samples', 'You review these like a post. They are never posted.', samples);
         extra('ht', 'Trial only', 'These are shown to people who do not follow you yet. They never go on your feed.', trials);
-        if (_calIsCollabOn()) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);
         const none = items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]} yet</b>Your posts show up here when they are ready.</div>`;
+        if (_calIsCollabOn()) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);
         if (say._was !== none) { say._was = none; say.innerHTML = none; }
         svpCRows(rows, items);
         if (_svpC.top) { _svpC.top = false; rows.parentElement.scrollTop = 0; }
