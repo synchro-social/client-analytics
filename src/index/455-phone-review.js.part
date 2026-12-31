@@ -166,7 +166,7 @@ import { svpShort } from './435-phone-notes.js';
         async function slides(card, it) {
             const p = it.pic || it.post, folder = svCarouselFolderOf(p);
             if (card.folder === folder) return;
-            svpAll('.svp-slides, .svp-count', card.el).forEach(n => n.remove());
+            svpAll('.svp-slides, .svp-count, .svp-gone', card.el).forEach(n => n.remove());
             card.folder = folder;
             if (!folder) return;
             const ids = await svCarouselList(folder, p.client || calState.client);
@@ -177,11 +177,20 @@ import { svpShort } from './435-phone-notes.js';
             if (!S.open || ids.length < 2 || card.folder !== folder || svpOne('.svp-slides', card.el)) return;
             box.className = 'svp-slides'; n.className = 'svp-count';
             box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
-            let at = 0, wide = 0;
+            let at = 0, wide = 0, on = 0;
             card.slid = new Set([0]);
-            const see = () => { if (box.clientWidth !== wide) return; const i = at = Math.round(box.scrollLeft / (wide || 1)); card.slid.add(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
+            const lost = document.createElement('p'), mark = () => { lost.hidden = !box.children[at]?.classList.contains('is-gone'); };
+            lost.className = 'svp-gone'; lost.hidden = true; lost.innerHTML = '<b>This picture did not open</b>Tap to try again';
+            const see = () => { if (box.clientWidth !== wide) return; const i = at = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; card.slid.add(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); if (i !== on) { on = i; again(m); } mark(); };
+            // One that did not arrive is asked for again: when it is swiped back to, tapped, or the internet returns.
+            const again = m => { if (m?.classList.contains('is-gone')) { m.classList.remove('is-gone'); m.src = m.getAttribute('src'); mark(); } };
+            if (post) for (const m of box.children) {
+                m.onerror = () => { m.classList.add('is-gone'); mark(); addEventListener('online', () => again(m), { once: true }); };
+                m.onclick = () => again(m);
+            }
+            card.again = again;
             box.addEventListener('scroll', see, { passive: true });
-            svpOne('.svp-pic', card.el).after(box, n); wide = box.clientWidth; see(); shape(card);
+            svpOne('.svp-pic', card.el).after(box, n, ...post ? [lost] : []); wide = box.clientWidth; see(); shape(card);
             // The phone is turned: the same picture stays on show.
             new ResizeObserver(() => { if (!box.clientWidth || box.clientWidth === wide) return; wide = box.clientWidth; box.scrollTo({ left: at * wide, behavior: 'instant' }); see(); }).observe(box);
         }
@@ -210,7 +219,7 @@ import { svpShort } from './435-phone-notes.js';
             const frame = k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post), page = frame && frame.frameKind === 'frame' && !frame.url ? _calFrameOpenUrl(frame.frame) : '';
             none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>${p.said ? `<q>${svpEsc(p.said)}</q>` : ''}` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
-            if (p?.hold) { svpAll('.svp-slides, .svp-count', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
+            if (p?.hold) { svpAll('.svp-slides, .svp-count, .svp-gone', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
             else if (film_ || k === 'graphic') slides(card, it);
             shape(card, true);
             return kind === 'here';
@@ -389,7 +398,8 @@ import { svpShort } from './435-phone-notes.js';
             if (video) what.push(video === 'here' ? 'watch the video' : 'open the video and watch it');
             const pics = parts.includes('graphic') || parts.includes('video') && !svpHasVideo(film(card.id)), box = pics && c.classList.contains('is-pics') && svpOne('.svp-slides', c);
             const next = box ? [...box.children].findIndex((m, i) => !card.slid.has(i) || !m.naturalWidth) : -1;
-            if (next >= 0) what.push(`swipe through all ${card.pics} pictures`);
+            // A picture that did not open is not one they can swipe past: it is named, with what to do.
+            if (next >= 0) what.push(box.children[next].classList.contains('is-gone') ? `see picture ${next + 1}, which did not open (tap it to try again)` : `swipe through all ${card.pics} pictures`);
             else if (!box && pics && (folder ? card.pics === undefined : parts.includes('graphic') && svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
             const cut = (parts.includes('caption') || parts.includes('title')) && !card.capRead && !c.classList.contains('is-cap') && text.scrollHeight > text.clientHeight + 2;
             if (cut) what.push('read the whole caption');
@@ -410,7 +420,7 @@ import { svpShort } from './435-phone-notes.js';
                 card.hint = !todo ? '' : cov ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
                 S.done = '';
                 if (rest.cut) card.el.classList.add('is-cap');
-                if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+                if (rest.next >= 0) { card.again(rest.box.children[rest.next]); rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' }); }
                 if (cov) cover(true, true);
                 else {
                     if (rest.video && card.cover) cover(false);
