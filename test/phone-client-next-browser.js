@@ -14,6 +14,7 @@
 const playwright = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
 const { open, sleep, readAgain, CLIENT, TOKEN } = require('./fixtures/review-stage-fixture.js');
+const { clientTrials } = require('./helpers/client-trials-lib.js');
 
 const failures = [];
 let checks = 0;
@@ -381,12 +382,36 @@ async function cover(browser, origin) {
   await t.ctx.close();
 }
 
+// Two versions of a trial wait for them: one after the other, each said, neither mixed up with the other.
+async function trial(browser, origin) {
+  const C = await clientTrials(browser, origin, { view: '', width: 390, height: 664, context: { isMobile: true, hasTouch: true }, trials: { rs1: { letters: 'AB', hand: { B: ['video', 'thumbnail', 'caption'] } } } });
+  await C.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await C.page.goto(C.url('month'), { waitUntil: 'domcontentloaded' });
+  await C.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  await C.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+  const text = () => C.page.locator(CARD.trim()).innerText().then(x => x.replace(/\s+/g, ' '));
+  const of = letter => ['video', 'thumbnail', 'caption'].map(p => C.part('rs1', p, letter)).join('/');
+  let now = await text();
+  ok(/Version A/.test(now) && !/answered/.test(now), `the first version says which one it is (${now.slice(0, 80)})`);
+  await C.page.locator(CARD + '.svp-rvp').tap().catch(() => {}); await sleep(600);
+  await C.page.locator(CARD + '[data-r=yes]').tap(); await C.until(async () => /Version B/.test(await text())); await sleep(1500);
+  now = await text();
+  ok(/Version B/.test(now) && /Version A is answered\. This is version B\./.test(now), `the same post stays, and says why (${now})`);
+  ok(of('A') === 'Approved/Approved/Approved' && of('B') === 'Client Approval/Client Approval/Client Approval', `only version A is approved (${of('A')} | ${of('B')})`);
+  ok(await C.page.evaluate(() => [...document.querySelectorAll('#svp video')].every(v => v.paused)), 'the video of version A does not play on under version B');
+  ok(!await C.page.locator(CARD + '.svp-c-pen').count(), 'the other version\'s caption is not offered for rewriting over the card\'s own');
+  await C.page.locator(CARD + '[data-r=yes]').tap(); await C.until(() => of('B') === 'Approved/Approved/Approved'); await sleep(800);
+  ok(of('B') === 'Approved/Approved/Approved', `one more Approve answers version B (${of('B')})`);
+  ok(!C.errors.length, `no page errors (${C.errors})`);
+  await C.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
