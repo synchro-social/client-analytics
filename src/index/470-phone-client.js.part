@@ -147,6 +147,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     function svpCTag(p) {
         const st = svpCParts(p).map(x => x[1]);
+        if (svpCNext() && _calNewPostUnmade(String(p.id))) return svpTag('Not sent yet', 'Tweaks Needed');     // theirs, suggested, and the server does not have it
         if (svTrialEnded(p)) return svpTag('Trial ended', 'N/A');
         if (svTrialSkipsClient(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
         if (st.includes('wait')) return svpTag('Waiting for you', 'Client Approval');
@@ -302,6 +303,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
     async function svpCChange(pid, part, text) {
         const was = svpPost(pid), after = !!was && svpCAfter(was, part), key = svpCKey(pid, part);      // the version they wrote about
+        // Next look: someone else on their link, or another tab, may have approved this since. Asked as the change goes (read before it lands).
+        const there = svpCNext() && !after && navigator.onLine !== false ? _calReadFreshCardStamp(calClientSlug(calState.client), pid, [part + '_status']).catch(() => null) : null;
         const why = await svpCAnswer(pid, part, (p, K, S) => {
             const api = svpCTrial();
             api?.takeBack(p, part);
@@ -320,8 +323,10 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         // The box is kept letter by letter and the words are sent trimmed: a space the keyboard left behind is the same words.
         // In the next look the same words left under another choice go too, of the version they wrote about.
         const version = key.slice((pid + '|' + part).length);
+        const row = !why && there && await Promise.race([there, svpCWait(3000)]), over = !!row && ['Approved', 'Scheduled', 'Posted'].includes(_calNormStatus(row[part + '_status']));
         if (!why) { for (const k of svpCNext() ? ['video', 'graphic', 'caption', 'title'] : [part]) { const at = pid + '|' + k + version, left = svpCWords(at); if ((svpCNext() ? left.trim() : left) === text) svpCWords(at, ''); } }
         else if (!svpCWords(key)) svpCWords(key, text);
+        if (over) return { calm: 'This had been approved already. Your change request was sent and takes its place.' };
         return why && /was not saved\. Please try again\.$/.test(why) ? 'Your request was not sent. Your words are kept, please send it again.' : why;
     }
     function svpCAsk(pid, part) {
@@ -446,7 +451,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const p = svpPost(pid);
         if (!p) return;
         const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`, idea = svpCIdea(p);
-        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${apart.map(([k, words]) => row('only-' + k, 'check', `Approve only the ${words}`)).join('')}${row('msg', 'msg', svpCNote_(pid) ? 'Finish your message' : 'Message your team')}${svpCIdeaOpen(p) ? row('idea', 'pen', 'Change it') : svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) ? row('scrap', 'trash', idea ? 'Remove it' : 'Scrap this clip') : ''}</div>`,
+        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${apart.map(([k, words]) => row('only-' + k, 'check', `Approve only the ${words}`)).join('')}${row('msg', 'msg', svpCNote_(pid) ? 'Finish your message' : 'Message your team')}${svpCIdeaOpen(p) ? row('idea', 'pen', 'Change it') : svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) && !(svpCNext() && _calNewPostUnmade(String(pid))) ? row('scrap', 'trash', idea ? 'Remove it' : 'Scrap this clip') : ''}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -549,8 +554,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const read = () => { try { return JSON.parse(svpCWords(key)) || {}; } catch (e) { return {}; } }, v = Object.assign({}, have, read());
         const changed = () => Object.keys(have).filter(f => String(v[f] || '') !== have[f]);
         if (day) v.scheduled_date = day;
-        // The days to pick from open on the month they were looking at, when that one is still to come.
-        const month = svpCNext() && calState.monthCursor > svpIso(new Date()) ? calState.monthCursor : '';
+        // The days to pick from open on the month they were looking at, when that one is still to come; else, at a month's very end, on the next.
+        const now = new Date(), soon = svpIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3, 12)), month = !svpCNext() ? '' : calState.monthCursor > svpIso(now) ? calState.monthCursor : soon.slice(5, 7) !== svpIso(now).slice(5, 7) ? soon : '';
         svpPage({ label: edit ? 'Your suggestion' : 'Suggest a post', title: edit ? 'Your suggestion' : 'Suggest a post', from: 'up', cls: 'svp-c-new', html: `<div class="svp-scroll">${edit ? `<div class="svp-c-was"><b>${svpEsc(svpName(was))}</b>To change its name, message your team.</div><label>Caption<textarea rows="5" data-f="caption" placeholder="You can leave this empty"></textarea></label>` : '<label>What is it about?<textarea rows="2" data-f="name" placeholder="A few words are enough"></textarea></label><label>Caption, if you have one<textarea rows="5" data-f="caption" placeholder="You can leave this empty"></textarea></label>'}<button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 20)}</i></button></div><div class="svp-c-send"><p role="status" hidden></p><button type="button" class="svp-main1">${edit ? 'Save' : 'Send to your team'}</button></div>`,
             wire(el, layer) {
                 const go = svpOne('.svp-main1', el), all = svpAll('textarea', el), say = svpOne('.svp-c-send p', el);

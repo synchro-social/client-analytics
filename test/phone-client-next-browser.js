@@ -1784,6 +1784,64 @@ async function warmfirst(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(warmfirst);
+// A change asked on a part someone else approved a moment ago still goes, and they are told it takes the approval's place.
+async function overapproval(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', client_video_approved_at: new Date().toISOString() });      // the other person
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  const told = await t.page.waitForFunction(() => [...document.querySelectorAll('.sv-toast.show')].some(n => /approved already/i.test(n.innerText)), null, { timeout: 9000 }).then(() => true, () => false);
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed');
+  ok(told && row(t, 'rs1').video_status === 'Tweaks Needed' && /Start faster/.test(row(t, 'rs1').video_tweaks), `the change goes and they are told it was approved (${told} ${signs(t, 'rs1')} | ${await toasts(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(overapproval);
+// On a month's last day the days to pick from open on the next month, not on a month with one day left.
+async function suggestlastday(browser, origin) {
+  const t = await client(browser, origin, collab);
+  const now = new Date();
+  await t.page.clock.setFixedTime(new Date(now.getFullYear(), now.getMonth() + 1, 0, 12));
+  await clientCalendar(t);
+  await t.page.evaluate(() => { calState.monthCursor = svpIso(new Date()).slice(0, 8) + '01'; svpCPaint(); }); await sleep(700);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
+  const free = await t.page.locator('.svp-sheet .svp-days button:not([disabled])').count(), next = await t.page.evaluate(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1, 12).toLocaleString('en-US', { month: 'long' }); }), shown = await t.page.locator('.svp-sheet .svp-mon span').innerText();
+  ok(free >= 28 && shown.startsWith(next), `a month of days to choose from (${free} days, ${shown})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestlastday);
+// A post they suggested with no internet is not said to be with the team, on its row or inside it.
+async function suggestoffline(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('A reel about our winter menu');
+  t.state.writeOffline = true;
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+  const mine = t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'winter menu' });
+  const words = (await mine.innerText()).replace(/\s+/g, ' ');
+  ok(/Not sent yet/.test(words) && !/working on it/.test(words), `its row says it is not sent (${words})`);
+  await mine.tap(); await sleep(1400);
+  const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(/not with your team yet/i.test(inside) && !/still working on|team has it/i.test(inside), `and so does the post (${inside})`);
+  await press(t, '[data-r=more]'); await sleep(900);
+  ok(await t.page.locator('.svp-sheet [data-a=msg]').count() === 1 && await t.page.locator('.svp-sheet [data-a=scrap]').count() === 0, 'it cannot be scrapped before the team has it (that was refused as "scheduled or posted")');
+  await t.page.goBack(); await sleep(700);
+  await t.page.goBack(); await sleep(900);
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await t.page.waitForFunction(() => !/Not sent yet/.test(document.querySelector('#svp .svp-c-rows').innerText), null, { timeout: 45000 }).catch(() => {});
+  const after = (await mine.innerText()).replace(/\s+/g, ' ');
+  ok(t.state.upserts.some(c => /winter menu/.test(c.name)) && !/Not sent yet/.test(after), `with the internet back it goes by itself and says so (${after})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestoffline);
 
 
 // end of area 4.
