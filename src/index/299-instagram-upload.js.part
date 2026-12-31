@@ -1238,6 +1238,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const url = URL.createObjectURL(blob);
         const size = await _igImageSize(url);
         if (!current()) { try { URL.revokeObjectURL(url); } catch (e) {} return; }
+        // A damaged or empty file would go up as the cover, and Instagram refuses the post when it goes out.
+        if (!size) { try { URL.revokeObjectURL(url); } catch (e) {} c.note = 'That image could not be read. Try a JPEG or PNG.'; _igRenderForm(); return; }
         _igCoverClear(true);
         const cur = _igCover();
         cur.blob = blob; cur.url = url; cur.name = name || 'cover'; cur.source = source; cur.cardId = cardId || ''; cur.mode = 'image';
