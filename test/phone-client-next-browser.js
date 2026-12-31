@@ -424,12 +424,29 @@ async function whole(browser, origin) {
   await t.ctx.close();
 }
 
+// One part by itself, as they can today: under More.
+async function apart(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(700);
+  const rows = await t.page.locator('.svp-sheet .svp-row').allInnerTexts();
+  ok(rows.some(x => /Approve only the video/.test(x)) && rows.some(x => /Approve only the caption/.test(x)), `More offers each part by itself (${rows.join(' | ')})`);
+  await t.page.locator('.svp-sheet [data-a=only-caption]').tap();
+  await settles(() => row(t, 'rs1').caption_status === 'Approved');
+  await sleep(2500);
+  ok(row(t, 'rs1').caption_status === 'Approved' && row(t, 'rs1').video_status === 'Client Approval' && row(t, 'rs1').graphic_status === 'Client Approval', `only the caption is approved (${signs(t, 'rs1')})`);
+  const m = await seen(t);
+  ok(m.id === 'rs1' && /caption is approved/i.test(m.say), `and the post stays for the rest (${m.id} | ${m.say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [choice, approve, unseen, change, offline, calendar, refused, unshown, words, links, meanwhile, month, rewrite, theirs, cover, trial, whole, apart].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
