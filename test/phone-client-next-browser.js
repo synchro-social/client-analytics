@@ -850,6 +850,55 @@ async function onepicture(browser, origin) {
 const got = t => t.got.held.splice(0);
 MORE.push(onepicture);
 
+// Someone who did look is not sent to look again: the same visit, the page loaded again, one press.
+async function loaded(t, id) {
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 30000 }); await sleep(2000);
+  if (!await t.page.locator(CARD).count()) await opened(t, id);
+  await sleep(1200);
+}
+async function again(browser, origin) {
+  // A video with its cover and caption, watched; then the page is loaded again (an iPhone does that by itself).
+  let t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await loaded(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `watched before the page was loaded again: one press (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  await t.ctx.close();
+
+  // Opened elsewhere and the cover looked at: both remembered.
+  t = await client(browser, origin, cards => { cards[0].asset_url = 'https://www.youtube.com/watch?v=fixture0001'; });
+  await watch(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvsw').tap(); await sleep(700);
+  await t.page.locator(CARD + '.svp-rvsw').tap(); await sleep(500);
+  const [tab] = await Promise.all([t.ctx.waitForEvent('page').catch(() => null), press(t, '.svp-rvn button')]);
+  await tab?.close(); await loaded(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `opened in a new tab and the cover seen, then loaded again: one press (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  await t.ctx.close();
+
+  // Words that are the whole post, read to the end.
+  const long = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long caption for this post.`).join('\n');
+  t = await client(browser, origin, cards => { Object.assign(cards[0], { video_status: 'N/A', graphic_status: 'N/A', asset_url: '', thumbnail_url: '', caption: long }); });
+  await opened(t, 'rs1');
+  await t.page.evaluate(q => { const b = document.querySelector(q + '.svp-rvt'); b.scrollTop = b.scrollHeight; }, CARD); await sleep(600);
+  await loaded(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  ok(row(t, 'rs1').caption_status === 'Approved', `read to the end before, one press (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  await t.ctx.close();
+
+  // Pictures swiped through.
+  t = await carousel(browser, origin);
+  await t.got.swipe(); await sleep(600);
+  t.link = origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN });
+  await loaded(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  ok(row(t, 'rs1').graphic_status === 'Approved', `swiped through before, one press (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(again);
+
 // end of area 1.
 
 
