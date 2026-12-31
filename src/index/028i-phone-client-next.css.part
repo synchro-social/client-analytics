@@ -136,7 +136,8 @@
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvi { grid-column: 2; grid-row: 1 / span 2; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta { flex-wrap: wrap; row-gap: 0; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-        #svp .svp-c-over { flex: 1; }
+        /* The finish: the words stand above the place where the message with Undo comes, which would otherwise lie on a button. */
+        #svp .svp-c-over { flex: 1; min-height: 0; overflow-y: auto; align-content: safe center; padding: 16px 24px 76px; }
         #svp .svp-c-over[hidden] { display: none; }
         @media (max-width: 359px) { #svp .svp-c-strip { padding-inline: 7%; } #svp .svp-c-lead h1 { font-size: var(--svp-t2); } }
         @media (orientation: landscape) and (max-height: 500px) {

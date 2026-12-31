@@ -748,6 +748,22 @@ async function names(browser, origin) {
 }
 MORE.push(names);
 
+async function done(browser, origin) {
+  const t = await small(browser, origin, cards => cards.forEach(c => { if (c.id !== 'rs1') Object.assign(c, { status: 'Approved', video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved' }); }));
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]');
+  await t.page.waitForSelector('#svp .svp-c-over:not([hidden]) [data-c-go=calendar]', { timeout: 15000 });
+  await sleep(1200);
+  const covered = await t.page.evaluate(() => {
+    const said = document.querySelector('.sv-toast.show')?.getBoundingClientRect();
+    if (!said) return ['no message'];
+    return [...document.querySelectorAll('#svp .svp-c-over button')].filter(b => { const r = b.getBoundingClientRect(); return r.top < said.bottom && r.bottom > said.top; }).map(b => b.textContent);
+  });
+  ok(!covered.length, `at the end the message with Undo lies over no button (${covered.join(', ')})`);
+  await t.ctx.close();
+}
+MORE.push(done);
+
 
 // end of area 5.
 
