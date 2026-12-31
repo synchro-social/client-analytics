@@ -875,7 +875,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // The side is the Instagram panel (Instagram or one of the other networks), not TikTok's own form.
     const _tkPanelSide = () => tkState.platform !== 'tiktok';
     function _tkPlatformSub(platform) {
-        return 'Posting to the client\'s ' + TK_PLATFORM_NAME[_tkPlatformOk(platform)] + ' — uploads through Post For Me.';
+        return 'Posting to the client\'s ' + TK_PLATFORM_NAME[_tkPlatformOk(platform)] + '. Uploads go through Post For Me.';
     }
     function _tkLoadPlatform() {
         try { return _tkPlatformOk(localStorage.getItem(TK_PLATFORM_KEY)); } catch { return 'tiktok'; }
@@ -1028,7 +1028,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 </div>`;
         } else {
             const reattachHint = tkState.fileMeta
-                ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored${window.svPhoneNew?.() ? '. Choose the video again: ' : ' — please re-attach '}<strong>${_tkEscape(tkState.fileMeta.name)}</strong> (${_tkFormatBytes(tkState.fileMeta.size)}).</div>`
+                ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored${window.svPhoneNew?.() ? '. Choose the video again: ' : '. Choose the video again: '}<strong>${_tkEscape(tkState.fileMeta.name)}</strong> (${_tkFormatBytes(tkState.fileMeta.size)}).</div>`
                 : `<div class="tk-drop-sub">MP4, MOV or WebM · up to ${_tkFormatBytes(TIKTOK_MAX_BYTES)}</div>`;
             mediaCard = `
                 <div class="tk-drop" id="tkDrop">
@@ -1051,7 +1051,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <div class="tk-drop-sub">JPEG, PNG or WEBP · 1 to ${TIKTOK_MAX_PHOTOS} images, up to ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)} each</div>
             </div>`;
         const photoReattachHint = (!tkState.photos.length && tkState.photosMeta && tkState.photosMeta.length)
-            ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored — please re-attach ${tkState.photosMeta.length} image${tkState.photosMeta.length === 1 ? '' : 's'}.</div>`
+            ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored. Choose again: ${tkState.photosMeta.length} image${tkState.photosMeta.length === 1 ? '' : 's'}.</div>`
             : '';
         const photoGrid = tkState.photos.length ? `
             <div class="tk-photo-grid">
@@ -1126,7 +1126,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <h3>Caption</h3>
                 <div class="tk-row">
                     <label for="tkTitle">Title / caption</label>
-                    <textarea class="tpl-textarea" id="tkTitle" placeholder="${window.svPhoneNew?.() ? 'What this post is about. Hashtags go here too.' : 'What this post is about — include hashtags here.'}" rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
+                    <textarea class="tpl-textarea" id="tkTitle" placeholder="${window.svPhoneNew?.() ? 'What this post is about. Hashtags go here too.' : 'What this post is about. Include hashtags here.'}" rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
                     <div class="tk-counter ${titleOver ? 'over' : ''}">${titleCount} / 2200</div>
                     <div class="tk-help" id="tkCapLines"${_tkCaptionLinesNote() ? '' : ' hidden'}>${_tkEscape(TK_CAPTION_LINES_NOTE)}</div>
                     ${tkState.captionFill ? svCaptionFillHtml('tkCapFill', tkState.captionFill.name, tkState.captionFill.from) : ''}
@@ -1605,7 +1605,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             return;
         }
         if (file.size > TIKTOK_MAX_BYTES) {
-            tkState.error = `Video is ${_tkFormatBytes(file.size)} — TikTok's limit is ${_tkFormatBytes(TIKTOK_MAX_BYTES)}.`;
+            tkState.error = `Video is ${_tkFormatBytes(file.size)}. TikTok's limit is ${_tkFormatBytes(TIKTOK_MAX_BYTES)}.`;
             _tkRenderForm();
             return;
         }
@@ -1668,11 +1668,11 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             const looksLikeImage = /^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
             if (!looksLikeImage) { err = `"${file.name}" does not look like a JPEG, PNG or WEBP image.`; continue; }
             if (!file.size) { err = `"${file.name}" is empty (0 bytes).`; continue; }
-            if (file.size > TIKTOK_PHOTO_MAX_BYTES) { err = `"${file.name}" is ${_tkFormatBytes(file.size)} — the per-image limit is ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)}.`; continue; }
+            if (file.size > TIKTOK_PHOTO_MAX_BYTES) { err = `"${file.name}" is ${_tkFormatBytes(file.size)}. The per-image limit is ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)}.`; continue; }
             tkState.photos.push({ file, objectUrl: URL.createObjectURL(file) });
             added++;
         }
-        if (overflow) err = room > 0 ? `Only added ${room} image${room === 1 ? '' : 's'} — the ${TIKTOK_MAX_PHOTOS}-image limit was reached.` : `Nothing added: there are already ${TIKTOK_MAX_PHOTOS} images, which is the most TikTok takes.`;
+        if (overflow) err = room > 0 ? `Only added ${room} image${room === 1 ? '' : 's'}: the ${TIKTOK_MAX_PHOTOS}-image limit was reached.` : `Nothing added: there are already ${TIKTOK_MAX_PHOTOS} images, which is the most TikTok takes.`;
         tkState.error = err;
         if (added) tkState.photosMeta = null;
         _tkSaveDraft();
@@ -1892,7 +1892,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'Network error — the upload could not reach n8n. Try again.';
+            tkState.error = 'Network error: the upload could not reach the server. Try again.';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2016,7 +2016,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     tkState.submitting = false;
                     tkState.progress = 0;
                     _tkRecordFailure('tiktok_upload_prepare', mint.status);
-                    tkState.error = 'Could not prepare the upload — ' + ((mint.json && mint.json.error) || 'no upload url returned') + '.';
+                    tkState.error = 'Could not prepare the upload: ' + ((mint.json && mint.json.error) || 'no upload url returned') + '.';
                     _tkRenderForm();
                     return;
                 }
@@ -2027,7 +2027,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 tkState.progress = 0;
                 if (e && e.name === 'AbortError') { tkState.error = 'Upload cancelled.'; _tkRenderForm(); return; }
                 _tkRecordFailure('tiktok_upload_prepare', 0, true);
-                tkState.error = 'Network error — could not reach the server to prepare the upload. Try again.';
+                tkState.error = 'Network error: could not reach the server to prepare the upload. Try again.';
                 _tkRenderForm();
             });
             return;
@@ -2053,7 +2053,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 tkState.submitting = false;
                 tkState.progress = 0;
                 _tkRecordFailure('tiktok_upload_prepare', 0);
-                tkState.error = 'Could not prepare the upload — ' + (mint.error || 'no upload url returned') + '.';
+                tkState.error = 'Could not prepare the upload: ' + (mint.error || 'no upload url returned') + '.';
                 _tkRenderForm();
                 return;
             }
@@ -2064,7 +2064,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload_prepare', 0, true);
-            tkState.error = 'Network error — could not reach n8n to prepare the upload. Try again.';
+            tkState.error = 'Network error: could not reach the server to prepare the upload. Try again.';
             _tkRenderForm();
         };
         urlXhr.onabort = () => {
@@ -2170,7 +2170,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The video finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the video (that part is not saved between attempts).';
+            tkState.error = 'The video finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the video (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2220,7 +2220,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     if (!mintResp.ok) throw new Error(`Could not prepare image ${i + 1} (HTTP ${mintResp.status}).`);
                     try { mint = await mintResp.json(); } catch {}
                 }
-                if (!mint.ok || !mint.upload_url || !mint.media_url) throw new Error(`Could not prepare image ${i + 1} — ${mint.error || 'no upload url returned'}.`);
+                if (!mint.ok || !mint.upload_url || !mint.media_url) throw new Error(`Could not prepare image ${i + 1}: ${mint.error || 'no upload url returned'}.`);
                 const putResp = await fetch(mint.upload_url, { method: 'PUT', headers: { 'Content-Type': _tkImageMimeFor(file) }, body: file, signal: controller.signal });
                 if (!putResp.ok) throw new Error(`Image ${i + 1} upload to storage failed (HTTP ${putResp.status}).`);
                 mediaUrls.push(mint.media_url);
@@ -2294,7 +2294,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The images finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the images (that part is not saved between attempts).';
+            tkState.error = 'The images finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the images (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
