@@ -174,7 +174,8 @@ import { svpName } from './415-phone-edit.js';
             box.className = 'svp-slides'; n.className = 'svp-count';
             box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
             let at = 0, wide = 0;
-            const see = () => { if (box.clientWidth !== wide) return; const i = at = Math.round(box.scrollLeft / (wide || 1)); n.textContent = `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
+            card.pics = ids.length; card.slid = new Set([0]); card.told = false;
+            const see = () => { if (box.clientWidth !== wide) return; const i = at = Math.round(box.scrollLeft / (wide || 1)); card.slid.add(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
             box.addEventListener('scroll', see, { passive: true });
             svpOne('.svp-pic', card.el).after(box, n); wide = box.clientWidth; see(); shape(card);
             // The phone is turned: the same picture stays on show.
@@ -294,7 +295,7 @@ import { svpName } from './415-phone-edit.js';
             if (on && S.part && m !== S.part && !card.cover && !S.did.has(key(id, S.part))) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
             if (on) arrived(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
-            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card));      // approved or waiting: theirs to look at
+            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics'));      // approved or waiting: theirs to look at
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) /, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
@@ -368,7 +369,17 @@ import { svpName } from './415-phone-edit.js';
             const parts = (S.live.has(id) ? toSign(id).map(p => p.key) : []).filter(k => !only || k === only);
             if (parts.some(k => !card.had?.has(k))) return draw();
             // Nothing is approved unseen: a cover the video stage cannot show is shown first.
-            if (S.part === 'video' && parts.includes('graphic') && !card.seen && !covered(card)) { cover(true, true); return still(900); }
+            // (A carousel sent as the "video" is on screen as its pictures already.)
+            if (S.part === 'video' && parts.includes('graphic') && !card.seen && !covered(card) && !card.el.classList.contains('is-pics')) { cover(true, true); return still(900); }
+            // Nor a picture post by its first picture: once, they are shown there are more and told to swipe.
+            const box = parts.some(k => k === 'graphic' || k === 'video') && card.el.classList.contains('is-pics') && svpOne('.svp-slides', card.el);
+            if (box && !card.told && card.slid?.size < card.pics) {
+                card.told = true; S.done = '';
+                const next = [...Array(card.pics).keys()].find(i => !card.slid.has(i));
+                box.scrollTo({ left: next * box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+                svpSay(`There are ${card.pics} pictures. Swipe to see them all, then approve.`);
+                return still(900);
+            }
             const run = () => { if (S.open && S.cur?.id === id) all(id, parts, seen => o.approveAll(id, parts, seen)); };
             if (!parts.length) return draw();
             if (!(parts.includes('caption') && o.check?.(id, 'caption', run))) run();
