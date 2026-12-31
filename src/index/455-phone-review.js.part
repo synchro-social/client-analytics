@@ -232,7 +232,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const film_ = k === 'video' && !kind && folder;       // a carousel sent as the "video": its pictures are what is judged
             c.classList.toggle('is-pics', !!film_ || (k === 'graphic' && !!folder));
             c.classList.toggle('is-shut', !!p?.hold);
-            const page = k === 'graphic' ? pageOf(card.id) : '';
+            const old = !post && k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post);       // the other looks, as they were
+            const page = k !== 'graphic' ? '' : post ? pageOf(card.id) : old.frameKind === 'frame' && !old.url ? _calFrameOpenUrl(old.frame) : '';
             none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>${p.said ? `<q>${svpEsc(p.said)}</q>` : ''}` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
             if (p?.hold) { svpAll('.svp-slides, .svp-count', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
