@@ -40,7 +40,7 @@ import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legac
 import {
   _calCacheWrite, _calIdentFromUrl, _calOrganizeHtml, _calOrganizeIsActive, _calOrganizeShowStatus,
   _calOrganizeTriggerLabel, _calSetOrganizeOpen, _calV2Teardown, loadCalendarPosts,
-  _calNameFind, _calNameKey, _calSortSub
+  _calNameFind, _calNameFindClearXHtml, _calNameKey, _calSortSub
 } from './150-calendar-hydration-import.js';
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
@@ -517,6 +517,11 @@ import { svDatesFollow } from './199-dates-follow.js';
             if (txt) txt.textContent = _calOrganizeTriggerLabel();
             btn.classList.toggle('is-filtered', _calOrganizeIsActive());
         }
+        // The search's x comes and goes while typing, without redrawing the menu under the cursor.
+        const wrap = document.getElementById('calOrganizeWrap'), typed = !!String(calState.nameFind || '').trim(), has = document.getElementById('calNameFindClearX');
+        if (!wrap) return;
+        if (typed && !has) { document.getElementById('calCardStatusClearX')?.remove(); wrap.insertAdjacentHTML('beforeend', _calNameFindClearXHtml()); wrap.classList.add('has-x'); }
+        else if (!typed && has) { has.remove(); wrap.classList.remove('has-x'); }
     }
     function onCalSortModeToggle(e) {
         if (e) e.stopPropagation();
