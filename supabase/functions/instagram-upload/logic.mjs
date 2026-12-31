@@ -3,6 +3,8 @@
 // (test/instagram-upload-source.js). The TikTok upload does the same steps inside n8n; this is the Instagram
 // twin, kept in a Supabase function on purpose (owner, 2026-09-30).
 
+import { applyPeople, peopleFromInput } from './people.mjs';
+
 export const ACCOUNT_ID_RE = /^spc_[A-Za-z0-9]{6,80}$/;
 export const MEDIA_URL_RE = /^https:\/\/data\.postforme\.dev\//;
 // Instagram treats a video post as a Reel, so a Reel is the only placement offered (Post For Me is told it
@@ -334,6 +336,8 @@ export function buildCreate(input, nowMs, actor) {
   const more = networksFromInput(body, { trial, title, instagramOn, ids: [instagramOn ? accountId : '', fb.facebook ? fb.facebook.account_id : ''].filter(Boolean) });
   if (more.error) return { ok: false, error: more.error };
   if (!instagramOn && !fb.facebook && !more.youtube && !more.linkedin) return { ok: false, error: 'tick at least one network' };
+  const people = peopleFromInput(body, { trial: !!trial, instagramOn });
+  if (people.error) return { ok: false, error: people.error };
   if (!instagramOn && (coverUrl || (Number.isFinite(coverMs) && coverMs > 0)) && !more.youtube && !more.linkedin) return { ok: false, error: 'a cover is for Instagram, YouTube or LinkedIn' };
 
   const media = { url: mediaUrl };
@@ -387,6 +391,7 @@ export function buildCreate(input, nowMs, actor) {
     post_id: '', instagram_url: '', error: '', posted_at: null,
     created_by: clean(actor).slice(0, 80), created_at: nowIso, updated_at: nowIso,
   };
+  applyPeople({ row, postBody }, people, false);
   return { ok: true, row, postBody };
 }
 
@@ -426,6 +431,11 @@ function buildCarousel(body, nowMs, actor, { client, accountId, title }) {
 
   const fb = facebookFromInput(body, { kind: 'carousel', trial: null, accountId, items: urls.length });
   if (fb.error) return { ok: false, error: fb.error };
+  const people = peopleFromInput(body);
+  if (people.error) return { ok: false, error: people.error };
+  // People are tagged on the first item; a picture needs a place for each and a video refuses one, so its type must be said.
+  const firstType = clean(Array.isArray(body.itemTypes) ? body.itemTypes[0] : '').toLowerCase();
+  if (people.tags.length && !['image', 'video'].includes(firstType)) return { ok: false, error: 'tags on a carousel need itemTypes, one per item' };
 
   const placement = CAROUSEL_PLACEMENT;
   const postBody = {
@@ -457,6 +467,7 @@ function buildCarousel(body, nowMs, actor, { client, accountId, title }) {
     post_id: '', instagram_url: '', error: '', posted_at: null,
     created_by: clean(actor).slice(0, 80), created_at: nowIso, updated_at: nowIso,
   };
+  applyPeople({ row, postBody }, people, firstType === 'image');
   return { ok: true, row, postBody };
 }
 
@@ -610,6 +621,9 @@ export function publicRow(row) {
     trial: !!(r.options && r.options.trial_reel_type),
     // A row written before carousels existed has no kind: it is a Reel.
     kind: (r.options && r.options.kind === 'carousel') ? 'carousel' : 'reel',
+    // Collabs and tagged people, only on a post that has them.
+    ...(r.options && r.options.collabs ? { collabs: r.options.collabs } : {}),
+    ...(r.options && r.options.tags ? { tags: r.options.tags } : {}),
     items: (r.options && Number(r.options.items)) || 1,
     // Instagram's own result is status / instagram_url / error above; Facebook's sits here, without its
     // account id. null = Instagram only.
