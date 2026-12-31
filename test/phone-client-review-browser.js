@@ -6,6 +6,7 @@
  *   - on a part they asked to change stand their own words;
  *   - a part they approved in this visit still takes a change: the server lets no client take an approval back, so it goes
  *     to the team as a message and the approval stays;
+ *   - a call to action or second caption the team changed while they read is shown to them before their OK counts;
  *   - a video without a cover shows its first picture, at rest and with only its beginning asked for, and then plays;
  *   - a button that would not take a press yet looks like it, for that second only;
  *   - Kasper's review goes in the order of its list, pinged posts first, then client by client; search there finds them;
@@ -111,6 +112,41 @@ async function words(browser, origin) {
   await press(t, '[data-r=yes]'); await sleep(700); await t.page.locator('#svp .svp-ask .svp-main2').tap();
   for (let i = 0; i < 40 && row().caption_status !== 'Approved'; i++) await sleep(150);
   ok(row().caption_status === 'Approved' && row().caption !== mine, `the one shown is approved when they say so (${row().caption_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
+// The caption's part shows a call to action and a second caption too: an OK for words they were not shown is no OK.
+async function extras(browser, origin) {
+  for (const [field, was, now] of [['cta', 'Comment PLAN for the guide', 'Comment LIST for the guide'], ['caption_alt', 'A second caption for one place.', 'A second caption the team rewrote.']]) {
+    const t = await client(browser, origin, cards => { Object.assign(cards[0], { [field]: was, caption_alt_platform: 'linkedin', platforms: 'instagram,linkedin' }); });
+    const id = (await seen(t)).id, row = () => t.state.cards.find(c => c.id === id), shows = () => t.page.locator(CARD.trim()).innerText();
+    await press(t, '[data-p=caption]'); await until(t, x => x.part === 'caption'); await sleep(1500);
+    ok((await shows()).includes(was), `they read the ${field} under the caption`);
+    Object.assign(row(), { [field]: now, updated_at: new Date().toISOString() });
+    await sleep(1500); await press(t, '[data-r=yes]'); await sleep(3000);
+    ok(row().caption_status !== 'Approved', `a ${field} the team changed meanwhile is not approved unread (${row().caption_status})`);
+    ok((await shows()).includes(now), `and its new words come on screen (${(await shows()).replace(/\s+/g, ' ').slice(0, 200)})`);
+    await press(t, '[data-r=yes]');
+    for (let i = 0; i < 40 && row().caption_status !== 'Approved'; i++) await sleep(150);
+    ok(row().caption_status === 'Approved' && row()[field] === now, `read, it is approved with one more tap (${row().caption_status})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+
+// The same when their OK waited for internet and the team changed those words before it came back.
+async function extrasLate(browser, origin) {
+  const was = 'Comment PLAN for the guide', now = 'Comment LIST for the guide';
+  const t = await client(browser, origin, cards => { cards[0].cta = was; });
+  const id = (await seen(t)).id, row = () => t.state.cards.find(c => c.id === id);
+  await press(t, '[data-p=caption]'); await until(t, x => x.part === 'caption'); await sleep(1500);
+  t.state.writeOffline = true;
+  await press(t, '[data-r=yes]'); await sleep(2500);
+  Object.assign(row(), { cta: now, updated_at: new Date().toISOString() });
+  // Closed and opened again: the page loads the new words before it re-sends the OK.
+  t.state.writeOffline = false; await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(8000);
+  ok(row().caption_status !== 'Approved', `an OK that waited for internet does not approve a call to action changed meanwhile (${row().caption_status})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
@@ -233,7 +269,7 @@ async function queue(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [answers, words, cover, month, letters, queue, kept]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [answers, words, extras, extrasLate, cover, month, letters, queue, kept]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
