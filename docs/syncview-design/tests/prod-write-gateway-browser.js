@@ -1971,9 +1971,15 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     await page.waitForFunction(() => window._prodIssue('vid-fixture').sourceStatus === 'smm_approval');
 
     // Back to Tweak Needed, then For SMM approval again, this time without a file.
+    const writesBeforeTweak = writes.length;
     await page.locator('[data-prod-prop="status"]').click();
     await page.locator('[data-prod-pick]', { hasText: 'Tweak Needed' }).click();
     await page.waitForFunction(() => window._prodIssue('vid-fixture').sourceStatus === 'tweak');
+    // The screen changes before the request arrives: wait for the write itself, or a late one is counted below.
+    await waitForWrite(
+      write => writes.indexOf(write) >= writesBeforeTweak && write.body.operation === 'status'
+        && write.body.id === 'vid-fixture' && write.body.status === 'tweak',
+      'status tweak on vid-fixture before the second pick');
     const writesBeforeSkip = writes.length;
     await page.locator('[data-prod-prop="status"]').click();
     await smmPick().first().click();
