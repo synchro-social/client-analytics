@@ -745,6 +745,54 @@ async function stays(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(stays);
+const home = async t => { await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200); };
+const flat = async (t, sel) => (await t.page.locator(sel).first().innerText({ timeout: 4000 }).catch(() => '')).replace(/\s+/g, ' ');
+// The question before Approve: never over blanks, and it opens on the words it quoted, not on older ones of another part.
+async function question(browser, origin) {
+  let t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('   \n  ');
+  await t.page.evaluate(() => history.back()); await sleep(1100);
+  ok(!/not sent/i.test((await seen(t)).say), 'blanks are not words');
+  await press(t, '[data-r=yes]');
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved' && !await t.page.locator('.svp-sheet:not([data-gone])').count(), `and Approve asks nothing (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+
+  // An old video note from before the team's newer video is still on the phone: the question is about the caption words.
+  t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_status_at = new Date(Date.now() - 60000).toISOString(); });
+  await watch(t, 'rs1');
+  await t.page.evaluate(() => { const at = Date.now(); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify({ 'fixturestudio|rs1|video': { t: 'About the old cut', at: at - 3600e3 }, 'fixturestudio|rs1|caption': { t: 'Shorter caption please', at } })); });
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(3500);
+  await until(t, x => x.id === 'rs1'); await watched(t);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  ok(/About the caption: .Shorter caption please/.test(await flat(t, '.svp-sheet:not([data-gone])')), 'words from before the page was opened again are asked about');
+  ok(/If you approve now, your words are not sent\./.test(await flat(t, '.svp-sheet:not([data-gone])')), 'and what Approve would do with them is said');
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(1100);
+  ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Shorter caption please', 'and "Look at my words" opens on them');
+  await t.page.evaluate(() => history.back()); await sleep(1000);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap();
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  const kept = await t.page.evaluate(() => localStorage.getItem('sv-phone-client-words-v1') || '');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved' && /Shorter caption please/.test(kept), `approved without sending, the words stay on the phone (${signs(t, 'rs1')})`);
+  // And they can still send them: the post in the calendar, Ask for a change, the words are in the box.
+  await sleep(900);
+  await home(t);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-rows [data-id=rs1]').first().tap(); await until(t, x => x.id === 'rs1'); await sleep(1400);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc [data-about=caption]').tap(); await sleep(300);
+  ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Shorter caption please', 'and afterwards Ask for a change opens on them');
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => /Shorter caption please/.test(JSON.stringify(row(t, 'rs1'))));
+  ok(/Shorter caption please/.test(JSON.stringify(row(t, 'rs1'))), 'and sending them reaches the team');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(question);
+
 // end of area 2.
 
 

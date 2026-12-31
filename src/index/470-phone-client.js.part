@@ -317,7 +317,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (Array.isArray(part)) {
             const caption = () => part.includes('caption') && svpCCheck(pid, 'caption', run), wrote = p && part.find(k => svpCDraft(p, k));
             if (!wrote) return caption();
-            svpAsk({ title: 'You wrote a change', text: `It was not sent yet. About the ${svpCNoun(p, wrote)}: “${svpShort(svpCDraft(p, wrote), 90)}”`, yes: 'Look at my words', no: 'Approve without sending', act: () => (_svpC.one || _svpC.r)?.ask(), or() { if (!caption()) run(); } });
+            svpAsk({ title: 'You wrote a change', text: `It was not sent yet. About the ${svpCNoun(p, wrote)}: “${svpShort(svpCDraft(p, wrote), 90)}”\n\nIf you approve now, your words are not sent. They stay in the box.`, yes: 'Look at my words', no: 'Approve without sending', act: () => (_svpC.one || _svpC.r)?.ask(wrote), or() { if (!caption()) run(); } });
             return true;
         }
         if (part !== 'caption' || !p || !svpCOwn(p) || !svpCMayWrite(p)) return false;
