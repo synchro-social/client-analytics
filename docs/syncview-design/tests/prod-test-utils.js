@@ -127,6 +127,9 @@ function isWriteLikeRequest(req) {
   // owns). Exact action match on a parsed body: every other trial-reels action,
   // and a body that does not parse, still counts.
   if (/\/functions\/v1\/trial-reels(?:[/?#]|$)/i.test(url || '') && trialReelsReadAction(req)) return false;
+  // The staff page asks analytics-read for its clients and numbers by POST (its only source since 2026-12-30); that
+  // function writes nothing.
+  if (/\/functions\/v1\/analytics-read(?:[/?#]|$)/i.test(url || '')) return false;
   return /supabase|n8n|webhook|syncview|rest\/v1|functions\/v1/i.test(url || '');
 }
 

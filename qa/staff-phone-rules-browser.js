@@ -87,7 +87,7 @@ async function detectorControls(browser) {
 }
 async function screen(browser,origin,width,theme,route) {
   const context=await browser.newContext({viewport:{width,height:heightFor(width,arg('height'))},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
-  await staff.installBackend(context,false);await seedStaffGate(context);
+  await staff.installBackend(context,false);await seedStaffGate(context,{analyticsClients:staff.ANALYTICS_CLIENTS});
   await context.addInitScript(theme=>{localStorage.setItem('syncview_theme',theme);sessionStorage.setItem('syncview_kasper_unlocked','ok');},theme);
   const page=await context.newPage();require('./client-phone/native-captures').prepareCaptures(page);page.setDefaultTimeout(6000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));

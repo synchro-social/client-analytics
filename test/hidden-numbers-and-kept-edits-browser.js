@@ -1,8 +1,8 @@
 'use strict';
 /* hidden-numbers-and-kept-edits-browser.js -- four faults found pressing through the staff pages (26 Dec 2026), fully offline.
  *
- *   1  While Analytics is hidden, a staff page asks for the client list alone and never downloads the big Metrics
- *      Sheet; the list still arrives. With Analytics shown, or the switch unreadable, the numbers load as before.
+ *   1  While Analytics is hidden, a staff page asks for the client list alone, without the numbers;
+ *      the list still arrives. With Analytics shown, or the switch unreadable, the numbers load as before.
  *   2  /templates/<client id> shows the client's name as the title, also for a client only the database knows.
  *   3  Changes typed on a client's profile survive a refresh, can be discarded, and leave once saved. A field that
  *      somebody else changed meanwhile is named, not quietly put back over their change.
@@ -17,12 +17,11 @@ const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const ADMIN = { id: '00000000-0000-4000-8000-000000000401', name: 'Kit Admin', role: 'admin', team: null, active: true };
 const SLUG = 'fixtureonlyindatabase', NAME = 'Fixture Only In Database';
-const METRICS = `"date","client_name","ig_followers"\n"2026-01-02","${NAME}","555001"\n`;
 let failures = 0;
 const ok = (value, message) => { if (value) console.log('  ok  ' + message); else { failures++; console.error('FAIL  ' + message); } };
 
 async function open(browser, analytics) {
-  const st = { asked: [], sheets: [], saves: [], row: { slug: SLUG, display_name: NAME, email: 'a@example.invalid', keywords: 'old words', extra: {}, source: 'syncview', archived_at: null, created_at: '2026-09-25T06:00:00Z', updated_at: '2026-09-25T06:00:00Z' }, errors: [] };
+  const st = { asked: [], saves: [], row: { slug: SLUG, display_name: NAME, email: 'a@example.invalid', keywords: 'old words', extra: {}, source: 'syncview', archived_at: null, created_at: '2026-09-25T06:00:00Z', updated_at: '2026-09-25T06:00:00Z' }, errors: [] };
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, serviceWorkers: 'block' });
   await seedStaffIdentity(context, ADMIN);
   await context.addInitScript(() => sessionStorage.setItem('syncview_kasper_unlocked', 'ok'));
@@ -36,15 +35,14 @@ async function open(browser, analytics) {
     if (/syncview_runtime_flags/.test(at)) {
       const asked = decodeURIComponent(url.search);
       if (analytics === 'unreadable' && /analytics_hidden/.test(asked)) return reply({}, 500);
-      return reply([['analytics_mirror_read_enabled', { enabled: true, roster: 'database' }], ['analytics_hidden', { hidden: analytics !== 'shown' }], ['post_networks_v1', { all: true }]]
+      return reply([['analytics_hidden', { hidden: analytics !== 'shown' }], ['post_networks_v1', { all: true }]]
         .filter(([key]) => asked.includes(key)).map(([key, value]) => ({ key, value })));
     }
     if (/analytics-read$/.test(at)) {
       if (body.scope !== 'overview') return reply({ ok: true, principal: 'staff', authority: { source: 'syncview' }, clients: [st.row] });
       st.asked.push(body);
       if (st.slow) await new Promise(done => setTimeout(done, st.slow));   // the list comes after the page is drawn
-      // The numbers in the database are old, as they are live: the page then goes to the Sheet for them.
-      return reply({ ok: true, principal: 'staff', scope: 'overview', latest_metrics_date: null, receipts: {}, data: { metrics: { columns: ['date', 'client_name', 'ig_followers'], rows: [] }, client_profiles: [st.row] } });
+      return reply({ ok: true, principal: 'staff', scope: 'overview', latest_metrics_date: null, receipts: {}, data: { metrics: { columns: ['date', 'client_name', 'ig_followers'], rows: body.metrics === false ? [] : [['2026-01-02', NAME, '555001']] }, client_profiles: [st.row] } });
     }
     if (/client-profile-write$/.test(at)) {
       if (body.action === 'list_managers') return reply({ ok: true, managers: [{ slug: 'one', name: 'Manager One' }], assignments: {} });
@@ -53,11 +51,6 @@ async function open(browser, analytics) {
       if (st.hold) await st.hold;
       Object.assign(st.row, body.changes, { updated_at: '2026-09-26T06:00:00Z' });
       return reply({ ok: true, native: true, row: st.row });
-    }
-    if (/docs\.google\.com/.test(url.host)) {
-      const tab = url.searchParams.get('sheet');
-      st.sheets.push(tab);
-      return route.fulfill({ status: 200, headers: cors, contentType: 'text/csv', body: tab === 'Metrics' ? METRICS : '' });
     }
     return reply(/\/rest\/v1\//.test(at) ? [] : {});
   });
@@ -75,9 +68,9 @@ async function open(browser, analytics) {
       const { st, page, context } = await open(browser, analytics);
       await page.goto(base + '/#calendar', { waitUntil: 'domcontentloaded' });
       ok(await listed(page), `1: ${analytics}: the client list arrives`);
-      const alone = st.asked.length > 0 && st.asked.every(b => b.metrics === false), sheet = st.sheets.includes('Metrics');
-      if (analytics === 'hidden') ok(alone && !sheet, `1: hidden: the list is asked for alone and the Metrics Sheet is not downloaded (alone ${alone}, sheet ${sheet})`);
-      else ok(!alone && sheet && await page.evaluate(() => allData.some(r => r.ig_followers === '555001')), `1: ${analytics}: the numbers load as before (alone ${alone}, sheet ${sheet})`);
+      const alone = st.asked.length > 0 && st.asked.every(b => b.metrics === false);
+      if (analytics === 'hidden') ok(alone, `1: hidden: the list is asked for alone, without the numbers`);
+      else ok(!alone && await page.evaluate(() => allData.some(r => r.ig_followers === '555001')), `1: ${analytics}: the numbers load as before (alone ${alone})`);
       ok(!st.errors.length, `1: ${analytics}: no page errors: ` + st.errors.join('; '));
       await context.close();
     }

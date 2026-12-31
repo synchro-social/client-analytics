@@ -31,9 +31,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 // The workbook the page reads, taken from the page source so there is one copy.
-const SHEET_ID = (require('fs').readFileSync(require('path').join(__dirname, '..', 'src/index/040-shared-briefs.js.part'), 'utf8')
-  .match(/const SHEET_ID\s*=\s*'([^']+)'/) || [])[1];
-if (!SHEET_ID) throw new Error('SHEET_ID not found in src/index/040-shared-briefs.js.part');
+const SHEET_ID = require('./main-sheet-id.js');
 const FUNCTION_URL = (process.env.SYNCVIEW_SUPABASE_URL || 'https://uzltbbrjidmjwwfakwve.supabase.co')
   + '/functions/v1/analytics-write';
 const ROWS_PER_CALL = 2000;

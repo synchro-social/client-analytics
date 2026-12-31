@@ -12,7 +12,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffGate } = require('../qa/staff-gate-seed.js');
+const { seedStaffGate, analyticsReadAnswer } = require('../qa/staff-gate-seed.js');
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const C = { slug: 'fixtureone', name: 'Fixture One' };
@@ -42,7 +42,7 @@ const applicant = (n, name, video) => ({ id: n + '1111111-1111-4111-8111-1111111
     const ctx = await browser.newContext({ viewport: { width: width || 1440, height: 900 }, serviceWorkers: 'block', deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
-    await seedStaffGate(page);
+    await seedStaffGate(page, { keepAnalyticsRead: true });
     if (theme) await page.addInitScript(() => { try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {} });
     await page.route('**/*', async route => {
       const r = route.request(), u = new URL(r.url()), p = u.pathname;
@@ -61,7 +61,7 @@ const applicant = (n, name, video) => ({ id: n + '1111111-1111-4111-8111-1111111
       if (p === '/rest/v1/team_members') return json([{ id: 'm1', name: 'Browser Staff', role: 'admin', team: null, active: true }]);
       if (p === '/rest/v1/templates') return json([{ client_slug: C.slug, data: { client_name: C.name }, updated_at: '2026-12-01T00:00:00Z' }]);
       if (/\/rest\/v1\//.test(p)) return json([]);
-      if (/\/gviz\/tq/.test(p)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: 'client_name,date\n' + C.name + ',2026-12-01\n' });
+      if (p === '/functions/v1/analytics-read') return json(analyticsReadAnswer(r.postDataJSON(), [C]));
       if (/\/functions\/v1\/|\/webhook\//.test(p)) return json({});
       return route.abort();
     });

@@ -137,6 +137,8 @@ async function run(browser, origin, action, mode) {
       }
       if (url.pathname.startsWith('/rest/v1/') && method === 'GET') return json(route, []);
       if (url.host === 'docs.google.com') return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+      if (url.pathname === '/functions/v1/analytics-read' && method === 'POST') return json(route, { ok: false });   // a read sent as a POST: the client's own numbers
+      if (url.pathname === '/functions/v1/posts-live-read' && method === 'POST') return json(route, { ok: true, live: {}, stats: {} });   // a read too: where each card's post is, and its numbers
       if (method !== 'GET' && method !== 'HEAD') unknownWrites.push(method + ' ' + url.pathname);
       if (url.pathname.startsWith('/functions/v1/') || url.pathname.startsWith('/webhook/')) return json(route, {});
       return route.abort();

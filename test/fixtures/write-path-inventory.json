@@ -13,18 +13,6 @@
       "status": "read",
       "note": "A review board's early read of every client's trial cards (trial-reels list_many), started while the page parses; the app takes the answer (_trlTakeEarlyList). It saves nothing."
     },
-    "040-shared-briefs.js.part|abortForClientEntry|TAB_SUMMARY_WEBHOOK|POST": {
-      "status": "read",
-      "note": "Reads the tab summary by POST."
-    },
-    "040-shared-briefs.js.part|addHookToLibrary|HOOK_LIBRARY_WEBHOOK|POST": {
-      "status": "reports",
-      "within": [
-        "addHookToLibrary"
-      ],
-      "note": "Hook library add (n8n webhook). Wrapped: a refused or failed request is recorded as hook_library_add.",
-      "moments": "not yet"
-    },
     "040-shared-briefs.js.part|promise|CAL_SUPABASE_URL|POST": {
       "status": "read",
       "note": "analytics-read: reads analytics rows through the function."
@@ -42,10 +30,6 @@
       "moments": [
         "test/words-stay-in-forms-browser.js"
       ]
-    },
-    "050-market-briefs.js.part|abortForClientEntry|CONTENT_SUMMARY_WEBHOOK|POST": {
-      "status": "read",
-      "note": "Reads the content summary by POST."
     },
     "050-market-briefs.js.part|sendWeeklySlackUpdate|WEEKLY_SLACK_WEBHOOK|POST": {
       "status": "reports",
@@ -317,14 +301,6 @@
       "note": "The due date that follows a moved post, through the write gateway. Recorded as due by its one caller.",
       "moments": "not yet: a refused save is tested (dates-follow-browser.js), a refresh or a lost answer is not"
     },
-    "200-intake-data-startup.js.part|_linearIntakeLogSubmissionRequest|LOG_SUBMISSION_WEBHOOK|POST": {
-      "status": "telemetry",
-      "note": "Same submission log."
-    },
-    "200-intake-data-startup.js.part|_linearIntakeSendTelemetry|LOG_SUBMISSION_WEBHOOK|POST": {
-      "status": "telemetry",
-      "note": "Fire-and-forget submission log to a sheet; not a save the person waits on."
-    },
     "200-intake-data-startup.js.part|_runNativeIntakeJob|PROD_WRITE_EF_URL|POST": {
       "status": "reports-in-callers",
       "callers": [
@@ -458,6 +434,10 @@
       "moments": [
         "test/card-posts-browser.js"
       ]
+    },
+    "198-card-posts.js.part|_cpLiveLoad|POSTS_LIVE_READ_URL|POST": {
+      "status": "read",
+      "note": "Reads the live links and numbers of one client's posts (posts-live-read). It saves nothing, and an answer that does not come changes nothing on the page."
     },
     "198-card-posts.js.part|_cpAsk|CAL_SUPABASE_URL|POST": {
       "status": "reports-in-callers",

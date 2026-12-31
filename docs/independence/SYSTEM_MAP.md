@@ -22,7 +22,7 @@ prose in §4 must be updated in the same PR whenever a surface gains or loses a 
 - **Endpoint kinds.** Four backends serve the app and this map always names which one: **n8n**
   webhook (`…app.n8n.cloud/webhook/<path>`), **edge-fn** (Supabase Edge Function,
   `…/functions/v1/<name>`), **rest** (Supabase PostgREST, `…/rest/v1/<table>`), **realtime**
-  (Supabase Postgres-changes channel). Plus **external** (Google Sheets `gviz` CSV, Slack, Drive)
+  (Supabase Postgres-changes channel). Plus **external** (Slack, Drive)
   and **asset** (CDN libs, images).
 - **The Track-A routing flags.** Three `syncview_runtime_flags` rows (`calendar_upsert_ef_clients`,
   `sample_review_ef_clients`, `settings_ef_clients`) are per-client-slug allowlists: a listed slug's
@@ -75,7 +75,7 @@ prose in §4 must be updated in the same PR whenever a surface gains or loses a 
   and grants were read back and the exact-source function is deployed; the release drill ended with
   zero sidecar-row residue. F147 tracks the exact revoke-correction artifact provenance.
 - **Edge Functions.** Atlas verified 46 source entrypoints here and 47 live functions on 2026-09-30; see the [current function map](../ATLAS.md#edge-functions) for source-only and externally owned entries. The following app-call counts and release receipts are historical; **the app called 29** at the older checkpoint
-  (**"49 literal + 4 composed" Edge Functions**, see §7; 45 since the Quiz Leads panel was removed on 2026-12-16; `staff-sign-in` came on 2026-12-25; `description-image-upload` is the
+  (**"50 literal + 4 composed" Edge Functions**, see §7; 45 since the Quiz Leads panel was removed on 2026-12-16; `staff-sign-in` came on 2026-12-25; `description-image-upload` is the
   2026-09-05 addition and is source-only until its first path-triggered deploy). Seven are backend-only: the Linear
   webhook target (`linear-inbound`), B4 outbox drainer (`linear-outbound`), service-only write
   wrappers (`deliverable-write`, `batch-write`), the scheduled thumbnail Drive scanner
@@ -107,8 +107,7 @@ prose in §4 must be updated in the same PR whenever a surface gains or loses a 
   adds an allowlisted native-first legacy-parity lane for create/status/comment, protected by a
   separate kill switch; it is deployed but has no production SPA parity caller and does not change
   global outbound.
-- **Google Sheets** (`gviz` CSV, one workbook). Serves **all analytics numbers** (six tabs), the
-  client roster (`Clients Info`), and the SMM directory. Current Pages uses the staff-gated
+- **Google Sheets.** Not read by the page since 2026-12-30; the old main workbook is an archive. Current Pages uses the staff-gated
   `filming-plans` function and has no direct PostgREST, realtime-table, or Sheets fallback. The
   review-token column **does not exist and must not be added**; all four current copy-link surfaces
   use the live v2 staff issuer while real tokens stay only in protected `client_access` (F03/F33).
@@ -273,22 +272,18 @@ stable symbols/routes; any dated line number is evidence history, never a curren
 
 ### 4.1 Analytics (home) — the default tab
 
-*The v1 "Analytics data sources — not yet traced" item. Answer: 100% Google Sheets; no Supabase, no
-n8n in the metric read path.*
+*One source since 2026-12-30: the `analytics-read` Edge Function. The page no longer reads the main Sheet
+at all (`docs/ops/repairs/2026-12-30-off-the-main-sheet.md`).*
 
 - **Entry.** Default tab (`navTo('home')`); client profile via `#<ClientName>` hash, search, pins,
   or table rows; also the landing view for a bare `?c=` client link.
-- **Reads.** Five `gviz` CSV tabs from one workbook: `Metrics` + `Clients Info` (essentials) and
-  `TopVideos`, `Market Research Briefs`, `ContentSummaries` (extras). AI tab/
-  summaries via n8n `generate-tab-summary` (compute-on-read, cached client-side). Existing
-  Keywords briefs display read-only; generating new ones from the app was removed 2026-09-24.
-  `Competitor Briefs` is retired (2026-09-24): no longer downloaded or shown; the tab stays in the
-  workbook as a frozen archive. `client-token-verify` EF only on client links.
-  Phase 2 (2026-09-25): a verified client link reads its own rows from the `analytics-read` EF
-  instead, when `analytics_mirror_read_enabled` is on for everyone or lists its slug
-  (`{"enabled": false, "clients": [slug]}`); it falls back to the five tabs on a failed read, an
-  8 s timeout, or no complete copy. The staff overview always reads the Sheets. The flag is in the
-  head boot flag batch. Chart.js CDN asset.
+- **Reads.** `analytics-read` EF only: a verified client link asks for its own rows; staff ask for one
+  `overview` answer (numbers and client list; the list alone while Analytics is hidden) and one `extras`
+  answer (videos and saved summaries). A read that fails is tried once more, then the page says it could
+  not load; there is no second source. Rows are shown whatever their age. The server side still
+  requires `analytics_mirror_read_enabled` to be on, so that row must stay. `client-token-verify` EF only
+  on client links. Chart.js CDN asset. Briefs, the AI tab summaries and `Competitor Briefs` are gone from the page.
+  History, from when the Sheet was the source:
   Scheduled CLIENTS METRICS/TOP VIDEOS jobs populate the first/third tabs. CLIENTS METRICS version
   `b92fb693-1dd4-4ce2-a60e-98a1701c369d` now emits typed terminal coverage receipts: scheduled
   execution `287059` proved 29/29 unique clients, 29 writes, zero write failures, last-good
@@ -296,27 +291,20 @@ n8n in the metric read path.*
   must still appear in that receipt, with quota/coverage monitoring. TOP VIDEOS still has no
   per-client/platform completeness receipt and can serialize source failure as valid-looking empty
   or partial truth (F124).
-- **Writes.** All n8n: `generate-content-summary` (also logs to the `ContentSummaries` sheet);
-  `add-hook-to-library` (appends a Hook Library sheet row — **not** gated by `_isClientLink`);
-  `weekly-slack-top-reel` (team + client has a Slack channel).
-- **State.** `syncview_analyticsCache_v1` (7-day stale-while-revalidate snapshot of all six CSVs +
-  a djb2 fingerprint for skip-repaint), `syncview_viewMode`, `syncview_gainPeriod`,
-  `syncview_savedHooks`, `syncview_tabSummaryCache_v2` / `syncview_tabSummaryBriefIds_v1`,
-  `syncview_contentSummaryState_v1`, `syncview_submittedMRKeywords_v1` (read-only since
-  2026-09-24: it only relabels the keywords of an existing Keywords brief),
+- **Writes.** `weekly-slack-top-reel` (n8n; team + client has a Slack channel). Making new content summaries
+  and adding to the Hook Library were removed 2026-12-30.
+- **State.** `syncview_analyticsCache_v1` (7-day stale-while-revalidate snapshot of the numbers,
+  client list, videos and summaries + a djb2 fingerprint for skip-repaint), `syncview_viewMode`, `syncview_gainPeriod`,
   `syncview_recent_searches`, `syncview_pinned_clients`. `syncview_gainMode` is **dead state**
   (written, never read). No REST tables, no kill switches, no realtime.
 - **Roles.** Team: full overview + share/Slack buttons. Client link:
-  `clientOnly` render, Brief tab only if data already exists. Since 2026-09-24 nobody can start a
-  brief from the app: with no brief on file, staff see "No … brief on file" and client links keep
-  "Check back soon". `syncview_generalBriefState_v5` and `syncview_pendingBriefs_v1` are no longer
+  `clientOnly` render. The Brief tab was removed 2026-12-30 (old Brief links open the Calendar; the 13 old
+  briefs stay in the database). `syncview_generalBriefState_v5` and `syncview_pendingBriefs_v1` are no longer
   written or read (the client-entry purge still removes the first as legacy cleanup).
   The public roster has no token column; real tokens are protected. The verifier path is still permissive/cached under failure and revocation as scoped in F38, so sheet absence is not an
   authorization mechanism.
 - **Failure/fallback.** Awaited home path with no cache → full error card. After a cache paint,
-  fetch failure is `console.warn` only (stale data stays). `ContentSummaries` fetch is
-  `.catch(()=>null)`. `generate-tab-summary`
-  errors render **nothing** (silent). Chart.js CDN miss retries 40× then charts silently absent.
+  fetch failure is `console.warn` only (stale data stays). Chart.js CDN miss retries 40× then charts silently absent.
   F124 is now partial rather than wholly open. CLIENTS METRICS scheduled execution `287059` consumed
   all 29 roster clients, emitted 29 unique typed terminal receipts, completed 29 writes with
   `write_failures=0`, preserved last-good on one provider failure, and kept successful numeric zero
@@ -330,12 +318,11 @@ n8n in the metric read path.*
   and re-render. Draft #891 candidate `02105e9` passes its new data run only for client links and
   its suspension handler exits for staff, so the unmerged candidate does not close this path. No
   staff browser reproduction or runtime-frequency claim exists yet.
-- **Notable.** Client-viewable brief pages can write to the agency Hook Library (`add-hook-to-library`
-  ungated) and can trigger the `generate-content-summary` AI workflow (ungated). Two hardcoded
+- **Notable.** Two hardcoded
   per-client display special-cases exist in the render path. Correction: the retired
   `content-ready` browser caller belonged to Workload, not Analytics.
-- **Track B.** No impact — analytics stays on Sheets by owner decision D2; sources remain out of the
-  Linear program.
+- **Track B.** No impact — analytics sources are out of the Linear program (decision D2 kept them on
+  Sheets; they moved to the database and the Sheet was retired 2026-12-30).
 
 ### 4.2 Content Calendar
 
@@ -353,8 +340,8 @@ n8n in the metric read path.*
   **F125:** both the v1 selector and automatic REST-failure fallback change only reads; full-roster
   writes/reorders still route to Supabase-only Edge Functions. Either is unsafe split-brain, not
   writable recovery.
-  Caption prompts (n8n exit PR 3: `caption_prompts` REST read, browser last-known-good copy, n8n `caption-prompts-get` only as the error-only fallback — see
-  §4.11). Caption job state via the `caption-jobs` Edge Function (staff key, 5 s poll while jobs active). Runtime-flag
+  Caption prompts (n8n exit PR 3: `caption_prompts` REST read, browser last-known-good copy; the n8n fallback was removed 2026-12-30 — see
+  §4.11). The icons and numbers of a live post via `posts-live-read` (2026-12-31; staff key or that client's own token, read only). Caption job state via the `caption-jobs` Edge Function (staff key, 5 s poll while jobs active). Runtime-flag
   reads (calendar-upsert + settings keys). Rendered cards group at most 50 IDs into one or more
   authenticated `thumbnail-revision-read` availability calls; the response contains only IDs with
   a real pair and no signed URLs or history metadata. Clicking a visible Compare icon calls the
@@ -497,8 +484,8 @@ preview posts the exact message to the owner's DM only. Sending to clients stays
 - **Writes.** Submit uses the authenticated native path in the #850 overlay below. Routing that
   cannot prove the native lane saves a visible hold; a pre-existing legacy receipt keeps its exact
   identity in that hold rather than being replayed through another transport. B1-2 removed the
-  orphan browser sender for n8n `video-form` and `graphic-form`; `log-linear-submission` remains
-  best-effort telemetry on the native path, not its durable acceptance receipt. Calendar cards are
+  orphan browser sender for n8n `video-form` and `graphic-form`; `log-linear-submission`
+  (the Sheet log) was removed 2026-12-30: the gateway keeps its own raw copy (`docs/ops/INTAKE_RAW_COPY.md`). Calendar cards are
   materialized from the native create response through the calendar's shared upsert fetch.
 - **State.** `syncview_linear_form` (autosaved draft, cleared on submit), `syncview_last_link`,
   `syncview_calCardJobs_v1` (durable card-write jobs, resumed on boot, 3-min heartbeat prevents
@@ -573,9 +560,9 @@ preview posts the exact message to the owner's DM only. Sending to clients stays
   Graphics builder; Submit still permits Advanced Video-only or Thumbnail-only intake, so F101
   remains open. Calendar append carries batch CAS and fails closed unless the active same-client
   batch, both team project mappings, and both parent routes validate. No card materializes before
-  a committed native response; `log-linear-submission` remains post-commit telemetry only.
+  a committed native response.
 - **Durability.** A mandatory cross-tab Web Lock covers creation, response/card checkpoints, purge,
-  and completion deletion. The native response is stored before telemetry or cards, each card is
+  and completion deletion. The native response is stored before cards, each card is
   checkpointed, and reload resumes only missing deterministic cards. Sign-out scrubs sensitive
   pending payload data while retaining only bounded routing recovery when a native commit exists.
 - **Authorization and release.** TEST writes remain service-only: exact `B4_TEST_ONLY`, a service-
@@ -1236,8 +1223,8 @@ Supabase REST read is a flag-gated OVERLAY, not a fallback. Templates: Supabase 
   voice, identity, relationship) come from the private Synchro Brain via the `brain` EF
   (`action: read`, staff key only; the page never holds the brain token), laid out generically,
   with `spec:` facts pinned as a quick-look strip. When the client has a generated `brief.md`, the EF also returns it parsed and the page shows that Editor brief first (each line can show its source facts or send a change), with all facts folded under "All facts, with sources". Recent Frame folder / Raw footage links come from the same EF (`action: folders`, service-role read of `batches`, newest first, de-duplicated, 8 each). The n8n `templates-get` sheet base was retired 2026-09-24 once every row
-  was confirmed in Supabase. Prompts: `caption_prompts` REST read first, then a browser last-known-good copy, then
-  n8n `caption-prompts-get` only on error (no realtime channel for prompts). Runtime-flag read (settings key). Shared: filming-plans
+  was confirmed in Supabase. Prompts: `caption_prompts` REST read first, then a browser last-known-good copy
+  (no realtime channel for prompts). Runtime-flag read (settings key). Shared: filming-plans
   store, onboarding slug-index EFs (gate the profile's Onboarding button).
 - **Writes.** Templates links: always the `templates-save` EF (n8n twin retired 2026-09-24).
   "Send a change" posts to the `brain` EF (`action: change`), which saves the text word for word as
@@ -1656,14 +1643,13 @@ enforcement, a global return to permissive is a security incident—not routine 
 
 ## 6. What v2 resolved from v1's verify list
 
-- **Analytics data sources** → §4.1: entirely Google Sheets `gviz` CSV (six tabs); no Supabase/n8n in
-  the metric path.
+- **Analytics data sources** → §4.1: the `analytics-read` Edge Function only, since 2026-12-30.
 - **TikTok Upload backend** → §4.12: production is n8n → Post-For-Me; the Pilot is a separate hidden
   first-party Direct-Post surface; `ttp-status` is dead.
 - **Workload feeder** → §4.8: `workload_issues` REST (default) with n8n `linear-issues` fallback; the
   realtime channel is dormant.
-- **caption-prompts read path** → §4.11: `caption_prompts` REST read first; n8n `caption-prompts-get`
-  is the error-only fallback. Templates is Supabase-only since 2026-09-24.
+- **caption-prompts read path** → §4.11: `caption_prompts` REST read, then this browser's
+  saved copy. Templates is Supabase-only since 2026-09-24.
 - **Per-surface state / logic depth** → §4 (every surface's localStorage keys, kill switches, caches,
   URL params, roles, failure paths).
 - **The mechanical sync test** → §7 + §8 (`test/system-map-sync.js`, wired into `npm test`).
@@ -1682,12 +1668,12 @@ so it runs on every push) re-derives every list below from `index.html` and fail
 they drift — in either direction, including the counts. When it fails: update the owning surface's
 section in §4 **and** the list here, in the same change that touched `index.html`.
 
-- **n8n webhooks (20, after n8n exit PRs 2, 3, 4, the caption job page switch and step F removed eleven, TikTok Cancel moved to an Edge Function, and the page's generate-caption fallback was removed 2026-10-16):** `add-hook-to-library` · `ai-onboarding-submit` · `calendar-upsert-post` · `caption-prompts-get` · `filming-plan-tabs` · `generate-content-summary` · `generate-tab-summary` · `linear-issues` · `log-linear-submission` · `onboarding-fallback` · `onboarding-submit` · `sales-intake-submit` · `sample-review-upsert` · `send-urgent-kasper-slack` · `tiktok-upload` · `tiktok-upload-direct` · `tiktok-upload-status` · `tiktok-upload-url` · `tiktok-uploads-list` · `weekly-slack-top-reel`
-- **Edge functions (53):** `ai-onboarding-list` · `analytics-read` · `brain` · `calendar-card-write` · `calendar-placeholder-write` · `calendar-reorder` · `calendar-upsert` · `caption-generate` · `caption-jobs` · `caption-prompts-save` · `client-credentials` · `client-onboarding` · `client-profile-write` · `client-review-alert` · `client-review-link` · `client-token-verify` · `crm-leads` · `description-image-upload` · `filming-plan-tabs` · `filming-plans` · `frame-notes` · `frameio-view` · `hiring-applications` · `instagram-upload` · `kasper-ad-performance-read` · `key-verify` · `legacy-onboarding-list` · `note-reactions` · `onboarding-capture` · `onboarding-full` · `onboarding-list` · `post-source` · `production-archive` · `production-comments` · `production-write` · `pto` · `sample-review-reorder` · `sample-review-upsert` · `smm-weekly-reports` · `staff-sign-in` · `staff-usage` · `templates-save` · `thumbnail-folder-resolve` · `thumbnail-revision-read` · `thumbnail-title-prompts` · `thumbnail-titles` · `tiktok-upload` · `tiktok-upload-cancel` · `trial-reels` · `trial-request` · `workload-linear` · `workload-plan` · `write-diagnostics`
+- **n8n webhooks (15, after n8n exit PRs 2, 3, 4, the caption job page switch and step F removed eleven, TikTok Cancel moved to an Edge Function, and the page's generate-caption fallback was removed 2026-10-16, and leaving the main Sheet removed five 2026-12-30):** `ai-onboarding-submit` · `calendar-upsert-post` · `filming-plan-tabs` · `linear-issues` · `onboarding-fallback` · `onboarding-submit` · `sales-intake-submit` · `sample-review-upsert` · `send-urgent-kasper-slack` · `tiktok-upload` · `tiktok-upload-direct` · `tiktok-upload-status` · `tiktok-upload-url` · `tiktok-uploads-list` · `weekly-slack-top-reel`
+- **Edge functions (54):** `ai-onboarding-list` · `analytics-read` · `brain` · `calendar-card-write` · `calendar-placeholder-write` · `calendar-reorder` · `calendar-upsert` · `caption-generate` · `caption-jobs` · `caption-prompts-save` · `client-credentials` · `client-onboarding` · `client-profile-write` · `client-review-alert` · `client-review-link` · `client-token-verify` · `crm-leads` · `description-image-upload` · `filming-plan-tabs` · `filming-plans` · `frame-notes` · `frameio-view` · `hiring-applications` · `instagram-upload` · `kasper-ad-performance-read` · `key-verify` · `legacy-onboarding-list` · `note-reactions` · `onboarding-capture` · `onboarding-full` · `onboarding-list` · `post-source` · `posts-live-read` · `production-archive` · `production-comments` · `production-write` · `pto` · `sample-review-reorder` · `sample-review-upsert` · `smm-weekly-reports` · `staff-sign-in` · `staff-usage` · `templates-save` · `thumbnail-folder-resolve` · `thumbnail-revision-read` · `thumbnail-title-prompts` · `thumbnail-titles` · `tiktok-upload` · `tiktok-upload-cancel` · `trial-reels` · `trial-request` · `workload-linear` · `workload-plan` · `write-diagnostics`
 - **Not counted above:** 26 of the 30 are referenced literally as `functions/v1/<name>`; 4 are composed onto the onboarding edge base constant. `description-image-upload` (2026-09-05) is app-called candidate source with a path-triggered deploy lane (`.github/workflows/deploy-description-image-upload.yml`) and is not live until that lane's first run on `main` plus the owner-applied `migrations/2026-09-05-description-images.sql`. Seven more are represented in `supabase/functions/` but are never called by the current app: `linear-inbound`, `linear-outbound`, `deliverable-write`, `batch-write`, `thumbnail-revision-scan`, `quiz-capture` (called from the separate `synchrosocial` repo's `/quiz` page, not from this app), and the private n8n bridge `hiring-automation`. `workload-plan` is app-called and live; `production-archive` is app-called and live since its 2026-07-24 exact-SHA deploy (`1738ad3`, run `30129490033`); `workload-linear` is app-called candidate source but is not live until its exact-SHA owner-gated deploy. `kasper-ad-performance-read` is app-called candidate source, deliberate-manual (no CI deploy path, matching `workload-plan`'s first-release precedent) and not yet live. `hiring-applications` is app-called, admin-only, and deployed with its separate invitation flag false; the deployed `hiring-automation` bridge now captures the dedicated application, alerts Kasper, and records the dedicated interview booking without running sales nodes. Candidate email remains disabled until the flag is deliberately enabled and the inactive dispatcher is run. `note-reactions` (2026-12-22) is app-called from Notes and Messages: a staff member's emoji on a note. `staff-usage` (2026-12-21) is app-called from every signed-in staff page: pages and tabs opened, their times and where SMM approvals came from (`docs/ops/STAFF_USAGE.md`). `write-diagnostics` (2026-09-22, OPEN_REPAIRS 101/240) is app-called candidate source: the Calendar/Samples write path posts a fire-and-forget refusal claim to it when a write is refused in the browser. It is deliberate-manual (no CI deploy path, matching `workload-plan`'s first-release precedent), was deployed 2026-09-23 from `344006c511dcd03d668ee8bafec11e6f7c9218d6` with `WRITE_DIAGNOSTICS_ENABLED=true`, and its SQL owner `supabase/migrations/20260913044451_write_refusal_diagnostics_preparation.sql` is on the live project. Live.
 - **Supabase REST tables, literal (15):** `batches` · `calendar_marks` · `calendar_placeholders` · `calendar_posts` · `caption_prompts` · `clients` · `deliverables` · `production_deliverables_browser_v1` · `rename_propagation_status_v1` · `rpc` · `sample_reviews` · `syncview_runtime_flags` · `team_members` · `templates` · `workload_issues` (rpc is the PostgREST function prefix, used only by the rename propagation poke and retry calls; see 4.2)
 - **Supabase REST tables, dynamic:** the visible Linear mirror (internal `production` surface) pages through `'/rest/v1/' + table` (variable `table` in `_prodRestRows`) for `batches`, `deliverables`, `team_members`, `clients`, the one-row `syncview_runtime_flags` authority read, and issue-detail `deliverable_events`. The event read currently feeds only a status-history hover, collapses failure to empty, and has no visible Activity renderer call (F138). The editors-week panel pages through `'/rest/v1/' + path` (variable `path` in `_kedRestPage`, called from `_kedRestIn` and `_kedFetchNativeWeek`) for `deliverable_events` (last week's `status_change` rows), `deliverables`, `team_members` and `clients` — the native replacement for the retired `editors-week` webhook. SXR reads `'/rest/v1/' + SXR_TABLE` where `SXR_TABLE` = `sample_reviews`. Workload's `?wlnative=1` diagnostic reads `'/rest/v1/' + WL_NATIVE_VIEW` where `WL_NATIVE_VIEW` = `workload_issues_native_v1` — the native replacement source built in `migrations/2026-09-02-workload-native-view.sql` (step 1 of `docs/ops/WORKLOAD_NATIVE_SOURCE.md`). It is a DIAGNOSTIC, not a source: the board's own read (`_wlV2FetchIssues`) still goes to `workload_issues`, and this one only runs behind the non-sticky `?wlnative=1` flag, to print the difference between the two sources. Until the migration is applied it answers 404 and says so. The client link's head script (005, speed sweep 2026-10-17) starts the first page's read while the document still parses, through `'/rest/v1/' + clTable` (variable `clTable`) for `calendar_posts` (Calendar) or `sample_reviews` (the sample-reviews page), with the browser key; the app takes that answer only when its own read would be the same, else it reads as before.
-- **Runtime kill-switch flags (14):** `analytics_mirror_read_enabled` · `calendar_card_write_clients` · `kasper_urgent_ping_enabled` / `calendar_upsert_ef_clients` · `client_comment_gateway_enabled` · `filming_plan_tabs_source` · `frame_viewer_clients` · `prod_authority` · `prod_realtime` · `pto_v1` · `sample_review_ef_clients` · `settings_ef_clients` · `tiktok_upload_source` · `write_ui_reroute_clients`
+- **Runtime kill-switch flags (13):** `calendar_card_write_clients` · `kasper_urgent_ping_enabled` / `calendar_upsert_ef_clients` · `client_comment_gateway_enabled` · `filming_plan_tabs_source` · `frame_viewer_clients` · `prod_authority` · `prod_realtime` · `pto_v1` · `sample_review_ef_clients` · `settings_ef_clients` · `tiktok_upload_source` · `write_ui_reroute_clients`
 - **Flag semantics:** the three `*_ef_clients` values are per-client-slug allowlists; a listed client's writes go to Edge Functions, while an unlisted client currently selects an unauthenticated n8n writer. Flag-read and some EF failures can do the same, so this is F67 fail-open behavior and the flags are not safe auth-preserving rollback switches. All three carry the full active roster since 2026-07-07 (Track A closed 2026-07-10). `write_ui_reroute_clients` is the separate #850 status/comment/intake cohort: it carries the full active roster since wave 3 on 2026-08-14 (`docs/truth/LINEAR.md` owns the measured count), and since 2026-09-07 (OPEN_REPAIRS 175) missing/malformed/read-failed state selects the NATIVE lane for routing, not the legacy one — the reverse of what this line said until 2026-09-08, and unlike the `*_ef_clients` flags above it is therefore fail-CLOSED for routing while still answering factually for the outbox drain. `prod_authority` is the strict per-team Linear/SyncView write-authority map used by the Linear mirror; missing/malformed/unknown values keep controls read-only. `pto_v1` is a fail-closed off/on visibility and behavior gate; the base migration seeded off, the evidenced live state is on under D-36, and there is no n8n fallback. `client_comment_gateway_enabled` is the client-comment front-door rollout switch (2026-08-14): only the exact value `{"enabled": true}` routes a client link's comments to the authenticated gateway (and only when the tab can also build a verified gateway context); missing/malformed/unreadable is OFF and client comments stay on the legacy n8n lane, so the flag is a safe one-step rollback. Other plan-side flags remain backend-only.
 
 ## 8. Freshness contract

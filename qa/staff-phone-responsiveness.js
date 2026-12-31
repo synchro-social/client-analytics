@@ -71,7 +71,7 @@ async function boot(screen,width,theme){
  const server=await staff.serve({gzip:speed}),browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width,height:width===430?932:844},hasTouch:true,isMobile:true,colorScheme:theme});
  await dateOnlyClock(context,'2026-10-12T15:00:00.000Z');
- await staff.installBackend(context);await seedStaffGate(context);
+ await staff.installBackend(context);await seedStaffGate(context,{analyticsClients:staff.ANALYTICS_CLIENTS});
  if(screen.route==='time-off'){
   const service=await require('./pto-lifecycle/mock-backend').createMockBackend();
   await context.route('**/rest/v1/syncview_runtime_flags?**',route=>{

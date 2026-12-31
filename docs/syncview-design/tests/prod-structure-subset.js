@@ -173,6 +173,7 @@ async function assertNoWriteRequests(requests) {
   const writes = requests.filter(r => !['GET', 'HEAD', 'OPTIONS'].includes(r.method)
     && !isEntryGateVerify(r)
     && !isTrialReelsRead(r)
+    && !/\/functions\/v1\/analytics-read(?:[/?#]|$)/i.test(r.url || '')
     && !isCommentRead(r)
     && !isLabelsRead(r)
     && !isAssetAccessRead(r)

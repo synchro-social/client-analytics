@@ -14,6 +14,8 @@
     "calendar-samples-postgres.js",
     "calendar-samples.js",
     "crm-call-marks.js",
+    "posts-live.js",
+    "posts-live-read.js",
     "early-warnings.js",
     "staff-usage.js",
     "safety-checks.js",
@@ -441,6 +443,7 @@
     "instagram-facebook-crosspost.js",
     "post-caption-format.js",
     "instagram-networks.js",
+    "instagram-people.js",
     "intake-created-status-server-guard.js",
     "intake-not-assigned.js",
     "intake-post-names.js",
@@ -931,6 +934,7 @@
     "higgsfield-calendar-identity.js",
     "higgsfield-calendar-placeholder.js",
     "higgsfield-calendar-read.js",
+    "higgsfield-client-slack.js",
     "higgsfield-calendar-trial.js",
     "higgsfield-card-edit.js",
     "higgsfield-change-log.js",
@@ -1888,6 +1892,14 @@
       "ci": "representative"
     },
     {
+      "file": "instagram-people-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks Collabs and Tag people on the Post tab's Instagram side behind post_people_v1: the switch off sends today's post, a wrong, missing or private name stops the post before the upload, an unanswered look-up does not, what a Reel and a carousel send, none on a trial reel or another side, the draft, the client change and the phone width.",
+      "reproduce": "node test/instagram-people-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "instagram-carousel-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -1941,6 +1953,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness), no hosted credentials and no live data. OPEN_REPAIRS 929: a card shows on its date line what the Post page did with it (goes out, posted, did not go out), no taller, only for posts the queues know, at 1440 and 390 pixel width.",
       "reproduce": "node test/card-posts-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "posts-live-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the offline Calendar harness), no hosted credentials and no live data. The icons that open a card's live post and its views, likes and comments: team and client link, Sheet, Month, Week and phones, the client's cards all one height, and nothing shown when the read fails.",
+      "reproduce": "node test/posts-live-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

@@ -94,7 +94,6 @@ const SCENARIOS = [
   { id: 'analytics-empty', open: base('#analytics', { csv: sheets({ 'sheet=Metrics': 'client_name,date\r\n', 'sheet=TopVideos': 'col\r\n' }) }), settle: 3500 },
   { id: 'analytics-error', open: base('#analytics', { csv: sheets({ 'sheet=Metrics': { status: 500, contentType: 'text/plain', body: 'down' } }) }), settle: 4500 },
   { id: 'analytics-content-calendar', open: base('#analytics'), settle: 3500, steps: async p => { await p.click('.overview-table tbody >> text=Client A'); await wait(p, 2000); await p.click('text=Content Calendar'); await wait(p, 2500); } },
-  { id: 'analytics-brief', open: base('#analytics'), settle: 3500, steps: async p => { await p.click('.overview-table tbody >> text=Client A'); await wait(p, 2000); await p.click('.view-tab-btn >> text=Brief'); await wait(p, 2500); } },
   TK('tiktok-post-error', seq(pick('Client A'), async p => {
     await p.setInputFiles('#tkFile', { name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(2048) }); await wait(p, 500);
     await p.fill('#tkTitle', 'Three tips for a calmer morning'); await p.click('#tkSubmit'); await wait(p, 1200);

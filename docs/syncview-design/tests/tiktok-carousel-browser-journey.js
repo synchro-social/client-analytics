@@ -54,7 +54,7 @@ require('../../../test/helpers/closed-browser');
  * it pass again.
  */
 const fs = require('fs');
-const { seedStaffGate } = require('../../../qa/staff-gate-seed.js');
+const { seedStaffGate, analyticsReplyFromTable } = require('../../../qa/staff-gate-seed.js');
 const http = require('http');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -77,7 +77,6 @@ function clientsInfoCSV() {
   lines.push(`${csvField(SYNTHETIC_CLIENT)},${csvField(TEST_ACCOUNT_ID)}`);
   return lines.join('\r\n') + '\r\n';
 }
-const EMPTY_SHEET_CSV = 'col\r\n'; // header-only -> parseCSV() returns [] (rows.length < 2)
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 function serve() {
@@ -149,11 +148,8 @@ async function mockNetwork(page, { holdMintAt = null, putFailAtIndex = null, dir
   await page.route('**/rest/v1/syncview_runtime_flags?*tiktok_upload_source*', route =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ value: { source: 'n8n' } }]) }));
 
-  await page.route('**/gviz/tq**', route => {
-    const url = new URL(route.request().url());
-    const sheet = url.searchParams.get('sheet') || '';
-    route.fulfill({ status: 200, contentType: 'text/csv', body: sheet === 'Clients Info' ? clientsInfoCSV() : EMPTY_SHEET_CSV });
-  });
+  await page.route('**/functions/v1/analytics-read', route => route.request().method() === 'POST'
+    ? route.fulfill(analyticsReplyFromTable(route.request(), clientsInfoCSV())) : route.fallback());
 
   await page.route('**/webhook/tiktok-uploads-list**', route => {
     calls.list++;

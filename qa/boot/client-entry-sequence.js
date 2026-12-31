@@ -93,27 +93,29 @@ function passGroup(label) {
   console.log(`PASS ${label}`);
 }
 
-const METRICS_CSV = [
-  'client_name,date,ig_followers,ig_avg_views,ig_views_this_month,ig_views_gained_today',
-  `${CLIENT_A},2026-07-19,1234,321,8765,55`,
-  `${CLIENT_B},2026-07-19,987,210,6543,34`,
-].join('\n');
-
-const CLIENTS_CSV = [
-  'client_name,content_description,instagram_handle',
-  `${CLIENT_A},Fictional browser-only fixture,boot_fixture`,
-  `${CLIENT_B},Fictional residual-preference fixture,residual_fixture`,
-].join('\n');
-
-const TOP_VIDEOS_CSV = 'client_name,platform,period,rank,video_url,caption,views,likes,comments,shares\n';
-// Competitor Briefs retired 2026-09-24; the synthetic brief is a Keywords
-// (Market Research) brief now, filed under a client no scenario opens, so it
-// proves the sheet loaded without rendering a brief (which calls n8n).
-const MR_BRIEFS_CSV = [
-  'id,client_name,date,raw_json',
-  `synthetic-brief-1,Synthetic Unopened Client,2026-09-01,"{""synthetic"":true}"`,
-].join('\n');
-const SUMMARIES_CSV = 'client_name,date,bullets\n';
+// The analytics-read answers (the page's only source for these since 2026-12-30).
+const PROFILES = [
+  { slug: CLIENT_A_SLUG, display_name: CLIENT_A, content_description: 'Fictional browser-only fixture', instagram_handle: 'boot_fixture', extra: {} },
+  { slug: 'residualfixtureclient', display_name: CLIENT_B, content_description: 'Fictional residual-preference fixture', instagram_handle: 'residual_fixture', extra: {} },
+];
+const METRIC_COLUMNS = ['client_name', 'date', 'ig_followers', 'ig_avg_views', 'ig_views_this_month', 'ig_views_gained_today'];
+const METRIC_ROWS = [
+  [CLIENT_A, '2026-07-19', '1234', '321', '8765', '55'],
+  [CLIENT_B, '2026-07-19', '987', '210', '6543', '34'],
+];
+// What a client link gets: its own rows only.
+const CLIENT_ANALYTICS = {
+  ok: true, slug: CLIENT_A_SLUG, principal: 'client', receipts: {},
+  data: {
+    metrics: [Object.fromEntries(METRIC_COLUMNS.map((column, index) => [column, METRIC_ROWS[0][index]]))],
+    top_videos: [], market_research_briefs: [], content_summaries: [], client_profile: PROFILES[0],
+  },
+};
+function staffAnalytics(scope) {
+  return { ok: true, principal: 'staff', scope, receipts: {}, data: scope === 'overview'
+    ? { metrics: { columns: METRIC_COLUMNS, rows: METRIC_ROWS }, client_profiles: PROFILES }
+    : { top_videos: { columns: ['client_name', 'platform', 'period', 'rank', 'video_url', 'caption', 'views'], rows: [] }, market_research_briefs: [], content_summaries: [] } };
+}
 
 const SAMPLE_ROWS = [{
   id: 'synthetic-sample-a-1',
@@ -695,20 +697,19 @@ function installBfcacheSyntheticNetwork(config) {
       });
     }
 
-    if (url.hostname === 'docs.google.com' && url.pathname.includes('/spreadsheets/')) {
-      const sheet = url.searchParams.get('sheet') || '';
-      const read = { at, kind: `sheet:${sheet}`, url: url.href };
+    if (url.pathname === '/functions/v1/analytics-read') {
+      const read = { at, kind: 'analytics-read', url: url.href };
       state.sensitiveClientReads.push(read);
       if (config.holdAnalytics) {
         state.heldAnalyticsRequests += 1;
         await new Promise(resolve => heldAnalyticsResolvers.push(resolve));
       }
       read.signalAbortedAfterHold = Boolean(init && init.signal && init.signal.aborted);
-      await sleepBrowser(sheet === 'Metrics' || sheet === 'Clients Info' ? 40 : 140);
-      if (Object.prototype.hasOwnProperty.call(config.sheets, sheet)) {
-        state.analyticsResponsesCompleted += 1;
-        return textResponse(config.sheets[sheet], 'text/csv; charset=utf-8');
-      }
+      await sleepBrowser(40);
+      state.analyticsResponsesCompleted += 1;
+      let asked = {};
+      try { asked = JSON.parse(String(init && init.body || '{}')); } catch {}
+      return jsonResponse(asked.scope ? config.staffAnalytics[asked.scope] : config.analytics);
     }
 
     if (url.hostname === 'uzltbbrjidmjwwfakwve.supabase.co') {
@@ -770,6 +771,8 @@ function installBfcacheSyntheticNetwork(config) {
       if (url.pathname === '/functions/v1/instagram-upload' && /"action":"card_posts"/.test(String((init && init.body) || ''))) {
         return jsonResponse({ ok: true, cards: {} });
       }
+      // Beside it: the live post of each card and its numbers (posts-live-read, a read only).
+      if (url.pathname === '/functions/v1/posts-live-read') return jsonResponse({ ok: true, live: {}, stats: {} });
       if (url.pathname === '/functions/v1/production-comments') {
         state.supportReads.push({ at, kind: 'messages_inbox', url: url.href });
         return jsonResponse({ ok: true, scope: 'all', conversations: [] });
@@ -941,14 +944,12 @@ function installBfcacheSyntheticNetwork(config) {
         return jsonResponse({ ok: status >= 200 && status < 300 }, status);
       }
       if ([
-        '/webhook/caption-prompts-get',
         '/webhook/generate-caption',
         '/webhook/caption-job-status',
         '/webhook/caption-job-update',
         '/functions/v1/caption-jobs',
       ].includes(url.pathname)) {
         state.captionBoundaryRequests.push({ at, method, path: url.pathname, url: url.href });
-        if (url.pathname === '/webhook/caption-prompts-get') return jsonResponse({ ok: true, prompts: {} });
         return jsonResponse({ ok: true, status: 'running' });
       }
       if (url.pathname === '/webhook/templates-get') return jsonResponse({ ok: true, templates: {} });
@@ -1173,34 +1174,27 @@ async function installSyntheticNetwork(context, origin, config = {}) {
     verifierCalls: [],
     verifierResponses: [],
     sensitiveClientReads: [],
-    extraRequests: [],
-    extraResponses: [],
-    extraHolds: [],
+    analyticsRequests: [],
+    analyticsResponses: [],
+    analyticsHolds: [],
     sampleReads: [],
     calendarReads: [],
     unmocked: [],
   };
-  // Competitor Briefs retired 2026-09-24: no longer requested.
-  const extraSheets = ['TopVideos', 'Market Research Briefs', 'ContentSummaries'];
-  state.waitForHeldExtras = async (attempt, count = extraSheets.length, timeoutMs = 10_000) => {
+  const waitUntil = async (found, what, timeoutMs = 10_000) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      if (state.extraHolds.filter(hold => hold.attempt === attempt).length === count) return;
+      if (found()) return;
       await sleep(20);
     }
-    throw new Error(`timed out waiting for ${count} held extras on attempt ${attempt}`);
+    throw new Error(`timed out waiting for ${what}`);
   };
-  state.waitForExtraResponses = async (attempt, count = extraSheets.length, timeoutMs = 10_000) => {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      if (state.extraResponses.filter(response => response.attempt === attempt).length === count) return;
-      await sleep(20);
-    }
-    throw new Error(`timed out waiting for ${count} extras responses on attempt ${attempt}`);
-  };
-  state.releaseExtras = attempt => {
-    const held = state.extraHolds.filter(hold => hold.attempt === attempt);
-    state.extraHolds = state.extraHolds.filter(hold => hold.attempt !== attempt);
+  // One answer feeds the whole client Analytics page; each request is one attempt, counted from 0.
+  state.waitForHeldAnalytics = attempt => waitUntil(() => state.analyticsHolds.some(hold => hold.attempt === attempt), `held analytics attempt ${attempt}`);
+  state.waitForAnalyticsResponse = attempt => waitUntil(() => state.analyticsResponses.some(response => response.attempt === attempt), `analytics response ${attempt}`);
+  state.releaseAnalytics = attempt => {
+    const held = state.analyticsHolds.filter(hold => hold.attempt === attempt);
+    state.analyticsHolds = state.analyticsHolds.filter(hold => hold.attempt !== attempt);
     held.forEach(hold => hold.release());
     return held.length;
   };
@@ -1243,56 +1237,26 @@ async function installSyntheticNetwork(context, origin, config = {}) {
       return;
     }
 
-    if (url.hostname === 'docs.google.com' && url.pathname.includes('/spreadsheets/')) {
-      const sheet = url.searchParams.get('sheet') || '';
-      state.sensitiveClientReads.push({ at, kind: `sheet:${sheet}`, url: rawUrl });
-      // Calendar intentionally awaits essentials but streams extras in the
-      // background. Keep essentials faster so this lane guards the real race:
-      // Brief must become available after extras without requiring a reload.
-      const isExtra = extraSheets.includes(sheet);
-      let extraRequest = null;
-      let extraPlan = null;
-      if (isExtra) {
-        const attempt = Math.floor(state.extraRequests.length / extraSheets.length);
-        extraPlan = Array.isArray(config.extrasPlan) ? (config.extrasPlan[attempt] || null) : null;
-        extraRequest = { at, sheet, attempt, held: Boolean(extraPlan && extraPlan.hold) };
-        state.extraRequests.push(extraRequest);
-        if (extraRequest.held) {
-          await new Promise(release => state.extraHolds.push({ attempt, sheet, release }));
-        } else {
-          await sleep(140);
-        }
-        if (extraPlan && extraPlan.rejectSheet === sheet) {
-          extraRequest.outcome = 'rejected';
-          state.extraResponses.push({ at: Date.now(), sheet, attempt, outcome: 'rejected' });
-          await route.abort('failed');
-          return;
-        }
-      } else {
-        await sleep(40);
-      }
-      const body = sheet === 'Metrics' ? (config.zeroAnalytics ? METRICS_CSV.split('\n')[0] + '\n' : METRICS_CSV)
-        : sheet === 'Clients Info' ? CLIENTS_CSV
-          : sheet === 'TopVideos' ? TOP_VIDEOS_CSV
-            : sheet === 'Market Research Briefs' ? MR_BRIEFS_CSV
-                : sheet === 'ContentSummaries' ? SUMMARIES_CSV
-                  : null;
-      if (body !== null) {
-        const responseStatus = extraPlan && extraPlan.statusSheet === sheet
-          ? Number(extraPlan.status || 500)
-          : 200;
-        await fulfillText(
-          route,
-          responseStatus >= 400 ? 'synthetic extras failure' : body,
-          responseStatus >= 400 ? 'text/plain; charset=utf-8' : 'text/csv; charset=utf-8',
-          responseStatus,
-        );
-        if (extraRequest) {
-          extraRequest.outcome = responseStatus >= 400 ? `http-${responseStatus}` : 'fulfilled';
-          state.extraResponses.push({ at: Date.now(), sheet, attempt: extraRequest.attempt, outcome: extraRequest.outcome });
-        }
+    if (url.pathname === '/functions/v1/analytics-read') {
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' }, body: '' });
         return;
       }
+      let body = {};
+      try { body = JSON.parse(request.postData() || '{}'); } catch {}
+      const attempt = state.analyticsRequests.length;
+      const plan = (Array.isArray(config.analyticsPlan) && config.analyticsPlan[attempt]) || {};
+      const status = Number(plan.status || 200);
+      state.analyticsRequests.push({ at, attempt });
+      state.sensitiveClientReads.push({ at, kind: 'analytics-read', url: rawUrl });
+      if (plan.hold) await new Promise(release => state.analyticsHolds.push({ attempt, release }));
+      else await sleep(140);
+      const answer = body.scope ? staffAnalytics(body.scope)
+        : config.zeroAnalytics ? { ...CLIENT_ANALYTICS, data: { ...CLIENT_ANALYTICS.data, metrics: [] } }
+          : CLIENT_ANALYTICS;
+      await fulfillJson(route, status >= 400 ? { ok: false, error: 'synthetic analytics failure' } : answer, status);
+      state.analyticsResponses.push({ at: Date.now(), attempt, status });
+      return;
     }
 
     if (url.hostname === 'uzltbbrjidmjwwfakwve.supabase.co') {
@@ -1372,6 +1336,11 @@ async function installSyntheticNetwork(context, origin, config = {}) {
       // function checks the link's own key itself, so it is not one of the reads that must wait for the check.
       if (url.pathname === '/functions/v1/trial-reels') {
         await fulfillJson(route, { ok: true, trials: [], versions: [] });
+        return;
+      }
+      // The live post of each card and its numbers (posts-live-read, a read only): none here.
+      if (url.pathname === '/functions/v1/posts-live-read') {
+        await fulfillJson(route, { ok: true, live: {}, stats: {} });
         return;
       }
       // Staff fixtures boot with a stored identity, and the entry gate makes
@@ -1588,13 +1557,8 @@ async function openBfcacheCase(browser, options = {}) {
     holdWriteUiReroutePlan: options.holdWriteUiReroutePlan || null,
     legacyQueueStatusPlan: options.legacyQueueStatusPlan || null,
     sampleRows: SAMPLE_ROWS,
-    sheets: {
-      Metrics: METRICS_CSV,
-      'Clients Info': CLIENTS_CSV,
-      TopVideos: TOP_VIDEOS_CSV,
-      'Market Research Briefs': MR_BRIEFS_CSV,
-      ContentSummaries: SUMMARIES_CSV,
-    },
+    analytics: CLIENT_ANALYTICS,
+    staffAnalytics: { overview: staffAnalytics('overview'), extras: staffAnalytics('extras') },
   });
   await analyticsShown(context);   // Analytics stays reachable here (hidden by default since session Curtain Seven)
   const page = await context.newPage();
@@ -1823,8 +1787,8 @@ function assertVerifiedBeforeClientReads(network, label) {
 }
 
 async function runStaffHistoryScenario(browser, server, view) {
-  const tabLabel = view === 'calendar' ? 'Content Calendar' : 'Brief';
-  const staticSurface = view === 'calendar' ? 'static:calendar' : 'static:client-brief';
+  // The Brief tab was removed 2026-12-30: a saved Brief place opens the client's Calendar.
+  const staticSurface = 'static:calendar';
   const run = await openCase(browser, server, {
     storage: {
       local: { syncview_staff_identity_v1: STAFF_GATE_IDENTITY },
@@ -1840,8 +1804,7 @@ async function runStaffHistoryScenario(browser, server, view) {
       () => run.page.goto(`${server.origin}/index.html`, { waitUntil: 'load', timeout: 15_000 }),
       staticSurface,
     );
-    if (view === 'calendar') await waitForCalendarSettled(run.page);
-    else await waitForClientTab(run.page, tabLabel);
+    await waitForCalendarSettled(run.page);
     const frames = await traceOf(run.page);
     assert.ok(frames.some(frame => frame.surface === staticSurface), `${label}: route-owned static skeleton must paint`);
     assertTruthfulTrace(frames, label);
@@ -1864,9 +1827,8 @@ async function runClientTabScenario(browser, server, view) {
   const run = await openCase(browser, server, {
     network: {
       zeroAnalytics: true,
-      extrasPlan: view === 'calendar'
-        ? [{}, { hold: true, statusSheet: 'Market Research Briefs', status: 500 }, { hold: true }]
-        : null,
+      // The first page load; the reload's read (held, then 500) and its own second try (500); then "Try again" (held).
+      analyticsPlan: view === 'calendar' ? [{}, { hold: true, status: 500 }, { status: 500 }, { hold: true }] : null,
     },
     storage: {
       local: {
@@ -1884,10 +1846,10 @@ async function runClientTabScenario(browser, server, view) {
       'static:client-verify',
     );
     await waitForCalendarSettled(run.page);
-    if (view === 'calendar') await run.network.waitForExtraResponses(0);
+    if (view === 'calendar') await run.network.waitForAnalyticsResponse(0);
     const firstFrames = await traceOf(run.page);
     assert.ok(firstFrames.some(frame => frame.surface === 'static:client-verify'), `${label}: neutral verifier must paint first`);
-    // The client Calendar no longer waits on the Sheets essentials, so it may
+    // The client Calendar does not wait for the analytics answer, so it may
     // mount its own loader-bearing shell straight after verification instead
     // of holding the entry loader. Either is a route-owned client surface.
     const routeOwned = frame => frame.surface === `loading:${landedView}` || frame.surface === 'mounted:calendar';
@@ -1901,7 +1863,7 @@ async function runClientTabScenario(browser, server, view) {
       'static:client-verify',
     );
     await waitForCalendarSettled(run.page);
-    if (view === 'calendar') await run.network.waitForHeldExtras(1);
+    if (view === 'calendar') await run.network.waitForHeldAnalytics(1);
     const reloadFrames = await traceOf(run.page);
     assert.ok(reloadFrames.some(frame => frame.surface === 'static:client-verify'), `${label}: reload must repaint neutral verifier`);
     assert.ok(reloadFrames.some(routeOwned), `${label}: reload must repaint route-owned loader`);
@@ -1949,7 +1911,6 @@ async function runClientTabScenario(browser, server, view) {
     assert.equal(routeFinal.body.includes(CLIENT_B), false, `${label}: residual client must never become visible`);
 
     if (view === 'calendar') {
-      // Analytics is the extras-dependent client tab now that Brief is staff-only.
       await waitForClientTabButton(run.page, 'Analytics');
       await run.page.evaluate(() => { window.__syncviewBootTrace = []; });
       await armTrustedClickTraceBoundary(run.page, '.view-tab-btn', 'Analytics');
@@ -1981,14 +1942,11 @@ async function runClientTabScenario(browser, server, view) {
         `${label}: Analytics loader must visibly paint while extras are held`);
       assertTruthfulTrace(firstLoadingFrames, `${label} Calendar -> held Analytics`, { clientOwned: true, analyticsOwned: true });
 
-      assert.equal(run.network.releaseExtras(1), 3, `${label}: failure releases the exact three held extras`);
+      assert.equal(run.network.releaseAnalytics(1), 1, `${label}: failure releases the one held answer`);
       await run.page.waitForSelector('[data-client-extras-state="error"]', { state: 'visible', timeout: 10_000 });
-      await run.network.waitForExtraResponses(1);
-      assert.ok(run.network.extraResponses.some(response => (
-        response.attempt === 1
-        && response.sheet === 'Market Research Briefs'
-        && response.outcome === 'http-500'
-      )), `${label}: one held extras response must exercise the HTTP 500 path`);
+      await run.network.waitForAnalyticsResponse(2);
+      assert.deepEqual(run.network.analyticsResponses.map(response => response.status), [200, 500, 500],
+        `${label}: a failed read is tried once more, then the page says it could not load`);
       const retry = run.page.getByRole('button', { name: 'Try again', exact: true });
       await retry.focus();
       const failed = await run.page.evaluate(() => ({
@@ -2002,7 +1960,7 @@ async function runClientTabScenario(browser, server, view) {
       assert.equal(failed.extrasView, 'analytics', `${label}: the error surface must belong to the Analytics route`);
       assert.equal(failed.fakeEmpty, false, `${label}: HTTP 500 extras must never masquerade as empty Analytics`);
       assert.match(failed.body, /not replaced with an empty result/i, `${label}: failure copy must explain that empty data was not faked`);
-      assert.doesNotMatch(failed.body, /synthetic extras failure/i, `${label}: upstream HTTP body must not reach the client surface`);
+      assert.doesNotMatch(failed.body, /synthetic analytics failure/i, `${label}: upstream HTTP body must not reach the client surface`);
       assert.equal(failed.activeText, 'Try again', `${label}: extras retry must be keyboard focusable`);
       await traceOf(run.page);
 
@@ -2011,7 +1969,7 @@ async function runClientTabScenario(browser, server, view) {
         state: 'visible',
         timeout: 10_000,
       });
-      await run.network.waitForHeldExtras(2);
+      await run.network.waitForHeldAnalytics(3);
       const retryPending = await run.page.evaluate(() => ({
         extrasStatus: _fetchExtrasState.status,
         v: new URLSearchParams(location.search).get('v'),
@@ -2025,21 +1983,16 @@ async function runClientTabScenario(browser, server, view) {
       );
       assert.equal(retryPending.navigations, 1, `${label}: extras retry must not reload the document`);
       assert.equal(run.network.verifierCalls.length, 2, `${label}: extras retry must not repeat strict verification`);
-      assert.equal(run.network.extraRequests.filter(request => request.attempt === 2).length, 3,
-        `${label}: retry must start one fresh three-sheet extras attempt`);
-      const essentialReads = run.network.sensitiveClientReads.filter(read => (
-        read.kind === 'sheet:Metrics' || read.kind === 'sheet:Clients Info'
-      ));
-      assert.equal(essentialReads.length, 4, `${label}: extras retry must preserve essentials instead of refetching them`);
+      assert.equal(run.network.analyticsRequests.length, 4,
+        `${label}: Try again must start exactly one fresh read`);
       await traceOf(run.page);
 
-      assert.equal(run.network.releaseExtras(2), 3, `${label}: success releases the exact three retry requests`);
-      await run.network.waitForExtraResponses(2);
+      assert.equal(run.network.releaseAnalytics(3), 1, `${label}: success releases the one retry`);
+      await run.network.waitForAnalyticsResponse(3);
       await waitForClientTab(run.page, 'Analytics');
       await run.page.waitForFunction(() => !document.querySelector('[data-client-extras-state]'), null, { timeout: 10_000 });
       const recovered = await run.page.evaluate(() => ({
         extrasStatus: _fetchExtrasState.status,
-        briefCount: mrBriefs.length,
         loading: Boolean(document.querySelector('[data-client-extras-state="loading"]')),
         error: Boolean(document.querySelector('[data-client-extras-state="error"]')),
         active: document.querySelector('.view-tab-btn.active')?.textContent.replace(/\s+/g, ' ').trim() || '',
@@ -2047,7 +2000,7 @@ async function runClientTabScenario(browser, server, view) {
       }));
       assert.deepEqual(
         recovered,
-        { extrasStatus: 'ready', briefCount: 1, loading: false, error: false, active: 'Analytics', honestEmpty: true },
+        { extrasStatus: 'ready', loading: false, error: false, active: 'Analytics', honestEmpty: true },
         `${label}: successful retry must rerender the active Analytics route with its loaded data`,
       );
       const recoveredFrames = await traceOf(run.page);
@@ -2097,11 +2050,11 @@ async function runClientTabScenario(browser, server, view) {
     assert.match(final.body, /No analytics yet/i, `${label}: zero-data Analytics must render a visible honest empty state`);
     assert.equal(final.body.includes(CLIENT_B), false, `${label}: residual client must never become visible`);
     if (view === 'calendar') {
-      const expectedExtrasErrors = run.consoleErrors.filter(message => (
+      const expectedErrors = run.consoleErrors.filter(message => (
         /Failed to load resource/i.test(message) && /\b500\b/.test(message)
       ));
-      assert.equal(expectedExtrasErrors.length, 1, `${label}: Chromium should report exactly the injected extras HTTP 500`);
-      assert.deepEqual(run.consoleErrors.filter(message => !expectedExtrasErrors.includes(message)), [],
+      assert.equal(expectedErrors.length, 2, `${label}: Chromium should report exactly the two injected HTTP 500 answers`);
+      assert.deepEqual(run.consoleErrors.filter(message => !expectedErrors.includes(message)), [],
         `${label}: no unexpected browser console errors`);
       assert.deepEqual(run.network.unmocked, [], `${label}: every external request must be explicitly mocked`);
       assert.deepEqual(run.pageErrors, [], `${label}: uncaught page errors are not allowed`);
@@ -2114,10 +2067,8 @@ async function runClientTabScenario(browser, server, view) {
   }
 }
 
-async function runBriefWorkTeardownScenario(browser, server) {
-  // Brief is staff-only on client links now; the tab-summary work this guards
-  // is still owned by the client-entry generation, so it runs under Analytics.
-  const label = 'client Analytics BFCache retires tab-summary work';
+async function runAnalyticsBfcacheReturnScenario(browser, server) {
+  const label = 'client Analytics BFCache return verifies again and reads fresh';
   const run = await openBfcacheCase(browser, { view: 'analytics', validVerifierCalls: 2 });
   try {
     const query = new URLSearchParams({ c: CLIENT_A, t: CURRENT_TOKEN });
@@ -2128,164 +2079,59 @@ async function runBriefWorkTeardownScenario(browser, server) {
       'static:client-verify',
     );
     await waitForClientTab(run.page, 'Analytics');
-    await run.page.waitForFunction(() => (
-      window.__syncviewBfcacheNetwork
-      && window.__syncviewBfcacheNetwork.verifierResponses.length === 1
-      && window.__syncviewBfcacheNetwork.verifierResponses[0].valid === true
-      && window.__syncviewBfcacheNetwork.analyticsResponsesCompleted === 5
-    ), null, { timeout: 10_000 });
-
-    await run.page.evaluate(clientName => {
+    const settled = count => run.page.waitForFunction(expected => {
+      const network = window.__syncviewBfcacheNetwork;
+      return network && network.verifierResponses.length === expected
+        && network.verifierResponses[expected - 1].valid === true
+        && network.analyticsResponsesCompleted === expected;
+    }, count, { timeout: 10_000 });
+    await settled(1);
+    await run.page.evaluate(() => {
       window.__syncviewResetBootTrace();
       window.__syncviewPageShows = [];
-      const state = {
-        requests: [],
-        tabPromise: null,
-        pagehide: null,
-        oldGeneration: _syncviewClientEntryDataRun && _syncviewClientEntryDataRun.generation,
-        originalFetch: window.fetch,
-      };
-      window.__syncviewBriefLifetime = state;
-
-      window.fetch = (input, init = {}) => {
-        const rawUrl = String(input && input.url || input || '');
-        const body = String(init && init.body || '');
-        let kind = '';
-        if (rawUrl === TAB_SUMMARY_WEBHOOK && body.includes('synthetic-held-tab')) kind = 'tab-summary';
-        if (!kind) return state.originalFetch.call(window, input, init);
-        return new Promise(resolve => {
-          state.requests.push({ kind, signal: init && init.signal || null, resolve });
-        });
-      };
-
-      state.tabPromise = fetchTabSummary(
-        clientName,
-        'comp',
-        'synthetic-held-tab',
-        { synthetic: true },
-      );
-
+      const state = { pagehide: null, oldGeneration: _syncviewClientEntryDataRun && _syncviewClientEntryDataRun.generation };
+      window.__syncviewLifetime = state;
       window.addEventListener('pagehide', () => {
         state.pagehide = {
-          signalsAborted: state.requests.map(request => Boolean(request.signal && request.signal.aborted)),
           capability: Boolean(_syncviewClientEntryCapability),
           dataRun: Boolean(_syncviewClientEntryDataRun),
-          controllers: tabSummaryControllers.size,
-          startTimers: tabSummaryStartTimers.size,
           surface: window.__syncviewBootSnapshot().surface,
         };
         window.__syncviewResetBootTrace();
       }, { once: true });
-    }, CLIENT_A);
-
-    await run.page.waitForFunction(() => (
-      window.__syncviewBriefLifetime
-      && window.__syncviewBriefLifetime.requests.length === 1
-    ), null, { timeout: 10_000 });
+    });
     await run.page.waitForTimeout(60);
     const beforeHide = await traceOf(run.page);
-    assert.ok(
-      beforeHide.some(frame => frame.surface === 'mounted:client-analytics'),
-      `${label}: the real Analytics surface must be visible while owned work is pending`,
-    );
+    assert.ok(beforeHide.some(frame => frame.surface === 'mounted:client-analytics'), `${label}: the real Analytics surface must be visible first`);
 
-    // Keep the deliberately uncooperative promises alive, but restore the
-    // normal synthetic transport before leaving so the fresh BFCache return
-    // has to complete through the production verifier/data path.
-    await run.page.evaluate(() => {
-      const state = window.__syncviewBriefLifetime;
-      window.fetch = state.originalFetch;
-    });
     const awayOrigin = server.origin.replace('127.0.0.1', 'localhost');
     await run.page.goto(`${awayOrigin}/boot-away`, { waitUntil: 'load', timeout: 15_000 });
     await run.page.waitForSelector('[data-boot-away]', { state: 'visible', timeout: 10_000 });
-
     const requestedDocument = await restoreFromBfcache(run.page, server, '/bfcache.html');
-    await run.page.waitForFunction(() => (
-      window.__syncviewBfcacheNetwork
-      && window.__syncviewBfcacheNetwork.verifierResponses.length === 2
-      && window.__syncviewBfcacheNetwork.verifierResponses[1].valid === true
-      && window.__syncviewBfcacheNetwork.analyticsResponsesCompleted === 10
-    ), null, { timeout: 10_000 });
+    await settled(2);
     await waitForClientTab(run.page, 'Analytics');
     await run.page.waitForTimeout(180);
 
-    const beforeLateRelease = await run.page.evaluate(clientName => {
-      const state = window.__syncviewBriefLifetime;
-      const tabKey = getTabSummaryKey(clientName, 'comp', 'synthetic-held-tab');
-      return {
-        pagehide: state.pagehide,
-        oldGeneration: state.oldGeneration,
-        freshGeneration: _syncviewClientEntryDataRun && _syncviewClientEntryDataRun.generation,
-        freshRunCurrent: _syncviewClientEntryRunCurrent(_syncviewClientEntryDataRun),
-        pageShows: window.__syncviewPageShows.slice(),
-        trace: window.__syncviewBootTrace.slice(),
-        network: JSON.parse(JSON.stringify(window.__syncviewBfcacheNetwork)),
-        briefs: JSON.stringify(briefs),
-        mrBriefs: JSON.stringify(mrBriefs),
-        tabState: tabSummaryCache[tabKey] || null,
-        tabCache: localStorage.getItem('syncview_tabSummaryCache_v2') || '',
-        body: document.body.innerText || '',
-        surface: window.__syncviewBootSnapshot().surface,
-      };
-    }, CLIENT_A);
+    const after = await run.page.evaluate(() => ({
+      pagehide: window.__syncviewLifetime.pagehide,
+      oldGeneration: window.__syncviewLifetime.oldGeneration,
+      freshGeneration: _syncviewClientEntryDataRun && _syncviewClientEntryDataRun.generation,
+      freshRunCurrent: _syncviewClientEntryRunCurrent(_syncviewClientEntryDataRun),
+      pageShows: window.__syncviewPageShows.slice(),
+      trace: window.__syncviewBootTrace.slice(),
+      network: JSON.parse(JSON.stringify(window.__syncviewBfcacheNetwork)),
+    }));
     assert.equal(requestedDocument, false, `${label}: return must restore the document from BFCache`);
-    assert.ok(
-      beforeLateRelease.pageShows.some(event => event.persisted === true),
-      `${label}: pageshow.persisted must prove actual BFCache restoration`,
-    );
-    assert.deepEqual(beforeLateRelease.pagehide.signalsAborted, [true], `${label}: every held tab-summary transport must observe revocation`);
-    assert.equal(beforeLateRelease.pagehide.capability, false, `${label}: pagehide must revoke client capability`);
-    assert.equal(beforeLateRelease.pagehide.dataRun, false, `${label}: pagehide must retire the old client data generation`);
-    assert.equal(beforeLateRelease.pagehide.controllers, 0, `${label}: purge must drop every tab-summary controller`);
-    assert.equal(beforeLateRelease.pagehide.startTimers, 0, `${label}: purge must drop every delayed tab-summary launch`);
-    assert.equal(beforeLateRelease.pagehide.surface, 'loading:verify', `${label}: pagehide must synchronously install the neutral verifier`);
-    assert.ok(
-      beforeLateRelease.freshGeneration > beforeLateRelease.oldGeneration,
-      `${label}: persisted return must create one newer client-entry data generation`,
-    );
-    assert.equal(beforeLateRelease.freshRunCurrent, true, `${label}: the replacement client generation must own the restored route`);
-    assert.equal(beforeLateRelease.network.verifierCalls.length, 2, `${label}: BFCache return must verify exactly once`);
-    assert.deepEqual(beforeLateRelease.network.verifierResponses.map(item => item.valid), [true, true], `${label}: both strict verifier calls must succeed`);
-    assert.deepEqual(beforeLateRelease.network.unmocked, [], `${label}: every BFCache request must remain synthetic`);
-    assert.ok(beforeLateRelease.trace.some(frame => frame.surface === 'loading:verify'), `${label}: restored document must visibly re-enter verification`);
-    assert.ok(beforeLateRelease.trace.some(frame => frame.surface === 'mounted:client-analytics'), `${label}: one healthy fresh Analytics generation must visibly settle`);
-    assertTruthfulTrace(beforeLateRelease.trace, label, { clientOwned: true, analyticsOwned: true });
-
-    const lateMarker = 'SYNTHETIC_LATE_BRIEF_RESULT';
-    const afterLateRelease = await run.page.evaluate(async ({ clientName, marker }) => {
-      const state = window.__syncviewBriefLifetime;
-      for (const request of state.requests) {
-        const text = JSON.stringify({ summary: marker });
-        request.resolve({ ok: true, status: 200, text: async () => text });
-      }
-      await Promise.allSettled([state.tabPromise]);
-      await new Promise(resolve => setTimeout(resolve, 0));
-      const tabKey = getTabSummaryKey(clientName, 'comp', 'synthetic-held-tab');
-      return {
-        briefs: JSON.stringify(briefs),
-        mrBriefs: JSON.stringify(mrBriefs),
-        tabState: tabSummaryCache[tabKey] || null,
-        tabCache: localStorage.getItem('syncview_tabSummaryCache_v2') || '',
-        body: document.body.innerText || '',
-        surface: window.__syncviewBootSnapshot().surface,
-        generation: _syncviewClientEntryDataRun && _syncviewClientEntryDataRun.generation,
-        runCurrent: _syncviewClientEntryRunCurrent(_syncviewClientEntryDataRun),
-        verifierCalls: window.__syncviewBfcacheNetwork.verifierCalls.length,
-      };
-    }, { clientName: CLIENT_A, marker: lateMarker });
-    assert.deepEqual(
-      { briefs: afterLateRelease.briefs, mrBriefs: afterLateRelease.mrBriefs, tabState: afterLateRelease.tabState },
-      { briefs: beforeLateRelease.briefs, mrBriefs: beforeLateRelease.mrBriefs, tabState: beforeLateRelease.tabState },
-      `${label}: late responses cannot replace the fresh brief/extras globals`,
-    );
-    assert.equal(afterLateRelease.tabCache, beforeLateRelease.tabCache, `${label}: late tab summary cannot change localStorage`);
-    assert.equal(afterLateRelease.tabCache.includes(lateMarker), false, `${label}: late tab summary marker cannot enter localStorage`);
-    assert.equal(afterLateRelease.body.includes(lateMarker), false, `${label}: late tab-summary work cannot repaint the fresh document`);
-    assert.equal(afterLateRelease.surface, beforeLateRelease.surface, `${label}: late work cannot replace the fresh Analytics surface`);
-    assert.equal(afterLateRelease.generation, beforeLateRelease.freshGeneration, `${label}: late work cannot replace the fresh generation`);
-    assert.equal(afterLateRelease.runCurrent, true, `${label}: the one fresh generation remains healthy after late release`);
-    assert.equal(afterLateRelease.verifierCalls, 2, `${label}: late work must not trigger another verification`);
+    assert.ok(after.pageShows.some(event => event.persisted === true), `${label}: pageshow.persisted must prove actual BFCache restoration`);
+    assert.deepEqual(after.pagehide, { capability: false, dataRun: false, surface: 'loading:verify' },
+      `${label}: pagehide must revoke the client, retire its data generation and install the neutral verifier`);
+    assert.ok(after.freshGeneration > after.oldGeneration, `${label}: persisted return must create one newer client-entry data generation`);
+    assert.equal(after.freshRunCurrent, true, `${label}: the replacement client generation must own the restored route`);
+    assert.equal(after.network.verifierCalls.length, 2, `${label}: BFCache return must verify exactly once`);
+    assert.deepEqual(after.network.unmocked, [], `${label}: every BFCache request must remain synthetic`);
+    assert.ok(after.trace.some(frame => frame.surface === 'loading:verify'), `${label}: restored document must visibly re-enter verification`);
+    assert.ok(after.trace.some(frame => frame.surface === 'mounted:client-analytics'), `${label}: one healthy fresh Analytics generation must visibly settle`);
+    assertTruthfulTrace(after.trace, label, { clientOwned: true, analyticsOwned: true });
     assert.deepEqual(run.consoleErrors, [], `${label}: browser console errors are not allowed`);
     assert.deepEqual(run.pageErrors, [], `${label}: uncaught page errors are not allowed`);
     passGroup(label);
@@ -2703,11 +2549,11 @@ async function runPendingAnalyticsBfcacheScenario(browser, server) {
       return network
         && network.verifierResponses.length === 1
         && network.verifierResponses[0].valid === true
-        && network.heldAnalyticsRequests === 5;
+        && network.heldAnalyticsRequests === 1;
     }, null, { timeout: 10_000 });
     const initial = await run.page.evaluate(() => JSON.parse(JSON.stringify(window.__syncviewBfcacheNetwork)));
     assert.equal(initial.verifierCalls.length, 1, `${label}: first document verifies once`);
-    assert.equal(initial.sensitiveClientReads.length, 5, `${label}: both essentials and all extras must be pending`);
+    assert.equal(initial.sensitiveClientReads.length, 1, `${label}: the one analytics read must be pending`);
     assert.equal(initial.analyticsResponsesCompleted, 0, `${label}: no held analytics response may settle before pagehide`);
 
     await run.page.evaluate(() => {
@@ -2750,7 +2596,7 @@ async function runPendingAnalyticsBfcacheScenario(browser, server) {
     // They ignore AbortSignal at the transport boundary, so the generation /
     // href / slug lease must independently prevent apply, cache, or repaint.
     await run.page.evaluate(() => window.__syncviewReleaseBfcacheAnalytics());
-    await run.page.waitForFunction(() => window.__syncviewBfcacheNetwork.analyticsResponsesCompleted === 5, null, { timeout: 10_000 });
+    await run.page.waitForFunction(() => window.__syncviewBfcacheNetwork.analyticsResponsesCompleted === 1, null, { timeout: 10_000 });
     await run.page.waitForTimeout(250);
 
     const restored = await run.page.evaluate(() => ({
@@ -2770,8 +2616,6 @@ async function runPendingAnalyticsBfcacheScenario(browser, server) {
         allData: Array.isArray(allData) ? allData.length : -1,
         clientMap: clientMap && typeof clientMap === 'object' ? Object.keys(clientMap).length : -1,
         topVideos: Array.isArray(topVideos) ? topVideos.length : -1,
-        briefs: Array.isArray(briefs) ? briefs.length : -1,
-        mrBriefs: Array.isArray(mrBriefs) ? mrBriefs.length : -1,
       },
       body: document.getElementById('content')?.innerText || '',
     }));
@@ -2799,7 +2643,7 @@ async function runPendingAnalyticsBfcacheScenario(browser, server) {
     );
     assert.equal(restored.network.verifierCalls.length, 2, `${label}: no retry or duplicate verifier call`);
     assert.equal(restored.network.verifierCalls[1].body.strict, true, `${label}: return verifier remains strict`);
-    assert.equal(restored.network.sensitiveClientReads.length, 5, `${label}: return/denial must start no new client read`);
+    assert.equal(restored.network.sensitiveClientReads.length, 1, `${label}: return/denial must start no new client read`);
     assert.ok(
       restored.network.sensitiveClientReads.every(read => read.signalAbortedAfterHold === true),
       `${label}: pagehide must abort every old analytics request before its late response\n${JSON.stringify(evidence, null, 2)}`,
@@ -2814,7 +2658,7 @@ async function runPendingAnalyticsBfcacheScenario(browser, server) {
     assert.equal(restored.captionJobs, residualCaptionJobs, `${label}: staff caption-job storage must remain untouched`);
     assert.deepEqual(
       restored.globals,
-      { allData: 0, clientMap: 0, topVideos: 0, briefs: 0, mrBriefs: 0 },
+      { allData: 0, clientMap: 0, topVideos: 0 },
       `${label}: late responses must not apply into analytics globals`,
     );
     assert.equal(restored.state, 'invalid', `${label}: denial must survive every late response`);
@@ -4753,7 +4597,7 @@ async function main() {
     await runStaffHistoryScenario(browser, server, 'brief');
     await runClientTabScenario(browser, server, 'calendar');
     await runClientTabScenario(browser, server, 'brief');
-    await runBriefWorkTeardownScenario(browser, server);
+    await runAnalyticsBfcacheReturnScenario(browser, server);
     await runInvalidEntryMatrix(browser, server);
     await runVerifierBoundaryScenario(browser, server, {
       label: 'F102 legacy verifier contract rejection',

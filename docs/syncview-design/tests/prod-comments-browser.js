@@ -62,6 +62,8 @@ function expect(condition, message) {
     // writes nothing; authentication, not a mutation. Same exemption as
     // isWriteLikeRequest in prod-test-utils.js.
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/key-verify') return;
+    // analytics-read answers the clients and numbers by POST and writes nothing.
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/analytics-read') return;
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/production-comments') return;
     // Trial version card step 5b: Production's list reads a trial card's versions with trial-reels list_many and
     // readonly: true, which the function answers with no write at all (no heal, start, decision or route write).

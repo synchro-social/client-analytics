@@ -79,7 +79,7 @@
                 // way, and retries or gives up by its own rules when it fails.
                 // Public settings, as above; they grant nothing. Every later read
                 // is the reader's own, live as before.
-                var svRsKeys = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'leads_hub_v1', 'phone_ui_v1', 'calendar_samples'];
+                var svRsKeys = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'post_people_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'leads_hub_v1', 'phone_ui_v1', 'calendar_samples'];
                 var svFvKey = 'frame_viewer_clients';
                 var svEarlyRead = function (url) {
                     // Given up after 4 s, the readers' own limit for this read.
@@ -392,7 +392,7 @@
                         }
                     }
                 } catch (e) {}
-                var svFlagKeys = ['calendar_upsert_ef_clients', 'kasper_urgent_ping_enabled', 'write_ui_reroute_clients', 'client_comment_gateway_enabled', 'settings_ef_clients', 'sample_review_ef_clients', 'analytics_mirror_read_enabled'];
+                var svFlagKeys = ['calendar_upsert_ef_clients', 'kasper_urgent_ping_enabled', 'write_ui_reroute_clients', 'client_comment_gateway_enabled', 'settings_ef_clients', 'sample_review_ef_clients'];
                 // ONE retry after about a second, for a network-level failure (fetch rejects) or a 5xx / 429, to the
                 // SAME address so the test audit sees the recovery. A 4xx is never retried; a second failure falls
                 // through to the old behaviour (each consumer reads its own row).
@@ -466,10 +466,10 @@
                     return;
                 }
                 // A staff client profile is a route too. Tag its exact subtab
-                // before body paint so Calendar/Brief never borrow the static
+                // before body paint so Calendar never borrows the static
                 // staff Analytics overview skeleton while fresh data loads.
                 var profileTab = st.clientTab === 'calendar' || st.clientTab === 'brief'
-                    ? st.clientTab
+                    ? 'calendar'
                     : 'analytics';
                 de.setAttribute('data-boot-nav', 'client');
                 de.setAttribute('data-boot-subtab', profileTab);
@@ -817,7 +817,6 @@
     <link rel="preconnect" href="https://uzltbbrjidmjwwfakwve.supabase.co">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://docs.google.com">
     <link rel="preconnect" href="https://synchrosocial.app.n8n.cloud">
     <!-- NOT render-blocking, and the reason is measured rather than assumed.
          A stylesheet in the head blocks every script that follows it, and a

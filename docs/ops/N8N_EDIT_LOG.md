@@ -865,6 +865,14 @@ Also, Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, r
 Left as is, the owner's choice: the website still shows hello@ as the contact address. Two switched off workflows (`VAqlVLk8wczPq6DQ`, `kI7M7R5UTJupOsFv`) still hold the old login: change it before ever switching them on. The descriptions of the two hiring workflows still say hello@.
 Undo: restore the "before" versions in n8n's workflow history and publish (the fallback stays unpublished). That only helps if hello@ is connected again.
 
+## 2026-12-30 Three client ideas workflows switched off (owner's go, 14:39 UTC)
+
+Workflows: Client Ideas, publish formatted tab (headers from payload) (`TMJFYCqgqhZUBQpl`), Client Ideas, append rows to an existing tab (`tSQZx390d98JlHda`), Client Ideas, publish formatted tab (`AWnfZXFbHFr43HuQ`).
+Changed: unpublished only; no step was edited and nothing was deleted.
+Why: the filming pipeline writes its Sheets through the `pipeline-google` function now, and nothing calls these.
+Tested: all three read back as not active.
+Undo: publish the workflow again in n8n.
+
 ## 2026-12-30, the monthly check-in email reads the database, not the Sheet (owner's yes, 30 Dec 14:25 and 14:28 UTC)
 Workflow: Clients, Monthly Check-in (`alZ87zcRVKgcGVY7`)
 Version before: `a804f8c6-b6f4-4b16-89cd-0aa208afdfa9`      Version after: `ac2a0446-cea6-4e25-a98c-a5a615746f1d` (in between: `014baedf-0717-477a-9c2b-bf3a74e07ab9`, timer only)

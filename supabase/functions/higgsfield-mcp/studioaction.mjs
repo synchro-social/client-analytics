@@ -31,6 +31,7 @@ import { frameFinish, framePlan, frameUpload, frameVersion } from "./frameupload
 import { reviewQueue } from "./reviewqueue.mjs";
 import { calendarSummary } from "./calendarsummary.mjs";
 import { calendarRead } from "./calendarread.mjs";
+import { slackRead } from "./slackread.mjs";
 import { calendarCaption, calendarMove } from "./calendaredit.mjs";
 import { calendarDayLabel, calendarPlaceholder } from "./calendarplace.mjs";
 import { calendarTrialOnly } from "./calendartrial.mjs";
@@ -89,6 +90,17 @@ export const STUDIO_ACTIONS = {
       offset: "start after this many matches, to get the next page (optional)",
     },
     run: (deps, args) => calendarRead(deps.calendarRead(), args),
+  },
+  client_slack: {
+    does: "Read a client's Slack channels (their own and the creative one) through the team's Slack bot: what is new, what is waiting for an answer, search, or open one thread. Read only: it never posts, reacts or reads a DM or any other channel. Each message says who wrote it (team, client or bot), when, its link and attached file names (not their contents). Open to everyone on the team (on the shared team link, give who: your first name); can be switched off.",
+    args: {
+      client: "the client's name as SyncView shows it (required); with what=waiting, up to 10 names separated by commas",
+      what: "\"recent\" (default), \"waiting\", \"search\" or \"thread\" (optional)",
+      days: "how many days back (optional: recent 7, waiting 14, search 30; most 90)",
+      word: "what to look for, with what=search (optional)",
+      link: "a message's Slack link, with what=thread (optional)",
+    },
+    run: (deps, args) => slackRead(deps.slackRead(), args),
   },
   calendar_move: {
     does: "Move Calendar cards to a new date, or take them off the calendar (\"unscheduled\"). Up to 10 cards a call. The first call only previews old and new dates and saves nothing; save by repeating the call with confirm true and the check code the preview gave. Saved through SyncView's own card writer under the asking person's name. Refuses archived, N/A and already posted cards. Logged with who asked, and comes back with an undo. Open to everyone on the team (on the shared team link, give who: your first name); can be switched off.",

@@ -6,6 +6,7 @@
 //   deps.insert(row), deps.update(key, patch) -> { missing: true } | undefined
 //   deps.list() -> rows | { missing: true }
 //   deps.name -> the caller's first name ("" when unknown)
+//   deps.summary -> the call's own one line summary (checkin only)
 //   deps.now -> optional Date (tests)
 
 export const SOP_VERSION = "1";
@@ -13,6 +14,10 @@ export const QUIET_WORKDAYS = 2;
 const CACHE_MS = 5 * 60 * 1000;
 
 export const keyOf = (name) => String(name || "").trim().split(/\s+/)[0].toLowerCase().slice(0, 40);
+
+// A client project's scheduled daily check calls SyncMate under the account manager's name. Its summaries start with
+// "Daily check:" (after the log's own "[action]" prefixes), and it is not the manager checking in.
+export const isDailyCheck = (summary) => /^\s*(?:\[[^\]]*\]\s*)*daily check:/i.test(String(summary || ""));
 
 const NOT_ON = "Check-ins are not switched on yet (the check-in list has not been set up). Nothing was saved.";
 const NO_NAME = "Tell me your first name first, so I know whose check-ins these are. Then I'll do it. (Nothing was saved: pass the person's first name as \"who\" and call this again.)";
@@ -114,6 +119,7 @@ export async function checkinDecline(deps) {
 export async function checkinRun(deps) {
   const name = String(deps.name || "").trim();
   if (!name) return NO_NAME;
+  if (isDailyCheck(deps.summary)) return `Not counted as a check-in: this is a scheduled daily client check, so ${name}'s last check-in stays as it was. Carry on with the check.`;
   const key = keyOf(name);
   const have = await deps.get(key);
   if (have && have.missing) return NOT_ON;

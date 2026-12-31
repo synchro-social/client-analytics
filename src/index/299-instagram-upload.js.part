@@ -6,7 +6,7 @@ import { _calIsSample, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordF
 import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
-import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksAny, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
+import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostPeopleOn, svPostNetworksAny, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
 import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
@@ -84,6 +84,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         source: null,
         schedule: { postNow: true, date: '', hour: '', minute: '', ampm: 'AM', tz: 'America/New_York' },
         trial: false,                // post as a trial reel (non-followers first; shared to followers only in the Instagram app)
+        collabs: '', tags: '',       // "Collabs" and "Tag people" as typed (post_people_v1), Instagram only
         facebookOff: false,          // the person unticked "Also post to Facebook" for this client (ticked again on a client change)
         // Which side this panel is (OPEN_REPAIRS 687): 'instagram', or 'youtube' / 'linkedin' / 'facebook' behind post_networks_v1.
         network: 'instagram',
@@ -706,6 +707,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             igState.trialAttempt = null;
             svPostSourceClear(igState.source);
             igState.trialVersions = null;
+            igState.collabs = igState.tags = '';
             igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = igState.trialAuto = false; igState.trialAsked = '';
             igState.notice = (utc ? 'Scheduled ' : 'Sent ') + sent + ' trial reel' + (sent === 1 ? '' : 's') + (utc ? '. They will appear in the queue.' : '. Each shows as Posted here once Instagram confirms.');
             igState.queueTab = 'upcoming';
@@ -1250,6 +1252,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     function _igLeaveClient() {
         igState.error = null; igState.notice = null;
         igState.facebookOff = false;
+        igState.collabs = igState.tags = '';     // the client before's people
         igState.yt = { title: '', edited: false, format: 'short', fromCard: '' };
         if (igState.cover.source === 'calendar' || igState.cover.remoteUrl) _igCoverClear(true);
         igState.cover.cardId = ''; igState.cover.note = '';
@@ -1585,11 +1588,11 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const s = igState, client = s.client || '', all = _igDraftRead(), fill = s.captionFill && s.captionFill.text;
         const title = s.title === s.titleFromCard || s.title === fill ? '' : s.title;
         const ytTitle = s.yt.edited && s.yt.title !== s.yt.fromCard ? s.yt.title : '';
-        const words = title.trim() || ytTitle.trim();
+        const words = title.trim() || ytTitle.trim() || s.collabs.trim() || s.tags.trim();
         if (words && _igDraftClient !== client) delete all[_igDraftClient];      // the words moved to another client
         _igDraftClient = client;
         if (words || (!s.schedule.postNow && s.schedule.date)) {
-            all[client] = { owner: _writeUiPrincipalKey(), at: Date.now(), title, titleFor: s.titleFor, ytTitle, ytFormat: s.yt.format, schedule: s.schedule,
+            all[client] = { owner: _writeUiPrincipalKey(), at: Date.now(), title, titleFor: s.titleFor, collabs: s.collabs, tags: s.tags, ytTitle, ytFormat: s.yt.format, schedule: s.schedule,
                 kind: s.insta ? s.insta.kind : s.kind, trial: s.insta ? s.insta.trial : s.trial && !s.trialAuto, facebookOff: s.facebookOff, attempt: s.attempt, carouselAttempt: s.carouselAttempt };
         } else delete all[client];
         try {
@@ -1607,7 +1610,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!d) return;
         const insta = igState.network === 'instagram';
         igState.client = client || null;
-        Object.assign(igState, { title: String(d.title || ''), titleFor: d.titleFor || null });
+        Object.assign(igState, { title: String(d.title || ''), titleFor: d.titleFor || null, collabs: String(d.collabs || ''), tags: String(d.tags || '') });
         if (d.ytTitle) igState.yt = { title: String(d.ytTitle), edited: true, format: 'short', fromCard: '' };
         igState.yt.format = d.ytFormat === 'regular' ? 'regular' : 'short';
         igState.schedule = Object.assign({}, igState.schedule, d.schedule);
@@ -1696,6 +1699,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 ${trialVersions ? '<div class="tk-step-note" id="igTrialCapNote">Each version posts with its own caption. This box is used only for a version that has none.</div>' : ''}
 
             </div>
+            ${_igPeopleCardHtml()}
             ${isCarousel || !_igInstagramOn() ? '' : `<div class="tk-card">
                 <div class="tk-sched-head"><h3>Trial reel</h3>
                     <label class="tk-toggle">
@@ -1770,6 +1774,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             syncSubmit();
             _igRenderPreview();
         });
+        _igPeopleWire();
         $('igPostNow')?.addEventListener('change', (e) => { igState.schedule.postNow = e.target.checked; _igRenderForm(); });
         $('igTrial')?.addEventListener('change', (e) => { igState.trial = e.target.checked; igState.trialAuto = false; _igRenderForm(); });
         document.querySelectorAll('[data-ig-trv]').forEach(b => b.addEventListener('change', (e) => {
@@ -1986,9 +1991,10 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (_igTrialHold()) return;
         if (_igTrialVersionsOn()) return _igSubmitTrialVersions();
         igState.instagramOn = _igInstagramOn();
-        const err = _igValidate() || _igNetworksProblem();
+        const people = skip.includes('instagram') ? { collabs: [], tags: [] } : _igPeople();
+        const err = _igValidate() || _igNetworksProblem() || _igPeopleProblem(people);
         if (err) { igState.error = err; _igRenderForm(); return; }
-        if (igState.kind === 'carousel') return _igSubmitCarousel();
+        if (igState.kind === 'carousel') return _igSubmitCarousel(people);
         const account = _igResolveAccount(igState.client);
         const wall = igState.schedule.postNow ? '' : _igAt();
         const utc = wall ? (_igDeps.wallClockToUTC(wall, igState.schedule.tz) || '') : '';
@@ -2014,7 +2020,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         // A card is named by its id, not by the copy's address: a copy made again (after 20 h) is the same post.
         const media = fromCard ? ['card', src.cardId] : [file.name, file.size, file.lastModified];
         const more = (instagramOn ? '' : 'no-ig') + (youtube ? '|yt:' + youtube.format + ':' + youtube.title : '') + (linkedin ? '|li' : '');
-        const fp = [igState.client].concat(media, [igState.title.trim(), utc, coverOn ? coverKey : '', trial, facebookAccountId ? 'fb' : ''], more ? [more] : []).join('|');
+        const fp = [igState.client].concat(media, [igState.title.trim(), utc, coverOn ? coverKey : '', trial, facebookAccountId ? 'fb' : ''], more ? [more] : [], _igPeopleFp(people)).join('|');
         igState.attempt = _igAttemptFor(igState.attempt, fp);
         const idempotencyKey = igState.attempt.key;
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -2022,6 +2028,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         igState.submitting = true; igState.error = null; igState.notice = null; igState.progress = 0; igState.phase = 'preparing';
         _igRenderForm();
         try {
+            await _igPeopleCheck(people, ctrl && ctrl.signal);
             let mediaUrl = '';
             let coverUrl = '';
             if (fromCard) {
@@ -2079,6 +2086,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 ...(instagramOn ? {} : { instagram: false }),
                 ...(youtube ? { youtube } : {}),
                 ...(linkedin ? { linkedin } : {}),
+                ..._igPeopleSent(people),
                 ...(fromCard && !trial ? { cardId: src.cardId, cardClient: calClientSlug(igState.client), ...(again ? { again } : {}) } : {}),   // the card knows it was posted (198)
             }, 'instagram_create');
             if (!created.ok) {
@@ -2110,6 +2118,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             if (fromCard && !trial && row) svCardPostSent(igState.client, 'instagram', row.id);
             if (fromCard) svPostSourceClear(src);
             igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.trial = igState.trialAuto = false; igState.trialAsked = ''; igState.insta = null; _igDropForget();
+            if (instagramOn) igState.collabs = igState.tags = '';
             _igCoverClear(false); igState.cover.frameMs = 0; igState.cover.duration = 0;
             igState.notice = names.length > 1
                 ? (utc ? 'Scheduled for ' + _igAnd(names) + '. It will appear in the queue.' : 'Sent to ' + _igAnd(names) + '. Each shows as Posted here once it confirms.')
@@ -2134,7 +2143,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        before the uploads, so an edit made while they run cannot send these items somewhere else. The
        retry-safe key works the same way as for a Reel: an unknown outcome keeps it, so a second press
        cannot post twice. */
-    async function _igSubmitCarousel() {
+    async function _igSubmitCarousel(people) {
         const client = igState.client;
         const account = _igResolveAccount(client);
         const title = igState.title.trim();
@@ -2145,7 +2154,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const items = igState.items.slice();
         const fbState = _igFacebookState();
         const facebookAccountId = fbState.enabled && fbState.checked ? _igResolveFacebook(client) : '';
-        const fp = ['carousel', client, items.map(it => [it.file.name, it.file.size, it.file.lastModified].join(':')).join(','), title, utc, facebookAccountId ? 'fb' : ''].join('|');
+        const fp = ['carousel', client, items.map(it => [it.file.name, it.file.size, it.file.lastModified].join(':')).join(','), title, utc, facebookAccountId ? 'fb' : ''].concat(_igPeopleFp(people)).join('|');
         igState.carouselAttempt = _igAttemptFor(igState.carouselAttempt, fp);
         const idempotencyKey = igState.carouselAttempt.key;
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -2153,6 +2162,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         igState.submitting = true; igState.error = null; igState.notice = null; igState.progress = 0; igState.phase = 'uploading';
         _igRenderForm();
         try {
+            await _igPeopleCheck(people, ctrl && ctrl.signal);
             const mediaUrls = [];
             for (let i = 0; i < items.length; i++) {
                 const it = items[i];
@@ -2180,7 +2190,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const created = await _igCall({
                 action: 'create', kind: 'carousel', clientName: client, socialAccountId: account, title,
                 mediaUrls, options: {}, scheduledAtUTC: utc, timezone: tz, idempotencyKey,
-                ...(facebookAccountId ? { alsoFacebook: true, facebookAccountId, itemTypes: items.map(it => (it.isVideo ? 'video' : 'image')) } : {}),
+                ...(facebookAccountId ? { alsoFacebook: true, facebookAccountId } : {}),
+                ...(facebookAccountId || people.tags.length ? { itemTypes: items.map(it => (it.isVideo ? 'video' : 'image')) } : {}),
+                ..._igPeopleSent(people),
             }, 'instagram_create');
             if (!created.ok) {
                 const final = _igCreateAnswerIsFinal(created);
@@ -2198,7 +2210,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             if (row) igState.uploads = [row].concat(igState.uploads.filter(r => r.id !== row.id));
             igState.submitting = false; igState.progress = 0; igState.phase = ''; _igAbort = null;
             _igClearCarousel();
-            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; _igDropForget();
+            igState.title = ''; igState.titleFromCard = ''; igState.captionFill = null; igState.collabs = igState.tags = ''; _igDropForget();
             igState.notice = facebookAccountId
                 ? (utc ? 'Scheduled for Instagram and Facebook. It will appear in the queue.' : 'Sent to Instagram and Facebook. Each shows as Posted here once it confirms.')
                 : (utc ? 'Scheduled. It will appear in the queue.' : 'Sent to Instagram. It will show as Posted here once Instagram confirms.');
@@ -2246,7 +2258,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!raw) return '';
         const again = ` <a class="tk-pfm-link" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener">Reconnect ${network}</a>, then post again.`;
         let words = '', link = '';
-        if (/checkpoint/i.test(raw)) { words = network + ' asks the owner to confirm the account in its app first. After that,'; link = again; }
+        // First: Instagram calls this one an "OAuthException" too, and it is not a lost sign-in.
+        if (/invalid user id|cannot tag user|2207018|2207066/i.test(raw)) words = network + ' did not take one of the collabs or tagged people. The name may be wrong, private, or closed to tags. Fix it, then post again.';
+        else if (/checkpoint/i.test(raw)) { words = network + ' asks the owner to confirm the account in its app first. After that,'; link = again; }
         else if (/reconnect|access token|oauth|authentication failed|not associated with any profile/i.test(raw)) {
             const on = /expired on \w+, (\d{1,2})-([A-Z][a-z]{2})-\d{2}/.exec(raw);
             words = 'Signed out of ' + network + (on ? ' on ' + on[2] + ' ' + Number(on[1]) : /changed their password/i.test(raw) ? ' after a password change or a security check' : '') + '.';
@@ -2310,6 +2324,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                     <div class="tk-q-main">
                         <div class="tk-queue-client">${_igEsc(r.client || '—')}</div>
                         ${r.title ? `<div class="tk-queue-title">${_igEsc(r.title)}</div>` : ''}
+                        ${_igPeopleRowHtml(r)}
                         ${many
                             ? `<div class="tk-q-meta"><span>${kindLabel} · ${_igAnd(nets.map(n => n.name))}</span></div>
                                <div class="tk-q-nets">${nets.map(n => _igNetworkHtml(n.name, n.status, n.error)).join('')}</div>`
@@ -2544,6 +2559,81 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
     function svDropNoteHtml(prefix, note) {
         return note ? `<div class="tk-step-note tk-drop-note" id="${prefix}DropNote" role="status">${_igEsc(note)}</div>` : '';
+    }
+
+    /* COLLABS AND TAG PEOPLE (post_people_v1; the team asked, the owner said yes, 30 Dec 2026). Two optional boxes for Instagram.
+       Instagram refuses the whole post over one wrong or private name, at the hour it goes out, when nobody is looking. So
+       the names are looked up when the button is pressed, before anything is uploaded (check_people). A look-up that does
+       not answer never holds a post back. Left empty, a post is sent exactly as before. */
+    const IG_PEOPLE = {
+        collabs: { max: 3, id: 'igCollabs', label: 'Collabs', hint: 'Up to 3 usernames. Each account gets an invite and has to accept it.' },
+        tags: { max: 20, id: 'igTags', label: 'Tag people', hint: 'Up to 20 usernames. Public accounts only.' },
+    };
+    const IG_NAME_RE = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
+    const _igPeopleKnown = new Map();        // names looked up on this page: 'ok', 'missing', 'private'
+    // "@one, two https://www.instagram.com/three/" is one, two and three.
+    function _igNames(text) {
+        const names = String(text || '').split(/[\s,;]+/).map(w => w.replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, '').replace(/[/?].*$/, '').replace(/^@+/, '').toLowerCase());
+        return [...new Set(names.filter(Boolean))];
+    }
+    // The card shows on the Instagram side; a trial reel takes none.
+    const _igPeopleShown = () => svPostPeopleOn() && _igInstagramOn();
+    function _igPeople() {
+        const on = _igPeopleShown() && !igState.trial;
+        return { collabs: on ? _igNames(igState.collabs) : [], tags: on ? _igNames(igState.tags) : [] };
+    }
+    function _igPeopleWrong(kind, names) {
+        const bad = names.find(n => !IG_NAME_RE.test(n));
+        if (bad) return '"' + bad.slice(0, 60) + '" is not an Instagram username.';
+        if (names.length > IG_PEOPLE[kind].max) return 'Instagram takes at most ' + IG_PEOPLE[kind].max + (kind === 'tags' ? ' tagged people.' : ' collabs.');
+        const lost = names.find(n => _igPeopleKnown.get(n) === 'missing'), shut = names.find(n => _igPeopleKnown.get(n) === 'private');
+        if (lost) return 'There is no Instagram account called @' + lost + '. Check the spelling.';
+        return shut ? '@' + shut + ' is a private account, and Instagram refuses the whole post over it. Take it out.' : '';
+    }
+    function _igPeopleProblem(p = _igPeople()) { return _igPeopleWrong('collabs', p.collabs) || _igPeopleWrong('tags', p.tags); }
+    // Looks the names up; throws the words to show when one cannot be used.
+    async function _igPeopleCheck(p, signal) {
+        const names = [...new Set(p.collabs.concat(p.tags))].filter(n => _igPeopleKnown.get(n) !== 'ok');
+        if (!names.length) return;
+        let said = null;
+        try { said = (await _igCall({ action: 'check_people', names }, null, signal)).json; } catch (e) { if (signal && signal.aborted) throw e; }
+        names.forEach(n => { const v = said && said.people && said.people[n]; if (['ok', 'missing', 'private'].includes(v)) _igPeopleKnown.set(n, v); });
+        const err = _igPeopleProblem(p);
+        if (err) {
+            // Asked again on the next press: the account may have been opened, or the look-up wrong.
+            names.forEach(n => { if (_igPeopleKnown.get(n) !== 'ok') _igPeopleKnown.delete(n); });
+            throw new Error(err);
+        }
+    }
+    const _igPeopleFp = p => (p.collabs.length || p.tags.length ? ['people:' + p.collabs.join(',') + ':' + p.tags.join(',')] : []);
+    const _igPeopleSent = p => ({ ...(p.collabs.length ? { collabs: p.collabs } : {}), ...(p.tags.length ? { tags: p.tags } : {}) });
+    function _igPeopleHint(kind) {
+        const wrong = _igPeopleWrong(kind, _igNames(igState[kind]));
+        const more = kind === 'tags' && igState.kind === 'carousel' ? ' They are tagged on the first picture or video.' : '';
+        return `<div class="${wrong ? 'tk-error' : 'tk-step-note'}" id="${IG_PEOPLE[kind].id}Hint"${wrong ? ' role="alert"' : ''}>${_igEsc(wrong || IG_PEOPLE[kind].hint + more)}</div>`;
+    }
+    function _igPeopleCardHtml() {
+        if (!_igPeopleShown()) return '';
+        const box = k => { const b = IG_PEOPLE[k]; return `<div class="ig-yt"><label class="ig-yt-label" for="${b.id}">${b.label}</label>
+                    <input type="text" class="tpl-input" id="${b.id}" value="${_igEsc(igState[k])}" placeholder="@username, @username" aria-describedby="${b.id}Hint" autocomplete="off" autocapitalize="none" spellcheck="false" ${igState.submitting ? 'disabled' : ''}>
+                    ${_igPeopleHint(k)}</div>`; };
+        return `<div class="tk-card" id="igPeopleCard"><h3>People <span class="tk-card-hint">Optional</span></h3>
+                ${igState.trial ? '<div class="tk-step-note">A trial reel takes no collabs or tags.</div>' : box('collabs') + box('tags')}</div>`;
+    }
+    function _igPeopleWire() {
+        for (const k of ['collabs', 'tags']) {
+            const el = document.getElementById(IG_PEOPLE[k].id);
+            const hint = () => document.getElementById(IG_PEOPLE[k].id + 'Hint');
+            // While typing, a complaint goes once it is no longer true; a new one waits until the box is left.
+            el?.addEventListener('input', () => { igState[k] = el.value; if (hint().className === 'tk-error') hint().outerHTML = _igPeopleHint(k); });
+            el?.addEventListener('change', () => { hint().outerHTML = _igPeopleHint(k); });
+        }
+    }
+    // In the queue: who a post was made with.
+    function _igPeopleRowHtml(r) {
+        const list = (word, names) => (Array.isArray(names) && names.length ? word + ' ' + names.map(n => '@' + n).join(', ') : '');
+        const said = [list('Collab with', r.collabs), list('Tags', r.tags)].filter(Boolean).join(' · ');
+        return said ? `<div class="tk-step-note ig-people-row">${_igEsc(said)}</div>` : '';
     }
 
     // For 300's svPostSending / svPostUnsent: a post of this side on its way, and one that did not go and says why.

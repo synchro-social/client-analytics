@@ -486,10 +486,10 @@ jobs:
           [night] Trial reels card polish: every action shows at once and a refusal puts it back; no dropped pill; unboxed switch and row buttons|node test/trial-reels-polish-browser.js
           [night] Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
           A comment in SyncLinear or Samples shows the moment it is sent, never locks the box or loses the caret, and retries by itself (slow server, errors, refusal, leaving the item) (mocked)|node docs/syncview-design/tests/comments-instant-send-browser.js
-          [night] The boot flags read, the review switch read and the roster Sheets read retry once (mocked)|node test/boot-reads-retry-browser.js
+          [night] The boot flags read, the review switch read and the analytics read retry once (mocked)|node test/boot-reads-retry-browser.js
           [night] Kasper Clients tab is admin-only and read-only|node docs/syncview-design/tests/clients-admin-browser.js
           Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
-          Client link Analytics reads the database behind its flag, Sheets as fallback|node docs/syncview-design/tests/analytics-mirror-read-browser.js
+          Analytics reads the database only, and says so when it cannot|node docs/syncview-design/tests/analytics-mirror-read-browser.js
           Trial reels timing: the winner toast shows on the click, and a card set to Posted shows On trial in about a second|node test/trial-reels-timing-browser.js
           Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
           Expanded client Samples and Analytics phone states|node docs/syncview-design/tests/client-links-expanded-browser.js
@@ -883,6 +883,7 @@ jobs:
           A video that leaves out a network its client uses is said on the Post page and on Today, with Add and Skip|node test/missed-networks-browser.js
           Staff Notes button never counts a reply inside a done thread (history in Notes)|node test/staff-done-thread-badge-browser.js
           Instagram carousel picker (2 to 10 items, reorder, remove, one create in order)|node test/instagram-carousel-browser.js
+          Instagram collabs and tagged people behind post_people_v1 (a wrong or private name stops the post before the upload, empty is today's post)|node test/instagram-people-browser.js
           Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
           Open Post for Me beside every no-account message on the Post tab (desktop and phone; none with an account)|node test/postforme-link-browser.js
           Today phone actions on one line|node docs/syncview-design/tests/today-phone-actions-browser.js
@@ -931,6 +932,7 @@ jobs:
           Notes on a switched-on client link opens straight into the player view (no old dialog first, final shape from the first frame)|node test/review-stage-notes-browser.js
           The client link's "Open the thumbnail" card fits its tile (Frame.io thumbnail, small icon, whole label, light and dark, 1440 and 390)|node test/review-stage-thumb-frame-browser.js
           A card shows what the Post page did with it (goes out, posted, did not go out; no taller; nothing guessed)|node test/card-posts-browser.js
+          The live post on a card: icons and numbers (team and client link, Sheet, Month, Week, phones; client cards one height)|node test/posts-live-browser.js
           One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
           Production opens within its boot budget (visible root, no Analytics skeleton leak)|node docs/syncview-design/tests/prod-boot-budget.js
           Post tab (name, platform tint, caption from the Calendar)|node test/post-tab-browser.js

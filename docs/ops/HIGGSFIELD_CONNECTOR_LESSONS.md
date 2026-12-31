@@ -305,3 +305,6 @@ Rule to keep: "newest that exists" is a guess about the date. Work out the date,
 
 ## 2026-12-30 · One client, several spellings
 - A kit saved as "first-last" read as "no kit yet" when typed "First Last". Match stored client names without case, spaces or hyphens, and never key a lookup on the raw typed text.
+
+## 2026-12-30 · Client Slack through SyncMate
+- A shared Claude account cannot use Slack's own connector (it signs in as one person), so `studio_action client_slack` reads through the team bot. Keep it to the two channels on the client's record, read methods only, and keep who is left out in `fp_settings` key `slack_read`, never in code: nothing is read without that key.

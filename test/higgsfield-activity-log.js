@@ -27,6 +27,14 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.strictEqual(who.cleanSummary('Café ü 日本 ok'), 'Café ü 日本 ok', 'letters in any language stay');
 
   // activityRow: team link keeps a cleaned "who"; personal links never do.
+  // client_brain says which page or topic was read, after the caller's own words, within 200 characters.
+  const brain = (args) => who.activityRow({ member: 'Pat', tool: 'client_brain', args, ok: true }).summary;
+  assert.strictEqual(brain({ client: 'Fixture Co', summary: 'how do we post', handbook: 'sop' }), 'how do we post [handbook: sop]');
+  assert.strictEqual(brain({ client: 'Fixture Co', topic: 'handbook:videographers' }), 'used client_brain for Fixture Co [handbook: videographers]');
+  assert.strictEqual(brain({ client: 'Fixture Co', topic: 'handbook', summary: 's' }), 's [handbook: start]');
+  assert.strictEqual(brain({ client: 'Fixture Co', topic: 'Caption style', summary: 's' }), 's [topic: Caption style]');
+  const long = brain({ client: 'Fixture Co', topic: 'voice', summary: 'x'.repeat(300) });
+  assert.ok(long.length <= 200 && long.endsWith(' [topic: voice]'));
   const team = who.activityRow({ member: 'Team', tool: 'client_brain', args: { who: ' Ana\n<script>', client: 'Fixture  Client', summary: 'what does the\nclient want' }, ok: true });
   assert.deepStrictEqual(team, { member_name: 'Team', who: 'Anascript', tool: 'client_brain', client: 'Fixture Client', summary: 'what does the client want', ok: true, error: null });
   const personal = who.activityRow({ member: 'Pat', tool: 'create', args: { who: 'Maria', summary: 'a photo' }, ok: true });

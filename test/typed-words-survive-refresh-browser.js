@@ -23,7 +23,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { seedStaffGate } = require('../qa/staff-gate-seed.js');
+const { seedStaffGate, analyticsReplyFromTable } = require('../qa/staff-gate-seed.js');
 
 const A = { name: 'Fixture Alpha', slug: 'fixturealpha' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS' };
@@ -67,6 +67,7 @@ async function open(browser, origin, kind, extra) {
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     const p = u.pathname, sp = u.searchParams;
     if (p === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: { id: 'm1', name: 'Browser Staff', role: 'admin', team: null } });
+    if (p === '/functions/v1/analytics-read') return route.fulfill(analyticsReplyFromTable(r, 'client_name\n' + A.name + '\n', CORS)).catch(() => {});
     if (r.method() === 'POST' && (p === '/functions/v1/calendar-upsert' || p === '/functions/v1/sample-review-upsert')) {
       if (behave.offline) return route.abort('internetdisconnected');
       if (behave.refuse) return json({ ok: false, error: 'not_allowed' }, 409);
@@ -103,7 +104,6 @@ async function open(browser, origin, kind, extra) {
     if (p === '/rest/v1/' + table) return json(stored.status === 'Archived' ? [] : [stored]);
     if (/\/rest\/v1\//.test(p)) return json([]);
     if (/\/functions\/v1\/|\/webhook\//.test(p)) return json({});
-    if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: 'client_name,date\n' + A.name + ',2026-12-01\n' });
     return route.abort();
   });
   const card = `.cal-card[data-pid="${id}"]`;

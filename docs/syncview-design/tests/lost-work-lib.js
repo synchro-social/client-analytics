@@ -21,6 +21,7 @@ const REPO = path.resolve(__dirname, '..', '..', '..');
 const { chromium } = require('playwright');
 const { seedStaffIdentity } = require('../../../qa/staff-gate-seed.js');
 
+const { analyticsReadAnswer } = require('../../../qa/staff-gate-seed.js');
 const SLUG = 'fixtureclient';
 const CLIENT = 'fixtureclient';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS' };
@@ -175,6 +176,7 @@ async function createEnv(opts = {}) {
 
     if (p === '/functions/v1/key-verify') return json(route, 200, { ok: true, role: 'admin', member: { id: 'm1', name: 'Browser Staff', role: 'admin', team: null } });
     if (p === '/functions/v1/write-diagnostics') { S.log.push({ t: S.since(), key: 'write-diagnostics', summary: JSON.stringify(body).slice(0, 200) }); return json(route, 202, { ok: true }); }
+    if (p === '/functions/v1/analytics-read') return json(route, 200, analyticsReadAnswer(body, [{ slug: SLUG, name: CLIENT }]));   // the page's client list
     if (p === '/functions/v1/brain') return json(route, 200, { ok: true, frame: [], raw: [] });
     if (p === '/functions/v1/filming-plans') return json(route, 200, { ok: true, plans: [] });
     if (p === '/functions/v1/production-comments') return json(route, 200, { comments: S.comments.filter(c => !body.deliverable_id || c.deliverable_id === body.deliverable_id).map(c => ({ ...c, source_created_at: c.created_at, source_updated_at: c.updated_at })), next_cursor: null, has_more: false, canonical_thread: true });

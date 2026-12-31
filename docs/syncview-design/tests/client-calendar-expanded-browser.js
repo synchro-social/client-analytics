@@ -115,6 +115,7 @@ async function run(browser, origin, width) {
   // This existing POST is a read, not a card mutation. Keep it separate from
   // the writer receipt while loading a synthetic Drive thumbnail.
   await ctx.route('**/functions/v1/thumbnail-revision-read', route => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+  await ctx.route('**/functions/v1/posts-live-read', route => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{"ok":true,"live":{},"stats":{}}' }));
   await ctx.route('https://lh3.googleusercontent.com/d/fixture_thumbnail_asset*', route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#dedccf"/><circle cx="480" cy="500" r="260" fill="#aaa88d"/><text x="80" y="1030" font-size="60" fill="#32352c" font-family="sans-serif">A little change.</text></svg>' }));
   await ctx.route('**/rest/v1/calendar_posts?**', route => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify([row, finished, settings]) }));
   if (process.env.POCKET_FONT_DIR) {
