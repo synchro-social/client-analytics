@@ -486,8 +486,11 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
 
     /* ---- a post of their own (only while the team works together with them on the calendar) ---- */
-    function svpCSuggest() {
+    function svpCSuggest(day) {          // day: tapped on the calendar just before
         const read = () => { try { return JSON.parse(svpCWords('new')) || {}; } catch (e) { return {}; } }, v = read();
+        if (day) v.scheduled_date = day;
+        // The days to pick from open on the month they were looking at, when that one is still to come.
+        const month = svpCNext() && calState.monthCursor > svpIso(new Date()) ? calState.monthCursor : '';
         svpPage({ label: 'Suggest a post', title: 'Suggest a post', from: 'up', cls: 'svp-c-new', html: `<div class="svp-scroll"><label>What is it about?<textarea rows="2" data-f="name" placeholder="A few words are enough"></textarea></label><label>Caption, if you have one<textarea rows="5" data-f="caption" placeholder="You can leave this empty"></textarea></label><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 20)}</i></button></div><div class="svp-c-send"><button type="button" class="svp-main1">Send to your team</button></div>`,
             wire(el, layer) {
                 const go = svpOne('.svp-main1', el), all = svpAll('textarea', el);
@@ -497,7 +500,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                 // Next look: a box grows with its words, so nothing they typed is cut off in half.
                 const grow = t => { if (!svpCNext()) return; t.style.height = 'auto'; if (t.scrollHeight > t.clientHeight) t.style.height = t.scrollHeight + 'px'; };
                 all.forEach(t => { t.value = v[t.dataset.f] || ''; t.oninput = () => { v[t.dataset.f] = t.value; grow(t); keep(); }; });
-                svpOne('[data-a=day]', el).onclick = () => svpDayPick({ title: 'Which day?', from: svpCNext() ? svpIso(new Date()) : '', day: v.scheduled_date || '', off: v.scheduled_date ? 'Any day' : '', then: iso => { v.scheduled_date = iso; keep(); } });
+                svpOne('[data-a=day]', el).onclick = () => svpDayPick({ title: 'Which day?', month, from: svpCNext() ? svpIso(new Date()) : '', day: v.scheduled_date || '', off: v.scheduled_date ? 'Any day' : '', then: iso => { v.scheduled_date = iso; keep(); } });
                 go.onclick = async () => {
                     if (done) return;
                     done = true; draw();
@@ -801,6 +804,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const day = svpAt(_svpC.picked), its = on(_svpC.picked, here.filter(p => svpDay(p) === _svpC.picked && !svpCWaits(p)));
             const open = waiting.filter(p => svpDay(p) === _svpC.picked);
             items.push(head('hd', `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day.getDay()]} ${day.getDate()} ${SVP_MON[day.getMonth()]}`, its.length || open.length ? '' : 'Nothing on this day'), ...open.map(post), ...its);
+            if (!its.length && !open.length && _calIsCollabOn() && _svpC.picked >= svpIso(new Date())) items.push(['newday', `<button type="button" class="svp-main2" data-c="newday" data-day="${_svpC.picked}">Suggest a post for this day</button>`]);
             open.forEach(p => shown.add(p));
             its.forEach(x => x[2] && shown.add(x[2]));
         }
@@ -822,7 +826,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         extra('hs', 'Samples', 'You review these like a post. They are never posted.', samples);
         extra('ht', 'Trial only', 'These are shown to people who do not follow you yet. They never go on your feed.', trials);
         const none = items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]} yet</b>Your posts show up here when they are ready.</div>`;
-        if (_calIsCollabOn()) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);
+        if (_calIsCollabOn() && !items.some(x => x[0] === 'newday')) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);        // one such button is enough
         if (say._was !== none) { say._was = none; say.innerHTML = none; }
         svpCRows(rows, items);
         if (_svpC.top) { _svpC.top = false; rows.parentElement.scrollTop = 0; }
@@ -891,7 +895,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             }
             if (view) { _svpC.last = view; calState.view = view; _calSavePrefs(); svpCTop(); return svpCPaint(); }
             if (a === 'prev' || a === 'next') svpCTo(svpCShift(a === 'next' ? 1 : -1));
-            else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id);
+            else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'newday') svpCSuggest(b.dataset.day); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id);
             else if (a === 'day') { _svpC.day = _svpC.picked = b.dataset.day; svpCPaint(); }
             else if (a === 'else') {      // to the month where posts wait, on the first of them
                 const at = b.dataset.day;
