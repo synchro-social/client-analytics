@@ -973,6 +973,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-pill-opt{ display:inline-flex; align-items:center; font-size:0.85rem; padding:10px 16px; border:1.5px solid var(--border); border-radius:10px; cursor:pointer; transition:all 0.13s; background:var(--white); user-select:none; position:relative; }
       .ob-pill-opt:hover{ border-color:var(--text-muted); background:var(--bg); }
       .ob-pill-opt input{ position:absolute; opacity:0; width:0; height:0; }
+      .ob-pill-opt:has(input:focus-visible){ outline:2px solid var(--ob-accent); outline-offset:2px; }
       .ob-pill-opt:has(input:checked){ border-color:var(--ob-accent); background:var(--ob-accent); color:var(--sv-fg-fff); font-weight:600; }
       .ob-i{ display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; width:20px; height:20px; padding:0; border:none; background:none; color:var(--text-muted); cursor:pointer; transition:color 0.12s; }
       .ob-i:hover{ color:var(--text-primary); }
@@ -1085,6 +1086,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-toggle-q{ display:flex; align-items:center; justify-content:space-between; gap:14px; }
       .ob-switch{ position:relative; display:inline-block; width:44px; height:26px; flex-shrink:0; cursor:pointer; }
       .ob-switch input{ opacity:0; width:0; height:0; }
+      .ob-switch input:focus-visible + .ob-switch-track{ outline:2px solid var(--ob-accent); outline-offset:2px; }
       .ob-switch-track{ position:absolute; inset:0; background:var(--border); border-radius:99px; transition:0.18s; }
       .ob-switch-track::before{ content:''; position:absolute; height:20px; width:20px; left:3px; top:3px; background:var(--sv-bg-fff); border-radius:50%; transition:0.18s; box-shadow:0 1px 2px var(--sv-shadow-rgba-0-0-0-0_2); }
       .ob-switch input:checked + .ob-switch-track{ background:var(--ob-accent); }

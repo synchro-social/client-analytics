@@ -4,3 +4,4 @@
 - The calendar's "Couldn't refresh" mark was pill shaped (020), and it and two failure lines had a dash.
 - Undo: revert the merge.
 - A line in the More menu on the team review page no longer pops a black hint over the line above it (it only repeated the name).
+- The onboarding form's answer chips and on/off switches now show a ring when the keyboard reaches them (before: nothing showed).

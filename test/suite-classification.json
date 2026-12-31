@@ -4138,6 +4138,14 @@
       "ci": "representative"
     },
     {
+      "file": "onboarding-keyboard-focus-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that the onboarding form shows where the keyboard is.",
+      "reproduce": "node test/onboarding-keyboard-focus-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "templates-asks-for-itself-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
