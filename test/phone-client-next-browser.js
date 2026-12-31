@@ -788,6 +788,22 @@ async function deadslide(browser, origin) {
 }
 MORE.push(deadslide);
 
+// New pictures in the same folder, after all were swiped: they are fetched again and are to be seen again.
+async function newslides(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.got.swipe();
+  t.got.ids = [1, 2, 3, 4].map(i => 'BBBBBBBBBBBBBBBB' + i);
+  Object.assign(row(t, 'rs1'), { thumb_rev: 'two', updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(2500);
+  const badge = await t.page.locator(CARD + '.svp-count').innerText();
+  ok(/of 4/.test(badge), `the new pictures are on the screen (${badge})`);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval', `and are not approved before they were swiped (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(newslides);
+
 // end of area 1.
 
 

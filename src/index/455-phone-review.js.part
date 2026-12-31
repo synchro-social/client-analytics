@@ -202,7 +202,7 @@ import { svpShort } from './435-phone-notes.js';
             const now = looks(item(card.id), k), was = card.saw[k];
             if (was === now || (was !== undefined && st(card.id, partOf(card.id, k)) !== 'wait')) return false;
             card.saw[k] = now;
-            if (was !== undefined) { card.tried = false; card.hint = ''; if (k === 'caption' || k === 'title') card.capRead = false; if (k === 'graphic') card.pics = undefined; }
+            if (was !== undefined) { card.tried = false; card.hint = ''; if (k === 'caption' || k === 'title') card.capRead = false; if (k === 'graphic') { card.pics = card.folder = undefined; if (card.el.classList.contains('is-pics')) slides(card, item(card.id)); } }
             if (was !== undefined) { if (!/^<p class="is-none"/.test(was)) card.news.add(k); if (k === 'graphic') card.seen = false; S.calm = Math.max(S.calm, performance.now() + 900); faint(); }
             return was !== undefined;
         }
@@ -707,7 +707,7 @@ import { svpShort } from './435-phone-notes.js';
                 S.turned = ''; card.saw = {}; card.news.clear();
                 // Another version: its own video, and nothing seen of the last one counts for it.
                 // Said under the post, so nobody thinks their answer was not taken when the same post is still there.
-                if (post) { card.tried = card.capRead = false; card.hint = ''; card.pics = undefined; card.player.stop(); card.cover = card.asked = card.seen = false; card.had = null; card.came.clear(); card.waited.clear(); card.took.clear(); card.el.classList.remove('is-cap'); card.after = S.after?.id === card.id ? S.after.say : ''; }
+                if (post) { card.tried = card.capRead = false; card.hint = ''; card.pics = card.folder = undefined; card.player.stop(); card.cover = card.asked = card.seen = false; card.had = null; card.came.clear(); card.waited.clear(); card.took.clear(); card.el.classList.remove('is-cap'); card.after = S.after?.id === card.id ? S.after.say : ''; }
                 if (waits(card.id)) { S.done = ''; show(opens(card.id)); return hush(); }
             }
             const to = !full && !post && S.cur && taken(S.cur.id, S.part) && nextPart(S.cur.id, S.part);
