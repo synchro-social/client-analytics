@@ -1004,6 +1004,26 @@ async function undoagain(browser, origin) {
 }
 MORE.push(undoagain);
 
+// A tap on "Open the video" that does nothing (the post has only just arrived) is not an opened video.
+async function tootaptoosoon(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[1].asset_url = 'https://www.youtube.com/watch?v=fixture0002'; });
+  let tabs = 0; t.ctx.on('page', p => { tabs++; p.close().catch(() => {}); });
+  await watch(t, 'rs1');
+  await t.page.evaluate(q => {
+    const look = () => { const c = document.querySelector(q), b = c?.dataset.id === 'rs2' && c.querySelector('.svp-rvn button'); if (!b) return false; const e = new MouseEvent('click', { bubbles: true }); e.svpTap = true; b.dispatchEvent(e); window._early = true; return true; };
+    const mo = new MutationObserver(() => { if (look()) mo.disconnect(); });
+    mo.observe(document.querySelector('#svp'), { childList: true, subtree: true, attributes: true });
+  }, CARD.trim());
+  await press(t, '[data-r=yes]');
+  await until(t, x => x.id === 'rs2'); await sleep(2200);
+  ok(await t.page.evaluate(() => window._early) && !tabs, `the early tap opened nothing (${tabs} tabs)`);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const say = (await seen(t)).say;
+  ok(row(t, 'rs2').caption_status === 'Client Approval' && /open the video and watch it/.test(say), `and does not count as watched (${signs(t, 'rs2')} | ${say})`);
+  await t.ctx.close();
+}
+MORE.push(tootaptoosoon);
+
 // end of area 1.
 
 

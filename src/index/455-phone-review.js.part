@@ -688,9 +688,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         // Only an answer has to wait until the post was seen (calm). Asking for a change opens a box that sends nothing, so it is ready before that.
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
-            if (post && c && S.part === 'video' && e.target.closest('.svp-rvn a, .svp-rvn button')) sawFilm(c.id);
+            // A link opens its page whatever we do, so it counts at once. A button that is not listening yet opens nothing.
+            if (post && c && S.part === 'video' && e.target.closest('.svp-rvn a')) sawFilm(c.id);
             if (post && c && S.part === 'graphic' && e.target.closest('.svp-rvn a')) saw(c.id, 'graphic', pageKey(c.id));
             if (!c || S.drag || svpReal(e) && performance.now() < (r !== 'no' && e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
+            if (post && S.part === 'video' && e.target.closest('.svp-rvn button')) sawFilm(c.id);
             if (tab) return show(tab.dataset.p);
             // The caption opens in full and closes again: on the words, on "more", or on the handle of the sheet.
             if (post && (r === 'cap' || e.target.classList.contains('svp-rvl'))) { if (!svpOne('.svp-rvmore', c.el).hidden) { if (c.el.classList.toggle('is-cap')) readDone(c); draw(); } return; }
