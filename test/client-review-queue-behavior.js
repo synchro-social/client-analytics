@@ -50,6 +50,7 @@ function sandbox(opts) {
         _calSaveFailure: saveFailure,
         _calClientCaptionToTeam: (pid, text) => log.toTeam.push(text),
         _calRenderBody: () => {},
+        loadCalendarPosts: () => {},
         _svDraftRead: () => o.draft || null,
         _calCurrentAuthor: () => 'Client',
         _calCommentsFor: (p, c) => p[c + '_comments'] || [],
@@ -372,6 +373,17 @@ const DAY = 24 * 60 * 60 * 1000;
         t(!gone.api._crqMine().length && /no longer on your calendar.*please change/.test(gone.log.notes.join()), 'the post is gone: the client is told and gets the words back');
         const off2 = await held({ noPost: true, serverRow: { status: 'Archived', caption_status: 'Client Approval' } });
         t(!off2.api._crqMine().length && !off2.log.patches.length && /no longer on your calendar/.test(off2.log.notes.join()), 'the post was archived: nothing is written on it, the client is told');
+        // Archived while it waited, with the post still on this page: sending it would put the post back (31 Dec 2026).
+        const archived = { status: 'Archived', caption_status: 'Client Approval' };
+        const change = await held({ serverRow: archived });
+        t(!change.api._crqMine().length && !change.log.tweaks && !change.log.patches.length && !change.log.flushes && /no longer on your calendar.*please change/.test(change.log.notes.join()),
+            'archived while a change request waited: nothing is written, the client keeps the words');
+        const ok = sandbox({ serverRow: archived });
+        ok.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved', status: 'Approved' }, serverStatus: { caption: 'Client Approval' } });
+        ok.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await ok.api._calCrqResend();
+        t(!ok.api._crqMine().length && !ok.log.flushes && !ok.log.patches.length && /no longer on your calendar.*approval was waiting/.test(ok.log.notes.join()),
+            'archived while an approval waited: nothing is written, the client is told');
     }
     // 3c. The team moves the part in the same second: the refused request's words still go on it.
     {
