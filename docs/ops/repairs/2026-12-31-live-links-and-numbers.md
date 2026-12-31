@@ -15,3 +15,11 @@ A number a network does not give is left out, never shown as 0. A card that more
 **Tests.** `test/posts-live-read.js` (who gets an answer, what leaves), `test/posts-live-browser.js` (team and client, Sheet, Month, Week, phones, no answer).
 
 **Undo.** Revert the merge: the pages and the function go back. The record itself stays.
+
+## 31 Dec 2026, a few hours later: old numbers are not shown as new
+
+**What was wrong.** December's links came with the numbers of the Monday after each post, read once. Nothing on the card said so. And ten days after a post its numbers stood still, also without a word.
+
+**What changed.** `posts-live-read` leaves out every number from before the first daily check (31 Dec, 14:00 UTC): the icon stays, the number comes once it is counted again. The daily check now renews every older post that is on the page it reads anyway, so it costs no extra read. The hover says the day each network was counted. When a look proves nothing, the old numbers keep their old day. A number the page leaves out one day is left out, not carried over under the new day.
+
+**What is left.** A post that is no longer on the first page of its account keeps its last numbers and their day.
