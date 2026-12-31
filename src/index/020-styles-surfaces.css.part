@@ -3998,7 +3998,7 @@
         }
 
         @media (min-width: 1120px) {
-            #calView :is(.cal-month-cell.out .cal-month-num,
+            #calView :is(.cal-month-cell.out:not(.today) .cal-month-num,
                 .cal-week-col:not(.today) .cal-week-day, .cal-notyet-h) { color: var(--text-secondary); }
             #calView :is(.cal-nav-btn, .cal-today-btn, .cal-month-cell.today .cal-month-num, .cal-move-grip, .cal-ph-add), .cal-ph-pop :is(.cal-ph-kindbtn, .cal-ph-actions button, .cal-ph-input) { border-radius: 7px; }
         }

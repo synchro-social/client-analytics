@@ -1820,6 +1820,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-today-outside-month-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/calendar-today-outside-month-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-link-box-keys-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
