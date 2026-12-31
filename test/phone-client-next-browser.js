@@ -717,6 +717,19 @@ async function overnight(browser, origin) {
 }
 MORE.push(overnight);
 
+// A cover that does not open must not hold the whole post: it is said, and the rest can be approved.
+async function deadcover(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = 'https://media.fixture.test/gone.jpg'; });
+  await t.page.route(/media\.fixture\.test\/gone/, r => r.abort());
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card'); await sleep(1500);
+  await watch(t, 'rs1'); await sleep(1500);
+  const m = await seen(t);
+  ok(/picture did not open/i.test(m.say) && /Approve the video and caption/.test(m.buttons), `it says so and offers the rest (${m.say} | ${m.buttons})`);
+  await press(t, '[data-r=yes]'); await sleep(2500);
+  ok(row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').graphic_status === 'Client Approval', `the rest is approved, the cover is not (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(deadcover);
 
 // end of area 1.
 

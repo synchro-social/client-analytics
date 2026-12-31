@@ -126,6 +126,8 @@ import { svpShort } from './435-phone-notes.js';
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
             for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card && svpOne('.svp-pic .svp-none', card.el)) draw(); });      // its shape is often known after the picture itself
+            // A picture that does not open tells nobody (410): the buttons are drawn again, so none offers to approve it.
+            if (post) svpOne('.svp-pic', c).addEventListener('error', () => setTimeout(() => S.open && S.cur === card && draw()), true);
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
                 face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
                 out: () => sawFilm(card.id), on: rest => { if (!rest) sawFilm(card.id); stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
@@ -379,7 +381,8 @@ import { svpShort } from './435-phone-notes.js';
             if (k === 'video') return !svpHasVideo(film(card.id)) && !(folder && card.pics !== 0);
             if (k !== 'graphic') return false;
             if (folder) return card.pics === 0;
-            return !svpPicUrl(pic) && !_calDeriveThumbInfo(pic).frame || card.part === 'graphic' && !!svpOne('.svp-pic .svp-none', card.el);
+            const url = svpPicUrl(pic);
+            return url ? !!svpOne('.svp-pic .svp-none', card.el) : !_calDeriveThumbInfo(pic).frame;
         }
         /* A video counts as seen once its picture has moved, or its own page was opened. Remembered while the page is open,
            until the team has had the video back (read): a new cut can come under the same link. So can one that went to the
