@@ -1598,6 +1598,11 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             _tkRenderForm();
             return;
         }
+        if (!file.size) {
+            tkState.error = 'That file is empty (0 bytes). Download or export the video again.';
+            _tkRenderForm();
+            return;
+        }
         if (file.size > TIKTOK_MAX_BYTES) {
             tkState.error = `Video is ${_tkFormatBytes(file.size)} — TikTok's limit is ${_tkFormatBytes(TIKTOK_MAX_BYTES)}.`;
             _tkRenderForm();
@@ -1661,11 +1666,12 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         for (const file of files) {
             const looksLikeImage = /^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
             if (!looksLikeImage) { err = `"${file.name}" does not look like a JPEG, PNG or WEBP image.`; continue; }
+            if (!file.size) { err = `"${file.name}" is empty (0 bytes).`; continue; }
             if (file.size > TIKTOK_PHOTO_MAX_BYTES) { err = `"${file.name}" is ${_tkFormatBytes(file.size)} — the per-image limit is ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)}.`; continue; }
             tkState.photos.push({ file, objectUrl: URL.createObjectURL(file) });
             added++;
         }
-        if (overflow) err = `Only added ${room} image${room === 1 ? '' : 's'} — the ${TIKTOK_MAX_PHOTOS}-image limit was reached.`;
+        if (overflow) err = room > 0 ? `Only added ${room} image${room === 1 ? '' : 's'} — the ${TIKTOK_MAX_PHOTOS}-image limit was reached.` : `Nothing added: there are already ${TIKTOK_MAX_PHOTOS} images, which is the most TikTok takes.`;
         tkState.error = err;
         if (added) tkState.photosMeta = null;
         _tkSaveDraft();

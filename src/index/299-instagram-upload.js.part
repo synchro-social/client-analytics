@@ -1438,12 +1438,13 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const isVideo = /^video\//.test(file.type || '') || /\.(mp4|mov|m4v)$/i.test(file.name || '');
             const isImage = /^image\/(jpeg|png|webp)$/.test(file.type || '') || /\.(jpe?g|png|webp)$/i.test(file.name || '');
             if (!isVideo && !isImage) { err = `"${file.name}" is not a JPEG, PNG or WEBP image, or a video.`; continue; }
+            if (!file.size) { err = `"${file.name}" is empty (0 bytes).`; continue; }
             const limit = isVideo ? _igDeps.maxBytes : IG_CAROUSEL_IMAGE_MAX_BYTES;
             if (file.size > limit) { err = `"${file.name}" is ${_igDeps.formatBytes(file.size)}. The limit is ${_igDeps.formatBytes(limit)}.`; continue; }
             igState.items.push({ file, objectUrl: URL.createObjectURL(file), isVideo });
             added++;
         }
-        if (incoming.length > room) err = `Only ${room} more item${room === 1 ? '' : 's'} fit: a carousel holds ${IG_CAROUSEL_MAX}.`;
+        if (incoming.length > room) err = room > 0 ? `Only ${room} more item${room === 1 ? '' : 's'} fit: a carousel holds ${IG_CAROUSEL_MAX}.` : `Nothing added: a carousel holds ${IG_CAROUSEL_MAX}.`;
         igState.error = err;
         if (added) igState.notice = null;
         _igRenderForm();
@@ -1856,7 +1857,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 
     function _igHandleFile(file) {
         if (!file) return;
-        if (!/^video\//.test(file.type || '')) { igState.error = 'That file is not a video.'; _igRenderForm(); return; }
+        if (!/^video\//.test(file.type || '') && !/\.(mp4|mov|m4v|webm)$/i.test(file.name || '')) { igState.error = 'That file is not a video.'; _igRenderForm(); return; }
+        if (!file.size) { igState.error = 'That file is empty (0 bytes). Download or export the video again.'; _igRenderForm(); return; }
         if (igState.objectUrl) URL.revokeObjectURL(igState.objectUrl);
         _igDropCaptionFill();
         igState.file = file;

@@ -216,6 +216,28 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await context.close();
     }
 
+    // ---- wrong files: an empty (0 byte) file never gets as far as an upload, on either side
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await pickTiktokClient(page);
+      const empty = { name: 'broken export.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(0) };
+      await page.setInputFiles('#tkFile', empty);
+      assert.match(await lineText(page, '#tkFormCol .tk-error'), /That file is empty \(0 bytes\)/, 'TikTok says the file is empty'); checks++;
+      assert.equal(await page.locator('#tkFormCol .tk-mini-btn:has-text("Remove")').count(), 0, 'and does not attach it'); checks++;
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igFormCol:not([hidden]) #igSubmit');
+      if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT);
+      await page.setInputFiles('#igFile', empty);
+      assert.match(await lineText(page, '#igFormCol .tk-error'), /That file is empty \(0 bytes\)/, 'so does Instagram'); checks++;
+      // a .mov the computer gives no type to is still a video, as on the TikTok side
+      await page.setInputFiles('#igFile', { name: 'clip.mov', mimeType: '', buffer: Buffer.from('not really a video') });
+      assert.equal(await page.locator('#igFormCol .tk-error').count(), 0, 'a video with no file type is taken by its name'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
     // ---- phone: the header names the platform, and the wash and labels hold
     {
       const { context, page, errors } = await newPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
