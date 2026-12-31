@@ -177,7 +177,7 @@ import { svpName } from './415-phone-edit.js';
             new ResizeObserver(() => { if (!box.clientWidth || box.clientWidth === wide) return; wide = box.clientWidth; box.scrollTo({ left: at * wide, behavior: 'instant' }); see(); }).observe(box);
         }
         // What a part shows. looked(): is it another one than the person had on screen? Then that is said, and an approval waits a moment.
-        const looks = (it, k) => k === 'video' ? String((it.film || it.post).asset_url || '').trim() : k === 'graphic' ? ['thumbnail_url', 'thumb_rev'].map(x => (it.pic || it.post)[x] || '').join('|') : words(it, k);
+        const looks = (it, k) => k === 'video' ? String((it.film || it.post).asset_url || '').trim() : k === 'graphic' ? ['thumbnail_url', 'thumb_rev'].map(x => (it.pic || it.post)[x] || '').concat(svCarouselFolderOf(it.pic || it.post)).join('|') : words(it, k);
         // The button that answers is faint for as long as a press on it does nothing yet, so nobody thinks it was taken.
         const faint = () => { const ms = S.calm - performance.now(); if (ms > 60) { el.classList.add('is-calm'); clearTimeout(S.faint); S.faint = setTimeout(() => S.calm - performance.now() > 20 ? faint() : el.classList.remove('is-calm'), ms); } };
         function looked(card, k) {

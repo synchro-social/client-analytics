@@ -24,11 +24,12 @@ const failures = [];
 let checks = 0;
 function ok(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
-async function client(browser, origin, change, init) {
+async function client(browser, origin, change, init, routes) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
   if (change) change(t.state.cards);
   t.page.setDefaultTimeout(10000);
   if (init) await t.page.addInitScript(init);
+  if (routes) await routes(t.page);
   await t.page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-pair button'), null, { timeout: 30000 });
@@ -151,6 +152,36 @@ async function extrasLate(browser, origin) {
   await t.ctx.close();
 }
 
+// A carousel whose folder sits in the video field: the team swaps the folder, so other slides are up for approval.
+async function carousel(browser, origin) {
+  const folder = n => `https://drive.google.com/drive/folders/FOLDER${n}_abcdefgh123`, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  for (const late of [false, true]) {
+    const t = await client(browser, origin, cards => { Object.assign(cards[0], { thumbnail_url: '', asset_url: folder('ONE') }); }, null, async page => {
+      await page.route(/thumbnail-folder-resolve/, r => { const ids = [1, 2, 3].map(i => (/FOLDERTWO/.test(r.request().postData() || '') ? 'BBBBBBBBBBBBBBBB' : 'AAAAAAAAAAAAAAAA') + i);
+        return r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }); });
+      await page.route(/drive\.google\.com\/thumbnail/, r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture }));
+    });
+    const id = (await seen(t)).id, row = () => t.state.cards.find(c => c.id === id);
+    const slides = () => t.page.evaluate(q => [...document.querySelectorAll(q + '.svp-slides img')].map(i => (i.getAttribute('src') || i.dataset.src).match(/id=(\w)/)?.[1]).join(''), CARD);
+    if ((await seen(t)).part !== 'graphic') await press(t, '[data-p=graphic]');
+    await until(t, x => x.part === 'graphic'); await sleep(1800);
+    ok(await slides() === 'AAA', `the carousel's slides are on screen (${await slides()})`);
+    if (late) t.state.writeOffline = true; else Object.assign(row(), { asset_url: folder('TWO'), updated_at: new Date().toISOString() });
+    await press(t, '[data-r=yes]'); await sleep(3000);
+    if (late) {
+      Object.assign(row(), { asset_url: folder('TWO'), updated_at: new Date().toISOString() });
+      t.state.writeOffline = false; await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(8000);
+      ok(row().graphic_status !== 'Approved', `an OK that waited for internet does not approve slides swapped meanwhile (${row().graphic_status})`);
+    } else {
+      ok(row().graphic_status !== 'Approved', `slides swapped while they look are not approved unseen (${row().graphic_status})`);
+      ok(await slides() === 'BBB', `and the new ones come on screen (${await slides()})`);
+    }
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+
 async function cover(browser, origin) {
   const t = await client(browser, origin, cards => { cards[0].thumbnail_url = ''; });
   const m = await until(t, x => x.video && x.video.wide && x.video.seen === 1);
@@ -269,7 +300,7 @@ async function queue(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [answers, words, extras, extrasLate, cover, month, letters, queue, kept]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [answers, words, extras, extrasLate, carousel, cover, month, letters, queue, kept]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
