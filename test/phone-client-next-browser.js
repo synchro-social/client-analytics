@@ -967,6 +967,29 @@ async function suggestbox(browser, origin) {
 }
 MORE.push(suggestbox);
 
+// A tap on an empty day still to come offers a post for that day; an idea for later picks from the month on show.
+async function suggestday(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  // A month that is all still to come, whatever today is.
+  await t.page.evaluate(() => { const d = new Date(); calState.monthCursor = svpIso(new Date(d.getFullYear(), d.getMonth() + 2, 1, 12)); svpCPaint(); }); await sleep(900);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
+  const shown = await t.page.locator('.svp-sheet .svp-mon span').innerText(), month = await t.page.evaluate(() => svpAt(calState.monthCursor).toLocaleString('en-US', { month: 'long' }));
+  ok(shown.startsWith(month), `the days to pick from are those of the month they were looking at (${shown}, looking at ${month})`);
+  await t.page.goBack(); await sleep(700); await t.page.goBack(); await sleep(900);
+  const day = await t.page.evaluate(() => calState.monthCursor.slice(0, 8) + '17');
+  await t.page.locator(`#svp .svp-c-mons > :not(.is-side) [data-day="${day}"]`).tap(); await sleep(800);
+  const offer = t.page.locator('#svp .svp-c-rows [data-c=newday]');
+  ok(await offer.count() === 1 && /Suggest a post for this day/.test(await offer.innerText()), 'an empty day offers a post for it');
+  await offer.tap(); await sleep(900);
+  const picked = await t.page.locator('.svp-c-new [data-a=day] span').innerText();
+  ok(/17/.test(picked), `and the day is filled in (${picked})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestday);
+
 
 // end of area 3.
 
