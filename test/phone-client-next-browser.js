@@ -2457,6 +2457,23 @@ async function comeback(browser, origin) {
 }
 MORE.push(comeback);
 
+// Their link for the very first time: what this is and what Approve does is said in a line, also with nothing to show.
+async function firsttime(browser, origin) {
+  const over = t => t.page.evaluate(() => document.querySelector('#svp .svp-c-over:not([hidden])')?.innerText.replace(/\s+/g, ' ') || '');
+  const t = await client(browser, origin);
+  const sub = () => t.page.evaluate(() => document.querySelector('#svp .svp-c-lead p')?.textContent || '');
+  ok(await sub() === 'Your team made these. What you approve, they post.', `the first time, one line says what this is (${await sub()})`);
+  await t.page.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  ok(await sub() === 'Look at each one. Approve it, or ask for a change.' && !t.errors.length, `on a later visit the usual line (${await sub()})`);
+  await t.ctx.close();
+  const u = await client(browser, origin, cards => cards.splice(0, cards.length, ...cards.filter(c => c.name === '__cal_settings__')), 'next', '#svp .svp-c-over:not([hidden])');
+  const empty = await over(u);
+  ok(/Nothing needs you right now Posts from your team show up here for you to approve\./.test(empty) && !u.errors.length, `with no post at all it says what will come (${empty})`);
+  await u.ctx.close();
+}
+MORE.push(firsttime);
+
 // The month at a glance, on the smallest phone: today stands out with a post on it, two waiting days never touch, what goes
 // out in the next days is said without a tap, and an empty month says so although other months' posts are listed under it.
 async function glance(browser, origin) {
@@ -3426,6 +3443,8 @@ async function done(browser, origin) {
     return [...document.querySelectorAll('#svp .svp-c-over button')].filter(b => { const r = b.getBoundingClientRect(); return r.top < said.bottom && r.bottom > said.top; }).map(b => b.textContent);
   });
   ok(!covered.length, `at the end the message with Undo lies over no button (${covered.join(', ')})`);
+  const end = (await t.page.locator('#svp .svp-c-over').innerText()).replace(/\s+/g, ' ');
+  ok(/Your team posts what you approved\./.test(end), `and what happens next is said in a line (${end})`);
   await t.ctx.close();
 }
 MORE.push(done);
