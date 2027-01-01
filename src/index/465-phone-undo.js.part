@@ -22,12 +22,14 @@ import { svpParts, svpPost } from './410-phone-base.js';
     const svpUndoKept = () => { try { return JSON.parse(localStorage.getItem(SVP_UNDO_KEPT)) || []; } catch (e) { return []; } };
     function svpUndoNote(pid, part, on) {
         const slug = calClientSlug(calState.client), rest = svpUndoKept().filter(x => Date.now() - x.at < 864e5 && !(x.client === slug && x.pid === String(pid) && x.part === part));
-        if (on) rest.push({ client: slug, pid: String(pid), part, at: Date.now() });
+        if (on) rest.push({ client: slug, pid: String(pid), part, at: Date.now(), was: String(svpPost(pid)?.[svpUndoMark(part)] || '') });
         try { localStorage.setItem(SVP_UNDO_KEPT, JSON.stringify(rest)); } catch (e) {}
     }
-    // Pressed, not answered (and not on its way from this page), and still approved as far as this phone knows.
-    const svpUndoLeft = (p, part) => !_svpUndoing.has(p.id + '|' + part) && svpUndoIs(p, part, 'Approved')
-        && svpUndoKept().some(x => x.client === calClientSlug(calState.client) && x.pid === String(p.id) && x.part === part);
+    // Pressed, not answered (and not on its way from this page), and `p` still shows the very approval it was pressed on:
+    // an approval given since, here or elsewhere, is another one and is left alone.
+    const svpUndoLeft = (p, part, now = p) => !_svpUndoing.has(p.id + '|' + part) && svpUndoIs(now, part, 'Approved')
+        && svpUndoKept().some(x => x.client === calClientSlug(calState.client) && x.pid === String(p.id) && x.part === part
+            && Date.now() - x.at < 864e5 && (Date.parse(x.was) || 0) === (Date.parse(now[svpUndoMark(part)] || '') || 0));
 
     function svpUndoOn(p, part) {
         if (!_isClientLink || !p || !svpUndoIs(p, part, 'Approved') || svTrialRouted(p)) return false;
@@ -96,4 +98,4 @@ import { svpParts, svpPost } from './410-phone-base.js';
             try { const resp = await _calUpsertFetch(slug, { client: slug, post, comments_base_at: row.updated_at }, 'ui'); if (resp.ok && (await resp.json()).ok) return; } catch (e) {}
         }
     }
-export { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn };
+export { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn };

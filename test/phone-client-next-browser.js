@@ -1182,6 +1182,45 @@ async function swipeblank(browser, origin) {
 }
 MORE.push(swipeblank);
 
+// One press approved three parts and its Undo was cut off by a reload: all of it is remembered, and one press undoes all.
+async function undocut(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]');
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(1500);
+  let cut = true;      // the first Undo request is never answered: the page is gone before it is
+  const never = r => cut && /take_back|client_approval/.test(r.request().postData() || '') ? void (cut = false) : r.fallback();
+  await t.page.route(/\/functions\/v1\//, never);
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(1500);
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 30000 }); await sleep(4000);
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap().catch(() => {}); await sleep(5000);
+  const back = () => ['video:take_back', 'graphic:take_back', '"take_back":"caption"'].filter(w => t.state.attempts.some(a => JSON.stringify(a.body).includes(w)));
+  ok(back().length === 3, `one press takes all three back (${back().join(' ')})`);
+  await t.ctx.close();
+}
+MORE.push(undocut);
+
+// An Undo with no answer is not claimed to have failed, and an approval given later elsewhere is left alone.
+async function undolater(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]');
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(1500);
+  t.state.writeOffline = true;
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(2500);
+  await t.page.evaluate(() => svpCPaint()); await sleep(900);
+  ok(!/did not go through/.test(await allText(t)), 'with no answer nothing says it failed');
+  // Approved again on their computer since.
+  const later = new Date(Date.now() + 60000).toISOString();
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', client_video_approved_at: later, client_graphic_approved_at: later, client_caption_approved_at: later, updated_at: later });
+  t.state.writeOffline = false;
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(5000);
+  const said = await allText(t);
+  ok(!/did not go through|Not undone|could not confirm/.test(said), `the later approval is not called a failed Undo (${(said.match(/did not go through|Not undone[^.]*|could not confirm/) || ['nothing'])[0]})`);
+  await t.ctx.close();
+}
+MORE.push(undolater);
+
 // end of area 1.
 
 
@@ -2135,6 +2174,69 @@ async function ideachange(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(ideachange);
+
+// A kept change to their suggestion is not written over a post their team has since planned or posted: it is kept as a
+// message for the team, and they are told.
+async function ideamoved(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A quiet close', 'First words.');
+  await openRow(t, 'A quiet close');
+  const card = () => t.state.cards.find(c => c.name === 'A quiet close');
+  t.state.writeOffline = true;
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words.');
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3000);
+  Object.assign(card(), { caption: 'First words.', status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted', updated_at: new Date(Date.now() + 60000).toISOString() });
+  t.state.writeOffline = false;
+  await reload(t); await sleep(4000);
+  ok(card().caption === 'First words.', `the posted caption is left alone (${card().caption})`);
+  const words = await t.page.evaluate(() => localStorage.getItem('sv-phone-client-words-v1') || '');
+  ok(/Second words\./.test(words) && /\|note/.test(words), 'their words are kept as a message to the team');
+  await clientCalendar(t).catch(() => {}); await sleep(900);
+  ok(/Finish your message/.test(await allText(t)), 'and they are told');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideamoved);
+
+// Only the day changed, one send lost on the way: it goes again by itself, with the page left as it is.
+async function ideaday(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A long table', '');
+  await openRow(t, 'A long table');
+  const card = () => t.state.cards.find(c => c.name === 'A long table');
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
+  await t.page.locator('.svp-sheet button:not([disabled])').filter({ hasText: /^\d+$/ }).last().tap(); await sleep(700);
+  t.state.dropBefore = 1;
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2000);
+  const said = await allText(t);
+  ok(!card().scheduled_date && !/back where it was|Date not saved/.test(said), `nothing says it is lost (${said.slice(-200)})`);
+  await settles(() => !!card().scheduled_date, 11000);      // before the page's own next read, 20s on
+  ok(!!card().scheduled_date, `and it arrives with nothing pressed (${card().scheduled_date})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideaday);
+
+// Today's page (no &phone=next) keeps nothing new about such a change.
+async function ideatoday(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, creates: true, collab: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  t.page.setDefaultTimeout(10000);
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(2500);
+  await suggest(t, 'A plain day', 'First words.');
+  await openRow(t, 'A plain day');
+  t.state.writeOffline = true;
+  await t.page.locator('#svp .svp-c-pen').first().tap(); await sleep(900);
+  await t.page.locator('#svp textarea').last().fill('Second words.');
+  await t.page.locator('.svp-main1:visible').last().tap(); await sleep(3000);
+  const rows = await t.page.evaluate(() => localStorage.getItem('sv-client-new-posts-v1') || '');
+  ok(/Second words/.test(rows) && !/"had"/.test(rows), `kept as before (${rows.slice(0, 200)})`);
+  await t.ctx.close();
+}
+MORE.push(ideatoday);
 
 // end of area 3.
 
