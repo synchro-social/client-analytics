@@ -413,7 +413,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
      * somebody remembering this comment exists. */
     function _calSetClient(name) {
         // A client's tab says whose calendar it is, so they can find it again.
-        if (_isClientLink && name) document.title = name + ' content calendar';
+        if (typeof _isClientLink !== 'undefined' && _isClientLink && name) document.title = name + ' content calendar';
         if (calState.client !== name) {
             calState.focusPid = null;
             calState.markPid = null;

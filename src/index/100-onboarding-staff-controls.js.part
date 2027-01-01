@@ -1350,8 +1350,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     // A stored sign-in the server refused: the sign-in box says so, rather than appearing for no reason.
     let _syncviewSignInRefused = false, _syncviewSigningOut = false;
     function _syncviewStaffIdentityClear() {
-        try { if (!_syncviewSigningOut && _syncviewStaffIdentityLoad()) _syncviewSignInRefused = true; } catch (e) {}
         _syncviewStaffPurgeSensitiveState();
+        try { if (!_syncviewSigningOut && _syncviewStaffIdentityLoad()) _syncviewSignInRefused = true; } catch (e) {}
         try { if (typeof _kasperForgetAdmin === 'function') _kasperForgetAdmin(); } catch (e) {}
         if (typeof _syncviewInvalidateStaffVerification === 'function') _syncviewInvalidateStaffVerification();
         else _syncviewStaffIdentityVerified = false;
