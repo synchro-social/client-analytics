@@ -5268,6 +5268,22 @@ async function elbowroom(browser, origin) {
 }
 MORE.push(elbowroom);
 
+// Sideways, one touch on Send sends: the box must not let go of the keys first, which moved the button from under the finger.
+async function sidesend(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 667, height: 375 }); await sleep(600);
+  await opened(t, 'rs1'); await watched(t); await sleep(600);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Use the other opening.');
+  await t.page.evaluate(() => { window.__left = 0; document.querySelector('.svp-askc textarea').addEventListener('focusout', () => { if (!document.querySelector('.svp-askc')?.hasAttribute('data-gone')) window.__left++; }, { once: true }); });
+  const held = await t.page.evaluate(() => { const go = document.querySelector('.svp-askc .svp-main1'), e = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); go.dispatchEvent(e); return e.defaultPrevented; });
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3500);
+  const open = await t.page.locator('.svp-askc:not([data-gone])').count();
+  ok(held && !open && row(t, 'rs1').video_status === 'Tweaks Needed' && !t.errors.length, `sideways, one touch on Send sends the change (kept ${held}, box open ${open}, ${row(t, 'rs1').video_status})`);
+  await t.ctx.close();
+}
+MORE.push(sidesend);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';

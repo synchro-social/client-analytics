@@ -324,6 +324,12 @@ import { svpRimSet } from './450-phone-menu.js';
 
     /* A sheet from the bottom. post: its picture colours the glass. wire(el, sheet) gets the element once it is in place.
        Pull it down, tap beside it, or phone Back to close. Returns { el, close(), open }. */
+    // The client's next look: a button pressed while a box is typed in leaves the keys up. Letting go of the box first moved
+    // the button from under the finger on a short screen, and the press was lost.
+    const svpKeepKeys = el => el.addEventListener('mousedown', e => {
+        const f = document.activeElement;
+        if (document.documentElement.classList.contains('sv-client-next') && e.target.closest('button') && f !== el && el.contains(f) && f.matches('textarea, input')) e.preventDefault();
+    });
     function svpSheet({ label, html, post, cls = '', wire, onClose }) {
         hideToast(); svpSettle();
         const root = svpRoot(), scrim = document.createElement('div'), el = document.createElement('section');
@@ -333,6 +339,7 @@ import { svpRimSet } from './450-phone-menu.js';
         el.className = 'svp-sheet ' + (post ? '' : 'is-plain ') + cls; el.tabIndex = -1;
         el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
         el.innerHTML = '<div class="svp-fog"></div><div class="svp-grab"></div>' + html;
+        svpKeepKeys(el);
         root.append(scrim, el);
         // The client's next look: a sheet with no way out of its own gets one a screen reader and a switch can reach.
         if (document.documentElement.classList.contains('sv-client-next') && !svpAll('button', el).some(b => /^(Cancel|Not now|Close|Done|Keep it)$/.test(b.textContent.trim()))) {
@@ -412,6 +419,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (how === 'leave' || slid) return;
             return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
         }, at);
+        svpKeepKeys(el);
         wire?.(el, layer);
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, and once: every focus makes a slow phone work out the whole page again
         if (!layer.open) return layer;
