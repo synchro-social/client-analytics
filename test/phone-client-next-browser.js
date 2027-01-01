@@ -1245,6 +1245,34 @@ async function undolater(browser, origin) {
 }
 MORE.push(undolater);
 
+// Only the answer to an Undo was lost: the page does not claim "not undone", it asks the server and says what is true.
+async function undounsure(browser, origin) {
+  for (const reached of [true, false]) {
+    const t = await client(browser, origin);
+    await watch(t, 'rs1');
+    await press(t, '[data-r=yes]');
+    await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(2500);
+    let down = true;
+    await t.page.route(/\/functions\/v1\/|\/rest\/v1\/calendar_posts/, r => {
+      const body = r.request().postData() || '';
+      if (!down || r.request().method() === 'OPTIONS') return r.fallback();
+      if (/take_back|client_approval/.test(body) && reached) Object.assign(row(t, 'rs1'), { video_status: 'Client Approval', graphic_status: 'Client Approval', caption_status: 'Client Approval', status: 'Client Approval', client_video_approved_at: '', client_graphic_approved_at: '', client_caption_approved_at: '', updated_at: new Date().toISOString() });
+      return /take_back|client_approval|calendar_posts/.test(body + r.request().url()) ? r.abort('connectionfailed') : r.fallback();
+    });
+    await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(2500);
+    const first = await toasts(t);
+    ok(/Checking your Undo|check your Undo/.test(first) && !/Not undone|not approved any more/i.test(first), `${reached ? 'it went through' : 'it did not'}, unknown so far: nothing is claimed (${first})`);
+    down = false;
+    await t.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(2500);
+    const then = await toasts(t);
+    ok(reached ? /Your Undo went through/.test(then) : /Not undone:.*still approved/.test(then), `once the server answers, it says what is true (${then})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(undounsure);
+
+
 // end of area 1.
 
 

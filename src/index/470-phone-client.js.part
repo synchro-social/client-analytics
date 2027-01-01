@@ -23,7 +23,7 @@ import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
 import { svpShort } from './435-phone-notes.js';
 import { svpChanged, svpReview, svpSawOwn } from './455-phone-review.js';
-import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465-phone-undo.js';
+import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
@@ -275,7 +275,33 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             svpCPaint();
             svpSay(name + ' is not approved any more', '', null, 4000);
         } else if (how === 'lost') svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndo(pid, part), 12000);
+        else if (how === 'unsure') svpCUndoUnsure(pid, [part]);
         else { loadCalendarPosts({ background: true, skipCache: true }); const on = (_svpC.one || _svpC.r)?.id === pid; svpSay(`Too late to undo${on ? '' : ' “' + svpName(svpPost(pid) || {}) + '”'}. Ask for a change${on ? ' instead' : ' there'}`, '', null, 6000); }
+    }
+    // The request may have reached the server and only the answer been lost: nothing is claimed until the server says.
+    function svpCUndoUnsure(pid, parts) {
+        svpSay(navigator.onLine === false ? 'No internet. We will check your Undo' : 'No answer yet. Checking your Undo', 'Try again', () => svpCUndoAll(pid, parts), 12000);
+        svpCUndoCheck(pid, parts, 0);
+    }
+    function svpCUndoCheck(pid, parts, tries) {
+        let timer = 0;
+        const ask = async () => {
+            removeEventListener('online', ask); clearTimeout(timer);
+            const left = [], done = [], lost = [];
+            for (const part of parts) {
+                const fresh = svpCWasFresh(pid, part), how = await svpUndoAsk(pid, part);
+                if (how === 'done') { done.push(part); _svpC.acted.delete(pid + '|' + part); if (fresh) svpCStamp(pid, part, { own: Date.now() }); }
+                else if (how === 'lost') lost.push(part);
+                else if (!how) left.push(part);
+            }
+            if (done.length) { svpSawOwn(pid, done, 'undid'); (_svpC.one || _svpC.r)?.undone(pid, done); svpCPaint(); }
+            const p = svpPost(pid);
+            if (lost.length && p) svpSay(`Not undone: “${svpName(p)}” is still approved`, 'Undo', () => svpCUndoAll(pid, lost), 12000);
+            else if (done.length && !left.length) svpSay('Your Undo went through. Not approved any more', '', null, 5000);
+            if (left.length && tries < 8) svpCUndoCheck(pid, left, tries + 1);
+        };
+        addEventListener('online', ask);
+        timer = setTimeout(ask, [3000, 6000, 12000, 24000, 45000][tries] || 60000);
     }
     /* One Approve of the next look answers every part that waits: each part by the very same road as one press on it, all
        of them at once, so each is written down on this phone before anything can close the page. The caption goes first:
@@ -308,19 +334,21 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         }
     }
     async function svpCUndoAll(pid, parts, late = false) {          // late: a part was already too late on an earlier try
-        const slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), done = [], lost = [];
+        const slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), done = [], lost = [], unsure = [];
         parts.forEach(part => svpUndoNote(pid, part, true));        // all of them now: a reload in the middle forgets none
         for (const part of parts) {
             const fresh = svpCNext() && svpCWasFresh(pid, part), how = await svpUndo(pid, part);
             if (how === 'done') { done.push(part); _svpC.acted.delete(pid + '|' + part); if (fresh) svpCStamp(pid, part, { own: Date.now() }); }
             else if (how === 'lost') lost.push(part);
+            else if (how === 'unsure') unsure.push(part);
             else if (how === 'late') late = true;
         }
         clearTimeout(slow);
         svpSawOwn(pid, done, 'undid');
         if (done.length) (_svpC.one || _svpC.r)?.undone(pid, done);
         svpCPaint();
-        if (lost.length) svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndoAll(pid, lost, late), 12000);
+        if (unsure.length) svpCUndoUnsure(pid, unsure.concat(lost));
+        else if (lost.length) svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndoAll(pid, lost, late), 12000);
         else if (late) { loadCalendarPosts({ background: true, skipCache: true }); svpSay(done.length ? 'Only part of it could be undone. Ask for a change for the rest' : 'Too late to undo. Ask for a change instead', '', null, 6000); }
         else if (done.length) svpSay('Not approved any more', '', null, 4000);
     }
