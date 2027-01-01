@@ -4969,6 +4969,29 @@ async function quietpics(browser, origin) {
 }
 MORE.push(quietpics);
 
+// After asking for a change: one calm block (who has it, their words), and not the team's older message under it again.
+// A newer message from the team is shown.
+async function onecalm(browser, origin) {
+  const note = (id, role, body, ago) => ({ id, parent_id: '', author: role === 'client' ? 'Client' : 'Team', role, audience: 'client', is_tweak: role === 'client', body, created_at: new Date(Date.now() - ago).toISOString(), updated_at: new Date(Date.now() - ago).toISOString(), done: false });
+  const at = () => t.page.evaluate(q => { const w = document.querySelector(q + '.svp-rvw'); return { kids: [...w.children].map(n => n.className), one: w.querySelector('.svp-rvone')?.innerText.replace(/\s+/g, ' ') || '', news: w.querySelector('.svp-rvnew')?.innerText.replace(/\s+/g, ' ') || '' }; }, CARD);
+  let t = await client(browser, origin, cards => teamNote(cards, 'rs1', 'The intro is two seconds shorter now.'));
+  await opened(t, 'rs1');
+  ok(/two seconds shorter/.test((await at()).news), 'the message is on the post before they answer');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+  await t.page.locator('.svp-askc textarea').fill('Start faster, please.'); await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  let m = await at();
+  ok(m.kids.join() === 'svp-rvone' && /You asked for a change to the video/.test(m.one) && /Start faster, please/.test(m.one) && /still wait/.test(m.one), `one block says it all (${m.kids} | ${m.one})`);
+  ok(!m.news, `the older message is not shown under it (${m.news})`);
+  await t.ctx.close();
+  t = await client(browser, origin, cards => Object.assign(cards.find(c => c.id === 'rs1'), { video_status: 'Tweaks Needed', status: 'Tweaks Needed', video_tweaks: JSON.stringify([note('c1', 'client', 'Start faster, please.', 36e5), note('n1', 'smm', 'Which part do you mean?', 6e4)]) }));
+  await opened(t, 'rs1');
+  m = await at();
+  ok(/Which part do you mean/.test(m.news), `a newer message from the team is shown (${m.news})`);
+  await t.ctx.close();
+}
+MORE.push(onecalm);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
