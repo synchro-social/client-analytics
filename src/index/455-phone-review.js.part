@@ -4,7 +4,7 @@ import { _calDeriveThumbInfo, _calFrameOpenUrl } from './160-calendar-organize-u
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svFrameWarm } from './187-frame-viewer.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList, svCarouselLook } from './191-carousel-preview.js';
-import { _svpWide, svpAll, svpCalm, svpEsc, svpFinger, svpFogOn, svpGoes, svpHang, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPace, svpPicIn, svpPicUrl, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpTake, svpToastAt } from './410-phone-base.js';
+import { _svpWide, svpAll, svpCalm, svpEsc, svpFinger, svpFogOn, svpGoes, svpHang, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPace, svpPicIn, svpPicUrl, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpTake, svpToastAt, svpAsk } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpName } from './415-phone-edit.js';
 import { svpShort } from './435-phone-notes.js';
@@ -158,6 +158,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const card = { id, el: c, face: 'play', saw: {}, news: new Set(), came: new Set(), waited: new Map(), took: new Map() }, stage = svpOne('.svp-rvs', c);
             if (post) svpOne('.svp-rvt', c).addEventListener('scroll', e => { if (e.target.clientHeight && !more_(e.target)) readDone(card); }, { passive: true });
             if (post) svpOne('.svp-rvct', c).addEventListener('scroll', () => capEnd(card), { passive: true });
+            if (post) svpOne('.svp-vid', c).addEventListener('timeupdate', e => played(card, e.target), true);
             if (full) lows.observe(svpOne('.svp-rvl', c));
             if (post) { feet.observe(svpOne('.svp-rvl', c)); feet.observe(svpOne('.svp-pair', c)); }
             fits.observe(stage); stage._svpCard = card;
@@ -178,6 +179,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                     const small = !rest && c.classList.contains('is-unseen') && filmBox(card);
                     if (!rest) sawFilm(card.id);
                     stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
+                    // The film now lies over the cover: from here there is a button to look at the cover again.
+                    if (post && !rest && !card.ran) { card.ran = true; c.classList.add('is-ran'); setTimeout(() => { if (S.open && S.cur === card) draw(); }); }
                     if (post && !rest && S.cur === card) svpOne('.svp-rvsw', c).hidden = !swaps(card, S.part);      // the cover was not seen as the poster: the way to it comes now
                 } });
             return card;
@@ -207,6 +210,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const cover = partOf(id, 'graphic'), unseen_ = video && !!cover && !cover.hold && !_svpPlayed.has(filmKey(id)) && (st(id, cover) === 'wait' || c.classList.contains('is-unseen'));
             c.classList.toggle('is-vid', video);
             c.classList.toggle('is-unseen', unseen_);
+            c.classList.toggle('is-first', video && !watchedFilm(id));      // not watched yet: Play is the button, Approve waits behind it
             c.classList.toggle('is-over', video && !unseen_ && !c.classList.contains('is-short'));
             const home = unseen_ ? svpOne('.svp-rvx', c) : at;
             if (btn.parentNode !== home) home === at ? at.insertBefore(btn, svpOne('.svp-rvsw', c)) : home.append(btn);
@@ -502,7 +506,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             }, 15000);
         }
         // The way to the cover from the video (and back): approved or waiting, theirs to look at, when one was sent.
-        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
+        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && (!covered(card) || card.ran) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
             if (on) svpAll('.svp-pic img, .svp-slides img', c).forEach(img => stalls(img, card));
@@ -641,9 +645,19 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         // A cover that stood whole until they played or opened the video has been seen: kept like everything else they have seen.
         const sawFilm = id => {
             const c = S.cur?.id === id && S.cur.el;
+            if (!seenIt(id, filmKey(id))) _svpPlayed.delete(filmKey(id));       // a new cut: nothing of it has been played
             if (c && c.classList.contains('is-unseen') && svpOne('.svp-pic img.ok', c)) saw(id, 'graphic', coverKey(id));
+            if (c) c.classList.remove('is-first');
             saw(id, 'video', filmKey(id));
         }, watchedFilm = id => seenIt(id, filmKey(id));
+        /* How much of a video has been played to them, in the film's own seconds (a jump along the bar plays nothing). Only
+           the start of a longer one (over 10 s, under 5 played) is asked about before it is approved. */
+        function played(card, v) {
+            const k = filmKey(card.id), w = _svpPlayed.get(k), d = v.currentTime - card.at;
+            card.at = v.currentTime;
+            if (w && !(w.s >= 5) && !v.seeking && d > 0 && d < 1.5) svpSawKeep(k, { ...w, s: (w.s || 0) + d, d: v.duration });
+        }
+        const startOnly = id => { const w = _svpPlayed.get(filmKey(id)); return !!w && w.d > 10 && !(w.s >= 5); };
         const more_ = t => t.scrollHeight - t.scrollTop - t.clientHeight > 24;
         /* What an Approve would answer that they have not seen: a video never played, pictures not swiped to or not there
            yet, a caption cut short. Approve shows it instead, until it has been seen. (A cut caption is opened, and read to its end.) */
@@ -707,7 +721,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 return false;
             };
             if (!parts.length) return draw();
-            if (!o.check?.(id, parts, run)) run();
+            const ask = () => { if (!o.check?.(id, parts, run)) run(); };
+            if (!post || !parts.includes('video') || !startOnly(id)) return ask();
+            const on = () => { if (!S.open || S.cur !== card) return; if (card.cover) cover(false); if (!card.player.playing) card.player.toggle(film(id)); };
+            if (card.player.playing) card.player.toggle(film(id));        // it waits while they answer
+            svpAsk({ title: 'You have only seen the start. Approve anyway?', yes: 'Watch the rest', no: 'Approve anyway', post: item(id).pic || item(id).post, act: on, or: ask });
         }
         // They have now done what the line under the post asked: it goes, so it does not go on asking.
         function settled() {
