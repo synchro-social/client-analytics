@@ -1318,6 +1318,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
                 ...(planned ? { posts_from: 'plan' } : {}), ...asked,
                 ...(state.sample ? { sample: true } : {}),   // the card is marked from this (200)
+                ...(state.day && !state.sample ? { day: state.day } : {}),
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
             }, seed, lastTry));
         let pending;

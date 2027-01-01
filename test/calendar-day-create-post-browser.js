@@ -11,6 +11,8 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   const S = await createEnv();
   const page = await S.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message));
+  const writes = [];      // every card save, in order: the new card has its day already in the first one
+  page.on('request', r => { try { const post = JSON.parse(r.postData() || '').post; if (post) writes.push(post); } catch (e) {} });
   // The day + is on for staff; no placeholder is planned.
   await page.route(u => /calendar_placeholders/.test(u.href), r => r.request().method() === 'OPTIONS'
     ? r.fulfill({ status: 204, headers: CORS })
@@ -33,6 +35,8 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   const made = S.cards.filter(c => !before.includes(c.id));
   assert.strictEqual(made.length, 1);
   assert.strictEqual(made[0].scheduled_date, '2027-01-13');
+  const first = writes.find(w => w.id === made[0].id);
+  assert.strictEqual(first && first.scheduled_date, '2027-01-13', 'a creation finished later keeps the day: it is in the card\'s first save');
   await cell.locator('.cal-month-pill').waitFor();
   assert.deepStrictEqual(errs, []);
   await S.close();
