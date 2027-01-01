@@ -21,6 +21,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const content = document.getElementById('content');
         if (!content || !content.firstElementChild) return true;
         for (const el of document.body.querySelectorAll('[class*="skeleton"],[class*="skel-"],[class*="-skel"]')) {
+            // The little grey shape beside a file link while the link is checked: the page itself is already there.
+            if (el.classList.contains('prod-asset-skeleton-pill')) continue;
             const r = el.getBoundingClientRect();
             if (r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth
                 && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) return true;

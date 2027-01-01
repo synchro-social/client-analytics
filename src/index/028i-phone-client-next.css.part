@@ -12,6 +12,7 @@
         #svp .svp-rv.is-post.is-page { background: var(--svp-lift); }
         /* The post is a viewer, as on the team's phone: dark in both themes, so the picture can be everything. The end page keeps the theme. */
         #svp .svp-rv.is-post.is-page:not(.is-end) { background: var(--svp-stage); }
+        #svp .svp-rv.is-post.is-page.is-fly:not(.is-end) { background: none; }       /* while the row's picture grows into the post, the calendar is still there under it (455) */
         #svp .is-post .svp-rvc, #svp .is-post:not(.is-end) > .svp-rb {
             --svp-ink: #ffffff; --svp-soft: rgba(255,255,255,.76); --svp-main: #ffffff; --svp-onmain: #111215; --svp-second: rgba(255,255,255,.14); --svp-lift: var(--svp-stage); --svp-card: var(--svp-stage); --svp-press: rgba(255,255,255,.08); --svp-line: rgba(255,255,255,.12); --svp-round: var(--svp-picbtn); --svp-roundline: var(--svp-picline); --svp-dot: #1d9bf0; --svp-bad: #ff8a80;
             color: var(--svp-ink);
@@ -29,6 +30,8 @@
         #svp .is-post .svp-rvn > b { padding: 8px 14px; border-radius: var(--svp-r2); background: var(--svp-card); }       /* legible on a dark picture's glass */
         #svp .is-post .svp-rvn q { display: block; margin-top: 10px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .is-near .svp-rvs > .svp-pic img, #svp .is-post .is-near .svp-vid video, #svp .is-post .is-near .svp-still { object-fit: cover; }
+        /* Pictures sent as the "video" are swiped with a finger: the empty place of a player does not lie over them. */
+        #svp .is-post .svp-vid:empty { pointer-events: none; }
         /* Which picture of how many: at the top between Back and the post count, where no message ever lies over it. */
         #svp .is-post .svp-rvs > .svp-count { top: calc(19px + env(safe-area-inset-top, 0px)); bottom: auto; }
         /* A picture of several that did not arrive: said where it would be, on a plain ground. A tap on it asks again. */
@@ -80,7 +83,7 @@
         #svp .is-post .svp-rvnew span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
         #svp .is-post .svp-rvw .svp-rvsaid { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 10px 16px 0; }
-        #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; }
+        #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; padding-block: 6px; line-height: 1.2; text-wrap: balance; }      /* "Approve the video, cover and caption" stands on two or three lines */
         /* Sideways: the video on the left, the sheet beside it. */
         @media (orientation: landscape) and (max-height: 500px) {
             #svp .is-post .svp-rvc { flex-direction: row; }
@@ -105,6 +108,22 @@
         #svp .is-post .svp-rvx > .svp-rvp > span { display: inline; }
         #svp .is-post .svp-rvx > .svp-rvp svg { width: 18px; height: 18px; margin: 0; }
         #svp .is-post .svp-rvx > .svp-rvp.svp-spin::after { inset: 10px auto auto 16px; width: 24px; height: 24px; }
+        /* Large letters on a small phone: while the cover waits it gets the room, two lines of the caption are enough
+           (what is cut does not count as read). */
+        @media (orientation: portrait) and (max-height: 600px) {
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .is-unseen:not(.is-cap) .svp-rvct { max-height: 2lh; }
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .is-unseen:not(.is-cap) .svp-rvnew span { display: none; }
+        }
+        /* A post that is only words, and none written yet: said in the middle, not in a corner of an empty screen. */
+        #svp .is-post .svp-rvc[data-part] .svp-rvt:has(> .is-none:only-child) { display: flex; align-items: center; justify-content: center; }
+        #svp .is-post .svp-rvc[data-part] .svp-rvt > .is-none:only-child { color: var(--svp-soft); font-size: var(--svp-t4); font-weight: 700; }
+        /* An opened caption takes the room there is and scrolls in its box: the buttons stay on the screen, also with large letters. */
+        @media (orientation: portrait), (min-height: 501px) {
+            #svp .is-post .is-cap .svp-rvl { flex: 0 1 auto; min-height: 0; }
+            #svp .is-post .is-cap .svp-rvcap { flex: 0 1 auto; min-height: 98px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+            #svp .is-post .is-cap .svp-rvct { grid-column: 1 / -1; align-self: stretch; min-height: 0; }
+            #svp .is-post .is-cap .svp-rvcap .svp-c-pen { grid-column: 2; justify-self: end; }
+        }
         /* The cover whole: nothing lies on it. */
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-unseen .svp-vid { top: var(--rv-top, 0px); height: auto; }
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic img { object-fit: contain; }
@@ -153,6 +172,13 @@
         html.sv-phone-new.sv-client-next #svp .svp-write > textarea { margin: 4px 16px 0; width: auto; padding: 14px 16px; border-radius: var(--svp-r); background: var(--svp-second); }
 
         #svp .svp-write .svp-c-send p.is-quiet { color: var(--svp-soft); }
+        /* An address the team wrote is pressed, not copied by hand. */
+        #svp .svp-c-say a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+        /* The team's caption, changed since theirs was written: read above their own. Room is short with the keyboard up. */
+        #svp .svp-c-theirs { flex: none; margin: 4px 16px 8px; padding: 12px 16px; max-height: 30vh; overflow-y: auto; border: 1.5px solid var(--svp-line); border-radius: var(--svp-r); font-size: var(--svp-t5); }
+        #svp .svp-c-theirs b { display: block; margin-bottom: 4px; font-weight: 700; }
+        #svp .svp-c-theirs > div { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--svp-soft); }
+        html.svp-typing #svp .svp-write > .svp-c-theirs { display: none; }
         /* A question with two things to say keeps them apart: run together they read as one long sentence. */
         html.sv-phone-new.sv-client-next #svp .svp-ask p { white-space: pre-line; }
         #svp .svp-askc .svp-askwas { padding: 0 2px 8px; font-size: var(--svp-t5); font-weight: 600; color: var(--svp-ink); }
@@ -177,18 +203,21 @@
         #svp .svp-c-lead[hidden] { display: none; }
         #svp .svp-c-lead h1 { font-size: var(--svp-t1); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
         #svp .svp-c-lead p { margin-top: 2px; font-size: var(--svp-t5); color: var(--svp-soft); }
+        #svp .svp-c-lead p.is-off { color: var(--svp-ink); font-weight: 600; }
         #svp .svp-c-strip { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 12px; padding: 12px 11.5% 2px; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         #svp .svp-c-strip::-webkit-scrollbar { display: none; }
         #svp .svp-c-strip[hidden] { display: none; }
-        #svp .svp-c-card { flex: 0 0 100%; min-height: 0; max-height: 540px; display: flex; flex-direction: column; scroll-snap-align: center; scroll-snap-stop: always; border-radius: 24px; background: var(--svp-card); box-shadow: inset 0 0 0 1px var(--svp-line); overflow: hidden; }
+        /* As tall as a video cover at this width: a tall phone shows more of it, and the button is where the thumb is. */
+        #svp .svp-c-card { flex: 0 0 100%; min-height: 0; max-height: min(760px, calc(137vw + 122px)); display: flex; flex-direction: column; scroll-snap-align: center; scroll-snap-stop: always; border-radius: 24px; background: var(--svp-card); box-shadow: inset 0 0 0 1px var(--svp-line); overflow: hidden; }
         #svp .svp-c-card > .svp-pic { flex: 1; min-height: 0; width: 100%; border-radius: 24px; }
-        #svp .svp-c-meta { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 16px 0; }
+        /* A name too long to share its line takes the whole of it, and the day goes under. */
+        #svp .svp-c-meta { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 12px 16px 0; }
         #svp .svp-c-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--svp-t3); font-weight: 700; letter-spacing: -.01em; }
         #svp .svp-c-meta span { flex: none; font-size: var(--svp-t6); color: var(--svp-soft); }
         #svp .svp-c-card em { flex: none; padding: 2px 16px 0; font-style: normal; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-dot); }
         #svp .svp-c-card em.is-bad { color: var(--svp-bad); }
-        #svp .svp-c-card .svp-c-msg { position: relative; z-index: 1; flex: none; padding: 2px 16px 0; text-align: left; font-size: var(--svp-t6); font-weight: 700; color: var(--svp-dot); }
-        #svp .svp-c-card .svp-c-msg::after { content: ''; position: absolute; inset: -12px 0 -8px; }
+        #svp .svp-c-card .svp-c-msg { position: relative; z-index: 1; flex: none; padding: 2px 16px 0; text-align: left; font-size: var(--svp-t6); font-weight: 700; color: color-mix(in srgb, var(--svp-dot) 85%, var(--svp-ink)); }      /* the dot's blue, dark enough to read as words */
+        #svp .svp-c-card .svp-c-msg::after { content: ''; position: absolute; inset: -14px 0 -10px; }
         #svp .svp-c-mail { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin-top: 8px; padding: 0 8px 0 12px; border-radius: var(--svp-r2); background: var(--svp-second); color: var(--svp-ink); text-align: left; font-size: var(--svp-t5); font-weight: 700; }
         #svp .svp-c-mail[hidden] { display: none; }
         #svp .svp-c-mail::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--svp-dot); }
@@ -196,12 +225,31 @@
         #svp .svp-c-mail svg { flex: none; }
         #svp .svp-c-mail.is-left::before { background: var(--svp-soft); }        /* their own words waiting, not news */
         #svp .svp-c-card em.is-mine, html.sv-phone-new.sv-client-next #svp .svp-c-row em.is-mine { color: var(--svp-soft); font-weight: 500; }
+
+        /* Their post, tapped before the app is here (030): to look at and read, until its buttons can answer. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-peek { position: absolute; inset: 0; z-index: 30; pointer-events: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px var(--svp-side) calc(env(safe-area-inset-bottom, 0px) + 12px); background: var(--svp-page); }
+        #svp .svp-c-peek header { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
+        #svp .svp-c-peek header button { grid-row: span 2; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--svp-r); background: var(--svp-second); }
+        #svp .svp-c-peek header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--svp-t3); font-weight: 700; }
+        #svp .svp-c-peek header span { font-size: var(--svp-t6); color: var(--svp-soft); }
+        #svp .svp-c-peekpic { flex: 1; min-height: 0; overflow: hidden; border-radius: 24px; background: var(--svp-second); }
+        #svp .svp-c-peekpic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+        #svp .svp-c-peekpic .svp-skel { border-radius: 24px; }
+        #svp .svp-c-peekcap { flex: none; max-height: 7em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: var(--svp-t4); line-height: 1.4; }
+        #svp .svp-c-peekwait { flex: none; text-align: center; font-size: var(--svp-t6); color: var(--svp-soft); }
+        #svp .svp-c-peekbtns { flex: none; display: flex; gap: 10px; }
         #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
         /* Large letters: the date goes under the name, so the name has the whole width and is not cut to a few letters. */
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh { grid-template-columns: minmax(0, 1fr) auto; }
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc h2 { grid-column: 1; grid-row: 1; }
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh p { grid-column: 1; grid-row: 2; }
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvi { grid-column: 2; grid-row: 1 / span 2; }
+        /* Large letters on a short phone, with a line saying what is left to look at: the buttons stay on the screen and the
+           pictures keep room for a finger. The message preview waits (its dot is on the three dots) and the caption scrolls. */
+        @media (max-height: 700px) {
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvw.is-hint > .svp-rvnew { display: none; }
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc.is-cap .svp-rvct { max-height: 24vh; max-height: round(down, 24vh, 1lh); }
+        }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta { flex-wrap: wrap; row-gap: 0; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
         /* The finish: the words stand above the place where the message with Undo comes, which would otherwise lie on a button. */
@@ -262,3 +310,7 @@
         #svp .svp-c-row.is-n b { -webkit-line-clamp: 1; }
         /* The weekday letters stay whole under the month's name while the days scroll, instead of being cut in half. */
         html.sv-phone-new.sv-client-next #svp .svp-c-days > .svp-c-grid { position: sticky; top: 0; z-index: 2; background: var(--svp-page); }
+        /* Two fingers make small words bigger: nothing on this page may refuse that. Once bigger, one finger moves about. */
+        html.sv-phone-new.sv-client-next #svp :is(.svp-rv.is-post .svp-rvc, .svp-rv.is-post .svp-rvt, .svp-rv.is-post .is-cap .svp-rvct, .svp-c-cal .svp-scroll) { touch-action: pan-y pinch-zoom; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar { touch-action: pan-x pinch-zoom; }
+        html.sv-phone-new.sv-client-next.sv-zoomed, html.sv-phone-new.sv-client-next.sv-zoomed :is(#svp, #svp *:not(input, .svp-scrub, .svp-scrub *)) { touch-action: auto !important; }

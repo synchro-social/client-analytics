@@ -16,6 +16,22 @@ import { svpParts, svpPost } from './410-phone-base.js';
     const svpUndoMark = part => 'client_' + part + '_approved_at';
     const svpUndoIs = (p, part, word) => _calNormStatus(p?.[part + '_status']) === word;
 
+    /* An Undo pressed and not answered yet is written down, so a reload or a closed tab does not lose it in silence. It is
+       not sent again by itself (see above): the person is told it did not go through, and presses again. */
+    const SVP_UNDO_KEPT = 'sv-client-undo-pending-v1';
+    const svpUndoKept = () => { try { return JSON.parse(localStorage.getItem(SVP_UNDO_KEPT)) || []; } catch (e) { return []; } };
+    function svpUndoNote(pid, part, on) {
+        if (!document.documentElement.classList.contains('sv-client-next')) return;    // only the next look says it later
+        const slug = calClientSlug(calState.client), rest = svpUndoKept().filter(x => Date.now() - x.at < 864e5 && !(x.client === slug && x.pid === String(pid) && x.part === part));
+        if (on) rest.push({ client: slug, pid: String(pid), part, at: Date.now(), was: String(svpPost(pid)?.[svpUndoMark(part)] || '') });
+        try { localStorage.setItem(SVP_UNDO_KEPT, JSON.stringify(rest)); } catch (e) {}
+    }
+    // Pressed, not answered (and not on its way from this page), and `p` still shows the very approval it was pressed on:
+    // an approval given since, here or elsewhere, is another one and is left alone.
+    const svpUndoLeft = (p, part, now = p) => !_svpUndoing.has(p.id + '|' + part) && svpUndoIs(now, part, 'Approved')
+        && svpUndoKept().some(x => x.client === calClientSlug(calState.client) && x.pid === String(p.id) && x.part === part
+            && Date.now() - x.at < 864e5 && (Date.parse(x.was) || 0) === (Date.parse(now[svpUndoMark(part)] || '') || 0));
+
     function svpUndoOn(p, part) {
         if (!_isClientLink || !p || !svpUndoIs(p, part, 'Approved') || svTrialRouted(p)) return false;
         const age = Date.now() - Date.parse(p[svpUndoMark(part)] || ''), K = p.id + '|' + part, word = String(p.status).toLowerCase();
@@ -35,13 +51,17 @@ import { svpParts, svpPost } from './410-phone-base.js';
         // What the card holds now, by the server: after an answer that never came.
         const there = async () => { const row = await _calReadFreshCardStamp(slug, pid, ['status', part + '_status', mark]); return row && svpUndoIs(row, part, 'Client Approval') ? row : null; };
         const was = Object.assign({}, p);
-        _svpUndoing.add(K);
+        _svpUndoing.add(K); svpUndoNote(pid, part, true);
         try {
             let row = null;
             try { row = text ? await svpUndoText(slug, p, part, mark) : await svpUndoWork(p, part, ask) || {}; }
             catch (e) {
                 row = await there();
-                if (!row) return e?.status >= 400 && e.status < 500 && ![408, 425, 429].includes(e.status) ? 'late' : 'lost';
+                if (!row) {
+                    const late = e?.status >= 400 && e.status < 500 && ![408, 425, 429].includes(e.status);
+                    if (late) svpUndoNote(pid, part, false);
+                    return late ? 'late' : 'lost';
+                }
             }
             const now = calState.client === client && svpPost(pid);
             if (now) {
@@ -51,7 +71,7 @@ import { svpParts, svpPost } from './410-phone-base.js';
             }
             // The work item has moved its card's status by itself; the mark and the card's own status are the card's.
             if (!text) svpUndoTidy(slug, pid, part, mark, was);
-            _svpUndo.delete(at);
+            _svpUndo.delete(at); svpUndoNote(pid, part, false);
             return 'done';
         } finally { _svpUndoing.delete(K); }
     }
@@ -79,4 +99,4 @@ import { svpParts, svpPost } from './410-phone-base.js';
             try { const resp = await _calUpsertFetch(slug, { client: slug, post, comments_base_at: row.updated_at }, 'ui'); if (resp.ok && (await resp.json()).ok) return; } catch (e) {}
         }
     }
-export { svpUndo, svpUndoOn };
+export { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn };

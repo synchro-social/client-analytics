@@ -44,7 +44,7 @@ import {
   _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
   _calThumbIconHtml, _calTitleRowHtml, _calVideoIsBots, onCalMonthFilterChange
 } from './160-calendar-organize-ui.js';
-import { _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume } from './175-client-new-posts.js';
+import { _calNewPostFailed, _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
 import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
@@ -3057,14 +3057,16 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                     _calCacheWriteIfCurrent(_saveSlug);
                 }
             }
-            if (_calClientUnsent(realId)?.network) _calClientResendLater();
+            // A change to their suggestion goes again also when it was only its day, which leaves nothing else to remember it by.
+            if (_isClientLink) _calNewPostFailed(realId, goesAgain);
+            if (_calClientUnsent(realId)?.network || goesAgain && _calNewPostWaiting(realId)) _calClientResendLater();
             if (_isClientLink) _calRepaintWhenFree();
             else try { _calRenderBody({ preserveScroll: true }); } catch {}
             /* A date that did not save is put back above. Only the Sheet card
                ('organizer') carries the "Save failed" chip, so in Month and Week (where a
                post is rescheduled by dragging) the person is told here; a
                gateway refusal has already raised its own notice. */
-            if ('scheduled_date' in edits && !wasNewRow && !gatewayAttempted && calState.view !== 'organizer') {
+            if ('scheduled_date' in edits && !wasNewRow && !gatewayAttempted && calState.view !== 'organizer' && !_calNewPostWaiting(realId)) {      // a suggestion says it itself (470)
                 showNotify('Date not saved', 'The post could not be moved to that day and is back where it was. ' + _writeUiFailureSentence(e, 'Try again in a moment.'));
             }
             if (gatewayCommitted && !wasNewRow) _calScheduleSyncRetry(realId);
@@ -3319,7 +3321,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const slug = calClientSlug(calState.client);
         let going = _calNewPostsResume();
         for (const p of calState.posts.slice()) {
-            if (_calClientOwnNew.has(p.id) || _calSaveInFlight[p.id] || (_calPendingEdits[p.id] && 'caption' in _calPendingEdits[p.id])) continue;
+            if (_calClientOwnNew.has(p.id) || _calSaveInFlight[p.id] || (_calPendingEdits[p.id] && 'caption' in _calPendingEdits[p.id]) || _calNewPostWaiting(p.id)) continue;
             const draft = _svDraftRead('cal', slug, p.id, 'caption');
             const failed = _calClientUnsent(p.id);
             if (failed) {

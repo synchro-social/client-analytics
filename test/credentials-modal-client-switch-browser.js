@@ -109,7 +109,7 @@ const row = (id, client, slug, password) => ({ id, client_slug: slug, client_nam
     await page.evaluate(() => _ccOpenEdit('cred_b1', 'modal'));
     await page.keyboard.press('Escape');
     ok(await page.evaluate(() => !!document.getElementById('ccOverlay')), 'Escape with the edit box open leaves the list');
-    await page.click('#ccEditCancel');
+    ok(await page.evaluate(() => !document.getElementById('ccEditOverlay')), 'and closes the edit box itself');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('ccOverlay'), null, { timeout: 3000 });
     ok(true, 'Escape closes the list');

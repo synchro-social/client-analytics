@@ -602,6 +602,10 @@ jobs:
           The client list loads without the hidden Analytics numbers, and typed client changes survive a refresh (mocked)|node test/hidden-numbers-and-kept-edits-browser.js
           Clients: a profile's own address, the list under its button, one count|node test/clients-address-and-counts-browser.js
           Admin pages at bad moments: Sales Intake sends once, Time Off and Client Credentials keep typed work (mocked)|node test/admin-pages-bad-moments-browser.js
+          Templates asks for its own rows and never stays grey (mocked)|node test/templates-asks-for-itself-browser.js
+          Client Credentials page on a computer: one centred row of buttons (mocked)|node test/credentials-page-look-browser.js
+          Onboarding form shows where the keyboard is (mocked)|node test/onboarding-keyboard-focus-browser.js
+          First page after signing in has nothing lying over it (mocked)|node test/sign-in-first-page-browser.js
           Undo of several posts on a bad line leaves them as they were (mocked)|node test/pick-several-undo-bad-line-browser.js
           LANES
       - name: Entry link and client browser checks, three side by side (part 4 of 6)
@@ -779,10 +783,12 @@ jobs:
           Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
           Staff pages first paint, frame by frame (header never moves, no bare Loading line, phone title bar first)|node test/staff-first-paint-browser.js
           A client's Sheet cards (one Review button for what waits, plain dates, no empty Call to action)|node test/client-sheet-calm-browser.js
+          Client link on a computer: the waiting-posts link shows the post, finished chips show all their words|node test/client-computer-pages-browser.js
           The new phone interface on a client's link: arrows, their own words, a change after an approval, a video without a cover, days that wait (mocked)|node test/phone-client-review-browser.js
           A client's phone page in its preview look: one Approve, unread words held back, a change to the chosen part, no internet (mocked)|node test/phone-client-next-browser.js
           The onboarding form on a phone sends the same answers as the long page and loses nothing (mocked)|node test/phone-form-browser.js
           A client takes back their own approval on the phone, and a refusal is said (mocked)|node test/phone-client-undo-browser.js
+          The team's other phone pages: Today, a post, Workload, Submit and Leads (mocked)|node test/phone-team-pages-browser.js
           The new phone interface after its first days: panel down, the review at once, a calm Week and Month, the menu (mocked)|node test/phone-feedback-dec28-browser.js
           The new phone interface at the very first opening, for a client who came later, and the colour of Safari's strips (mocked)|node test/phone-first-opening-browser.js
           A client's review on a phone (big video, answers in a bar at the bottom, every phone size) and the Month that shows what waits for their OK|node test/client-phone-review-bar-browser.js
@@ -814,6 +820,7 @@ jobs:
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js
           Staff can reply to a change request in Notes (threaded, post status unchanged); the client link never gets Reply there (OPEN_REPAIRS 744)|node test/staff-reply-on-change-request-browser.js
           Kasper hiring renders on open and reload|node test/kasper-hiring-reload-browser.js
+          A failed load is asked once and can be retried|node test/failed-loads-stop-browser.js
           Hiring, another application opened while a save is on its way stays open|node test/hiring-switch-while-saving-browser.js
           A client sees a post with an N/A part, never a scrapped clip|node test/client-na-posts-browser.js
           A client deleting their own change request on a Production-linked part also deletes the Production copy (OPEN_REPAIRS 690)|node test/client-delete-front-door-browser.js
@@ -908,6 +915,7 @@ jobs:
           Staff Calendar Review tab under the staff bar (toggle never moves, no second heading, old page when off)|node test/review-stage-staff-layout-browser.js
           Every save on the new review stage ends on screen (no stuck Saving, a slow server says so, a refused save offers Try again)|node test/review-stage-save-browser.js
           Client link, six owner-approved changes (Enter is a new line on touch screens, calm violet for Ready for your review, no change-your-mind line when empty, phones fold undated posts, your team, clean help poster)|node test/review-stage-client-linkpolish-browser.js
+          Client link on a computer, walked (a new tab opens at its top, Week's year stands apart)|node test/client-desktop-walk-browser.js
           [night] Production keyboard focus and accessibility|node docs/syncview-design/tests/prod-a11y-focus.js
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
           The review page answers every approve, change and note at once (under 150 ms, three modes, phone and desktop, slow server)|node test/review-stage-instant-browser.js
@@ -947,6 +955,17 @@ jobs:
           TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
           Production list scrolls inside its frame|node docs/syncview-design/tests/prod-list-scroll-containment.js
           Calendar and Samples link boxes, Escape and Enter|node test/calendar-link-box-keys-browser.js
+          A filtered Sheet starts at its first card|node test/calendar-filter-starts-at-first-browser.js
+          Organize search: cursor and clear|node test/calendar-name-find-quick-browser.js
+          Month name stays on screen in a small window|node test/calendar-month-head-small-window-browser.js
+          A day's plus makes a post on that day|node test/calendar-day-create-post-browser.js
+          Create Post cursor waits in the name|node test/calendar-create-post-cursor-browser.js
+          Calendar phone link rows, not a link|node test/calendar-phone-link-not-a-link-browser.js
+          Calendar month, today outside the shown month keeps a readable number|node test/calendar-today-outside-month-browser.js
+          Calendar, the arrow keys step through posts in the window|node test/calendar-window-arrow-keys-browser.js
+          Calendar, a failed archive brings back its own card only|node test/calendar-archive-failed-one-card-browser.js
+          Calendar, the mouse wheel slides the posts without a date|node test/calendar-undated-wheel-browser.js
+          Calendar link boxes, typed words are not shown as a working link|node test/calendar-link-not-a-link-browser.js
           TikTok queue, a failed first read is not an empty queue|node test/tiktok-queue-first-read-browser.js
           Staff gate stub refuses invented keys beside the fake gateway|node test/staff-gate-stub-refusal-local.js
           Production rows keep long ids inside the row|node test/prod-row-cell-overflow.js

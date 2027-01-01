@@ -72,6 +72,19 @@ const HALF_HOUR = 30 * 60000;
     'TikTok: a missing account says to connect it in Post for Me, where it links itself, not to use the sheet');
 }
 
+// --- Around a clock change ----------------------------------------------------
+{
+  const toUTC = new Function(`${lift('_tkWallClockToUTC')} return _tkWallClockToUTC;`)();
+  const ny = (wall, want, what) => ok(toUTC(wall, 'America/New_York') === want, what);
+  ny('2027-03-14T06:00', '2027-03-14T10:00:00.000Z', 'six in the morning after the spring change stays six');
+  ny('2027-03-13T23:00', '2027-03-14T04:00:00.000Z', 'and the evening before is untouched');
+  ny('2027-03-14T02:30', '2027-03-14T07:30:00.000Z', 'a time the clock skips moves on an hour');
+  ny('2027-11-07T01:30', '2027-11-07T05:30:00.000Z', 'a time that happens twice takes the first');
+  ny('2027-11-07T06:00', '2027-11-07T11:00:00.000Z', 'six in the morning after the autumn change stays six');
+  ok(toUTC('2027-03-28T02:30', 'Europe/Paris') === '2027-03-28T01:30:00.000Z', 'Paris: the skipped half past two moves on');
+  ok(toUTC('2027-10-31T03:00', 'Europe/Paris') === '2027-10-31T02:00:00.000Z', 'Paris: three after the autumn change stays three');
+}
+
 // --- 1. Instagram ----------------------------------------------------------------
 {
   const igState = { client: 'Fixture client', file: { size: 1 }, title: 'caption',

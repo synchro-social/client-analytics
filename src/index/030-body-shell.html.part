@@ -952,7 +952,7 @@ window.svpEarly = (function () {
     /* ---- a post in words: as 120, 160 and 410 say it ---- */
     const ICON = {
         video: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM10.300 9.500v5l4-2.500z', caption: 'M4 7h16M4 12h16M4 17h9', title: 'M5 6.500h14M12 6.500V18.500', play: 'M7.500 5v14l11-7z',
-        check: 'M5 12.500l4.500 4.500L19 7.500', pen: 'M5 19l1-4L16 5l3 3L9 18z',
+        left: 'M14.5 6l-6 6 6 6', check: 'M5 12.500l4.500 4.500L19 7.500', pen: 'M5 19l1-4L16 5l3 3L9 18z',
         graphic: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM4 16.500l4.500-4.500 3.500 3.500 2.500-2.500 5 4.500M8 9.200h.01', msg: 'M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', more: 'M5 12h.01M12 12h.01M19 12h.01',
     };
     const icon = (n, s) => `<svg data-n="${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
@@ -1071,6 +1071,7 @@ window.svpEarly = (function () {
             + `<div class="svp-c-strip" aria-label="Posts that wait for you">${list.map(card).join('')}</div><div class="svp-c-over svp-say" hidden></div></div>`;
         v.removeAttribute('aria-hidden'); v.replaceChildren(box);
         E.box = box.firstChild;
+        E.rows = new Map(list.map(p => [String(p.id), p]));
         const b = one('.svp-c-bar b'); b.hidden = false; b.textContent = n;
         one('.svp-c-strip', E.box).addEventListener('scroll', e => { E.left = e.target.scrollLeft; }, { passive: true });      // the app's strip goes on from there (470)
         // Their team's unfinished picture is not for them.
@@ -1089,10 +1090,29 @@ window.svpEarly = (function () {
         if (c && c !== E.strip.children[E.here]) return E.strip.scrollTo({ left: E.ids.indexOf(c.dataset.id) * step(), behavior: 'smooth' });
         const name = c ? '' : ['data-svp-go', 'data-svp', 'data-tab', 'data-c-go', 'data-view', 'data-c', 'data-p', 'data-r'].find(n => b.hasAttribute(n));
         let_();
+        if (b.dataset.c === 'watch') peek(b);
         held = { el: b, late, pid: c?.dataset.id, sel: name ? `[${name}="${b.getAttribute(name)}"]` + (b.dataset.id ? `[data-id="${CSS.escape(b.dataset.id)}"]` : '') : (`.svp-card[data-id="${CSS.escape(c.dataset.id)}"] `) + (b.dataset.part ? `[data-part=${b.dataset.part}]` : '.' + b.classList[0]) };
         b.classList.add('is-held');
     }
-    function go() { const sel = held?.sel; let_(); if (sel) one(sel)?.click(); }
+    function go() { const sel = held?.sel; let_(); if (sel) one(sel)?.click(); if (peeked) leave(); }
+    /* THEIR POST, TAPPED BEFORE THE APP IS HERE (the next look's first screen): on a slow line that is half a minute. It is
+       on the screen at once, to look at and to read, and the app's own screen of it takes its place when it can answer. */
+    let peeked = null;
+    const unpeek = () => { peeked?.remove(); peeked = null; };
+    const leave = (n = 0) => { if (one('.svp-rv.is-post .svp-rvc') || n > 40) setTimeout(unpeek, 300); else setTimeout(leave, 100, n + 1); };
+    function peek(b) {
+        const card = b.closest('.svp-c-card'), p = card && E.rows?.get(b.dataset.id);     // the tapped one itself: the app may be here already, with the early cards moved into its own page (470)
+        if (!p || peeked) return;
+        // Words their team has not finished are not for them.
+        const name = said(p.name) || 'Untitled', words = !smp(p) && open(norm(p.caption_status)) ? said(p.caption) : '', img = card.querySelector('.svp-pic img');
+        peeked = document.createElement('section');
+        peeked.className = 'svp-c-peek'; peeked.setAttribute('aria-label', name);
+        peeked.innerHTML = `<header><button type="button" aria-label="Back">${icon('left', 22)}</button><b>${esc(name)}</b><span>${esc(card.querySelector('.svp-c-meta span').textContent)}</span></header><div class="svp-c-peekpic"></div>${words ? `<p class="svp-c-peekcap">${esc(words)}</p>` : ''}<p class="svp-c-peekwait" role="status">Your buttons are on their way.</p><div class="svp-c-peekbtns">${skel('height:52px;flex:1')}${skel('height:52px;flex:1')}</div>`;
+        const box = peeked.children[1];
+        if (img) { const big = new Image(); big.alt = ''; big.src = img.currentSrc || img.src; box.append(big); } else box.innerHTML = skel('height:100%');
+        peeked.firstChild.firstChild.onclick = () => { unpeek(); let_(); tell(''); look(); };
+        root().append(peeked);
+    }
     // A swipe to the next post, which only the app has.
     let from = null;
     const swipe = e => { if (!on) return; const t = e.changedTouches[0]; if (e.type === 'touchstart') { from = E.box && e.target.closest('.svp-rvc') ? t : null; return; } const x = from && t.clientX - from.clientX; if (on && x && Math.abs(x) > 40 && Math.abs(x) > Math.abs(t.clientY - from.clientY) * 1.4) tell('One moment', false, 1800); from = null; };
@@ -1111,7 +1131,8 @@ window.svpEarly = (function () {
         const html = `<span class="sv-toast-msg">${words}</span>` + (button ? '<button type="button" class="sv-toast-action">Try again</button>' : '');
         if (note._was !== html) { note._was = html; note.innerHTML = html; }
         const pair = E.box && (one('.svp-pair', E.box) || one('.svp-c-card .svp-main1', E.box));      // above the buttons, as the app says things there
-        note.style.bottom = pair ? Math.round(innerHeight - pair.getBoundingClientRect().top + 14) + 'px' : '';
+        // On their post (peek) it lies on the foot of the picture, clear of the words and of where the buttons come.
+        note.style.bottom = peeked ? Math.round(innerHeight - one('.svp-c-peekpic', peeked).getBoundingClientRect().bottom + 12) + 'px' : pair ? Math.round(innerHeight - pair.getBoundingClientRect().top + 14) + 'px' : '';
         note.classList.add('show');
         if (ms) noteT = setTimeout(() => { tell(''); look(); }, ms);
     }
@@ -1234,7 +1255,8 @@ window.svpEarly = (function () {
     E.ready = own => { if (!on) return; app = true; if (!own) { if (held?.late) let_(); E.done(); } else if (held && !held.late) go(); };
     E.done = () => { if (!on) return; on = false; go(); posts.clear(); E.strip = E.box = E.pic = null; };
     E.live = () => on && !!(E.strip || E.box);
-    E.stop = back => { const v = back && E.strip && one('.svp-main'); let_(); on = false; posts.clear(); E.ids = []; E.strip = E.box = E.pic = null; if (v) v.innerHTML = grey; };
+    // Their posts did not open, or nothing is left to take over: a post shown early (peek) goes too, or it lies over the "Try again".
+    E.stop = back => { const v = back && E.strip && one('.svp-main'); let_(); if (peeked) { unpeek(); tell(''); } on = false; posts.clear(); E.ids = []; E.strip = E.box = E.pic = null; if (v) v.innerHTML = grey; };
     // Not while a finger moves the strip: it would lose hold of it.
     E.busy = () => E.live() && (finger || performance.now() - moved < 140);
     return E;
