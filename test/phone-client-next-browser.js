@@ -3086,6 +3086,25 @@ async function noblackcut(browser, origin) {
 }
 MORE.push(noblackcut);
 
+// "more" opens the caption in one movement, not in a jump; the two buttons under it do not move at all.
+async function capglide(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].caption = 'Most mornings start the same way and that is the point of this one. '.repeat(7); });
+  await watch(t, 'rs1');
+  const run = async () => {
+    await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const c = document.querySelector(q.trim()); at.push([Math.round(c.querySelector('.svp-rvh').getBoundingClientRect().top), Math.round(c.querySelector('.svp-pair').getBoundingClientRect().top)]); requestAnimationFrame(tick); }; tick(); }, CARD);
+    await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(700);
+    const at = await t.page.evaluate(() => window.__at.splice(0));
+    return { way: new Set(at.map(x => x[0])).size, from: at[0][0], to: at.at(-1)[0], still: new Set(at.map(x => x[1])).size === 1 };
+  };
+  const opened_ = () => t.page.evaluate(q => document.querySelector(q.trim()).classList.contains('is-cap'), CARD);
+  if (await opened_()) { await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(700); }      // watching may have opened it, to be read
+  const open_ = await run(), shut_ = await run();
+  ok(open_.way > 4 && open_.to < open_.from - 40 && open_.still && !t.errors.length, `the caption slides open (${open_.way} places from ${open_.from} to ${open_.to}, buttons still: ${open_.still})`);
+  ok(shut_.way > 4 && Math.abs(shut_.to - open_.from) <= 1 && shut_.still, `and slides shut (${shut_.way} places back to ${shut_.to})`);
+  await t.ctx.close();
+}
+MORE.push(capglide);
+
 
 MORE.push(todaysame);
 

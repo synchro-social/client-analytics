@@ -413,6 +413,20 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             }
             card.picTurn = turn;
         }
+        // The caption opens and closes in one movement: its words slide and the picture gives way with them, instead of both jumping.
+        // The two buttons and the time bar stay where they are.
+        function glide(card, change) {
+            const words = [...svpOne('.svp-rvl', card.el).children], pic = svpOne('.svp-rvs', card.el);
+            const at = () => { const r = pic.getBoundingClientRect(), m = svpOne('.svp-pic img', pic); return { tops: words.map(x => x.getBoundingClientRect().top), mid: r.top + r.height / 2, tall: m?.naturalWidth ? Math.min(r.height, r.width * m.naturalHeight / m.naturalWidth) : r.height }; };
+            const a = at();
+            card.gliding?.forEach(x => x.cancel());
+            change();
+            const b = at();
+            if (svpCalm.matches || !a.tall || !b.tall) return;
+            const moved = words.map((x, i) => [x, Math.round(a.tops[i] - b.tops[i])]).filter(([x, y]) => y && x.getClientRects().length);
+            card.gliding = [...moved.map(([x, y]) => svpMove(x, [{ transform: `translateY(${y}px)` }, { transform: 'none' }], 240)), svpMove(pic, [{ transform: `translateY(${a.mid - b.mid}px) scale(${a.tall / b.tall})` }, { transform: 'none' }], 240)];
+            card.gliding.forEach(x => x.finished.then(() => x.cancel(), () => {}));
+        }
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
             if (card.cover && !it.parts.some(p => p.key === 'graphic' && !p.hold)) card.cover = false;
@@ -813,7 +827,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (post && S.part === 'video' && e.target.closest('.svp-rvn button')) sawFilm(c.id);
             if (tab) return show(tab.dataset.p);
             // The caption opens in full and closes again: on the words, on "more", or on the handle of the sheet.
-            if (post && (r === 'cap' || e.target.classList.contains('svp-rvl'))) { if (!svpOne('.svp-rvmore', c.el).hidden) { if (c.el.classList.toggle('is-cap')) readDone(c); draw(); } return; }
+            if (post && (r === 'cap' || e.target.classList.contains('svp-rvl'))) { if (!svpOne('.svp-rvmore', c.el).hidden) glide(c, () => { if (c.el.classList.toggle('is-cap')) readDone(c); draw(); }); return; }
             S.had = Object.assign({}, c.saw);
             if (r === 'yes') (post ? yesAll : yes)(); else if (r === 'no') (post ? noPost : no)(); else if (r === 'act') post ? o.undoAll(c.id, item(c.id).parts.filter(p => p.act).map(p => p.key)) : partOf(c.id, S.part)?.act?.[1](); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay) me.close(); else next(true); } else if (r === 'more') { if (post) stay(); const some = post && S.live.has(c.id) ? toSign(c.id).filter(p => !blind(c, p.key)) : []; o.more(c.id, S.part, some.length > 1 ? some.map(p => [p.key, word(c.id, p).toLowerCase()]) : [], yesAll); } else if (r === 'notes') o.notes(c.id, S.part);
             else if (r === 'on' || r === 'back') { const to = r === 'on' ? nextId(c.id) : S.ids[S.ids.indexOf(c.id) - 1]; if (to) go(to, '', r === 'back'); }
