@@ -1305,10 +1305,12 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     // That post, and the box for a change with their words in it.
     function svpCWordsGo(pid, part) { svpCOpen(pid); _svpC.one?.ask(part); }
     // The calendar begins at the month of the first post that waits, once; after that their arrows decide.
+    // Next look: one left over from a month that has turned does not open that month while posts wait from this one on.
     function svpCLand() {
         if (_svpC.landed || !svpCMine().length) return;
         _svpC.landed = true; _svpC.picked = '';
-        const first = svpCMine().filter(p => svpCWaits(p) && svpDay(p)).sort(svpCByDay)[0];
+        const waiting = svpCMine().filter(p => svpCWaits(p) && svpDay(p)).sort(svpCByDay);
+        const first = svpCNext() && waiting.find(p => svpDay(p).slice(0, 7) >= svpIso(new Date()).slice(0, 7)) || waiting[0];
         if (first) calState.monthCursor = svpDay(first).slice(0, 7) + '-01';
     }
     const svpCRowN = p => { const waits = svpCWaits(p), id = svpEsc(p.id); return `<button type="button" class="svp-c-row is-n" data-c="${waits ? 'watch' : 'open'}" data-id="${id}"><span class="svp-pic">${svpIcon('graphic', 20)}</span><span><b>${svpEsc(svpName(p))}</b><small>${svpEsc(svpCDay(p))}</small>${waits ? '' : `<span class="svp-tagline">${svpCTag(p)}${svCardStatsHtml(p, 'svp-rownums')}</span>`}${svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message</em>' : svpCNote_(p.id) ? '<em class="is-mine">Finish your message</em>' : waits && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCAsked(p))}</em>` : ''}</span>${svpIcon('right', 20)}</button>`; };

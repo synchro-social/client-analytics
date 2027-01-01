@@ -5170,6 +5170,23 @@ async function longclient(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(longclient);
+// A month has just turned and one waiting post is left from the last one: the calendar opens on this month.
+async function newmonth(browser, origin) {
+  const now = new Date(), day = (m, d) => new Date(Date.UTC(now.getFullYear(), now.getMonth() + m, d)).toISOString().slice(0, 10);
+  const name = m => new Date(now.getFullYear(), now.getMonth() + m, 1).toLocaleDateString('en-GB', { month: 'long' });
+  const look = async days => {
+    const t = await client(browser, origin, cards => cards.forEach((c, i) => { c.scheduled_date = days(i); }));
+    await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+    const h1 = await t.page.locator('#svp .svp-c-cal h1').innerText();
+    await t.ctx.close();
+    return h1;
+  };
+  const mixed = await look(i => i ? day(1, 2 + i) : day(-1, 28));
+  ok(mixed.startsWith(name(1).slice(0, 3)), `with a post left over from last month and more ahead, the calendar opens on the month ahead (${mixed}, wanted ${name(1)})`);
+  const old = await look(i => day(-1, 3 + i));
+  ok(old.startsWith(name(-1).slice(0, 3)), `with only old ones waiting, it still opens where they are (${old}, wanted ${name(-1)})`);
+}
+MORE.push(newmonth);
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
