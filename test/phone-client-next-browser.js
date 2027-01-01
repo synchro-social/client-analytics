@@ -315,8 +315,11 @@ async function meanwhile(browser, origin) {
   ok(/video went back to your team/.test(m.say) && row(t, 'rs1').graphic_status !== 'Approved', `a video the team takes back is said, and the same press signs nothing (${signs(t, 'rs1')} | ${m.say})`);
   await sleep(1200); await press(t, '[data-r=yes]');
   await settles(() => signs(t, 'rs1') === 'In Progress/Approved/Approved');
-  const said = await allText(t);
-  ok(/Cover and caption approved|Caption and cover approved/.test(said), `and the message names what was approved (${said})`);
+  // The server can have it a moment before this page has heard so: "Sending" is still up then.
+  const named = /Cover and caption approved|Caption and cover approved/;
+  let said = await allText(t);
+  for (const end = Date.now() + 6000; !named.test(said) && Date.now() < end;) { await sleep(100); said = await allText(t); }
+  ok(named.test(said), `and the message names what was approved (${said})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 
