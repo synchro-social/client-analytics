@@ -976,7 +976,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
     // The card's caption as it stands in the Calendar now, while nobody changed it here (299 svPostCardFollow).
     function _tkCardFollow() {
-        if (!svPostCardFollow(tkState, _tkSrc(), 'tiktok', 2200)) return false;
+        if (!svPostCardFollow(tkState, _tkSrc(), 'tiktok')) return false;
         _tkSaveDraftSoon();
         return true;
     }
@@ -1514,7 +1514,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // A caption the file name filled, still as it was filled, leaves with the video (or the client) it came from.
     // A card's copy is in: its caption fills an EMPTY caption box, with Undo, as a file name's match does.
     function _tkCardCopied(card) {
-        svPostCardCaption(tkState, card, svPostSourceCaption(card, 'tiktok'), 2200);
+        svPostCardCaption(tkState, card, svPostSourceCaption(card, 'tiktok'));
         _tkSaveDraftSoon();
     }
     // The schedule is one text, day and time together, so a day alone is kept beside it until a time is picked.
@@ -1582,7 +1582,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             _tkRenderForm(); return;
         }
         if (text && !tkState.title.trim()) {
-            tkState.title = text.slice(0, 2200);
+            tkState.title = text;
             tkState.captionFill = { name: sorted.caption.path.split('/').pop(), text: tkState.title, from: 'the folder' };
         }
         tkState.drop = null;
