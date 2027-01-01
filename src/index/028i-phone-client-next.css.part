@@ -246,6 +246,11 @@
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvi { grid-column: 2; grid-row: 1 / span 2; }
         /* Large letters on a short phone, with a line saying what is left to look at: the buttons stay on the screen and the
            pictures keep room for a finger. The message preview waits (its dot is on the three dots) and the caption scrolls. */
+        /* On the shortest phones with large letters the cover and the two buttons come first: the message preview waits
+           (its dot is on the three dots). */
+        @media (max-height: 600px) { html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvnew { display: none; } }
+        /* On a narrow phone with large letters the button that says what it covers gets the wider share, so it stays short. */
+        @media (max-width: 359px) { html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvl .svp-pair:not(.is-one) { grid-template-columns: 2fr 3fr; } }
         @media (max-height: 700px) {
             html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvw.is-hint > .svp-rvnew { display: none; }
             html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc.is-cap .svp-rvct { max-height: 24vh; max-height: round(down, 24vh, 1lh); }
