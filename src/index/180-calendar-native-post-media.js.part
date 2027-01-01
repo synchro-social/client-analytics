@@ -2124,7 +2124,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const post = calState.posts.find(p => p.id === target.pid);
         if (!post) return { ok: false, error: 'Post not found' };
         if (_calCapJobActive(_calCaptionJobs.get(pid))) {
-            if (!opts.silent) _calSetCaptionBusy(pid, null, 'Already generating — use the ✕ to cancel first.');
+            if (!opts.silent) _calSetCaptionBusy(pid, null, 'Already generating. Use the ✕ to cancel first.');
             return { ok: false, error: 'Already generating' };
         }
         if (_calIsBlankId(target.pid)) {
@@ -2145,7 +2145,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             (ta ? ta.value :
                 (_calPendingEdits[pid] && _calPendingEdits[pid].caption != null ? _calPendingEdits[pid].caption : post.caption)) || ''
         ).trim();
-        const hasWord = target.letter ? 'Version ' + target.letter + ' already has a caption. Clear it first to write a new one.' : 'This card already has a caption — clear it first to regenerate.';
+        const hasWord = target.letter ? 'Version ' + target.letter + ' already has a caption. Clear it first to write a new one.' : 'This card already has a caption. Clear it first to make a new one.';
         if (!hasVideo && !transcript) {
             // On the function path a post with no video is written from a
             // pasted transcript: open the box instead of refusing.
@@ -2341,7 +2341,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         if (status === 'done' && !job.caption) {
             status = 'error';
             job.status = 'error';
-            job.error = job.error || 'The generator returned an empty caption — try again.';
+            job.error = job.error || 'The caption came back empty. Try again.';
         }
         // Failed-saves log: a generation that ended in error, by fixed wording only.
         if (status === 'error') _writeUiRecordFailure('calendar', 'caption_generate', { message: 'caption job failed' }, { client_slug: String(job.client || ''), id: String(_calCapCardOf(job)) });
@@ -2468,19 +2468,19 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                 // Watchdogs — every job ends, one way or another.
                 if (!job.confirmed && job.postFailed) {
                     if (now - job.startedAt > CAL_CAPJOB_CONFIRM_MS) {
-                        _calCapJobSettle(job, 'error', { error: 'Could not reach the caption service — check your connection and try again.' });
+                        _calCapJobSettle(job, 'error', { error: 'Could not reach the caption service. Check your connection and try again.' });
                     }
                     continue;
                 }
                 if (!job.confirmed && now - job.startedAt > 3 * 60 * 1000) {
-                    _calCapJobSettle(job, 'error', { error: 'The caption service did not pick up the job — try again.' });
+                    _calCapJobSettle(job, 'error', { error: 'The caption service did not start. Try again.' });
                     continue;
                 }
                 if (now - (job.lastMovementAt || job.startedAt) > CAL_CAPJOB_STALE_MS) {
                     // Stand the backend down too, so a zombie run can't write a
                     // caption to the sheet long after the UI gave up.
                     try { fetch(CAPTION_JOB_UPDATE_URL, { method: 'POST', headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CAPTION_JOB_UPDATE_URL), body: JSON.stringify({ jobId: job.jobId, cancel_requested: true }) }); } catch {}
-                    _calCapJobSettle(job, 'error', { error: 'Timed out — the caption generator stopped responding. Try again.' });
+                    _calCapJobSettle(job, 'error', { error: 'The caption maker stopped answering. Try again.' });
                 }
             }
             _calCapJobsPersist();
@@ -2515,7 +2515,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             job.cancelRequested = false;
             _calCapJobsPersist();
             _calCapGenBtnRefresh(pid);
-            _calSetCaptionBusy(pid, null, 'Could not reach the server to cancel — still generating.');
+            _calSetCaptionBusy(pid, null, 'Could not reach the server to cancel. The caption is still being made.');
           });
     }
     document.addEventListener('visibilitychange', () => {

@@ -11,3 +11,4 @@
 - 2027-01-01: a one day time off request read "Jan 7 – Jan 7" on a computer. The day is written once, as on the phone.
 - 2027-01-01: on the review page, moving to the next post said "No messages on this post yet" for a couple of seconds while what was asked last time was still being read. A grey shape stands there now until the answer is in.
 - 2027-01-01: when Messages could not load, "Try again" was a grey word that read as switched off. It is a button. Samples' Review and Sheet switch was still fully round. It has the Calendar's corners now.
+- 2027-01-01, read every message in one list: two dozen failure and status lines lost their long dashes, two said "n8n" (a tool name nobody in the team uses) and now say what happened, and "loading" left the carousel badge and the Workload note.

@@ -1071,7 +1071,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             const s = document.createElement('script');
             s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
             s.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error('Spreadsheet reader failed to load'));
-            s.onerror = () => reject(new Error('Could not load the spreadsheet reader — check your connection'));
+            s.onerror = () => reject(new Error('Could not load the spreadsheet reader. Check your connection.'));
             document.head.appendChild(s);
         });
         return _calXlsxPromise;

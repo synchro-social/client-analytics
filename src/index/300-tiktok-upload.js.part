@@ -1879,7 +1879,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'Network error — the upload could not reach n8n. Try again.';
+            tkState.error = 'Network error. The upload did not get through. Try again.';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2157,7 +2157,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The video finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the video (that part is not saved between attempts).';
+            tkState.error = 'The video finished uploading to storage, but the posting service could not be reached to finish creating the post. Try Submit again — this re-uploads the video (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2281,7 +2281,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The images finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the images (that part is not saved between attempts).';
+            tkState.error = 'The images finished uploading to storage, but the posting service could not be reached to finish creating the post. Try Submit again — this re-uploads the images (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
