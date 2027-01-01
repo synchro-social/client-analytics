@@ -44,7 +44,8 @@ async function client(browser, origin, change, home) {
   await t.page.locator(CARD + '[data-r=yes]').waitFor();
   await sleep(1400);
   const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
-  if (await play.isVisible()) { await play.tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
+  if (await play.isVisible()) { await play.tap(); await sleep(5800); // past the first seconds: else it asks "only seen the start"
+    await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
   if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); n.scrollTop = n.scrollHeight; }, CARD); await sleep(300); }
   return t;
 }
