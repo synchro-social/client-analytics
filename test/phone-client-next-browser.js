@@ -2427,32 +2427,30 @@ async function ownidea(browser, origin) {
   const rowOf = t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'An early bake' }).first();
   ok(/Your suggestion/.test(await rowOf.innerText()), `the list calls it theirs (${(await rowOf.innerText()).replace(/\n/g, ' | ')})`);
   await rowOf.tap(); await sleep(1500);
-  let text = await t.page.locator(CARD.trim()).innerText();
-  ok(/Your suggestion\. Your team has it\./.test(text) && !/still working on/.test(text) && /Change it/.test(text), `its screen says so in plain words (${text.replace(/\s+/g, ' ')})`);
-  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  let text = await t.page.locator('#svp .svp-c-idea').innerText();
+  ok(/Your suggestion/.test(text) && /Your team has it\./.test(text) && !/still working on/.test(text) && /Change it/.test(text), `its screen says so in plain words (${text.replace(/\s+/g, ' ')})`);
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   const cap = t.page.locator('.svp-c-new textarea[data-f=caption]');
   ok(await cap.inputValue() === 'Up at four.' && await t.page.locator('.svp-c-new .svp-main1').isDisabled(), 'changing it begins from its words, and saving nothing is not offered');
   await cap.fill('Up at four, bread by six.');
   await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
   ok(made().caption === 'Up at four.', 'Back saves nothing');
-  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   ok(await cap.inputValue() === 'Up at four, bread by six.', `and keeps the words (${await cap.inputValue()})`);
   await t.page.locator('.svp-c-new .svp-main1').tap();
   await settles(() => made().caption === 'Up at four, bread by six.');
   ok(made().caption === 'Up at four, bread by six.' && made().name === 'An early bake', `Save changes its caption and not its name (${made().caption} | ${made().name})`);
   await sleep(1500);
-  text = await t.page.locator(CARD.trim()).innerText();
+  text = await t.page.locator('#svp .svp-c-idea').innerText();
   ok(/bread by six/.test(text), 'and the screen shows the new words');
-  await press(t, '[data-r=more]'); await sleep(700);
-  const rows = (await t.page.locator('.svp-sheet .svp-row').allInnerTexts()).join(' | ');
-  ok(/Change it/.test(rows) && /Remove it/.test(rows) && !/Scrap|Change the caption/.test(rows), `More says change and remove (${rows})`);
-  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  const rows = (await t.page.locator('#svp .svp-c-idea .svp-c-foot button').allInnerTexts()).join(' | ');
+  ok(/Change it/.test(rows) && /Remove it/.test(rows) && !/Scrap|Change the caption/.test(rows), `its screen offers change and remove, no menu to open (${rows})`);
+  await t.page.locator('#svp .svp-c-idea [data-a=scrap]').tap(); await sleep(900);
   const ask = (await t.page.locator('.svp-sheet').last().innerText()).replace(/\s+/g, ' ');
   ok(/Remove your suggestion\?/.test(ask) && /Yes, remove it/.test(ask), `removing asks first (${ask})`);
   await t.page.locator('.svp-sheet .svp-main2').last().tap(); await sleep(900);
   ok(made().status !== 'N/A', '"Not now" leaves it');
-  await press(t, '[data-r=more]'); await sleep(700);
-  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=scrap]').tap(); await sleep(900);
   await t.page.locator('.svp-sheet .svp-main1').last().tap();
   await settles(() => made().caption_status === 'N/A', 12000);
   ok(made().caption_status === 'N/A', `the second yes removes it (${made().caption_status})`);
@@ -2460,6 +2458,45 @@ async function ownidea(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(ownidea);
+
+// A suggestion with nothing made of it yet has a screen of its own: their words and the day, one line on what happens
+// next, and Change, Remove and a message under the thumb. Not the black post screen with "No caption yet".
+async function ideascreen(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'Bread at four', '');
+  await openRow(t, 'Bread at four');
+  const m = await t.page.evaluate(() => { const el = document.querySelector('#svp .svp-c-idea'); if (!el) return { page: false, text: document.querySelector('#svp .svp-rv.is-post')?.innerText.replace(/\s+/g, ' ') || '' }; const low = [...el.querySelectorAll('.svp-c-foot button')], box = low.map(b => b.getBoundingClientRect()); return { page: true, text: el.innerText.replace(/\s+/g, ' '), buttons: low.map(b => b.textContent).join('/'), high: box.length ? Math.round(Math.min(...box.map(r => r.top)) / innerHeight * 100) : 0, low: box.length ? Math.round(innerHeight - Math.max(...box.map(r => r.bottom))) : -1 }; });
+  ok(m.page && /Bread at four/.test(m.text) && /Any day/.test(m.text) && /Your team has it\. You approve it when it is ready\./.test(m.text) && !/No caption yet|working on|In progress/i.test(m.text) && !t.errors.length, `a suggestion says what they wrote, its day and what happens next (${m.text})`);
+  ok(m.page && m.buttons === 'Change it/Message your team/Remove it' && m.high >= 60 && m.low >= 0, `change, message and remove are under the thumb (${m.buttons} from ${m.high}% down)`);
+  await t.ctx.close();
+}
+MORE.push(ideascreen);
+
+// Someone who comes back the next day sees at once what is new, new first, and what they approved is one tap away.
+async function comeback(browser, origin) {
+  const t = await client(browser, origin);
+  const p = t.page, home = () => p.evaluate(() => { const ok = document.querySelector('#svp .svp-c-ok'); return { h1: document.querySelector('#svp .svp-c-lead h1')?.textContent || '', chips: [...document.querySelectorAll('#svp .svp-c-card .svp-c-chip')].filter(c => c.getClientRects().length).map(c => c.closest('.svp-c-card').dataset.id + ':' + c.textContent), first: [...document.querySelectorAll('#svp .svp-c-card')].slice(0, 2).map(c => c.dataset.id).join(','), ok: !!ok && ok.getClientRects().length > 0 }; });
+  const now = await home();
+  ok(!now.chips.length && !now.ok && /posts are waiting for you/.test(now.h1), `on the first visit nothing is called new (${JSON.stringify(now)})`);
+  await p.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
+  const ago = h => new Date(Date.now() - h * 36e5).toISOString(), card = id => t.state.cards.find(c => c.id === id);
+  card('rs5').video_status_at = ago(3);
+  card('rs6').video_tweaks = JSON.stringify([{ id: 'back1', role: 'client', is_tweak: true, done: true, done_at: ago(2), audience: 'client', author: 'Client', body: 'Start faster.', created_at: ago(40), updated_at: ago(2) }]);
+  for (const k of ['video', 'graphic', 'caption']) Object.assign(card('rs4'), { [k + '_status']: 'Approved', ['client_' + k + '_approved_at']: ago(24) });
+  card('rs4').status = 'Approved';
+  await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  const next = await home();
+  ok(next.first === 'rs6,rs5' && next.chips.join('|') === 'rs6:New video, as you asked|rs5:New' && /waiting for you, 2 new/.test(next.h1) && !t.errors.length, `the next day what is new is first and says so (${JSON.stringify(next)})`);
+  ok(next.ok, 'and what they approved has its own button');
+  await p.locator('#svp .svp-c-ok').tap({ timeout: 3000 }).catch(() => {}); await sleep(1000);
+  const list = await p.evaluate(() => document.querySelector('#svp .svp-sheet.svp-c-okd')?.innerText.replace(/\s+/g, ' ') || '');
+  ok(/What you approved Yesterday /.test(list) && (list.match(/Yesterday|Today/g) || []).length === 1, `one tap lists what they approved, by day (${list})`);
+  await p.locator('#svp .svp-c-okd [data-id=rs4]').tap({ timeout: 3000 }).catch(() => {}); await sleep(2000);
+  const opened_ = await p.evaluate(q => document.querySelector(q.trim())?.dataset.id || '', CARD);
+  ok(opened_ === 'rs4' && !t.errors.length, `and a tap there opens the post (${opened_})`);
+  await t.ctx.close();
+}
+MORE.push(comeback);
 
 // The month at a glance, on the smallest phone: today stands out with a post on it, two waiting days never touch, what goes
 // out in the next days is said without a tap, and an empty month says so although other months' posts are listed under it.
@@ -2503,8 +2540,7 @@ async function suggest(t, name, caption, day) {
 }
 const openRow = async (t, name) => { await t.page.locator('#svp .svp-c-rows [data-id]', { hasText: name }).first().tap(); await sleep(1500); };
 const removeIt = async t => {
-  await press(t, '[data-r=more]'); await sleep(700);
-  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=scrap]').tap(); await sleep(900);
   await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(700);
 };
 const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(4000); };
@@ -2555,7 +2591,7 @@ async function ideakept(browser, origin) {
   const t = await making(browser, origin);
   await suggest(t, 'A rainy open', 'Come in and dry off.');
   await openRow(t, 'A rainy open');
-  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Come in, the oven is warm.');
   await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
   await reload(t);
@@ -2576,7 +2612,7 @@ async function ideaonly(browser, origin) {
   await suggest(t, 'A spring menu', 'First try.');
   await openRow(t, 'A spring menu');
   const card = () => t.state.cards.find(c => c.name === 'A spring menu');
-  const change = async () => { await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900); };
+  const change = async () => { await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900); };
   const pickDay = async () => { await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700); await t.page.locator('.svp-sheet button:not([disabled])').filter({ hasText: /^\d+$/ }).last().tap(); await sleep(700); };
   await change(); await pickDay();
   await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
@@ -2707,7 +2743,7 @@ async function ideachange(browser, origin) {
   await openRow(t, 'A late supper');
   const card = () => t.state.cards.find(c => c.name === 'A late supper');
   t.state.writeOffline = true;
-  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words.');
   await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3500);
   let said = await allText(t);
@@ -2739,7 +2775,7 @@ async function ideamoved(browser, origin) {
   await openRow(t, 'A quiet close');
   const card = () => t.state.cards.find(c => c.name === 'A quiet close');
   t.state.writeOffline = true;
-  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words.');
   await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3000);
   Object.assign(card(), { caption: 'First words.', status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted', updated_at: new Date(Date.now() + 60000).toISOString() });
@@ -2762,7 +2798,7 @@ async function ideaday(browser, origin) {
   await suggest(t, 'A long table', '');
   await openRow(t, 'A long table');
   const card = () => t.state.cards.find(c => c.name === 'A long table');
-  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
   await t.page.locator('.svp-sheet button:not([disabled])').filter({ hasText: /^\d+$/ }).last().tap(); await sleep(700);
   t.state.dropBefore = 1;
@@ -3012,12 +3048,10 @@ async function suggestoffline(browser, origin) {
   const words = (await mine.innerText()).replace(/\s+/g, ' ');
   ok(/Not sent yet/.test(words) && !/working on it/.test(words), `its row says it is not sent (${words})`);
   await mine.tap(); await sleep(1400);
-  const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  const inside = (await t.page.locator('#svp .svp-c-idea').innerText()).replace(/\s+/g, ' ');
   ok(/not with your team yet/i.test(inside) && !/still working on|team has it/i.test(inside), `and so does the post (${inside})`);
-  await press(t, '[data-r=more]'); await sleep(900);
   // Never the old scrap, which was refused as "scheduled or posted": it is taken off here (the walk `ideaunsent`).
-  ok(await t.page.locator('.svp-sheet [data-a=msg]').count() === 1 && /^\s*Remove it\s*$/.test(await t.page.locator('.svp-sheet [data-a=scrap]').innerText()), 'before the team has it, it is offered as "Remove it"');
-  await t.page.goBack(); await sleep(700);
+  ok(await t.page.locator('#svp .svp-c-idea [data-a=msg]').count() === 1 && /^\s*Remove it\s*$/.test(await t.page.locator('#svp .svp-c-idea [data-a=scrap]').innerText()), 'before the team has it, it is offered as "Remove it"');
   await t.page.goBack(); await sleep(900);
   t.state.writeOffline = false;
   await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -3040,12 +3074,11 @@ async function suggestrefused(browser, origin) {
   const words = (await mine.innerText()).replace(/\s+/g, ' '), said = await toasts(t);
   ok(/Not sent$/i.test(words) && !/by itself/.test(said), `its row says it was not sent, and nothing says it goes by itself (${words} | ${said})`);
   await mine.tap(); await sleep(1400);
-  const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  const inside = (await t.page.locator('#svp .svp-c-idea').innerText()).replace(/\s+/g, ' ');
   ok(/was not sent/i.test(inside) && !/by itself/.test(inside), `the post says the same (${inside})`);
   const before = t.state.upserts.length;
-  await press(t, '[data-r=more]'); await sleep(900);
-  await t.page.locator('.svp-sheet [data-a=again]').tap(); await sleep(3500);
-  const after = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  await t.page.locator('#svp .svp-c-idea [data-a=again]').tap(); await sleep(3500);
+  const after = (await t.page.locator('#svp .svp-c-idea').innerText()).replace(/\s+/g, ' ');
   ok(t.state.upserts.length > before && /Your team has it/.test(after), `"Send it again" sends it (${after})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
@@ -3754,6 +3787,22 @@ async function stillsend(browser, origin) {
 }
 MORE.push(stillsend);
 
+// The first words after a press are that it is on its way: nothing says "Approved", or that the team has it, before it is saved.
+async function noearly(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1'); await sleep(600);
+  t.state.writeDelay = 2500;
+  await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { const c = document.querySelector(q.trim()); if (c && c.dataset.id === 'rs1') { const w = c.querySelector('.svp-rvw'), said = w.hidden ? '' : w.firstChild?.textContent || '', toast = [...document.querySelectorAll('.sv-toast')].map(n => n.textContent).join(' '), row = said + (toast ? ' [' + toast + ']' : ''); if (at.at(-1) !== row) at.push(row); } if (window.__at === at) requestAnimationFrame(tick); }; tick(); }, CARD);
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  const early = await t.page.evaluate(() => window.__at.splice(0)), saved = signs(t, 'rs1');
+  const first = early.findIndex(x => /^Sending\. Keep this page open\./.test(x));
+  ok(saved !== 'Approved/Approved/Approved' && first >= 0 && !early.some(x => /approved|is on it|has it/i.test(x)) && !t.errors.length, `nothing says it is approved while it is still on its way (${saved} | ${early.join(' | ')})`);
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved', 12000);
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and it is saved after that (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(noearly);
+
 // The conversation says which post it is about with its picture, as the team's does, and a tap there shows the post.
 async function talkpic(browser, origin) {
   const t = await client(browser, origin);
@@ -3800,12 +3849,11 @@ async function planner(browser, origin) {
   await p.locator('#svp .svp-c-new textarea').first().fill('Slow morning at the counter');
   await p.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2500);
   await p.locator('#svp .svp-c-rows [data-id]', { hasText: 'Slow morning' }).first().tap(); await sleep(1800);
-  await press(t, '[data-r=more]'); await sleep(700);
-  await p.locator('#svp .svp-sheet [data-a=idea]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   await p.locator('#svp .svp-c-new [data-a=day]').tap(); await sleep(900);
   await p.locator(`#svp .svp-sheet .svp-days button[data-d="${other}"]`).tap(); await sleep(900);
   await p.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2200);
-  await p.locator('#svp .is-post > .svp-rb').tap(); await sleep(1000);
+  await p.locator('#svp .svp-c-idea .svp-ph [data-svp=back]').tap(); await sleep(1000);
   const moved = await cal();
   ok(moved.picked === other && /Slow morning/.test(moved.idea) && !t.errors.length, `a suggestion moved to another day takes the calendar there (${moved.picked} for ${other} | ${moved.idea})`);
   await t.ctx.close();
