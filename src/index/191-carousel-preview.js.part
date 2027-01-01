@@ -445,7 +445,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         } else if (look.state === 'error') {
             inner = '<div class="sv-car-frame"></div>';
         } else if (look.state === 'loading') {
-            inner = `<div class="sv-car-frame is-loading" role="status" aria-busy="true"><span class="sv-car-skel"></span><span class="sv-car-bdg"><span class="sv-car-pill is-count">${SV_CAR_STACK_ICO}Carousel · loading…</span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" data-tip="Open in Drive" aria-label="Open in Drive">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span></div>`;
+            inner = `<div class="sv-car-frame is-loading" role="status" aria-busy="true"><span class="sv-car-skel"></span><span class="sv-car-bdg"><span class="sv-car-pill is-count">${SV_CAR_STACK_ICO}Carousel</span><a class="sv-car-pill is-open" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer" data-tip="Open in Drive" aria-label="Open in Drive">${SV_CAR_OPEN_ICO}<span class="sv-car-lbl">Open in Drive</span></a></span></div>`;
         } else {
             const msg = look.state === 'not_shared' ? (_isClientLink ? '' : SV_CAR_SHARE_NOTE) : look.state === 'empty' ? 'This folder is empty' : 'No images in this folder';
             inner = `<div class="sv-car-frame is-folder"><a class="sv-car-folder" href="${_calEscAttr(look.folderUrl)}" target="_blank" rel="noopener noreferrer"><span class="sv-car-folder-ico">${_calThumbFolderIconSvg()}</span><span class="sv-car-folder-cta">Open folder</span>${msg ? `<span class="sv-car-share-note is-stage" role="note">${_calEsc(msg)}</span>` : ''}</a></div>`;

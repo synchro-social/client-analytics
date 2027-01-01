@@ -1367,7 +1367,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             const v = i > 0 ? part.slice(i + 1).trim() : part;
             const val = _tplEsc(v).replace(/#[0-9a-fA-F]{3,8}\b/g, hex =>
                 `<button type="button" class="tpl-brain-swatch" aria-label="Copy color ${hex}" data-tip="Copy color ${hex}" onclick="tplBrainCopy('${hex}', this)"><span style="background:${hex}"></span>${hex}</button>`);
-            return `<div class="tpl-spec-item"><span class="tpl-spec-k">${_tplEsc(k ? k.charAt(0).toUpperCase() + k.slice(1) : '')}</span><span class="tpl-spec-v">${val}</span></div>`;
+            return `<div class="tpl-spec-item"><span class="tpl-spec-k">${_tplEsc(k ? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/[-_]+/g, ' ') : '')}</span><span class="tpl-spec-v">${val}</span></div>`;
         }).join('');
         return `<div class="tpl-spec-list">${rows}</div>`;
     }

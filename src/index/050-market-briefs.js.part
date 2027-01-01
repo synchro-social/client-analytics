@@ -1257,7 +1257,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         // Drive the reusable modern indicator in the client header. Track the error
         // so a re-render (add/remove link, realtime echo) restores the persistent
         // error state via mountTemplatesView.
-        _tplSaveErrorMsg = (state === 'error') ? (message || 'Save failed — will retry') : '';
+        _tplSaveErrorMsg = (state === 'error') ? (message || 'Save failed. It will try again.') : '';
         _svSaveIndApply(document.querySelector('[data-sv-save-ind="templates"]'), state, message);
         if (window.svPhoneNew?.()) _tplSayNotSaved(state);
     }
@@ -1314,7 +1314,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
             console.warn('[SyncView] template save failed:', e);
             // Re-queue this patch (newer edits made mid-flight win over it).
             _tplDirty[name] = Object.assign({}, patch, _tplDirty[name] || {});
-            _setTplStatus('error', e.message || 'Save failed — try again');
+            _setTplStatus('error', e.message || 'Save failed. Try again.');
         } finally {
             delete _tplSaveInFlight[name];
             // Flush edits that accumulated during the round-trip. Only auto-

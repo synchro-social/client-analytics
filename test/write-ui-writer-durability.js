@@ -422,7 +422,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     assert(handler.includes('deferredLegacySourceOnly = staged.source_only === true')
       && handler.includes("'Change request saved — confirmation is still pending'")
       && handler.includes("'Change request sent'")
-      && handler.includes("'Change request sent — the team has been notified'"),
+      && handler.includes("'Change request sent. The team has been told.'"),
     surface + ' carries source-only ownership through success without claiming a nonexistent team delivery');
     const postFlushSupersededAt = handler.indexOf('let deliveryOutcome = null');
     const explicitSupersededAt = handler.indexOf(
@@ -438,7 +438,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       supersededApplyAt
     );
     const teamNotifiedAt = handler.indexOf(
-      "'Change request sent — the team has been notified'",
+      "'Change request sent. The team has been told.'",
       supersededApplyAt
     );
     const saveFailed = surface === 'Samples' ? 'if (current._saveError)' : "const failed = _calSaveFailure(current, keepStatus ? [comp + '_tweaks'] : [comp + '_status', comp + '_tweaks']);";

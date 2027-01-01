@@ -849,10 +849,10 @@ import { svArxMissing } from './186-archived-restore.js';
         const prog = document.getElementById('calImportProg');
         if (prog) {
             const missingNote = result.missingAfterRetry > 0
-                ? ` ${result.missingAfterRetry} couldn't be confirmed — try those again.`
+                ? ` ${result.missingAfterRetry} couldn't be confirmed. Try those again.`
                 : (result.retried > 0 ? ` (${result.retried} re-sent after the first write didn't land.)` : '');
             prog.textContent = result.failed
-                ? `Imported ${saved} of ${posts.length}. ${result.failed} row${result.failed !== 1 ? 's' : ''} couldn't be saved — try those again.${missingNote}`
+                ? `Imported ${saved} of ${posts.length}. ${result.failed} row${result.failed !== 1 ? 's' : ''} couldn't be saved. Try those again.${missingNote}`
                 : `Imported ${saved} post${saved !== 1 ? 's' : ''}.${missingNote}`;
         }
         const doneBtn = document.getElementById('calImportDone');
@@ -2103,7 +2103,7 @@ import { svArxMissing } from './186-archived-restore.js';
                 calState.staleNotice = isAbort ? 'busy' : 'failed';
             } else if (!background) {
                 calState.error = isAbort
-                    ? "The calendar is taking longer than usual — the server might be busy. Try again in a moment."
+                    ? "The calendar is taking longer than usual. The server might be busy. Try again in a moment."
                     : (e.message || String(e));
                 calState.posts = [];
                 _calRetryClientLoad();
