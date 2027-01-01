@@ -2500,6 +2500,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         return out;
     }
 
+    // A file let go beside a drop box used to open in the browser, which took the Post page and the chosen video with it.
+    ['dragover', 'drop'].forEach(type => document.addEventListener(type, (e) => {
+        if (e.defaultPrevented || e.target?.type === 'file' || !document.querySelector('.tk-page')?.offsetParent) return;
+        if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+        e.preventDefault();
+        if (type === 'dragover') e.dataTransfer.dropEffect = 'none';
+    }));
+
     /* A drop that holds a folder (plan row P2, OPEN_REPAIRS 654), behind post_sources_v1. Returns null when the
        switch is off for this client or the drop holds no folder (the zone then does what it did before), else a
        promise of [{ path, file }], two levels deep. The drop's entries are taken before the first await: a browser
