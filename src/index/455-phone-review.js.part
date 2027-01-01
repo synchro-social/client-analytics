@@ -160,9 +160,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 out: () => sawFilm(card.id), off: () => { stage.classList.remove('is-moving'); clear(card, false); },
                 // (on(true) is only the first picture of a video drawn at rest, which is not watching it.)
                 on: rest => {
-                    const whole = !rest && c.classList.contains('is-unseen'), small = whole && filmBox(card);
-                    // A cover that stood whole until this Play has been seen: kept like everything else they have seen.
-                    if (!rest) { if (whole && svpOne('.svp-pic img.ok', c)) saw(card.id, 'graphic', coverKey(card.id)); sawFilm(card.id); }
+                    const small = !rest && c.classList.contains('is-unseen') && filmBox(card);
+                    if (!rest) sawFilm(card.id);
                     stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
                 } });
             return card;
@@ -508,7 +507,12 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         /* A video counts as seen once its picture has moved, or its own page was opened. Remembered for the visit, for this turn
            of the part only (a new cut can come under the same link): see seenIt, and read() for a part the team has back. */
         const filmKey = id => id + '|film|' + String(film(id).asset_url || '');
-        const sawFilm = id => saw(id, 'video', filmKey(id)), watchedFilm = id => seenIt(id, filmKey(id));
+        // A cover that stood whole until they played or opened the video has been seen: kept like everything else they have seen.
+        const sawFilm = id => {
+            const c = S.cur?.id === id && S.cur.el;
+            if (c && c.classList.contains('is-unseen') && svpOne('.svp-pic img.ok', c)) saw(id, 'graphic', coverKey(id));
+            saw(id, 'video', filmKey(id));
+        }, watchedFilm = id => seenIt(id, filmKey(id));
         const more_ = t => t.scrollHeight - t.scrollTop - t.clientHeight > 24;
         /* What an Approve would answer that they have not seen: a video never played, pictures not swiped to or not there
            yet, a caption cut short. Approve shows it instead, until it has been seen. (A cut caption is opened once.) */
