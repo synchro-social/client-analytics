@@ -3598,7 +3598,9 @@ ${RS_CORNERS}
             d.hidden = !m.date && !extra;
             return;
         }
-        const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
+        // A part the client asked to change and the team has marked done says so, so a post that came back reads as such.
+        const back = k => { try { return JSON.parse((m.post && m.post[k + '_tweaks']) || '[]').some(n => n.role === 'client' && n.is_tweak && n.done && !n.deleted); } catch (e) { return false; } };
+        const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key] + (back(x.key) ? ' (changed as you asked)' : '')) : [];
         _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
         // What a trial card is, said quietly beside the date, as its tag says it on the Sheet and Month (189). Not where the
         // versions show: the video carries its own Trial marker there.
