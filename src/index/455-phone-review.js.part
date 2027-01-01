@@ -571,7 +571,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const rest = unseen(card, parts);
             if (cov || rest.what.length) {
                 const todo = list([...unswiped ? [post ? 'swipe through all the pictures' : `swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what]);
-                card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
+                card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ` If it will not play, tell your team${!post ? ' under More' : toAsk(id).length ? ': tap Ask for a change' : ': tap the three dots'}.` : '');      // (no button is called More on the post look)
                 S.done = '';
                 if (rest.cut) { card.el.classList.add('is-cap'); readDone(card); }
                 if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: post || svpCalm.matches ? 'instant' : 'smooth' });      // a smooth run there passes pictures that then count

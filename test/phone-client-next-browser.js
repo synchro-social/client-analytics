@@ -3132,6 +3132,18 @@ async function playingline(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(playingline);
+// A video that will not play: what it says names a button that is on the screen (there is none called More here).
+async function deadwhere(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.route(/media\.fixture\.test\/clip/, r => r.abort());
+  await opened(t, 'rs1');
+  for (let i = 0; i < 3; i++) { await t.page.locator(CARD + '[data-r=yes]').tap({ timeout: 5000 }).catch(() => {}); await sleep(1700); }
+  const m = await seen(t);
+  ok(!/under More/.test(m.say) && /tell your team: tap Ask for a change/.test(m.say), `it says which button to tap (${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(deadwhere);
+
 // end of fresh eyes.
 
 
