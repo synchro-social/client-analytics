@@ -1766,8 +1766,11 @@ async function firstcover(browser, origin) {
   ok(/data:image/.test(ground), `tapped before it is here, their post shows its soft copy (${ground})`);
   come();
   await t.page.waitForTimeout(1500);
-  ok(asked.includes(2), `and the next card's picture follows (${asked})`);
-  go(); await sleep(1500);
+  ok(!asked.includes(2), `the next card's picture does not share the line with the app's own files (${asked})`);
+  go();
+  const followed = await settles(() => asked.includes(2), 20000);
+  ok(followed && asked[0] === 1, `and it follows once those are in (${asked})`);
+  await sleep(1500);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }

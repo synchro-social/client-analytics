@@ -1077,11 +1077,14 @@ window.svpEarly = (function () {
         // Their team's unfinished picture is not for them.
         const boxes = [...one('.svp-c-strip', E.box).children].map(c => c.firstChild), theirs = p => open(norm(p.graphic_status)) && (said(p.thumbnail_url) || open(norm(p.video_status)));
         boxes.forEach((box, i) => { if (theirs(list[i])) draw(box, list[i], !i); });
-        /* On a slow line the first picture is what they wait for: it goes first, and the sliver of the next card stays soft
-           until it is here. */
+        /* On a slow line the first picture is what they wait for, and then their buttons: the picture goes first, and the
+           sliver of the next card stays soft until it and the app's own files are all in (they share the line). */
         const img = boxes[0].querySelector('img');
         if (img) img.fetchPriority = 'high';
-        if (boxes[1] && theirs(list[1])) { if (img) boxes[0].addEventListener('svp-pic', () => draw(boxes[1], list[1], true), { once: true }); else draw(boxes[1], list[1], true); }
+        if (!boxes[1] || !theirs(list[1])) return;
+        const second = () => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', () => draw(boxes[1], list[1], true), { once: true }) : draw(boxes[1], list[1], true);
+        draw(boxes[1], list[1]);
+        if (img) boxes[0].addEventListener('svp-pic', second, { once: true }); else second();
     }
 
     /* ---- a tap before the app is here ---- */
