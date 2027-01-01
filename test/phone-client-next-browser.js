@@ -3144,6 +3144,16 @@ async function deadwhere(browser, origin) {
 }
 MORE.push(deadwhere);
 
+// No cover was ever sent: it says there is none, not that one failed to open.
+async function nocoveryet(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  const m = await seen(t);
+  ok(/There is no cover here yet/.test(m.say) && !/did not open/.test(m.say), `it says there is none (${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(nocoveryet);
+
 // end of fresh eyes.
 
 
