@@ -1,6 +1,6 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, _svFold, wlCanonicalClient } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { SV_CLIENT_FOLLOW_TABS, svOpenAnalytics, svSharedClientGet, svSharedClientNote } from './095-shared-client.js';
@@ -48,10 +48,10 @@ import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
     }
     function _svJumpClients(q) {
         const all = [...new Set(WL_CLIENT_NAMES.map(n => { try { return wlCanonicalClient(n) || n; } catch (e) { return n; } }))];
-        const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+        const words = _svFold(q).split(/\s+/).filter(Boolean);
         if (!words.length) return [];
         const scored = all.map(n => {
-            const low = n.toLowerCase();
+            const low = _svFold(n);
             if (!words.every(w => low.includes(w))) return null;
             const starts = low.startsWith(words[0]) || low.split(/\s+/).some(p => p.startsWith(words[0]));
             return { n, score: starts ? 0 : 1 };
@@ -60,7 +60,7 @@ import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
     }
     // Every reading of the query, best first: { client, tab }.
     function svQuickJumpOptions(query) {
-        const tokens = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const tokens = _svFold(query).trim().split(/\s+/).filter(Boolean);
         if (!tokens.length) return [];
         const here = SV_JUMP_TABS.find(t => t.page === currentNav && SV_CLIENT_FOLLOW_TABS.includes(t.page) && _svJumpTabVisible(t));
         const fallbackTab = here || SV_JUMP_TABS[0];

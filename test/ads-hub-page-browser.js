@@ -101,6 +101,25 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       await page.evaluate(() => { location.hash = '#ads/analysis'; }); await lands('Analysis', 'analysis');
       await ctx.close();
     }
+    // ---- the first day of a month: nothing is full yet ----
+    {
+      const { ctx, page } = await open(browser, {});
+      await page.clock.setFixedTime(new Date('2027-01-01T12:00:00'));
+      await page.selectOption('#ahPeriod', 'this_month');
+      const first = await page.locator('.ah-main').innerText();
+      ok(first.includes('This month so far, Jan 1') && !first.includes('Jan 1 to 1'), 'one day reads as one day');
+      ok(!(await page.locator('.ah-main .tile .pill.bad, .ah-main .tile .pill.good').count()), 'a day with nothing in it yet is not compared with a full one');
+      await page.clock.setFixedTime(new Date('2027-03-31T12:00:00'));   // February is shorter than the March days so far
+      await page.selectOption('#ahPeriod', 'last_7'); await page.selectOption('#ahPeriod', 'this_month');
+      ok((await page.locator('.ah-main .pnote').innerText()).includes('compare with Feb 1 to Feb 28'), 'the earlier period stops at the end of the earlier month');
+      await page.clock.setFixedTime(new Date('2027-01-01T12:00:00'));
+      await page.selectOption('#ahPeriod', 'all');
+      await page.click('.ah-nav[data-id="dashboard"]');
+      await page.selectOption('#ahPeriod', 'all');
+      await page.click('[data-act="gran"][data-g="month"]');
+      ok(/[A-Z][a-z]{2} \u2019\d\d/.test(await page.locator('.ah-main').innerText() + await page.locator('.ah-main').innerHTML()), 'a month in a chart cannot be read as a day');
+      await ctx.close();
+    }
     // ---- 1 and 2: Insights ----
     {
       const { ctx, page, errors, state } = await open(browser, {});
@@ -214,6 +233,9 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       ok(await page.locator('.adcard', { hasText: 'Test static ad' }).locator('.tag').count() === 0, 'a healthy ad is not tagged');
       await page.locator('#ahSort').selectOption('spend');
       ok(await page.locator('.adcard').count() === 4, 'sorting the Ads page keeps every card');
+      await page.locator('#ahSort').selectOption('cpr');
+      ok(await page.locator('.adcard').count() === 4, 'Lowest cost per result keeps the ads with no result yet, after the ones with a cost');
+      ok((await page.locator('.adcard').first().innerText()).includes('Test video ad'), 'and the ad with a cost per result comes first');
       await page.locator('[data-act="astatus"][data-id="paused"]').click();
       ok(await page.locator('.adcard').count() === 2, 'the Paused filter shows the paused and archived ads');
       ok(errors.length === 0, 'no page errors across pages: ' + errors.join('; '));

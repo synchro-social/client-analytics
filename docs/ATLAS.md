@@ -186,6 +186,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - The vault for client social logins: account menu › Client Credentials, or the Calendar's ⋯ menu for one client. Admin and SMM.
 - Per client: **Add credential**, **Reveal password**, **Copy password**, copy handle, **Edit**, **Archive**, **History**, **Mark reviewed**. Unmatched or imported rows can be assigned to a client. **Import from onboarding** brings in logins from forms. **Refresh**.
+- Escape closes the login boxes, and the lists in them can be walked with the arrow keys. If the logins cannot be read, the page says so and offers **Try again**.
 
 #### Templates
 
@@ -196,7 +197,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Filming Plans
 
-- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
+- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes). If the list cannot load it asks once, says so and offers **Try again**.
 - **Kasper › Filming Plans** (Admin; **switched off 16 Dec 2026**, the code is kept to bring back): which clients need a new plan. Pills **need a plan** (10 or fewer pieces of upcoming content, no Doc, or an overdue plan), **soon** (11 to 20, or a plan due within 14 days), **covered** (21 or more). Content counts every active card that is undated or dated today or later. Each row has Open Doc and Calendar links, and a month grid.
 
 #### Caption prompts
@@ -250,7 +251,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - Open **Organize** or **More** with Enter, Space or the up or down arrow. Move through the choices with the arrows, Home or End. On the **Status** page, left and right switch between Show only and Hide. Escape returns to the button and Tab moves on.
   - In **Organize**, choose **Custom** to pick a month. The arrows by the year and Page Up or Page Down change years. **This month** and **All months** are shortcuts. This filters the Sheet and leaves every card date alone.
   - On desktop, you can keep choosing filters while the menu stays open. Repeating the same choice leaves your place alone unless you just opened a card through a link or preview. Choosing a filter again ends that temporary exception.
-  - **Organize** menu: **Order**: "Auto-organize by date" (oldest first, unscheduled last) or "Off — your drag order". Your manual order is kept and comes back when you turn auto-organize off. On a clean desktop Sheet the existing cards change places without reloading. While sorting by date, cards can't be dragged. **Month**: All months, This month, Previous/Next, or Custom. **Date** (since 23 Dec 2026): **With or without a date**, **Has a date** or **No date yet** (the reserve pile). When a month filter hides cards, a small chip says so.
+  - **Organize** menu: at the top, the team's search finds a card by a word of its name or caption (captions since 1 Jan 2027). **Order**: "Auto-organize by date" (oldest first, unscheduled last) or "Off — your drag order". Your manual order is kept and comes back when you turn auto-organize off. On a clean desktop Sheet the existing cards change places without reloading. While sorting by date, cards can't be dragged. **Month**: All months, This month, Previous/Next, or Custom. **Date** (since 23 Dec 2026): **With or without a date**, **Has a date** or **No date yet** (the reserve pile). When a month filter hides cards, a small chip says so.
   - **Status filter**: "Show only" or "Hide" cards by their overall status. On the Sheet open **Organize**, then the row under **Status**; the arrow at the top goes back. Organize then says what it shows, like "Hide Posted". Clear it with the x. In Month, Week, Trials and on a phone it is its own **Status** button.
   - **Card size** zoom (- / +) has four sizes for staff and three on the client link. The smallest fits about six cards on a laptop. The desktop Sheet fills the width of the window. Zoom keeps the card in the middle in view. If you are at the start, the first card stays on the left. Switch views or clients and the Sheet remembers where you were for each client.
     - On desktop you can zoom at one end of the Sheet and go straight to the other. Captions fit the new size as the cards come back into view.
@@ -521,7 +522,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Video player:** the same player as the staff Notes view. It never plays on its own; there is a play button, and on desktop a speed button.
 - **Thumbnail full screen (added 6 Nov, no switch, read only):** clicking the thumbnail picture opens it full screen on a dark backdrop, the same on the client link, the SMM's Review tab and Kasper's Review Session (and the older card lists). It closes with Esc, a click outside the picture, or the X, and a keyboard reaches the picture (Tab, then Enter or Space) and keeps focus inside the viewer until it closes. A trial version's own thumbnail opens the same way. A carousel (a Drive folder of images) can be flipped through here as well, with an **Open in Drive** link, for every client. It never approves or changes anything.
 - **Buttons on a waiting part:**
-  - **Approve the video / thumbnail / caption.** It shows "Approved" at once and saves. That part moves to Approved.
+  - **Approve the video / thumbnail / caption.** It shows "Approved" at once and saves. That part moves to Approved. With no video link or no thumbnail picture there is no Approve: the client reads that the team is adding it (video since 1 Jan 2027).
   - **Ask for a change** opens a box ("What should change on the …?"). **Ask for change** sends it and the part goes to Tweaks Needed. The client sees "Change asked" and the words they sent. Since the polish switch, the box stays open with "Sent" so they can add another change. Going to another part closes an empty box; words typed in it move to the message box, still about that part (since 22 Dec).
   - **Edit the caption** (and the YouTube title). Words written and not sent stay in the box: looking at another post or part, or closing the window, and coming back opens the box on them again, with no Approve beside them until they are sent or cancelled. A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
   - **Change my mind** on an approved part. The client cannot reopen it; this sends a note to the team ("Your team will reopen it"). On a trial card it asks for a change on that part.
@@ -728,6 +729,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Move to project / another team:** not allowed. An issue's client and team come from where it was created.
 - **Refresh:** a refresh button and a freshness note keep the data current. If live updates fall behind, the note says "Live updates are behind. Refresh to catch up."
 - **Your changes show at once and are not lost** (since 22 Dec 2026): status, assignee, due date, name, links and descriptions, one issue or many. The save runs behind the click. Without internet, or when the server does not answer, the note at the top says "1 change not saved yet, trying again" with **Try now**, and it goes on by itself, also after a refresh. If somebody else changed the same field first, theirs stays and a message says so. A link or a description that was not taken goes back into its editor, with the reason.
+- **J and K inside a sub-issue** step to the next and the previous one, like the arrows at the top (since 31 Dec 2026).
 - **Back** goes one step at a time: from a sub-issue to its batch, from the batch to the list, on the same row.
 
 #### Parents, sub-issues and the "no creating here" rule
@@ -1128,6 +1130,7 @@ Double click the video to fill the screen. Double click again to return to the s
 - People are split into **Cold leads** (Dream 100, people we picked to reach out to) and **Warm leads** (ad leads, past calls, email list, referrals). Each section folds.
 - An **All / Cold / Warm** toggle shows one or both.
 - Overdue next steps are marked.
+- Someone whose booked call was cancelled reads **Call cancelled**, not Call 1 booked (the stage itself is unchanged).
 - Test entries are held back; **Show N test entries** beside the count shows them. A client who is in Leads twice shows once, with "2 entries" beside the name; open them to see or merge the other.
 - A note or a change you typed but did not save is still there after a refresh, marked as not saved.
 

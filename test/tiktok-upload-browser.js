@@ -58,6 +58,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
   const fnCalls = [], n8nCalls = [], puts = [];
   let loseNextCreateAnswer = false;
   let refuseSignIn = false;
+  let slowCancel = 0;
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (route) => {
@@ -82,6 +83,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
       if (/\/functions\/v1\/tiktok-upload-cancel$/.test(url)) {
         const body = JSON.parse(req.postData() || '{}');
         fnCalls.push({ action: 'cancel', key: req.headers()['x-syncview-key'] || '' });
+        if (slowCancel) await new Promise((r) => setTimeout(r, slowCancel));
         const out = await C.cancelTiktokUpload({ id: body.id, pfm, queue: C.firstQueue([cancelQueueOver(store)]), nowIso: new Date().toISOString() });
         return reply(out.status, out.body);
       }
@@ -114,6 +116,17 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     assert.equal(await row('Result came back').locator('a[href="https://example.invalid/video/7"]').count(), 1, 'with its TikTok link'); checks++;
     assert.match(await row('Copied from the Sheet').innerText(), /Posted/, 'a row copied from the Sheet shows as history'); checks++;
     await tab('Upcoming');
+    assert.equal(await row('Cancel me').locator('[aria-label="Dismiss"]').count(), 0, 'a post still waiting to go out cannot be hidden as if it were cancelled'); checks++;
+    assert.equal(await row('Cancel me').locator('.tk-q-danger').count(), 1, 'Cancel is there'); checks++;
+    // A browser where the old x was already pressed on a waiting post.
+    const waitingId = await row('Cancel me').locator('.tk-q-danger').evaluate((b) => b.getAttribute('onclick').split("'")[1]);
+    await page.evaluate((id) => localStorage.setItem('syncview_hiddenTiktokUploads_v1', JSON.stringify([id])), waitingId);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#tkQueueCol .tk-q-danger', { timeout: 20000 });
+    await tab('Upcoming');
+    assert.equal(await row('Cancel me').count(), 1, 'a waiting post hidden by an earlier x shows again'); checks++;
+    await page.evaluate(() => localStorage.removeItem('syncview_hiddenTiktokUploads_v1'));
+    await row('Cancel me').hover(); await page.waitForTimeout(400); await page.locator('#tkQueueCol').screenshot({ path: '/tmp/shots/queue-no-dismiss.png' });
 
     // 2. Submit a small video: mint -> PUT -> create on the function, never n8n.
     await page.evaluate((name) => {
@@ -172,7 +185,10 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
       await page.waitForSelector('#confirmOverlay.active');
       await page.click('#confirmYes');
     };
+    slowCancel = 1500;
     await cancel('Cancel me');
+    assert.equal(await row('Cancel me').locator('button:has-text("Cancelling")').isDisabled(), true, 'while it cancels the button says so and cannot be pressed again'); checks++;
+    slowCancel = 0;
     await page.waitForFunction(() => !/Cancel me/.test(document.querySelector('#tkQueueCol')?.innerText || ''), null, { timeout: 10000 });
     assert.deepEqual([!!pfm.posts.sp_future, store.table.get('future').status], [false, 'cancelled'], 'gone from Post For Me, then cancelled in the table'); checks++;
     await cancel('Already went out');
@@ -193,7 +209,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     loseNextCreateAnswer = true;
     await submitVideo('Answer lost on the way back');
     await page.waitForSelector('.tk-error', { timeout: 15000 });
-    assert.match(await page.locator('.tk-error').innerText(), /Press Submit again without changing anything/, 'the person is told a second press is safe'); checks++;
+    assert.match(await page.locator('.tk-error').innerText(), /Press the button again without changing anything/, 'the person is told a second press is safe'); checks++;
     await page.waitForFunction(() => !document.getElementById('tkSubmit').disabled, null, { timeout: 10000 });
     await page.click('#tkSubmit');
     await page.waitForFunction(() => document.getElementById('tkTitle').value === '', null, { timeout: 15000 });

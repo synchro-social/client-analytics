@@ -33,6 +33,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (open.done) return;
         open.done = true;
         clearInterval(open.poll);
+        // SyncLinear opened on one task waits for more than the list does, so the two are told apart.
+        if (open.page === 'production' && !open.tab) open.tab = document.querySelector('.prod-detail-main') ? 'task' : 'list';
         _svUsagePush({
             kind: 'open', page: open.page, tab: open.tab, at: open.at, first: open.first,
             ms: ms == null || open.unfair ? null : Math.round(ms)

@@ -96,7 +96,7 @@ import { wlCalmOn } from './072-workload-calm.js';
             : mode === 'carried'
             ? 'Carried over. Its planned day passed and it isn’t done, so it shows today. Drag it to pick a new day.'
             : (mode === 'loading'
-                ? 'Loading saved plans. For now this is a guess from the due date.'
+                ? 'Your saved plans are not in yet. For now this is a guess from the due date.'
                 : (mode === 'fallback'
                     ? 'No plan day saved, so this uses the due date.'
                     : (String(tipDetail || '')

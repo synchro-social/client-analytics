@@ -44,7 +44,7 @@ const COVER = { viewer_member_id: MAYA.id, viewer_name: MAYA.name, manager_slug:
 
 const request = (id, who, from, to, status) => ({ id, member_id: who.id, member_name: who.name, type: 'wellness', start_date: from, end_date: to, days: 3, status, note: '', source: 'syncview', requested_at: day(-3) + 'T12:00:00Z' });
 function timeOff() {
-  const ana = request('req-ana', ANA, day(5), day(8), 'pending'), eli = request('req-eli', EDITOR, day(6), day(6), 'pending');
+  const ana = { ...request('req-ana', ANA, day(5), day(8), 'pending'), note: 'https://example.com/' + 'a'.repeat(260) }, eli = request('req-eli', EDITOR, day(6), day(6), 'pending');
   return { ok: true, as_of_date: day(0), pto_enabled: true, balance: { pto_enabled: true, wellness_available: 5, sick_available: 3 }, holidays: [], members: [], absences: [], my_requests: [],
     pending_requests: [ana, eli], upcoming_approved_requests: [], recent_requests: [], cover_requests: [],
     cover_people: [{ member_id: ADMIN.id, name: ADMIN.name, away: [] }, { member_id: ANA.id, name: ANA.name, away: [] }, { member_id: MAYA.id, name: MAYA.name, away: [] }, { member_id: '00000000-0000-4000-8000-000000000305', name: 'Rob Fixture', away: [[day(8), day(9)]] }, { member_id: ROBOT.id, name: ROBOT.name, away: [] }],
@@ -121,6 +121,7 @@ async function main() {
       // A day box is a button, which centres what is in it unless told not to: the numbers floated mid-box.
       const tops = await page.$$eval('button.pto-cal-day', days => [...new Set(days.filter(d => d.offsetParent).map(d => Math.round(d.firstElementChild.getBoundingClientRect().top - d.getBoundingClientRect().top)))]);
       expect(tops.length === 1, 'every day number sits at the top of its box on the team calendar: ' + tops.join());
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'a long pasted link in a note wraps instead of widening the page');
       const oneDay = await page.textContent('[data-pto-request-id="req-eli"]');
       expect(!/[A-Z][a-z]{2} \d+ – [A-Z]/.test(oneDay), 'a one day request names the day once: ' + oneDay.replace(/\s+/g, ' '));
       await page.click('[data-pto-request-id="req-eli"] button.approve');

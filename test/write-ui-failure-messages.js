@@ -303,6 +303,11 @@ assert(/ask your team for a new one/i.test(clientNotices[0][1]) && !/code|SMM/.t
 assert.deepStrictEqual(seen[seen.length - 1], ['sxr', 'ui_write_failure', 'comment', 'invalid_client_token'], 'the code still reaches the diagnostics');
 clientCtx._writeUiReportFailure('calendar', 'comment', { status: 401, code: 'invalid_client_token' });
 assert(clientNotices[1][1].includes('Ask your SMM for a fresh link') && clientNotices[1][1].endsWith('(code: invalid_client_token)'), clientNotices[1][1]);
+// A save refused because the post moved on is told to a client in their own words, not "item" and "write".
+for (const code of ['write_conflict', 'cas_required']) {
+  const said = clientCtx._writeUiFailureText('status', code, 409);
+  assert(said.text.startsWith('This post changed since you opened it.') && !/item|write|SMM/.test(said.text), code + ': ' + said.text);
+}
 console.log('  ok  the reporter names the code, records it, and keeps the 401 routes');
 
 // ── 7. The in-modal banner surfaces the code too ────────────────────────────

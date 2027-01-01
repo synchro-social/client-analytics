@@ -1,6 +1,6 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiPrincipalKey, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
-import { WL_CLIENT_NAMES, getClientRoster, wlNormalizeClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, getClientRoster, wlNormalizeClient, _svFold } from './070-core-client-names.js';
 import { CAL_SUPABASE_ANON_KEY, SMM_WEEKLY_REPORTS_URL, _syncviewRequireStaffIdentity, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _jsAttrArg, _svDraftClear, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -347,9 +347,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
     }
     function _srpClientMatches(query) {
-        const q = String(query || '').trim().toLowerCase();
+        const q = _svFold(query).trim();
         const roster = _srpClientRoster();
-        return q ? roster.filter(n => n.toLowerCase().includes(q)).slice(0, 10) : roster.slice(0, 10);
+        return q ? roster.filter(n => _svFold(n).includes(q)).slice(0, 10) : roster.slice(0, 10);
     }
     function _srpFirstClientMatch(query) {
         const matches = _srpClientMatches(query);
@@ -601,10 +601,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _srpReportModel() {
         const f = _srpState.filters;
         const currentWeek = _srpState.currentWeek || _srpWeekStartISO();
-        const q = String(f.client || '').trim().toLowerCase();
+        const q = _svFold(f.client).trim();
         const rows = (_srpState.reports || []).filter(r => {
             if (f.status && r.overall_status !== f.status) return false;
-            if (q && String(r.client_name || '').toLowerCase().indexOf(q) === -1) return false;
+            if (q && _svFold(r.client_name).indexOf(q) === -1) return false;
             return true;
         });
         const uniqueManagers = new Set(rows.map(r => r.smm_slug || r.smm_name).filter(Boolean)).size;

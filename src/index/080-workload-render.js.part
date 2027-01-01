@@ -33,7 +33,7 @@ import {
   wlIsInProgress, wlIsToDo, wlIsTweaksNeeded, wlIssueDragHandleHtml, wlPlanOriginHtml,
   wlValidRfc3339Timestamp, wlWorkloadBadgeHtml, wlWorkloadUnits, wlWorkloadWeight
 } from './069-workload-planning-helpers.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientIdsKnown, wlNormalizeClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientIdsKnown, wlNormalizeClient, _svFold } from './070-core-client-names.js';
 import {
   wlAutoPlacementTip, wlBucketByDisplayDate, wlComputeAutoPlacements, wlDayOverCapacity,
   wlDisplayDate, wlDisplayName, wlEditorCapacity, wlInitials, wlPlacementMode, wlPlanDate,
@@ -1957,8 +1957,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         const matches = (q) => {
             const opts = wlState.clientOptions || [];
             if (!q) return opts;
-            const needle = q.toLowerCase();
-            return opts.filter(c => c.toLowerCase().includes(needle));
+            const needle = _svFold(q);
+            return opts.filter(c => _svFold(c).includes(needle));
         };
         const render = (q) => {
             const list = matches(q);

@@ -43,6 +43,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         document.documentElement.classList.toggle('svp-off', off);
         if (window.svPhoneNew()) document.documentElement.classList.toggle('svp-own', !off);
         window.svpTell('link', off);
+        _svpListed();   // the page is drawn once the link is known: the switch may have answered before that, with no name to look up
     }
     /* The onboarding form on a phone, one question at a time (485, fetched here). Its own word in the same switch, "form":
        true, because who fills it in is on no list yet; and for who chose the new interface in this browser (002). The

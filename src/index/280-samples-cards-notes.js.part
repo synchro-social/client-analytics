@@ -1346,7 +1346,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                     const _blocked = _sxrReviewBlockReason(post, comp, _sxrAutoResolveDestStatus(destPick));
                     if (_blocked) {
                         showNotify('Nothing to review yet', _blocked
-                            + ' Nothing was changed — the change request is still open.');
+                            + ' Nothing was changed. The change request is still open.');
                         return;
                     }
                 }
@@ -1380,7 +1380,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 const _blocked = _sxrReviewBlockReason(post, comp, _sxrSmmApproveTo(pickDest, post[comp + '_status']));
                 if (_blocked) {
                     showNotify('Nothing to review yet', _blocked
-                        + ' Nothing was changed — the change requests are still open.');
+                        + ' Nothing was changed. The change requests are still open.');
                     return;
                 }
                 const resolvedBefore = {
@@ -1938,7 +1938,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                         : 'Change request sent')
                     : (deliveryPending
                         ? 'Change request saved — team delivery is being confirmed'
-                        : 'Change request sent — the team has been notified'));
+                        : 'Change request sent. The team has been told.'));
             }
         }).catch(e => {
             if (deferredLegacyAttempt || deferredLegacyOutboxIds.length) {
@@ -2013,7 +2013,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         const open = _sxrOpenCommentCount(post);
         const unread = _sxrHasUnreadNotes(post);
         const cls = (open > 0 ? ' has-open' : '') + (unread ? ' has-unread' : '');
-        const tip = unread ? 'New replies — open Notes' : (open > 0 ? open + ' open change request' + (open === 1 ? '' : 's') : 'Notes');
+        const tip = unread ? 'New replies. Open Notes.' : (open > 0 ? open + ' open change request' + (open === 1 ? '' : 's') : 'Notes');
         const ico = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h11a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H7l-3 2.5V12H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/></svg>`;
         return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn cal-card-notes${cls}" data-comments-btn="${pid}" onclick="openSxrComments('${pid}')" data-tip="${_sxrEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open}</span></button>${_sxrAatBadgeHtml(post)}</span>`;
     }
@@ -2207,7 +2207,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         const renderThread = (entry) => { const replies = _sxrCommentReplies(entry.list, entry.root.id); return `<div class="cal-cm-thread${entry.root.done ? ' is-done' : ''}" data-thread="${entry.root.id}">${renderRow(entry.root, false, entry.comp)}${replies.map(r => renderRow(r, true, entry.comp)).join('')}</div>`; };
         const emptyMsg = _sxrShowResolved
             ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">Nothing here</div>No resolved items.</div>`
-            : (resolvedCount ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">All clear</div>No open notes — resolved items are in history (top right).</div>` : `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes yet</div>Start the conversation — type below.</div>`);
+            : (resolvedCount ? `<div class="cal-comments-empty"><div class="cal-comments-empty-title">All clear</div>No open notes. Finished ones are in history (top right).</div>` : `<div class="cal-comments-empty"><div class="cal-comments-empty-title">No notes yet</div>Start the conversation by typing below.</div>`);
         if (visibleThreads.length) _prodCommentsFeedHasRows(post);
         const feedHtml = visibleThreads.length ? visibleThreads.map(renderThread).join('') : _prodCommentsEmptyFeedHtml(post, 'sxr', emptyMsg);
         const histBtn = resolvedCount ? `<button class="cal-comments-hist${_sxrShowResolved ? ' is-active' : ''}" type="button" onclick="_sxrToggleShowResolved()" data-tip="${_sxrShowResolved ? 'Hide resolved' : 'Show resolved (' + resolvedCount + ')'}" aria-label="Toggle resolved history"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5V8l2.5 1.5"/><path d="M2.6 8a5.4 5.4 0 1 0 1.5-3.7M2.5 3v2.2h2.2"/></svg>${_sxrShowResolved ? '' : `<span class="cal-comments-hist-count">${resolvedCount}</span>`}</button>` : '';

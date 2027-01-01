@@ -1075,7 +1075,13 @@ window.svpEarly = (function () {
         const b = one('.svp-c-bar b'); b.hidden = false; b.textContent = n;
         one('.svp-c-strip', E.box).addEventListener('scroll', e => { E.left = e.target.scrollLeft; }, { passive: true });      // the app's strip goes on from there (470)
         // Their team's unfinished picture is not for them.
-        [...one('.svp-c-strip', E.box).children].forEach((c, i) => { const p = list[i]; if (open(norm(p.graphic_status)) && (said(p.thumbnail_url) || open(norm(p.video_status)))) draw(c.firstChild, p, i < 2); });
+        const boxes = [...one('.svp-c-strip', E.box).children].map(c => c.firstChild), theirs = p => open(norm(p.graphic_status)) && (said(p.thumbnail_url) || open(norm(p.video_status)));
+        boxes.forEach((box, i) => { if (theirs(list[i])) draw(box, list[i], !i); });
+        /* On a slow line the first picture is what they wait for: it goes first, and the sliver of the next card stays soft
+           until it is here. */
+        const img = boxes[0].querySelector('img');
+        if (img) img.fetchPriority = 'high';
+        if (boxes[1] && theirs(list[1])) { if (img) boxes[0].addEventListener('svp-pic', () => draw(boxes[1], list[1], true), { once: true }); else draw(boxes[1], list[1], true); }
     }
 
     /* ---- a tap before the app is here ---- */
@@ -1108,7 +1114,10 @@ window.svpEarly = (function () {
         peeked = document.createElement('section');
         peeked.className = 'svp-c-peek'; peeked.setAttribute('aria-label', name);
         peeked.innerHTML = `<header><button type="button" aria-label="Back">${icon('left', 22)}</button><b>${esc(name)}</b><span>${esc(card.querySelector('.svp-c-meta span').textContent)}</span></header><div class="svp-c-peekpic"></div>${words ? `<p class="svp-c-peekcap">${esc(words)}</p>` : ''}<p class="svp-c-peekwait" role="status">Your buttons are on their way.</p><div class="svp-c-peekbtns">${skel('height:52px;flex:1')}${skel('height:52px;flex:1')}</div>`;
-        const box = peeked.children[1];
+        const box = peeked.children[1], pic = card.querySelector('.svp-pic');
+        // Until the picture is here, the card's soft copy of it stands in its place, not an empty grey box.
+        const soft = () => { const fog = pic._svpTiny?.fog; if (fog) box.style.background = `${fog} center / cover`; };
+        if (!img?.classList.contains('ok')) { soft(); pic.addEventListener('svp-shape', soft, { once: true }); }
         if (img) { const big = new Image(); big.alt = ''; big.src = img.currentSrc || img.src; box.append(big); } else box.innerHTML = skel('height:100%');
         peeked.firstChild.firstChild.onclick = () => { unpeek(); let_(); tell(''); look(); };
         root().append(peeked);

@@ -180,6 +180,20 @@ async function hardRefresh(browser, origin, o) {
       await t.ctx.close();
     }
 
+    console.log('--- the first read fails: one message, not two ---');
+    {
+      const t = await open(browser, origin, { stage: 'kasper', layout2: true, flags: 'on', staff: STAFF, linkedParts: true });
+      await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+      await t.page.waitForFunction(() => typeof navTo === 'function');
+      await t.ctx.route('**/*', route => (['fetch', 'xhr'].includes(route.request().resourceType()) && /calendar|rest\/v1/.test(route.request().url()) ? route.abort() : route.fallback()));
+      await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} wlMergeClientsFromSheet([name]); navTo('kasper'); }, CLIENT);
+      await t.page.locator('#svReviewStage [data-qretry]').waitFor({ timeout: 30000 });
+      await t.page.waitForFunction(() => !_kasperState.loading && _kasperState.error);
+      const old = await t.page.evaluate(() => document.getElementById('kasperReviewBody').innerText.trim());
+      expect(!/load the queue/i.test(old), 'first read fails: the Review Session says it, with no second message above it (' + old.slice(0, 60) + ')');
+      await t.ctx.close();
+    }
+
     console.log('--- a second read just after an empty answer ---');
     {
       const t = await open(browser, origin, { stage: 'kasper', layout2: true, flags: 'on', staff: STAFF, linkedParts: true });

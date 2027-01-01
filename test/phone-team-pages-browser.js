@@ -173,7 +173,7 @@ const barReads = m => m.wide >= m.bar - 2 && m.tall <= 60 && m.apart && m.solid;
 const errorWords = (page, col) => page.locator(col + ' .tk-error').first().innerText();
 
 // A lost connection was said as the browser says it ("Failed to fetch"), or by naming a button that is not there
-// ("Press Submit again") and a column a phone does not have ("on the right").
+// (Submit, on a button that says Post) and a column a phone does not have ("on the right").
 async function postLostNet(browser, origin) {
   const video = { name: 'made-up.mp4', mimeType: 'video/mp4', buffer: PNG };
   let t = await publish(browser, origin);
