@@ -796,7 +796,7 @@ async function carousel(browser, origin, dead, one) {
   const got = { ids: (one ? [1] : [1, 2, 3]).map(i => 'AAAAAAAAAAAAAAAA' + i), held: [] };
   await t.page.route(/thumbnail-folder-resolve/, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: got.ids.length, first_file_id: got.ids[0], file_ids: got.ids }) }));
   const show = r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture });
-  await t.page.route(/drive\.google\.com\/thumbnail/, r => one ? void got.held.push(() => show(r)) : dead && r.request().url().includes(got.ids[2]) ? r.fulfill({ status: 404, headers: cors, body: '' }) : show(r));
+  await t.page.route(/drive\.google\.com\/thumbnail/, r => one ? void got.held.push(() => show(r)) : dead === 'hang' && r.request().url().includes(got.ids[2]) ? (/again=/.test(r.request().url()) ? show(r) : undefined) : dead && r.request().url().includes(got.ids[2]) ? r.fulfill({ status: 404, headers: cors, body: '' }) : show(r));
   await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
   t.page.setDefaultTimeout(10000);
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
@@ -1245,6 +1245,34 @@ async function undolater(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(undolater);
+
+// Only the answer to an Undo was lost: the page does not claim "not undone", it asks the server and says what is true.
+async function undounsure(browser, origin) {
+  for (const reached of [true, false]) {
+    const t = await client(browser, origin);
+    await watch(t, 'rs1');
+    await press(t, '[data-r=yes]');
+    await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(2500);
+    let down = true;
+    await t.page.route(/\/functions\/v1\/|\/rest\/v1\/calendar_posts/, r => {
+      const body = r.request().postData() || '';
+      if (!down || r.request().method() === 'OPTIONS') return r.fallback();
+      if (/take_back|client_approval/.test(body) && reached) Object.assign(row(t, 'rs1'), { video_status: 'Client Approval', graphic_status: 'Client Approval', caption_status: 'Client Approval', status: 'Client Approval', client_video_approved_at: '', client_graphic_approved_at: '', client_caption_approved_at: '', updated_at: new Date().toISOString() });
+      return /take_back|client_approval|calendar_posts/.test(body + r.request().url()) ? r.abort('connectionfailed') : r.fallback();
+    });
+    await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(2500);
+    const first = await toasts(t);
+    ok(/Checking your Undo|check your Undo/.test(first) && !/Not undone|not approved any more/i.test(first), `${reached ? 'it went through' : 'it did not'}, unknown so far: nothing is claimed (${first})`);
+    down = false;
+    await t.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(2500);
+    const then = await toasts(t);
+    ok(reached ? /Your Undo went through/.test(then) : /Not undone:.*still approved/.test(then), `once the server answers, it says what is true (${then})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(undounsure);
+
 
 // end of area 1.
 
@@ -2980,6 +3008,119 @@ async function barends(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(barends);
+
+
+// A message that did not go on a dead line goes by itself when the line returns, once, and says so; after the page was
+// closed and opened again with the line still down, too.
+async function msglater(browser, origin) {
+  const clean = c => Object.assign(c, { comments: [], graphic_comments: [], caption_comments: [], video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]' });
+  const t = await client(browser, origin, cards => clean(cards[0]));
+  const kept = () => t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sv-note-outbox-v1') || '{}')));
+  const sent = () => (row(t, 'rs1').video_tweaks + row(t, 'rs1').graphic_tweaks + row(t, 'rs1').caption_tweaks).split('On the train now.').length - 1;
+  await watch(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1100);
+  t.state.writeFail = 999;
+  await t.page.locator('.svp-c-talk textarea').fill('On the train now.');
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(14000);
+  const says = (await t.page.locator('.svp-c-talk .svp-c-says').innerText()).replace(/\s+/g, ' ');
+  ok(/Not sent yet\. It goes by itself\./.test(says) && !sent(), `the line down: not sent yet, and it says it goes by itself (${says.slice(-90)})`);
+  await t.page.locator('.svp-c-talk [aria-label=Back], .svp-c-talk .svp-back').first().tap().catch(() => t.page.goBack()); await sleep(900);
+  const first = (await kept())[0];
+  t.state.writeFail = 0;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => sent() > 0, 25000); await sleep(1500);
+  const toast = await toasts(t);
+  ok(sent() === 1 && !(await kept()).length, `the line back: it went by itself, once (${sent()} | ${JSON.stringify((await kept()).map(e => [e.state, e.error]))})`);
+  ok(/Your message was sent/.test(toast), `and it says so (${toast})`);
+  // Words that met a post whose thread could not be read (a page opened on a dead line) go by themselves too.
+  await t.page.evaluate(e => {
+    localStorage.setItem('sv-note-outbox-v1', JSON.stringify({ [e.id + 'x']: Object.assign(e, { id: e.id + 'x', body: 'From the tunnel.', state: 'failed', error: 'The notes could not be read.', at: Date.now() - 20000 }) }));
+    dispatchEvent(new Event('online'));
+  }, first);
+  await settles(() => /From the tunnel/.test(row(t, 'rs1').video_tweaks), 25000); await sleep(1500);
+  ok(row(t, 'rs1').video_tweaks.split('From the tunnel.').length === 2 && !(await kept()).length, `words a thread could not be read for go too (${JSON.stringify((await kept()).map(e => [e.state, e.error]))})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(msglater);
+
+
+// A cover whose server never answers is not a black box for ever: it is said, with a Try again, and cannot be approved.
+async function coverhangs(browser, origin) {
+  let stuck = true;
+  const t = await client(browser, origin);
+  let asked = 0;      // the first request is never answered, whatever comes after
+  await t.page.route(/media\.fixture\.test\/stuck/, r => stuck && ++asked ? undefined : r.fallback());
+  Object.assign(row(t, 'rs1'), { thumbnail_url: 'https://media.fixture.test/stuck-l.png', updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(1500);
+  await opened(t, 'rs1'); await sleep(22000);
+  let m = await seen(t);
+  const retry = t.page.locator(CARD + '[data-r=retry]');
+  ok(/cover picture did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
+  ok(/video and caption/.test(await t.page.locator(CARD + '.svp-pair').innerText()), `the cover is not offered for approval (${await t.page.locator(CARD + '.svp-pair').innerText()})`);
+  stuck = false;
+  await retry.tap(); await sleep(2500);
+  m = await seen(t);
+  ok(!/did not open/.test(m.say) && await t.page.locator(CARD + '.svp-pic img.ok').count() === 1, `Try again brings it (${m.say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+  // The same for one picture of several whose server never answers: said, and a tap asks afresh.
+  const u = await carousel(browser, origin, 'hang');
+  await u.got.swipe(); await sleep(17000);
+  const gone = u.page.locator(CARD + '.svp-gone:not([hidden])');
+  ok(await gone.count() === 1, `the picture that never comes is said (${(await seen(u)).say})`);
+  await u.page.locator(CARD + '.svp-slides img').nth(2).tap(); await sleep(2500);
+  ok(!await gone.count() && await u.page.locator(CARD + '.svp-slides img').nth(2).evaluate(m => m.naturalWidth > 0), 'a tap brings it');
+  await u.ctx.close();
+}
+MORE.push(coverhangs);
+
+
+// Pictures sent as the "video" are swiped with a finger like any others: the swipe turns the picture, not the post.
+async function picsasvideo(browser, origin) {
+  const t = await carousel(browser, origin);
+  await sleep(900);
+  await t.page.evaluate(q => document.querySelector(q + '.svp-slides').scrollTo({ left: 0, behavior: 'instant' }), CARD); await sleep(600);
+  const cdp = await t.ctx.newCDPSession(t.page), r = await t.page.locator(CARD + '.svp-slides').boundingBox(), y = r.y + r.height / 2;
+  for (let i = 0; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: r.x + r.width * (0.85 - i * 0.09), y, id: 1 }] }); await sleep(20); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(1200);
+  const at = await t.page.evaluate(q => [document.querySelector(q.trim())?.dataset.id, document.querySelector(q + '.svp-count')?.innerText], CARD);
+  ok(at[0] === 'rs1' && /^2 of 3/.test(at[1] || ''), `one swipe, the second picture of the same post (${at.join(' | ')})`);
+  await t.ctx.close();
+}
+MORE.push(picsasvideo);
+
+
+// A phone that keeps nothing (storage blocked): an answer that waits for the line is in this page only, and says so.
+async function keepopen(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  // The one thing that cannot be written on this phone: the list of waiting answers.
+  await t.page.evaluate(() => { const raw = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('sv-client-review-queue')) throw new DOMException('blocked', 'SecurityError'); return raw.call(this, k, v); }; });
+  t.state.writeFail = 999;
+  await press(t, '[data-r=yes]'); await sleep(8000);
+  const said = (await allText(t)) + ' ' + await toasts(t);
+  ok(/Keep this page open/.test(said) && row(t, 'rs1').video_status === 'Client Approval', `not sent, and it says to keep the page open (${said.replace(/\s+/g, ' ').slice(0, 300)})`);
+  await t.ctx.close();
+}
+MORE.push(keepopen);
+
+
+// A link opened with the line down opens by itself when the line returns: nobody has to find "Try again".
+async function opensback(browser, origin) {
+  const t = await client(browser, origin);
+  let down = true;
+  await t.page.route(/client-token-verify/, r => down && r.request().method() !== 'OPTIONS' ? r.abort('internetdisconnected') : r.fallback());
+  await t.page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await sleep(6000);
+  ok(/did not open/.test(await allText(t)) && await t.page.locator('[data-client-entry-state=retry]').count() === 1, 'the line down: it says it did not open');
+  down = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 20000 }).catch(() => {});
+  ok(!await t.page.locator('[data-client-entry-state=retry]').count() && await t.page.locator('#svp .svp-c-card, #svp .svp-rv.is-post').count() > 0, `the line back: the posts are there, nothing pressed (${(await allText(t)).replace(/\s+/g, ' ').slice(0, 120)})`);
+  await t.ctx.close();
+}
+MORE.push(opensback);
 
 
 // end of area 4.
