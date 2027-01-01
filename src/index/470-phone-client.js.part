@@ -1054,7 +1054,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     // no screen shows them. One question at a time, and never over what they are doing.
     function svpCGoneWords() {
         if (!calState.client || calState.postsClient !== calState.client || calState.error) return;
-        const due = [], lost = _noteOutboxFor('*').filter(e => e.state === 'failed' && !e.server_id && !e.told && !_svpC.lost.has('gone|' + e.id) && svpCRemoved(e.pid));
+        const due = [], lost = _noteOutboxFor('*').filter(e => e.surface !== 'sxr' && e.state === 'failed' && !e.server_id && !e.told && !_svpC.lost.has('gone|' + e.id) && svpCRemoved(e.pid));
         if (lost.length) due.push([lost.map(e => 'gone|' + e.id), 'Your message was not sent', 'Your team took a post off your calendar, so your message about it was not sent.', lost.map(e => e.body).join('\n\n'), () => lost.forEach(e => _noteOutboxSet(e.id, { told: 1 }))]);
         const at = calClientSlug(calState.client) + '|idea|';
         svpCWords('new');                                   // the store is read
