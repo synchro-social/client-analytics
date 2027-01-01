@@ -67,6 +67,16 @@ async function until(fn, what, ms = 15000) {
     assert.deepEqual(decisions.map(r => [r.decision, r.part, r.page, r.tab]), [['approve', 'video', 'calendar', 'organizer']]);
     ok('an SMM approval says it came from the Sheet; a move from another status says nothing');
 
+    // The grey shape beside a file link while the link is checked does not count as the page still loading.
+    await page.evaluate(() => { const pill = document.createElement('span'); pill.id = 'fixturePill'; pill.className = 'prod-asset-skeleton-pill'; pill.style.cssText = 'position:fixed;left:8px;bottom:8px;width:64px;height:12px;display:block'; document.body.appendChild(pill); });
+    const had = opens().length;
+    await page.evaluate(() => navTo('templates'));
+    await until(() => opens().length > had, 'a page with a link still being checked', 6000);
+    assert(Number.isInteger(opens()[had].ms) && opens()[had].ms < 2000, 'a link still being checked is not the page loading: ' + opens()[had].ms);
+    await page.evaluate(() => { document.getElementById('fixturePill').remove(); navTo('calendar'); });
+    await sleep(900);
+    ok('a file link still being checked does not count as the page loading');
+
     const press = async (view, action, want, what) => {
       const n = rows.filter(r => r.kind === 'decision').length;
       await page.evaluate(([v, a]) => {

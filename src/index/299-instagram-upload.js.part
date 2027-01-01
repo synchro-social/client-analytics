@@ -760,7 +760,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const resp = track ? await _writeUiTrackSave('tiktok', track, {}, send) : await send();
         let json = null;
         try { json = await resp.json(); } catch { json = null; }
-        return { ok: !!(resp.ok && json && json.ok !== false), status: resp.status, json };
+        return { ok: !!(resp.ok && json && json.ok !== false), status: resp.status, json: svPostSignInWords(resp.status, json) };
     }
 
     function _igClientNames() {
@@ -1252,6 +1252,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const url = URL.createObjectURL(blob);
         const size = await _igImageSize(url);
         if (!current()) { try { URL.revokeObjectURL(url); } catch (e) {} return; }
+        // A damaged or empty file would go up as the cover, and Instagram refuses the post when it goes out.
+        if (!size) { try { URL.revokeObjectURL(url); } catch (e) {} c.note = 'That image could not be read. Try a JPEG or PNG.'; _igRenderForm(); return; }
         _igCoverClear(true);
         const cur = _igCover();
         cur.blob = blob; cur.url = url; cur.name = name || 'cover'; cur.source = source; cur.cardId = cardId || ''; cur.mode = 'image';
@@ -1452,12 +1454,13 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const isVideo = /^video\//.test(file.type || '') || /\.(mp4|mov|m4v)$/i.test(file.name || '');
             const isImage = /^image\/(jpeg|png|webp)$/.test(file.type || '') || /\.(jpe?g|png|webp)$/i.test(file.name || '');
             if (!isVideo && !isImage) { err = `"${file.name}" is not a JPEG, PNG or WEBP image, or a video.`; continue; }
+            if (!file.size) { err = `"${file.name}" is empty (0 bytes).`; continue; }
             const limit = isVideo ? _igDeps.maxBytes : IG_CAROUSEL_IMAGE_MAX_BYTES;
             if (file.size > limit) { err = `"${file.name}" is ${_igDeps.formatBytes(file.size)}. The limit is ${_igDeps.formatBytes(limit)}.`; continue; }
             igState.items.push({ file, objectUrl: URL.createObjectURL(file), isVideo });
             added++;
         }
-        if (incoming.length > room) err = `Only ${room} more item${room === 1 ? '' : 's'} fit: a carousel holds ${IG_CAROUSEL_MAX}.`;
+        if (incoming.length > room) err = room > 0 ? `Only ${room} more item${room === 1 ? '' : 's'} fit: a carousel holds ${IG_CAROUSEL_MAX}.` : `Nothing added: a carousel holds ${IG_CAROUSEL_MAX}.`;
         igState.error = err;
         if (added) igState.notice = null;
         _igRenderForm();
@@ -1523,8 +1526,10 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (s.ampm === 'AM' && h === 12) h = 0;
         return s.date + 'T' + String(h).padStart(2, '0') + ':' + String(s.minute).padStart(2, '0');
     }
-    function _igTodayIso() {
+    // With a zone: today there, which is the earliest day a post in that zone can be scheduled for.
+    function _igTodayIso(tz) {
         const d = new Date();
+        if (tz) try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch (e) { /* a zone this browser does not know: the computer's own day */ }
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
     const _igItems = (pairs) => pairs.map(([value, label]) => ({ value: String(value), label: String(label) }));
@@ -1628,7 +1633,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (d.ytTitle) igState.yt = { title: String(d.ytTitle), edited: true, format: 'short', fromCard: '' };
         igState.yt.format = d.ytFormat === 'regular' ? 'regular' : 'short';
         igState.schedule = Object.assign({}, igState.schedule, d.schedule);
-        if (igState.schedule.date && igState.schedule.date < _igTodayIso()) igState.schedule.date = '';   // that day is over
+        if (igState.schedule.date && igState.schedule.date < _igTodayIso(igState.schedule.tz)) igState.schedule.date = '';   // that day is over
         igState.schedule.cardDay = '';   // the card is not kept with the draft
         igState.kind = insta && d.kind === 'carousel' ? 'carousel' : 'reel';
         igState.trial = insta && igState.kind === 'reel' && d.trial === true;
@@ -1736,7 +1741,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 </div>
                 ${igState.schedule.postNow ? '<div class="tk-step-note">Posts to ' + IG_NET_LABEL[_igNet()] + ' as soon as you press Post to ' + IG_NET_LABEL[_igNet()] + '. Switch off to pick a date and time.</div>' : ''}
                 <div id="igScheduleFields" ${igState.schedule.postNow ? 'hidden' : ''}>
-                    ${_svDateHtml('igDate', igState.schedule.date, { min: _igTodayIso(), placeholder: 'Choose date', disabled: igState.submitting })}
+                    ${_svDateHtml('igDate', igState.schedule.date, { min: _igTodayIso(igState.schedule.tz), placeholder: 'Choose date', disabled: igState.submitting })}
                     <div style="display:flex;gap:8px;margin-top:10px">
                         ${_svSelectHtml('igHour', _igItems(Array.from({ length: 12 }, (_, i) => [i + 1, i + 1])), igState.schedule.hour, 'Hour', { disabled: igState.submitting })}
                         ${_svSelectHtml('igMin', _igItems(Array.from({ length: 12 }, (_, i) => { const m = String(i * 5).padStart(2, '0'); return [m, m]; })), igState.schedule.minute, 'Min', { disabled: igState.submitting })}
@@ -1812,7 +1817,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         $('igHour')?.addEventListener('change', (e) => { igState.schedule.hour = e.target.value; syncSubmit(); });
         $('igMin')?.addEventListener('change', (e) => { igState.schedule.minute = e.target.value; syncSubmit(); });
         $('igAmPm')?.addEventListener('change', (e) => { igState.schedule.ampm = e.target.value; syncSubmit(); });
-        $('igTz')?.addEventListener('change', (e) => { igState.schedule.tz = e.target.value; });
+        $('igTz')?.addEventListener('change', (e) => { igState.schedule.tz = e.target.value; const day = $('igDate'); if (day) day.min = _igTodayIso(igState.schedule.tz); });
         $('igFile')?.addEventListener('change', (e) => { _igDropForget(); _igHandleFile(e.target.files && e.target.files[0]); });
         document.querySelectorAll('input[name="igCoverMode"]').forEach(r => r.addEventListener('change', (e) => { igState.cover.mode = e.target.value; igState.cover.note = ''; _igRenderForm(); }));
         $('igCoverFile')?.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) _igSetCoverImage(f, f.name, 'upload'); });
@@ -1870,7 +1875,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 
     function _igHandleFile(file) {
         if (!file) return;
-        if (!/^video\//.test(file.type || '')) { igState.error = 'That file is not a video.'; _igRenderForm(); return; }
+        if (!/^video\//.test(file.type || '') && !/\.(mp4|mov|m4v|webm)$/i.test(file.name || '')) { igState.error = 'That file is not a video.'; _igRenderForm(); return; }
+        if (!file.size) { igState.error = 'That file is empty (0 bytes). Download or export the video again.'; _igRenderForm(); return; }
         if (igState.objectUrl) URL.revokeObjectURL(igState.objectUrl);
         _igDropCaptionFill();
         igState.file = file;
@@ -2508,6 +2514,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         return out;
     }
 
+    // A file let go beside a drop box used to open in the browser, which took the Post page and the chosen video with it.
+    ['dragover', 'drop'].forEach(type => document.addEventListener(type, (e) => {
+        if (e.defaultPrevented || e.target?.type === 'file' || !document.querySelector('.tk-page')?.offsetParent) return;
+        if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+        e.preventDefault();
+        if (type === 'dragover') e.dataTransfer.dropEffect = 'none';
+    }));
+
     /* A drop that holds a folder (plan row P2, OPEN_REPAIRS 654), behind post_sources_v1. Returns null when the
        switch is off for this client or the drop holds no folder (the zone then does what it did before), else a
        promise of [{ path, file }], two levels deep. The drop's entries are taken before the first await: a browser
@@ -2585,7 +2599,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     };
     const IG_NAME_RE = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
     // Instagram's own page addresses, so nobody's username: a pasted post link must never tag "@reel" (people.mjs has the same list).
-    const IG_NOT_A_PERSON = ['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 'direct', 'accounts'];
+    const IG_NOT_A_PERSON = ['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 's', 'direct', 'accounts'];
     const _igPeopleKnown = new Map();        // names looked up on this page: 'ok', 'missing', 'private'
     // "@one, two https://www.instagram.com/three/" is one, two and three.
     function _igNames(text) {
@@ -2601,7 +2615,17 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const on = _igPeopleShown() && !igState.trial;
         return { collabs: on ? _igNames(igState.collabs) : [], tags: on ? _igNames(igState.tags) : [] };
     }
+    // "John Smith" is a person's name, not two usernames: split up it would invite two strangers. A space may only
+    // separate names that are marked as usernames, with "@" or a link.
+    function _igTypedName(text) {
+        return String(text || '').split(/[,;\n]+/).map(s => s.trim()).find(s => {
+            const words = s.split(/\s+/);
+            return words.length > 1 && !words.some(w => /^@|instagram\.com\//i.test(w));
+        }) || '';
+    }
     function _igPeopleWrong(kind, names) {
+        const typed = names.length ? _igTypedName(igState[kind]) : '';
+        if (typed) return '"' + typed.slice(0, 60) + '" looks like a name. Type the username, with a comma between two usernames.';
         if (names.some(n => IG_NOT_A_PERSON.includes(n))) return 'That is a link to a post, not a person. Type the username instead.';
         const bad = names.find(n => !IG_NAME_RE.test(n));
         if (bad) return '"' + bad.slice(0, 60) + '" is not an Instagram username.';
@@ -2660,8 +2684,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     function instagramUnsent() { return { sending: igState.submitting, failed: !!igState.error }; }
     function instagramResumePolling() { if (_igMounted) { Promise.resolve(_igFetchQueue()).finally(_igSchedulePoll); } }
 
+    // The server says only "unauthorized", which tells nobody what to do.
+    function svPostSignInWords(status, json) {
+        return (status === 401 || status === 403) && json && json.error === 'unauthorized'
+            ? { ...json, error: 'your staff sign-in could not be verified. Sign in again and retry' } : json;
+    }
+
 export {
-  instagramResumePolling, instagramUnsent, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
+  instagramResumePolling, instagramUnsent, svPostSignInWords, _igTodayIso, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostPlainError, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,

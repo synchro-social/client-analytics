@@ -19,7 +19,7 @@ import {
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostPlainError, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
-  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
+  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel, svPostSignInWords, _igTodayIso
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
 import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
@@ -192,7 +192,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         });
         let json = null;
         try { json = await resp.json(); } catch { json = null; }
-        return { ok: !!(resp.ok && json && json.ok !== false), status: resp.status, json };
+        return { ok: !!(resp.ok && json && json.ok !== false), status: resp.status, json: svPostSignInWords(resp.status, json) };
     }
 
     // ---- TikTok Pilot state (isolated from tkState above) ----
@@ -626,8 +626,10 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     }
 
     // Convert a wall-clock "YYYY-MM-DDTHH:MM" in an IANA timezone to a proper UTC ISO instant.
-    // Standard one-pass approximation: build a "naive UTC" date with the same numbers,
-    // ask Intl what those numbers look like in the target timezone, and use the delta as the offset.
+    // A zone is at one offset a day before and at another a day after when the clocks change in between, so both are
+    // tried: the one whose clock shows the picked time wins. A time that happens twice takes the first; a time the
+    // clock skips moves on by the hour it skips. One guess from the picked numbers put the hours after a change an
+    // hour out.
     function _tkWallClockToUTC(wallClock, tz) {
         const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(wallClock || '');
         if (!m || !tz) return null;
@@ -639,9 +641,14 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 year: 'numeric', month: '2-digit', day: '2-digit',
                 hour: '2-digit', minute: '2-digit', second: '2-digit'
             });
-            const parts = Object.fromEntries(dtf.formatToParts(new Date(naiveUTC)).map(p => [p.type, p.value]));
-            const asTz = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
-            return new Date(naiveUTC - (asTz - naiveUTC)).toISOString();
+            const offsetAt = t => {
+                const p = Object.fromEntries(dtf.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+                return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - t;
+            };
+            const before = naiveUTC - offsetAt(naiveUTC - 86400000);
+            const after = naiveUTC - offsetAt(naiveUTC + 86400000);
+            const shows = t => t + offsetAt(t) === naiveUTC;
+            return new Date(shows(before) || !shows(after) ? before : after).toISOString();
         } catch { return null; }
     }
 
@@ -868,7 +875,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // The side is the Instagram panel (Instagram or one of the other networks), not TikTok's own form.
     const _tkPanelSide = () => tkState.platform !== 'tiktok';
     function _tkPlatformSub(platform) {
-        return 'Posting to the client\'s ' + TK_PLATFORM_NAME[_tkPlatformOk(platform)] + ' — uploads through Post For Me.';
+        return 'Posting to the client\'s ' + TK_PLATFORM_NAME[_tkPlatformOk(platform)] + '. Uploads go through Post For Me.';
     }
     function _tkLoadPlatform() {
         try { return _tkPlatformOk(localStorage.getItem(TK_PLATFORM_KEY)); } catch { return 'tiktok'; }
@@ -1021,7 +1028,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 </div>`;
         } else {
             const reattachHint = tkState.fileMeta
-                ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored${window.svPhoneNew?.() ? '. Choose the video again: ' : ' — please re-attach '}<strong>${_tkEscape(tkState.fileMeta.name)}</strong> (${_tkFormatBytes(tkState.fileMeta.size)}).</div>`
+                ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored${window.svPhoneNew?.() ? '. Choose the video again: ' : '. Choose the video again: '}<strong>${_tkEscape(tkState.fileMeta.name)}</strong> (${_tkFormatBytes(tkState.fileMeta.size)}).</div>`
                 : `<div class="tk-drop-sub">MP4, MOV or WebM · up to ${_tkFormatBytes(TIKTOK_MAX_BYTES)}</div>`;
             mediaCard = `
                 <div class="tk-drop" id="tkDrop">
@@ -1044,7 +1051,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <div class="tk-drop-sub">JPEG, PNG or WEBP · 1 to ${TIKTOK_MAX_PHOTOS} images, up to ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)} each</div>
             </div>`;
         const photoReattachHint = (!tkState.photos.length && tkState.photosMeta && tkState.photosMeta.length)
-            ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored — please re-attach ${tkState.photosMeta.length} image${tkState.photosMeta.length === 1 ? '' : 's'}.</div>`
+            ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored. Choose again: ${tkState.photosMeta.length} image${tkState.photosMeta.length === 1 ? '' : 's'}.</div>`
             : '';
         const photoGrid = tkState.photos.length ? `
             <div class="tk-photo-grid">
@@ -1074,8 +1081,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         const schedHours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         const schedMinutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
         if (schedParts.minute && !schedMinutes.includes(schedParts.minute)) schedMinutes.push(schedParts.minute);
-        const _td = new Date();
-        const schedTodayISO = `${_td.getFullYear()}-${String(_td.getMonth() + 1).padStart(2, '0')}-${String(_td.getDate()).padStart(2, '0')}`;
+        const schedTodayISO = _igTodayIso(tkState.schedule.tz);   // today where the post goes out
         const schedPreview = _tkFormatScheduledLong(tkState.schedule.at, tkState.schedule.tz);
 
         col.innerHTML = `
@@ -1118,7 +1124,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <h3>Caption</h3>
                 <div class="tk-row">
                     <label for="tkTitle">Title / caption</label>
-                    <textarea class="tpl-textarea" id="tkTitle" placeholder="${window.svPhoneNew?.() ? 'What this post is about. Hashtags go here too.' : 'What this post is about — include hashtags here.'}" rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
+                    <textarea class="tpl-textarea" id="tkTitle" placeholder="${window.svPhoneNew?.() ? 'What this post is about. Hashtags go here too.' : 'What this post is about. Include hashtags here.'}" rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
                     <div class="tk-counter ${titleOver ? 'over' : ''}">${titleCount} / 2200</div>
                     <div class="tk-help" id="tkCapLines"${_tkCaptionLinesNote() ? '' : ' hidden'}>${_tkEscape(TK_CAPTION_LINES_NOTE)}</div>
                     ${tkState.captionFill ? svCaptionFillHtml('tkCapFill', tkState.captionFill.name, tkState.captionFill.from) : ''}
@@ -1477,6 +1483,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         });
         $('tkScheduleTz')?.addEventListener('change', (e) => {
             tkState.schedule.tz = e.target.value;
+            const day = $('tkScheduleDate'); if (day) day.min = _igTodayIso(tkState.schedule.tz);
             _tkUpdateSchedulePreview();
             _tkSaveDraft();
         });
@@ -1592,8 +1599,13 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             _tkRenderForm();
             return;
         }
+        if (!file.size) {
+            tkState.error = 'That file is empty (0 bytes). Download or export the video again.';
+            _tkRenderForm();
+            return;
+        }
         if (file.size > TIKTOK_MAX_BYTES) {
-            tkState.error = `Video is ${_tkFormatBytes(file.size)} — TikTok's limit is ${_tkFormatBytes(TIKTOK_MAX_BYTES)}.`;
+            tkState.error = `Video is ${_tkFormatBytes(file.size)}. TikTok's limit is ${_tkFormatBytes(TIKTOK_MAX_BYTES)}.`;
             _tkRenderForm();
             return;
         }
@@ -1655,11 +1667,12 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         for (const file of files) {
             const looksLikeImage = /^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
             if (!looksLikeImage) { err = `"${file.name}" does not look like a JPEG, PNG or WEBP image.`; continue; }
-            if (file.size > TIKTOK_PHOTO_MAX_BYTES) { err = `"${file.name}" is ${_tkFormatBytes(file.size)} — the per-image limit is ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)}.`; continue; }
+            if (!file.size) { err = `"${file.name}" is empty (0 bytes).`; continue; }
+            if (file.size > TIKTOK_PHOTO_MAX_BYTES) { err = `"${file.name}" is ${_tkFormatBytes(file.size)}. The per-image limit is ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)}.`; continue; }
             tkState.photos.push({ file, objectUrl: URL.createObjectURL(file) });
             added++;
         }
-        if (overflow) err = `Only added ${room} image${room === 1 ? '' : 's'} — the ${TIKTOK_MAX_PHOTOS}-image limit was reached.`;
+        if (overflow) err = room > 0 ? `Only added ${room} image${room === 1 ? '' : 's'}: the ${TIKTOK_MAX_PHOTOS}-image limit was reached.` : `Nothing added: there are already ${TIKTOK_MAX_PHOTOS} images, which is the most TikTok takes.`;
         tkState.error = err;
         if (added) tkState.photosMeta = null;
         _tkSaveDraft();
@@ -1879,7 +1892,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'Network error — the upload could not reach n8n. Try again.';
+            tkState.error = 'Network error: the upload could not reach the server. Try again.';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2003,7 +2016,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     tkState.submitting = false;
                     tkState.progress = 0;
                     _tkRecordFailure('tiktok_upload_prepare', mint.status);
-                    tkState.error = 'Could not prepare the upload — ' + ((mint.json && mint.json.error) || 'no upload url returned') + '.';
+                    tkState.error = 'Could not prepare the upload: ' + ((mint.json && mint.json.error) || 'no upload url returned') + '.';
                     _tkRenderForm();
                     return;
                 }
@@ -2014,7 +2027,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 tkState.progress = 0;
                 if (e && e.name === 'AbortError') { tkState.error = 'Upload cancelled.'; _tkRenderForm(); return; }
                 _tkRecordFailure('tiktok_upload_prepare', 0, true);
-                tkState.error = 'Network error — could not reach the server to prepare the upload. Try again.';
+                tkState.error = 'Network error: could not reach the server to prepare the upload. Try again.';
                 _tkRenderForm();
             });
             return;
@@ -2040,7 +2053,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 tkState.submitting = false;
                 tkState.progress = 0;
                 _tkRecordFailure('tiktok_upload_prepare', 0);
-                tkState.error = 'Could not prepare the upload — ' + (mint.error || 'no upload url returned') + '.';
+                tkState.error = 'Could not prepare the upload: ' + (mint.error || 'no upload url returned') + '.';
                 _tkRenderForm();
                 return;
             }
@@ -2051,7 +2064,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload_prepare', 0, true);
-            tkState.error = 'Network error — could not reach n8n to prepare the upload. Try again.';
+            tkState.error = 'Network error: could not reach the server to prepare the upload. Try again.';
             _tkRenderForm();
         };
         urlXhr.onabort = () => {
@@ -2157,7 +2170,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The video finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the video (that part is not saved between attempts).';
+            tkState.error = 'The video finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the video (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2207,7 +2220,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     if (!mintResp.ok) throw new Error(`Could not prepare image ${i + 1} (HTTP ${mintResp.status}).`);
                     try { mint = await mintResp.json(); } catch {}
                 }
-                if (!mint.ok || !mint.upload_url || !mint.media_url) throw new Error(`Could not prepare image ${i + 1} — ${mint.error || 'no upload url returned'}.`);
+                if (!mint.ok || !mint.upload_url || !mint.media_url) throw new Error(`Could not prepare image ${i + 1}: ${mint.error || 'no upload url returned'}.`);
                 const putResp = await fetch(mint.upload_url, { method: 'PUT', headers: { 'Content-Type': _tkImageMimeFor(file) }, body: file, signal: controller.signal });
                 if (!putResp.ok) throw new Error(`Image ${i + 1} upload to storage failed (HTTP ${putResp.status}).`);
                 mediaUrls.push(mint.media_url);
@@ -2281,7 +2294,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The images finished uploading to storage, but n8n could not be reached to finish creating the post. Try Submit again — this re-uploads the images (that part is not saved between attempts).';
+            tkState.error = 'The images finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the images (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2488,6 +2501,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             _tkSavePending(prunedPending.filter(r => !knownIds.has(r.id)));
             tkState.queueFromCache = false;
             tkState.queueReadState = 'ready';
+            tkState.queueReadOnce = true;
             tkState.queueFailures = 0;
             // Count consecutive reads that changed nothing, so the poll can back off.
             const readSig = JSON.stringify(tkState.uploads);
@@ -2613,7 +2627,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         };
         const tabBtn = (key, label) => `<button type="button" class="tk-q-tab${tab === key ? ' on' : ''}${key === 'failed' && groups.failed.length ? ' alert' : ''}" role="tab" aria-selected="${tab === key}" onclick="_tkSetQueueTab('${key}')">${label}<b>${tkState.queueReadState === 'ready' ? groups[key].length : '—'}</b></button>`;
         const empty = { upcoming: 'Nothing scheduled yet.', failed: 'No failed uploads.', done: 'No posts yet.' }[tab];
-        const readNotice = tkState.queueReadState === 'loading'
+        // Coming back to the tab: the list this visit already read stays up, without grey lines, while it is read again.
+        const rechecking = tkState.queueReadState === 'loading' && tkState.queueReadOnce;
+        const readNotice = tkState.queueReadState === 'loading' && !rechecking
             ? '<div class="tk-queue-empty">' + _svWait('Loading uploads', ['72%', '54%', '66%', '46%']) + '</div>'
             : tkState.queueReadState === 'error'
                 ? `<div class="tk-queue-empty" role="alert">Couldn't load your uploads. ${visible.length ? 'Showing available rows. ' : ''}Trying again shortly.</div>`
@@ -2624,7 +2640,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <h3>Uploads</h3>
                 <div class="tk-q-tabs" role="tablist">${tabBtn('upcoming', 'Upcoming')}${tabBtn('failed', 'Failed')}${tabBtn('done', 'Done')}</div>
                 ${readNotice}
-                ${shown.length ? shown.map(itemHTML).join('') : tkState.queueReadState === 'ready' ? `<div class="tk-queue-empty">${empty}</div>` : ''}
+                ${shown.length ? shown.map(itemHTML).join('') : tkState.queueReadState === 'ready' || rechecking ? `<div class="tk-queue-empty">${empty}</div>` : ''}
                 ${remaining > 0 ? `<button type="button" class="tk-q-more" onclick="_tkQueueShowMore()">Show ${Math.min(remaining, TK_QUEUE_PAGE)} more <span>· ${remaining} left</span></button>` : ''}
             </div>
         `;
