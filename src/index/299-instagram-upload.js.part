@@ -2352,7 +2352,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const when = _igWhen(r);
             const id = _igEsc(r.id);
             const actions = [];
-            if (r.status === 'scheduled' && status !== 'noresult') actions.push(`<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
+            if (r.status === 'scheduled' && status !== 'noresult') actions.push(_igCancelling.has(r.id)
+                ? '<button type="button" class="tk-q-btn tk-q-danger" disabled>Cancelling</button>'
+                : `<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
             const nets = _igRowNets(r);
             const many = nets.length > 1;
             nets.forEach(n => { if (n.url) actions.push(`<a class="tk-q-btn" href="${_igEsc(n.url)}" target="_blank" rel="noopener"${many ? ` aria-label="Open on ${n.name}"` : ''}>${many ? n.name : 'Open'}</a>`); });
@@ -2403,8 +2405,12 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (_igMounted) _igRenderQueue();
     }
 
+    const _igCancelling = new Set();
     function _igCancelRow(id) {
         showConfirm('Cancel this scheduled post?', 'This removes the scheduled post from Post For Me, so it will not go out. The video file stays on your computer.', async () => {
+            if (_igCancelling.has(id)) return;
+            _igCancelling.add(id);
+            _igRenderQueue();
             try {
                 const r = await _igCall({ action: 'cancel', id }, 'instagram_cancel');
                 if (!r.ok) throw new Error((r.json && r.json.error) || 'Post For Me did not cancel it.');
@@ -2413,6 +2419,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 svCardPostCancelled(r.json.row.client, 'instagram', id);
                 svMissedLoad();
             } catch (e) { showNotify('Could not cancel', (e && e.message) || 'The cancel did not go through.'); }
+            finally { _igCancelling.delete(id); _igRenderQueue(); }
         });
     }
 

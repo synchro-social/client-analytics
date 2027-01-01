@@ -58,6 +58,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
   const fnCalls = [], n8nCalls = [], puts = [];
   let loseNextCreateAnswer = false;
   let refuseSignIn = false;
+  let slowCancel = 0;
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (route) => {
@@ -82,6 +83,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
       if (/\/functions\/v1\/tiktok-upload-cancel$/.test(url)) {
         const body = JSON.parse(req.postData() || '{}');
         fnCalls.push({ action: 'cancel', key: req.headers()['x-syncview-key'] || '' });
+        if (slowCancel) await new Promise((r) => setTimeout(r, slowCancel));
         const out = await C.cancelTiktokUpload({ id: body.id, pfm, queue: C.firstQueue([cancelQueueOver(store)]), nowIso: new Date().toISOString() });
         return reply(out.status, out.body);
       }
@@ -183,7 +185,10 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
       await page.waitForSelector('#confirmOverlay.active');
       await page.click('#confirmYes');
     };
+    slowCancel = 1500;
     await cancel('Cancel me');
+    assert.equal(await row('Cancel me').locator('button:has-text("Cancelling")').isDisabled(), true, 'while it cancels the button says so and cannot be pressed again'); checks++;
+    slowCancel = 0;
     await page.waitForFunction(() => !/Cancel me/.test(document.querySelector('#tkQueueCol')?.innerText || ''), null, { timeout: 10000 });
     assert.deepEqual([!!pfm.posts.sp_future, store.table.get('future').status], [false, 'cancelled'], 'gone from Post For Me, then cancelled in the table'); checks++;
     await cancel('Already went out');

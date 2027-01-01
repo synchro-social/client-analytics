@@ -447,7 +447,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         /* Row actions: plain text, no box, shown on hover (always on touch screens). */
         .tk-queue-item { position: relative; }
         .tk-queue-actions { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; gap: 14px; opacity: 0; transition: opacity 0.15s; }
-        .tk-queue-item:hover .tk-queue-actions, .tk-queue-item:focus-within .tk-queue-actions { opacity: 1; }
+        .tk-queue-item:hover .tk-queue-actions, .tk-queue-item:focus-within .tk-queue-actions, .tk-queue-item:has(.tk-q-danger:disabled) .tk-queue-actions { opacity: 1; }
         .tk-queue-actions .tk-q-btn { border: 0; background: none; min-height: 0; padding: 4px; width: auto; color: var(--text-secondary); font-weight: 500; }
         .tk-queue-actions .tk-q-btn:hover { color: var(--text-primary); text-decoration: underline; border: 0; }
         .tk-queue-actions .tk-q-primary { color: var(--text-primary); font-weight: 600; }
@@ -2611,7 +2611,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             // list confirms them: the state may have moved on elsewhere.
             const readOnly = tkState.queueFromCache && !r.optimistic;
             const id = _tkEscape(r.id);
-            if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(`<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
+            if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(_tkCancelling.has(r.id)
+                ? '<button type="button" class="tk-q-btn tk-q-danger" disabled>Cancelling</button>'
+                : `<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
             if (!readOnly && status === 'failed' && !_tkIsOverdue(r)) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" onclick="_tkRetryRow('${id}')">Retry</button>`);
             if (r.tiktok_url) actions.push(`<a class="tk-q-btn" href="${_tkEscape(r.tiktok_url)}" target="_blank" rel="noopener">Open</a>`);
             // Not on a post still waiting to go out: Dismiss only hides the row, and it would post all the same.
@@ -2651,8 +2653,14 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         `;
     }
 
+    // Cancel takes a few seconds: the button says so and a second press sends nothing.
+    const _tkCancelling = new Set();
     async function _tkCancelRow(id) {
         showConfirm('Cancel upload?', 'This stops the post in Post For Me, so it will not go out, and marks it cancelled in your queue. The video file stays on your computer.', async () => {
+            if (_tkCancelling.has(id)) return;
+            _tkCancelling.add(id);
+            _tkRenderQueue();
+            const settled = () => { _tkCancelling.delete(id); _tkRenderQueue(); };
             let r, j = null;
             try {
                 r = await _writeUiTrackSave('tiktok', 'tiktok_cancel', {}, () => fetch(TIKTOK_UPLOAD_CANCEL_URL, {
@@ -2662,6 +2670,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 }));
                 try { j = await r.json(); } catch { j = null; }
             } catch (e) {
+                settled();
                 showNotify('Cancel failed, try again', 'Could not reach the server. The upload is still scheduled.');
                 return;
             }
@@ -2675,7 +2684,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             } else {
                 showNotify('Cancel failed, try again', (j && j.message && j.code !== 'cancel_failed') ? j.message : 'Post For Me did not confirm the cancel. The upload is still scheduled.');
             }
-            Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+            Promise.resolve(_tkFetchQueue()).finally(() => { settled(); _tkScheduleNextPoll(); });
         }, 'Cancel upload');
     }
 
