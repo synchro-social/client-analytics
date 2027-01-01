@@ -1002,17 +1002,19 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const v = F.now(e), up = h.m < 0, to = up ? h.up : h.dn;
             if (to && e.type === 'pointerup' && svpGoes(Math.abs(h.m), up ? -v : v, 110)) go(to, '', !up, v); else H.to(0, to ? v : v / 4).then(rested);
         };
+        // What this page listens for outside itself goes with it: left on, each post they closed was kept, pictures and all.
+        const life = new AbortController(), whole = { signal: life.signal };
         for (const [kind, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', drop], ['pointercancel', drop]]) {
             el.addEventListener(kind, fn);
             // The small message lies over the post: a push that begins on it is for the post, a tap is its own.
             const said = e => { if (!S.open) return removeEventListener(kind, said); if (e.target.closest?.('.sv-toast') && el.clientHeight && !el.closest('[inert]')) fn(e); };
-            addEventListener(kind, said);
+            addEventListener(kind, said, whole);
         }
         // The phone turned over: Approve may now lie where the thumb was about to press something else. Nothing answers for a
         // moment, and the button is faint for as long.
         let across = innerWidth;
         const turned = () => { if (!S.open) return removeEventListener('resize', turned); if (!post || innerWidth === across) return; across = innerWidth; S.calm = Math.max(S.calm, performance.now() + 700); faint(); };
-        addEventListener('resize', turned);
+        addEventListener('resize', turned, whole);
         // The browser must not take a push on short words for a scroll of its own.
         if (full) el.addEventListener('touchmove', e => { if (g && e.cancelable && (g.on || g.text && !reads(g.text, svpFinger(e).clientY - g.y))) e.preventDefault(); }, { passive: false });
 
@@ -1033,7 +1035,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const id = nextId('') || (!o.passing && S.ids.includes(String(o.at)) ? String(o.at) : '');        // passing: with nothing left it is over, not back on the post it opened on
             if (id) go(id); else if (!el.classList.contains('is-end')) finish(); else put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>');
         }
-        const shut = () => { S.open = false; S.rest?.(); clearTimeout(S.timer); clearTimeout(S.warm); clearTimeout(S.faint); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
+        const shut = () => { S.open = false; life.abort(); S.rest?.(); clearTimeout(S.timer); clearTimeout(S.warm); clearTimeout(S.faint); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
         const me = {
             paint, next: (skip = true) => next(skip), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: post ? noPost : no,
@@ -1097,7 +1099,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             el.focus({ preventScroll: true });
         }
         const pics = () => { if (!S.open) return removeEventListener('sv-carousel-preview', pics); [S.cur, S.nxt].forEach(c => { if (c?.folder === null) stage(c, c.el.dataset.part); }); };
-        addEventListener('sv-carousel-preview', pics);
+        addEventListener('sv-carousel-preview', pics, whole);
         // Turned, or on show again: a video that filled its frame may be cut in the new one.
         new ResizeObserver(() => { if (S.open && S.cur && el.clientHeight) { shape(S.cur); draw(); } }).observe(el);
         read();

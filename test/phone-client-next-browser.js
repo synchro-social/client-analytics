@@ -5207,6 +5207,19 @@ async function oldmail(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(oldmail);
+// A post opened and closed leaves nothing behind: its listeners and pictures are let go (counted through Chrome's own port).
+async function closedfree(browser, origin) {
+  if (process.env.PHONE_NEW_ENGINE === 'webkit') return;
+  const t = await client(browser, origin);
+  const cdp = await t.ctx.newCDPSession(t.page); await cdp.send('Performance.enable');
+  const count = async () => { await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); return { nodes: m.Nodes, listeners: m.JSEventListeners }; };
+  const turns = async n => { for (let i = 0; i < n; i++) { await opened(t, i % 2 ? 'rs2' : 'rs1'); await t.page.locator(CARD.replace('.svp-rvc:not([inert]) ', '') + '[data-svp=back]').first().tap(); await sleep(900); } };
+  await turns(2); await sleep(10000);        // what is loaded once, later, is in by now
+  const a = await count(); await turns(6); const b = await count();
+  ok(b.listeners - a.listeners <= 6 && b.nodes - a.nodes <= 150 && !t.errors.length, `six more posts opened and closed leave nothing behind (listeners ${a.listeners} to ${b.listeners}, elements ${a.nodes} to ${b.nodes})`);
+  await t.ctx.close();
+}
+MORE.push(closedfree);
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
