@@ -246,11 +246,13 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         return up ? void (up.textContent = msg) : _crqTell(title, msg);
     }
     const _crqNext = () => !!globalThis.document?.documentElement.classList.contains('sv-client-next');
+    // What that page calls their post's picture (470 svpCNoun): a post with no video has no cover.
+    const _crqPicture = p => svCarouselFolderOf(p) ? 'carousel' : String(p.asset_url || '').trim() && p.video_status !== 'N/A' ? 'cover' : 'picture';
     function _crqTellChanged(entry) {
         _crqLost(entry);
         const name = _crqNext() && (_crqPost(entry) || {}).name;
         if (name) {
-            const what = 'your ' + _crqWhat(entry) + (entry.kind === 'approve' && !entry.note && entry.comp !== 'caption' ? ' of the ' + (entry.comp === 'graphic' ? 'cover picture' : entry.comp) : '') + ' for "' + name + '"';
+            const what = 'your ' + _crqWhat(entry) + (entry.kind === 'approve' && !entry.note && entry.comp !== 'caption' ? ' of the ' + (entry.comp === 'graphic' ? _crqPicture(_crqPost(entry)) : entry.comp) : '') + ' for "' + name + '"';
             return _crqTellNamed('Please look again', what, '', all => 'Your team made changes before your answer arrived, so this was not saved: ' + all.join(', ') + '. Please look again.');
         }
         _crqTell('This post changed while your ' + _crqWhat(entry) + ' was waiting',

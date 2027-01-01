@@ -1103,11 +1103,13 @@ window.svpEarly = (function () {
         held = { el: b, late, pid: c?.dataset.id, sel: name ? `[${name}="${b.getAttribute(name)}"]` + (b.dataset.id ? `[data-id="${CSS.escape(b.dataset.id)}"]` : '') : (`.svp-card[data-id="${CSS.escape(c.dataset.id)}"] `) + (b.dataset.part ? `[data-part=${b.dataset.part}]` : '.' + b.classList[0]) };
         b.classList.add('is-held');
     }
-    function go() { const sel = held?.sel; let_(); if (sel) one(sel)?.click(); if (peeked) leave(); }
+    function go() { const sel = held?.sel; let_(); quiet(); if (sel) one(sel)?.click(); if (peeked) leave(); }   // the app's post takes its own step of Back
     /* THEIR POST, TAPPED BEFORE THE APP IS HERE (the next look's first screen): on a slow line that is half a minute. It is
        on the screen at once, to look at and to read, and the app's own screen of it takes its place when it can answer. */
-    let peeked = null;
-    const unpeek = () => { peeked?.remove(); peeked = null; };
+    let peeked = null, back = null;
+    // The early post is one step of the phone's Back (002): it leads to their posts, never off the link.
+    const quiet = () => { const s = back; back = null; if (s) window.svpStep.close(s); };
+    const unpeek = () => { peeked?.remove(); peeked = null; quiet(); };
     const leave = (n = 0) => { if (one('.svp-rv.is-post .svp-rvc') || n > 40) setTimeout(unpeek, 300); else setTimeout(leave, 100, n + 1); };
     function peek(b) {
         const card = b.closest('.svp-c-card'), p = card && E.rows?.get(b.dataset.id);     // the tapped one itself: the app may be here already, with the early cards moved into its own page (470)
@@ -1136,7 +1138,9 @@ window.svpEarly = (function () {
         soft();
         if (!img?.classList.contains('ok')) pic.addEventListener('svp-shape', soft, { once: true });
         if (img) { const big = new Image(); big.alt = ''; big.className = 'ok'; big.src = img.currentSrc || img.src; box.append(big); } else box.innerHTML = skel('position:absolute;inset:0');
-        peeked.firstChild.firstChild.onclick = () => { unpeek(); let_(); tell(''); look(); };
+        const away = () => { unpeek(); let_(); tell(''); look(); };
+        peeked.firstChild.firstChild.onclick = away;
+        window.svpStep.open(back = () => { if (back) { back = null; away(); } });
         root().append(peeked);
         sheet.style.setProperty('--rv-low', sheet.lastChild.offsetHeight + 'px'); sheet.style.setProperty('--rv-btns', sheet.lastChild.lastChild.offsetHeight + 'px');
     }
