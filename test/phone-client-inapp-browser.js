@@ -4,7 +4,8 @@
  * every localStorage and sessionStorage call throws, and cookies stay empty.
  *   - the switch naming this client does not make the page open itself again for ever;
  *   - ?phone=next shows the preview look, and still does after a reload;
- *   - a browser that does keep things gets nothing new written into its tab.
+ *   - a browser that does keep things gets nothing new written into its tab;
+ *   - without internet it never says an answer is kept on the phone when it lives only in the open page.
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/phone-client-inapp-browser.js
  */
@@ -22,9 +23,10 @@ const NOTHING_KEPT = () => {
   Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => {} });
 };
 
-async function client(browser, origin, query, blocked) {
+async function client(browser, origin, query, blocked, only) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true }, flagValues: { phone_ui_v1: { all: true } } });
   t.page.setDefaultTimeout(15000);
+  if (only) t.state.cards = t.state.cards.filter(c => c.id === only);
   t.loads = 0;
   t.page.on('load', () => t.loads++);
   if (blocked) await t.page.addInitScript(NOTHING_KEPT);
@@ -34,6 +36,18 @@ async function client(browser, origin, query, blocked) {
 }
 const look = t => t.page.evaluate(() => ({ phone: !!window.svPhoneNew?.(), next: document.documentElement.classList.contains('sv-client-next'), tab: window.name, page: !!document.querySelector('#svp .svp-c-card, #svp .svp-rvc') })).catch(e => ({ error: e.message }));
 
+const CARD = '#svp .svp-rv.is-post .svp-rvc:not([inert]) ';
+// Approving needs the post seen first: the video played past its start, the caption read to its end. The internet goes
+// just before they press Approve.
+async function approve(t) {
+  await t.page.locator('#svp .svp-c-card .svp-main1').first().tap(); await sleep(1800);
+  const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
+  const rate = r => t.page.evaluate(([q, r]) => { const v = document.querySelector(q + 'video'); if (v) v.playbackRate = r; }, [CARD, r]);
+  if (await play.isVisible()) { await play.tap(); await sleep(500); await rate(4); await sleep(1600); await rate(1); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
+  if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); n.scrollTop = n.scrollHeight; }, CARD); await sleep(300); }
+  t.state.writeOffline = true; await t.ctx.setOffline(true);
+  await t.page.locator(CARD + '[data-r=yes]').tap(); await sleep(3500);
+}
 async function main(browser, origin) {
   let t = await client(browser, origin, '', true);
   let m = await look(t);
@@ -47,6 +61,15 @@ async function main(browser, origin) {
   m = await look(t);
   ok(m.next && m.page && !/phone=/.test(t.page.url()), `and still after the app reloads the page (${JSON.stringify(m)}, ${t.page.url().replace(/t=[^&]+/, 't=..')})`);
   await t.ctx.close();
+
+  for (const blocked of [true, false]) {
+    t = await client(browser, origin, 'next', blocked, 'rs1');
+    await approve(t);
+    const says = await t.page.evaluate(() => document.querySelector('#svp').innerText.replace(/\s+/g, ' '));
+    if (blocked) ok(/Not sent yet/.test(says) && /only while this page is open/.test(says) && !/open your link again|kept on this phone/.test(says), `nothing kept, no internet: the finish says the answers live only in the open page (${says.slice(0, 260)})`);
+    else ok(/kept on this phone/.test(says) && /open your link again later/.test(says), `a browser that keeps things says they are kept on the phone (${says.slice(0, 260)})`);
+    await t.ctx.close();
+  }
 
   t = await client(browser, origin, 'next', false);
   m = await look(t);

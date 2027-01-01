@@ -36,6 +36,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
        one screen for a post with one Approve (455 'post'), and a month with what waits under it. Saving is the same. */
     const svpCNext = () => document.documentElement.classList.contains('sv-client-next');
 
+    // A browser that keeps nothing (000, as inside some apps): what has not gone is only on the open page.
+    const svpCHere = () => window.svNoStore ? 'It is only on this open page, so keep it open.' : 'It is kept on this phone.';
     /* ---- words typed and not sent yet: kept on this phone for two weeks ---- */
     const SVP_C_WORDS = 'sv-phone-client-words-v1';
     let _svpCKept = null, _svpCRaw;
@@ -166,7 +168,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     // A suggestion the server itself turned down: nothing sends it again but them (175).
     // A change to a suggestion their team already has that is still only here: '' when there is none.
-    const svpCChanged = id => !svpCNext() || _calNewPostUnmade(id) || !_calNewPostWaiting(id) ? '' : _calClientUnsent(id)?.network === false || _calNewPostRefused(id) ? 'Your change was not saved. It is kept on this phone.' : 'Your change is not with your team yet. It goes by itself.';
+    const svpCChanged = id => !svpCNext() || _calNewPostUnmade(id) || !_calNewPostWaiting(id) ? '' : _calClientUnsent(id)?.network === false || _calNewPostRefused(id) ? 'Your change was not saved. ' + svpCHere() : 'Your change is not with your team yet. It goes by itself.';
     const svpCRefused = id => { const r = _calNewPostUnmade(id) && _calClientUnsent(id); return !!r && !r.network; };
     function svpCTag(p) {
         const st = svpCParts(p).map(x => x[1]);
@@ -238,7 +240,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (out ? (svpOut(p) ? '' : 'Still approved. ') + 'Your message is not sent yet: “' : svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' && svpCNext() && svpUndoLeft(p, part) ? (_svpUndoSure.has(pid + '|' + part) ? 'Your Undo did not go through. It is still approved.' : 'We could not confirm your Undo.') : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept + open_ });
         }
         // Their own suggestion: not "your team is still working on the caption", which they wrote.
-        if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: svpCRefused(pid) ? 'Your suggestion was not sent. It is kept on this phone. Tap the three dots to send it again.' : svpCChanged(pid) ? svpCChanged(pid) : _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
+        if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: svpCRefused(pid) ? `Your suggestion was not sent. ${svpCHere()} Tap the three dots to send it again.` : svpCChanged(pid) ? svpCChanged(pid) : _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
         return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) ? svpCNewest(p) : '', unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
@@ -653,7 +655,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const day = svpDay(p), words = String(p.caption || '').trim(), said = _calHasUnreadNotes(p) ? svpCNewest(p) : '', typed = svpCNote_(id);
         const body = `<p class="svp-c-for">${svpIcon('cal', 18)}<span>${day ? 'For ' + svpEsc(svpWhen(day)) : 'Any day'}</span></p><h2>${svpEsc(svpName(p))}</h2>${words ? `<p class="svp-c-words">${svpEsc(words)}</p>` : ''}${said ? `<button type="button" class="svp-c-news" data-a="msg"><b>New message from your team</b><span>${svpEsc(svpShort(said, 120))}</span></button>` : ''}`;
         const refused = svpCRefused(id), unmade = _calNewPostUnmade(id), open = svpCIdeaOpen(p), removable = _calClientScrapOffered(p) || unmade;
-        const next = refused ? 'Your suggestion was not sent. It is kept on this phone.' : svpCChanged(id) || (unmade ? 'Not with your team yet. It goes by itself.' : 'Your team has it. You approve it when it is ready.');
+        const next = refused ? 'Your suggestion was not sent. ' + svpCHere() : svpCChanged(id) || (unmade ? 'Not with your team yet. It goes by itself.' : 'Your team has it. You approve it when it is ready.');
         const btn = (a, label, cls = 'svp-main2') => `<button type="button" class="${cls}" data-a="${a}">${label}</button>`;
         const first = refused ? 'again' : open ? 'idea' : 'msg', msg = typed ? 'Finish your message' : 'Message your team', names = { again: 'Send it again', idea: 'Change it', msg };
         const rest = [refused && open && btn('idea', 'Change it'), first !== 'msg' && !refused && btn('msg', msg), removable && btn('scrap', 'Remove it')].filter(Boolean);
@@ -824,7 +826,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     const made = svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid);
                     // Only as far as it takes to see it: already in sight, the calendar stays where it was (028i keeps it clear of the bar).
                     made?.scrollIntoView({ block: svpCNext() ? 'nearest' : 'center' });
-                    if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
+                    if (svpCNext() && svpCRefused(id)) svpSay(window.svNoStore ? 'Not sent. Keep this page open, and open it to send it again.' : 'Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
             } });
@@ -989,12 +991,12 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         // Next look: nothing is finished while something of theirs is only on this phone, also from before the page was opened again.
         const answers = !held && !going && svpCNext() ? new Set(_crqMine().map(e => String(e.pid))).size : 0;
         const message = !held && !going && !answers && svpCNext() ? svpCSeen().find(p => _noteOutboxFor(p.id).some(e => e.state !== 'sent' && !e.server_id)) : null;
-        if (answers || message) return `<span class="svp-c-done is-held">${svpIcon('clock', 34)}</span><b>Not sent yet</b>` + (answers ? svpCKeptWords(answers) : 'A message of yours has not reached your team yet. It is still on this phone.')
+        if (answers || message) return `<span class="svp-c-done is-held">${svpIcon('clock', 34)}</span><b>Not sent yet</b>` + (answers ? svpCKeptWords(answers) : 'A message of yours has not reached your team yet. ' + (window.svNoStore ? svpCHere() : 'It is still on this phone.'))
             + (message ? `<button type="button" class="svp-main1" data-c="open" data-id="${svpEsc(message.id)}">Show me</button>` : '')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
         const unsent = held && svpCNext(), posts = unsent ? new Set([..._svpC.acted].filter(k => _calCrqHeld(k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1))).map(k => k.slice(0, k.lastIndexOf('|')))).size : 0;
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done${unsent ? ' is-held' : ''}">${svpIcon(unsent ? 'clock' : 'check', 34)}</span>`) + (going ? '<b>One moment</b>' : unsent ? '<b>Not sent yet</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
-            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : svpCNext() && off ? 'No internet right now. Nothing is lost.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
+            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} ` + (_crqInMemory() ? 'go when it is back, and only while this page is open. Keep it open: closing it loses them.' : 'are kept on this phone and go when it is back. Keep this page open, or open your link again later.') : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : svpCNext() && off ? 'No internet right now. Nothing is lost.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
             + (told ? `<button type="button" class="svp-main1" data-c="open" data-id="${svpEsc(told.id)}">Read your team's new message</button>` : '')
             + (left ? `<button type="button" class="${told ? 'svp-main2' : 'svp-main1'}" ${svpCLeftGo(left)}>Send what you wrote</button>` : '')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
