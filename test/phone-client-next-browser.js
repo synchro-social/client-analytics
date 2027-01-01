@@ -1509,6 +1509,8 @@ async function notdone(browser, origin) {
     ['an answer still kept', 'sv-client-review-queue-v1', { [slug + '|rs1|video']: { kind: 'approve', pid: 'rs1', comp: 'video', trial: true, at: Date.now(), seen: {} } }]]) {
     const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
     only(t.state.cards);
+    // The made-up answer belongs to a trial version: the part that would look at it (and drop it) is kept from loading, so it stays unsent.
+    await t.page.route(/\/js\/sv-\d+-reviewstage/, r => r.abort());
     await t.page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, [key, JSON.stringify(value)]);
     await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'domcontentloaded' });
     await t.page.waitForSelector('#svp .svp-c-over b', { timeout: 30000 }); await sleep(2500);
