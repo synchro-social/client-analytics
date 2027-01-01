@@ -93,6 +93,9 @@
         #svp .is-post .svp-rvnew b { display: block; font-size: var(--svp-t6); font-weight: 700; }
         #svp .is-post .svp-rvnew span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
         #svp .is-post .svp-rvw .svp-rvsaid { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
+        /* The message preview keeps its distance: from Play under it, and from an Undo above it (a finger's height of its own). */
+        #svp .is-post .svp-rvc.is-vid:has(.svp-rvx > .svp-rvp:not([hidden])) .svp-rvw:not([hidden]) { padding-bottom: 8px; }
+        #svp .is-post .svp-rvw > [data-r=act] ~ .svp-rvnew { margin-top: 10px; }
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 10px 16px 0; }
         @media (max-width: 350px) { #svp .is-post .svp-rvl .svp-pair:not(.is-one) { grid-template-columns: 4fr 5fr; } }      /* the words of Approve are the longer ones */
         #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; padding-block: 6px; line-height: 1.2; text-wrap: balance; }      /* "Approve the video, cover and caption" stands on two or three lines */
@@ -144,12 +147,12 @@
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-unseen .svp-vid { top: var(--rv-top, 0px); height: auto; }
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic img { object-fit: contain; }
 
-        /* ---- a tall video: all of the screen down to the buttons, the words over its end, as on the team's phone. While it
-           plays they step aside (the buttons, the bar and what the page must say stay). Playing never changes the frame's size;
+        /* ---- a tall video: all of the screen down to the buttons, the words over its end, as on the team's phone (the ground
+           under them is nearly solid: big letters on a cover showed through theirs). While it plays they step aside (the buttons, the bar and what the page must say stay). Playing never changes the frame's size;
            only a caption they open (more, or Approve showing it) takes its room under the video instead. ---- */
         @media (orientation: portrait), (min-height: 501px) {
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvs { position: absolute; left: 0; right: 0; top: 0; height: min(100% - var(--rv-btns, 58px) - 14px - env(safe-area-inset-bottom, 0px), 100vw * 16 / 9); }
-            #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvs::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: calc(var(--rv-low, 200px) - var(--rv-btns, 58px) + 40px); background: linear-gradient(transparent, var(--svp-stagehalf) 56px, var(--svp-stagedark)); pointer-events: none; transition: opacity .25s; }
+            #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvs::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: calc(var(--rv-low, 200px) - var(--rv-btns, 58px) + 40px); background: linear-gradient(transparent, color-mix(in srgb, var(--svp-stage) 88%, transparent) 40px, color-mix(in srgb, var(--svp-stage) 94%, transparent) 84px); pointer-events: none; transition: opacity .25s; }
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvl { margin-top: auto; }
             /* Play stands in the middle of what the words leave free, never under them (large letters on a small phone). */
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvp { top: max(104px, calc((100% - var(--rv-low, 0px) + var(--rv-btns, 58px)) / 2)); }

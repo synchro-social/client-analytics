@@ -5207,6 +5207,67 @@ async function oldmail(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(oldmail);
+/* ---- a fresh look at the whole page ---- */
+// The whole card opens its post, as a card does everywhere: a tap on the name or the day is not lost. The message line on
+// it still opens the messages.
+async function wholecard(browser, origin) {
+  const t = await client(browser, origin);
+  const card = '#svp .svp-c-card[data-id="rs1"] ';
+  await t.page.locator(card + '.svp-c-meta b').tap(); await sleep(1500);
+  ok((await seen(t)).id === 'rs1', `a tap on the name on the card opens the post (${(await seen(t)).id})`);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `and answers nothing (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(wholecard);
+
+// A cover with big white letters, or all white, where the words lie over it: it does not shine through them.
+async function overwords(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { thumbnail_url: 'https://media.fixture.test/white.svg', graphic_status: 'Approved' }); });
+  await t.page.route('https://media.fixture.test/white.svg', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="540" height="960"><rect width="540" height="960" fill="white"/></svg>' }));
+  await opened(t, 'rs1');
+  const box = await t.page.evaluate(q => {
+    const c = document.querySelector(q.trim()), h = c.querySelector('h2').getBoundingClientRect(), w = c.querySelector('.svp-rvct').getBoundingClientRect();
+    c.querySelector('.svp-rvl').style.visibility = 'hidden';
+    return { over: c.classList.contains('is-over'), x: innerWidth / 2 - 60, y: h.top, width: 120, height: w.bottom - h.top };
+  }, CARD);
+  ok(box.over, 'the words lie over the picture');
+  const shot = (await t.page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } })).toString('base64');
+  const bright = await t.page.evaluate(async b64 => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data; let most = 0; for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i]); return most;
+  }, shot);
+  ok(bright <= 60, `behind the name and the caption a white cover is nearly dark (brightest ${bright} of 255)`);
+  await t.ctx.close();
+}
+MORE.push(overwords);
+
+// With a message from the team on the post: its preview does not press against the Play button under it, and the Undo
+// above it keeps a finger's height of its own.
+async function elbowroom(browser, origin) {
+  const t = await client(browser, origin, cards => teamNote(cards, 'rs1', 'The intro is two seconds shorter now.'));
+  await opened(t, 'rs1');
+  const gap = await t.page.evaluate(q => {
+    const at = s => document.querySelector(q + s)?.getBoundingClientRect(), n = at('.svp-rvnew'), p = at('.svp-rvx > .svp-rvp:not([hidden])');
+    return n && p && p.height ? Math.round(p.top - n.bottom) : 'missing';
+  }, CARD);
+  ok(gap >= 8, `the message preview stands clear of Play (${gap}px)`);
+  await watched(t); await press(t, '[data-r=yes]');
+  await settles(() => row(t, 'rs1').video_status === 'Approved');
+  await t.page.evaluate(() => { document.querySelectorAll('.sv-toast').forEach(n => n.remove()); _svpC.r?.go('rs1'); }); await sleep(1500);
+  const tall = await t.page.evaluate(q => {
+    const b = document.querySelector(q + '.svp-rvw [data-r=act]'), n = document.querySelector(q + '.svp-rvnew');
+    if (!b || !n) return 'missing';
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = d => b.contains(document.elementFromPoint(x, y + d));
+    let up = 0, down = 0; while (up < 30 && hit(-up - 1)) up++; while (down < 30 && hit(down + 1)) down++;
+    return up + down + 1;
+  }, CARD);
+  ok(tall >= 40, `Undo keeps a finger's height above the message (${tall}px)`);
+  await t.ctx.close();
+}
+MORE.push(elbowroom);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
