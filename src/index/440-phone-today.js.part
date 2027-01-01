@@ -1,6 +1,6 @@
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
-import { _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, _tdyWho, mountTodayView, svCalmHtml, tdyState } from './097-today.js';
+import { _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyJobs, _tdyPaint, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, _tdyWho, mountTodayView, svCalmHtml, tdyState } from './097-today.js';
 import { _ptoState, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import { _ptoEnabled, _ptoLoadOverview } from './110-time-off.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
@@ -137,6 +137,12 @@ import { svpFace } from './450-phone-menu.js';
     }
 
     /* ---- the list, as html ---- */
+    // "Skip" only moves the row to the end: said, with the way back, so it does not look gone.
+    function _svpTdySkipped(id) {
+        const was = tdyState.skipped;
+        _tdySkip(id);
+        svpSay('Moved to the end of your list', 'Undo', () => { tdyState.skipped = was; _tdyPaint(); }, 6000);
+    }
     const SVP_TDY_ACT = { again: 'Try again', remind: 'Remind client', ping: 'Ping editor', schedule: 'Schedule', skip: 'Skip', missskip: 'Skip', letgo: 'Let it go out', stop: 'Cancel post' };
     function _svpTdyRow(x, small) {
         _svpTdy.rows.set(x.k, x);
@@ -421,7 +427,7 @@ import { svpFace } from './450-phone-menu.js';
                 else if (at('[data-done]')) { S.done = !S.done; _svpTdyShow(); }
                 else if (at('[data-client]')) { const n = at('[data-client]').dataset.client; svpGo('calendar', () => svSharedClientNote(n)); }
                 else if (act?.dataset.act === 'letgo') { svpSay('Saving your answer'); _tdyGoAct(e, 'letgo', row.slug, row.id); }      // the row goes when it is in
-                else if (act && row) act.dataset.act === 'skip' ? _tdySkip(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.act_id || row.id);
+                else if (act && row) act.dataset.act === 'skip' ? _svpTdySkipped(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.act_id || row.id);
                 else if (row && at('[data-open]')) { if (row.talk) { window.svpTell('talk', row.talk); svpGo('messages'); Promise.resolve().then(() => { if (svpHere() === 'messages') window.svpStep.whole({ talk: row.talk }, () => window.svpTell('talk', '')); }); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else if (row.act_id) _tdyGoAct(null, 'missadd', row.slug, row.act_id); else svpWorkOpen(row.sync); }
             });
         },
