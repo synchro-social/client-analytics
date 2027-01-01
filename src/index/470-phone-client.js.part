@@ -1001,7 +1001,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
     // "I sent you a message": one tap from the link, also when it is on a post that is not the card in front.
     function svpCMail(lead, list) {
         const others = svpCSeen().filter(p => String(p.id) !== String(list[0]?.id)).sort(svpCByDay), news = others.filter(p => _calHasUnreadNotes(p));
-        const kept = news.length ? null : svpCLeftOn(others), p = news[0] || kept?.p;
+        const kept = news.length ? null : svpCLeftOn(others), p = navigator.onLine === false ? null : news[0] || kept?.p;      // without internet that one sentence is the news
         let b = svpOne('.svp-c-mail', lead);
         /* A message arrives a moment after the posts do. It takes the place of the sentence under the heading, so nothing under
            it moves; where that sentence says something they must not miss, the line goes below it instead. */

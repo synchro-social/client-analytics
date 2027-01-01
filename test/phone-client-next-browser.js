@@ -3095,6 +3095,10 @@ async function latemail(browser, origin) {
   await readAgain(t.page, 'client'); await sleep(1500);
   const line = t.page.locator('#svp .svp-c-mail'), box = await line.boundingBox();
   ok(await line.isVisible() && box.height >= 44 && await at() === before && !t.errors.length, `the message line arrives without moving the picture or the button (${before} -> ${await at()}, ${box && Math.round(box.height)}px to press)`);
+  await t.ctx.setOffline(true); await sleep(900);
+  ok(await at() === before && !await line.isVisible(), `nor does losing the internet move them (${await at()})`);
+  await t.ctx.setOffline(false); await sleep(900);
+  ok(await at() === before && await line.isVisible(), `and the message is there again with it (${await at()})`);
   await t.ctx.close();
 }
 MORE.push(latemail);
