@@ -5187,7 +5187,7 @@ ${RS_CORNERS}
         const ph = paused ? 'Finish the edit first'
             : cpst && S.cpSent[m.id + '|' + k] ? 'Another change to the ' + n + '?'
             : toAll === 'card' ? 'What should change? A link to a video message is fine too'
-            : chg ? (nt.aat ? 'What should the editor fix? It goes on to the client after.' : reopenNote ? 'What would you like changed on the ' + n + '?' : 'What should change on the ' + n + '?')
+            : chg ? (nt.aat ? 'What should the editor fix? It goes on to the client after.' : reopenNote ? 'What would you like changed on the ' + n + '?' : R.mode === 'client' && about === 'graphic' && m.post && svCarouselLook(m.post)?.state === 'ok' ? 'What should change? Say which slide, for example slide 2.' : 'What should change on the ' + n + '?')
             : R.mode === 'smm' ? (nt.vis === 'client' ? 'Leave a note the client will see too' : 'Leave a note for the team')
             : R.mode === 'kasper' ? (active || window.__svPartBoard ? 'Message the team' : 'Message the editor') : 'Message your team';
         const tpart = chg && R.mode !== 'client' && m.trial && !m.trial.winner ? svTrialReviewPartOf(m, R.mode, nt.trialPart || k, nt.trialLetter) : null;
