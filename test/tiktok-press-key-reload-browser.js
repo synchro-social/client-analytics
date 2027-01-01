@@ -88,11 +88,6 @@ async function openForm(page, base, pickClient) {
 async function press(page, expect) {
   await page.click('#tkSubmit');
   await page.waitForFunction((src) => !tkState.submitting && (src ? new RegExp(src).test(document.querySelector('#tkFormCol .tk-error')?.textContent || '') : !tkState.error && !tkState.file), expect ? expect.source : '', { timeout: 15000 });
-  // A success says "Upload queued" in a notice; close it as a person would.
-  if (!expect) {
-    await page.waitForSelector('#confirmOverlay.active', { timeout: 5000 }).catch(() => {});
-    if (await page.locator('#confirmOverlay.active').count()) { await page.keyboard.press('Escape'); await page.waitForSelector('#confirmOverlay.active', { state: 'detached', timeout: 5000 }).catch(() => {}); await page.waitForFunction(() => !document.querySelector('#confirmOverlay.active'), null, { timeout: 5000 }); }
-  }
 }
 const kept = (page) => page.evaluate((k) => localStorage.getItem(k), RETRY_KEY);
 
