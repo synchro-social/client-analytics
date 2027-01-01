@@ -3025,8 +3025,6 @@ async function threeparts(browser, origin) {
   await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
   await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
   await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
-  const say = await t.page.evaluate(() => document.querySelector('#svp .is-post .svp-rvc:not([inert]) .svp-rvw:not([hidden])')?.textContent || '');
-  ok(/the video, cover and caption\./.test(say) && !t.errors.length, `a post being changed names its three parts as a list (${say})`);
   const card = await t.page.evaluate(() => { const c = document.querySelector('#svp .is-post .svp-rvc:not([inert])'); return ['.svp-rvs', '.svp-rvl'].map(q => c.querySelector(q).innerText).join(' ').replace(/\s+/g, ' '); });
   ok(/the video, cover and caption\./.test(card) && !t.errors.length, `a post being changed names its three parts as a list (${card})`);
   ok((card.match(/your team is|team is on it/gi) || []).length === 1, `and says once that the team is on it (${card})`);
