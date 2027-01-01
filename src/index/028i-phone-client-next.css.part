@@ -95,7 +95,7 @@
         #svp .is-post .svp-rvw .svp-rvsaid { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         /* The message preview keeps its distance: from Play under it, and from an Undo above it (a finger's height of its own). */
         #svp .is-post .svp-rvc.is-vid:has(.svp-rvx > .svp-rvp:not([hidden])) .svp-rvw:not([hidden]) { padding-bottom: 8px; }
-        #svp .is-post .svp-rvw > [data-r=act] ~ .svp-rvnew { margin-top: 10px; }
+        #svp .is-post .svp-rvw > [data-r=act]::after { inset: -22px -14px -2px; }      /* its finger room is all upward: a gap under it would move the words back after Approve */
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 10px 16px 0; }
         @media (max-width: 350px) { #svp .is-post .svp-rvl .svp-pair:not(.is-one) { grid-template-columns: 4fr 5fr; } }      /* the words of Approve are the longer ones */
         #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; padding-block: 6px; line-height: 1.2; text-wrap: balance; }      /* "Approve the video, cover and caption" stands on two or three lines */
