@@ -67,6 +67,8 @@
         /* A second heading starts the line of its own words: cut off, a heading never stands alone over nothing. */
         #svp .is-post .svp-rvct p + h3 { float: left; margin-right: 8px; }
         #svp .is-post .is-cap .svp-rvct { max-height: 220px; max-height: round(down, 34vh, 22px); overflow-y: auto; overscroll-behavior: none; touch-action: pan-y; }
+        /* More of an opened caption below the box: its last line fades, so it is not taken for the end. */
+        #svp .is-post .svp-rvct.is-more { -webkit-mask-image: linear-gradient(var(--svp-ink) calc(100% - 36px), transparent); mask-image: linear-gradient(var(--svp-ink) calc(100% - 36px), transparent); }
         #svp .is-post .svp-rvmore { position: relative; min-width: 44px; height: 22px; font-size: var(--svp-t5); font-weight: 600; color: var(--svp-soft); text-align: left; }
         #svp .is-post .svp-rvmore::after { content: ''; position: absolute; inset: -11px -8px; }
         #svp .is-post .svp-rvmore[hidden] { display: none; }

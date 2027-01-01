@@ -41,10 +41,11 @@ const seen = t => t.page.evaluate(q => {
 async function until(t, wanted, ms = 6000) { for (const end = Date.now() + ms; ;) { const m = await seen(t); if (wanted(m) || Date.now() > end) return m; await sleep(60); } }
 const press = (t, sel) => t.page.locator(CARD + sel).tap();
 // What a client does with a post before answering: plays the video for a moment and reads the whole caption.
+const toEnd = async t => { await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); n.scrollTop = n.scrollHeight; }, CARD); await sleep(300); };
 async function watched(t) {
   const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
   if (await play.isVisible()) { await play.tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
-  if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); }
+  if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); await toEnd(t); }
 }
 const opened = async (t, id) => { await t.page.locator(`#svp .svp-c-card[data-id="${id}"] .svp-main1`).tap(); await until(t, x => x.id === id); await sleep(1400); };
 const watch = async (t, id) => { await opened(t, id); await watched(t); };
@@ -2944,6 +2945,32 @@ MORE.push(capfits);
 MORE.push(todaysame);
 
 // end of area 5.
+
+/* ---- area 7: a fresh pair of eyes ---- */
+// A caption longer than its box is not read by opening it: its end has to have been on the screen.
+async function capend(browser, origin) {
+  const t = await small(browser, origin, cards => { cards[0].caption = Array.from({ length: 30 }, (_, i) => `Step ${i + 1}: pour slowly and wait.`).join('\n'); });
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400);
+  const box = () => t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'), s = getComputedStyle(n); return { top: n.scrollTop, below: n.scrollHeight - n.scrollTop - n.clientHeight, fade: /gradient/.test(s.maskImage || s.webkitMaskImage || '') }; }, CARD);
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  let m = await box();
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && m.below > 40 && m.fade, `the first press opens the caption, which fades where more follows (${signs(t, 'rs1')} ${JSON.stringify(m)})`);
+  await press(t, '[data-r=yes]'); await sleep(1800);
+  let say = (await seen(t)).say;
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && /to the end/.test(say), `a second press without reading on approves nothing (${signs(t, 'rs1')} | ${say})`);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(600);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(600);
+  await press(t, '[data-r=yes]'); await sleep(1800);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `nor after it is closed and opened again (${signs(t, 'rs1')})`);
+  await toEnd(t); await sleep(400);
+  m = await box(); say = (await seen(t)).say;
+  ok(!m.fade && !/to the end/.test(say), `at the end the fade and the line that asked are gone (${JSON.stringify(m)} | ${say})`);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').caption_status === 'Approved');
+  ok(row(t, 'rs1').caption_status === 'Approved' && !t.errors.length, `read to the end, one press approves (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(capend);
 
 
 (async () => {
