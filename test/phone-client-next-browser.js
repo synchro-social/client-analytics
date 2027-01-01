@@ -916,6 +916,20 @@ async function newcover(browser, origin) {
 }
 MORE.push(newcover);
 
+// The team shares the calendar with them, so a post being made or changed is theirs to open too.
+const shared = cards => cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) });
+// Three parts read as a list in plain words, not "video and cover picture and caption".
+async function threeparts(browser, origin) {
+  const t = await client(browser, origin, cards => { ['video_status', 'graphic_status', 'caption_status', 'status'].forEach(k => { cards[0][k] = 'Tweaks Needed'; }); shared(cards); });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
+  const say = await t.page.evaluate(() => document.querySelector('#svp .is-post .svp-rvc:not([inert]) .svp-rvw:not([hidden])')?.textContent || '');
+  ok(/the video, cover picture and caption\./.test(say) && !t.errors.length, `a post being changed names its three parts as a list (${say})`);
+  await t.ctx.close();
+}
+MORE.push(threeparts);
+
 
 // end of area 5.
 
