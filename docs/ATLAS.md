@@ -185,6 +185,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - The vault for client social logins: account menu › Client Credentials, or the Calendar's ⋯ menu for one client. Admin and SMM.
 - Per client: **Add credential**, **Reveal password**, **Copy password**, copy handle, **Edit**, **Archive**, **History**, **Mark reviewed**. Unmatched or imported rows can be assigned to a client. **Import from onboarding** brings in logins from forms. **Refresh**.
+- Escape closes the login boxes, and the lists in them can be walked with the arrow keys. If the logins cannot be read, the page says so and offers **Try again**.
 
 #### Templates
 
@@ -195,7 +196,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Filming Plans
 
-- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
+- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes). If the list cannot load it asks once, says so and offers **Try again**.
 - **Kasper › Filming Plans** (Admin; **switched off 16 Dec 2026**, the code is kept to bring back): which clients need a new plan. Pills **need a plan** (10 or fewer pieces of upcoming content, no Doc, or an overdue plan), **soon** (11 to 20, or a plan due within 14 days), **covered** (21 or more). Content counts every active card that is undated or dated today or later. Each row has Open Doc and Calendar links, and a month grid.
 
 #### Caption prompts
@@ -1128,6 +1129,7 @@ Double click the video to fill the screen. Double click again to return to the s
 - People are split into **Cold leads** (Dream 100, people we picked to reach out to) and **Warm leads** (ad leads, past calls, email list, referrals). Each section folds.
 - An **All / Cold / Warm** toggle shows one or both.
 - Overdue next steps are marked.
+- Someone whose booked call was cancelled reads **Call cancelled**, not Call 1 booked (the stage itself is unchanged).
 - Test entries are held back; **Show N test entries** beside the count shows them. A client who is in Leads twice shows once, with "2 entries" beside the name; open them to see or merge the other.
 - A note or a change you typed but did not save is still there after a refresh, marked as not saved.
 

@@ -9,7 +9,7 @@ import {
   _linearLinkQueryShort, _linearLinkSearch, fetchLinearProjects, linearProjectsLoading
 } from './065-core-nav-intake-state.js';
 import { _wlV2Enabled } from './066-core-workload-state.js';
-import { wlCanonicalClient } from './070-core-client-names.js';
+import { wlCanonicalClient, _svFold } from './070-core-client-names.js';
 import { svClientBarSync, svSharedClientApply } from './095-shared-client.js';
 import { _tdyTeardown, mountTodayView, renderTodayView } from './097-today.js';
 import { OB_VARIANT, mountOnboardingView, renderOnboardingView } from './100-onboarding-staff-controls.js';
@@ -70,8 +70,8 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         const q = document.getElementById('linearClientSearch')?.value.trim();
         if (!q) return;
         const names = linearProjects;
-        const starts = names.filter(n => n.toLowerCase().startsWith(q.toLowerCase()));
-        const contains = names.filter(n => !n.toLowerCase().startsWith(q.toLowerCase()) && n.toLowerCase().includes(q.toLowerCase()));
+        const starts = names.filter(n => _svFold(n).startsWith(_svFold(q)));
+        const contains = names.filter(n => !_svFold(n).startsWith(_svFold(q)) && _svFold(n).includes(_svFold(q)));
         const first = [...starts, ...contains][0];
         if (first) selectLinearProject(first);
     }

@@ -104,6 +104,7 @@
     "crm-hubspot-import.js",
     "crm-payments.js",
     "crm-report.js",
+    "search-accents.js",
     "higgsfield-trial-reels.js",
     "higgsfield-trial-requests.js",
     "trial-request-logic.js",
@@ -2221,6 +2222,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
       "reproduce": "node test/failed-loads-stop-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "onboarding-field-ring-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
+      "reproduce": "node test/onboarding-field-ring-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

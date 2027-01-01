@@ -4,7 +4,7 @@ import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarou
 import { _toastEl, clientMap, hideToast, showConfirm, showNotify, showToast, svArea, svAreaApi, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlShortName } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlShortName, _svFold } from './070-core-client-names.js';
 import { _modClick, navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import {
@@ -1933,8 +1933,8 @@ import { svDatesFollow } from './199-dates-follow.js';
     function _calMatchClients(q) {
         const all = WL_CLIENT_NAMES.slice();
         if (!q) return all;
-        const needle = q.toLowerCase();
-        return all.filter(c => c.toLowerCase().includes(needle));
+        const needle = _svFold(q);
+        return all.filter(c => _svFold(c).includes(needle));
     }
 
     function _calRenderClientSearchResults(q) {

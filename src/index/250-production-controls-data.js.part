@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRocioApprovalOn } from './188-review-stage-switch.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
@@ -426,11 +427,11 @@ import {
             const inp = pop.querySelector('[data-prod-search]');
             if (inp) {
                 inp.addEventListener('input', () => {
-                    const q = inp.value.toLowerCase();
+                    const q = _svFold(inp.value);
                     let shown = 0;
                     pop.querySelectorAll('[data-prod-pick]').forEach(el => {
                         const it = d.items[+el.getAttribute('data-prod-pick')];
-                        const match = it.label.toLowerCase().includes(q);
+                        const match = _svFold(it.label).includes(q);
                         el.style.display = match ? '' : 'none';
                         if (match) shown++;
                     });

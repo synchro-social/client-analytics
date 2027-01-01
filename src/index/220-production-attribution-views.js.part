@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders, svIsRobotName } from './100-onboarding-staff-controls.js';
@@ -1744,11 +1745,11 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             const inp = pop.querySelector('[data-prod-search]');
             if (inp) {
                 inp.addEventListener('input', () => {
-                    const q = inp.value.toLowerCase();
+                    const q = _svFold(inp.value);
                     let shown = 0;
                     pop.querySelectorAll('[data-prod-fv]').forEach(el => {
                         const v = vals[+el.getAttribute('data-prod-fv')];
-                        const ok = f.name(v).toLowerCase().includes(q);
+                        const ok = _svFold(f.name(v)).includes(q);
                         el.style.display = ok ? '' : 'none';
                         if (ok) shown++;
                     });
@@ -1894,11 +1895,11 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             return false;
         }
         function _prodSearchRank(query, primary, secondary, body, words) {
-            const q = String(query || '').trim().toLowerCase();
+            const q = _svFold(query).trim();
             if (!q) return 0;
-            const p = String(primary || '').trim().toLowerCase();
-            const s = String(secondary || '').trim().toLowerCase();
-            const b = String(body || '').trim().toLowerCase();
+            const p = _svFold(primary).trim();
+            const s = _svFold(secondary).trim();
+            const b = _svFold(body).trim();
             if (p === q) return 0;
             if (p.startsWith(q)) return 1;
             if (p.split(/\s+/).some(part => part.startsWith(q))) return 2;
@@ -1908,7 +1909,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             // A video number plus a client: every word somewhere in the name, the client or the number. After the closer matches.
             const parts = words ? q.split(/\s+/) : [];
             if (parts.length > 1) {
-                const all = (p + ' ' + s + ' ' + String(words()).toLowerCase()).split(/[^\p{L}\p{N}]+/u);
+                const all = (p + ' ' + s + ' ' + _svFold(words())).split(/[^\p{L}\p{N}]+/u);
                 if (parts.every(part => all.some(word => word.startsWith(part)))) return 6;
             }
             if (b.includes(q)) return 8;
