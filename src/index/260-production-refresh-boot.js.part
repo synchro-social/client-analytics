@@ -1058,7 +1058,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         }
         function _prodBody() {
             if (_prodState.loading) return _svLoadingSkeletonHtml('production');
-            if (_prodState.error) return '<div class="prod-error"><strong>Production preview could not load.</strong><br>' + _calEsc(_prodState.error) + '<br><button class="prod-tab" type="button" onclick="_prodRefresh()">Retry</button></div>';
+            if (_prodState.error) return '<div class="prod-error"><strong>SyncLinear could not load.</strong><br>' + (/fetch|HTTP \d|NetworkError|Load failed/i.test(_prodState.error) ? 'Check your internet, then try again.' : _calEsc(_prodState.error)) + '<br><button class="prod-tab" type="button" onclick="_prodRefresh()">Try again</button></div>';
             if (!_prodState.loaded) return _svLoadingSkeletonHtml('production');
             if (_prodState.view === 'board') return _prodBoard();
             if (_prodState.view === 'detail') return _prodDetail();

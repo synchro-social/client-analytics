@@ -18,3 +18,4 @@
 - 2027-01-01: the client templates page read "Hook-colour" and showed pill tags. Plain words and square corners now.
 - 2027-01-01: the usage log could not tell SyncLinear's list from one task opened from a link. Its rows now say which.
 - 2027-01-01: Time Off still had two pill shaped tags (request type, team status). Square corners now.
+- 2027-01-01: a failed SyncLinear read showed "Production preview could not load", an error code and a grey word "Retry". Plain words and a real button now.
