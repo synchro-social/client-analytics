@@ -3447,6 +3447,47 @@ async function playingsaid(browser, origin) {
 MORE.push(playingsaid);
 
 
+/* ---- review faults: told something that is not true ---- */
+// An answer that was not saved is not counted as one the team has: the finish screen does not thank them for it.
+const videoOnly = cards => cards.forEach(c => { const done = c.id === 'rs1' ? ['graphic', 'caption'] : ['video', 'graphic', 'caption']; done.forEach(k => { c[k + '_status'] = 'Approved'; }); if (c.id !== 'rs1') c.status = 'Approved'; c.video_tweaks = '[]'; });
+const takeBack = t => { const at = new Date().toISOString(); Object.assign(row(t, 'rs1'), { video_status: 'In Progress', status: 'In Progress', video_status_at: at, updated_at: at }); };
+const finish = async t => {
+  for (let i = 0; i < 4; i++) {
+    const sheet = t.page.locator('.svp-sheet:not([data-gone]) .svp-main1');
+    if (await sheet.count()) { await sheet.first().tap(); await sleep(900); }
+    else if (await t.page.locator('#svp .svp-rv.is-post > .svp-rb').count()) await home(t);
+    else break;
+  }
+  await sleep(900);
+  return flat(t, '#svp .svp-c-over');
+};
+async function lostanswer(browser, origin) {
+  let t = await client(browser, origin, videoOnly);
+  await watch(t, 'rs1');
+  takeBack(t);
+  await press(t, '[data-r=yes]'); await sleep(3500);
+  let end = await finish(t);
+  ok(row(t, 'rs1').video_status === 'In Progress' && end && !/has your answers|thank you/.test(end), `a refused approval is not thanked for (${row(t, 'rs1').video_status} | ${end})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+  // The same for one kept without internet, which the team took back before it could go.
+  t = await client(browser, origin, videoOnly);
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await press(t, '[data-r=yes]'); await sleep(3000);
+  takeBack(t);
+  await t.ctx.setOffline(false); t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await t.page.waitForFunction(() => !/"comp"/.test(localStorage.getItem('sv-client-review-queue-v1') || ''), null, { timeout: 30000 }).catch(() => {});
+  await sleep(2500);
+  end = await finish(t);
+  ok(row(t, 'rs1').video_status === 'In Progress' && end && !/has your answers|thank you/.test(end), `nor a kept one that was dropped (${row(t, 'rs1').video_status} | ${end})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lostanswer);
+
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
