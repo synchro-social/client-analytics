@@ -97,7 +97,14 @@
         .ah .panel .pv { width:100%; max-height:260px; object-fit:contain; background:#f1f1f1; margin:10px 0 }
         .ah .panel .ph { height:120px; display:flex; align-items:center; justify-content:center; background:#f1f1f1; color:var(--ah-mute); font-size:13px; margin:10px 0 }
         .ah .empty { background:var(--ah-card); padding:30px; text-align:center; color:var(--ah-mute); border-radius:3px }
-        .ah .loading { font-family:var(--mono); color:var(--ah-mute) }
+        .ah .ah-skel { display:grid; gap:12px; min-width:180px }
+        .ah .ah-skel i { display:block; height:16px; border-radius:3px; background:var(--ah-card); animation:ah-skel 1.2s ease-in-out infinite alternate }
+        .ah .ah-skel i:nth-child(1) { width:38% }
+        .ah .ah-skel i:nth-child(3) { width:72% }
+        .ah .ah-main .ah-skel i:nth-child(2) { height:120px }
+        @keyframes ah-skel { to { opacity:.5 } }
+        .ah .ah-gatecard .ah-skel i { background:var(--ah-tile) }
+        @media (prefers-reduced-motion: reduce) { .ah .ah-skel i { animation:none } }
         .ah .err { background:var(--ah-red-bg); color:var(--ah-red); padding:14px; border-radius:3px; font-family:var(--mono); font-size:13px }
         .ah { background: var(--ah-bg); color: var(--ah-ink); font-family: var(--body); font-size: 14px; border-radius: 4px; overflow: clip; }
         .ah button, .ah select, .ah input { color: var(--ah-ink); }

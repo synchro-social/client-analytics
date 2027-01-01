@@ -1169,6 +1169,13 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
     function _tplClientReady(name) {
         return templatesLoaded;
     }
+    // The Templates page opened before any landing asked for the rows (the overview asks only once its own numbers are
+    // in, and never if they fail): the page asks itself, or its grey shapes stay for good.
+    let _tplAsking = null;
+    function tplEnsure() {
+        if (templatesLoaded || templatesLoadError || _tplAsking) return;
+        _tplAsking = loadTemplates().finally(() => { _tplAsking = null; });
+    }
     async function loadTemplates() {
         const saved = templatesLoaded ? null : _tplSavedRead();
         if (saved) { templatesData = saved; templatesLoaded = true; templatesLoadError = null; _maybeRerenderTemplates(); }
@@ -1528,5 +1535,5 @@ export {
   _tplQueueSave, _tplSaveColorSets, _tplSaveErrorMsg, _tplSetPinSelectorOpen, _tplSetPinsEditMode,
   _tplViewColor, _tplViewProse, _tplViewText, clientSearchGhostHtml, clientSearchMatches,
   clientSearchResultsHtml, getRecent, highlightMatch, igUrl, loadTemplates, render, renderChart,
-  renderPins, renderViewsChart, selectClient, templatesLoadError, ttUrl, ytUrl
+  renderPins, renderViewsChart, selectClient, templatesLoadError, tplEnsure, ttUrl, ytUrl
 };

@@ -184,7 +184,7 @@
             pages: Object.keys(PAGES).map(function (k) { return { id: k, label: PAGES[k][1], icon: ICONS[k] }; }),
             mount: function (host, pageId, force) {
                 if (PAGES[pageId]) PH.state.page = pageId;
-                host.innerHTML = '<div class="ah-main"><p class="loading">Loading</p></div>';
+                host.innerHTML = '<div class="ah-main"><div class="ah-skel" aria-hidden="true"><i></i><i></i><i></i></div></div>';
                 wire(host);
                 if (PH.data) draw(host);
                 if (!PH.data || force || Date.now() - loadedAt > FRESH_MS) { loadedAt = Date.now(); load(host); }
