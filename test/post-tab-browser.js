@@ -238,6 +238,21 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await context.close();
     }
 
+    // ---- scheduling: a date alone is not a time (it used to mean midnight on the TikTok side)
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await page.click('label.tk-toggle:has(#tkPostNow)');
+      await page.fill('#tkScheduleDate', new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+      assert.equal(await page.$eval('#tkScheduleHour', el => el.selectedOptions[0].textContent), 'Hour', 'no hour is filled in for you'); checks++;
+      assert.equal(await page.evaluate(() => tkState.schedule.at), '', 'so nothing is scheduled yet'); checks++;
+      await page.selectOption('#tkScheduleHour', '9');
+      assert.match(await page.evaluate(() => tkState.schedule.at), /T09:00$/, 'choosing the hour completes the time'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
     // ---- New Year's night: a computer already in January can still schedule for 31 December in the client's zone
     {
       const { context, page, errors } = await newPage(browser, { timezoneId: 'Europe/Madrid' });
