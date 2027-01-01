@@ -160,4 +160,26 @@ async function focus(page, most = 30) {
   return bad;
 }
 
-module.exports = { focus,  whitePng, contrast, targets: page => page.evaluate(targets), moving: page => page.evaluate(moving) };
+/* What is cut off by the edge of the screen, or stands under the notch (side) or the home bar (floor). A list that scrolls may
+   run on past an edge; what is in it is reached by scrolling. */
+function edges([side, floor]) {
+  const out = [];
+  const scroller = el => { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n); if (/(auto|scroll)/.test(s.overflowX + s.overflowY) && (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)) return n; } return null; };
+  for (const el of document.querySelectorAll('#svp :is(button, a[href], textarea, input:not([type=hidden], [type=file]), h1, h2)')) {
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('[inert], .sr-only')) continue;
+    const r = el.getBoundingClientRect(), where = Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+    if (r.width < 2 || r.height < 2 || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) continue;
+    const name = el.tagName.toLowerCase() + ' "' + (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 25) + '" at ' + where;
+    if (scroller(el)) continue;
+    if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push('cut off: ' + name);
+    else if (r.left < side - 1 || r.right > innerWidth - side + 1 || el.tagName === 'BUTTON' && r.bottom > innerHeight - floor + 1) out.push('under the notch or home bar: ' + name);
+  }
+  // The small message: whole on the screen, and on nothing that is pressed.
+  for (const el of document.querySelectorAll('body > .sv-toast.show')) {
+    const t = el.getBoundingClientRect(), words = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (t.left < -1 || t.top < -1 || t.right > innerWidth + 1 || t.bottom > innerHeight + 1) out.push('the message is off the screen: "' + words + '" at ' + Math.round(t.left) + ',' + Math.round(t.top));
+  }
+  return out;
+}
+
+module.exports = { edges: (page, side = 0, floor = 0) => page.evaluate(edges, [side, floor]), focus,  whitePng, contrast, targets: page => page.evaluate(targets), moving: page => page.evaluate(moving) };

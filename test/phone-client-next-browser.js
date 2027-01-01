@@ -2075,13 +2075,15 @@ async function eyesWalk(t, each) {
   await p.locator('#svp .svp-c-mail:not([hidden])').first().waitFor({ timeout: 3000 }).catch(() => {});
   await each('the first screen afterwards');
 }
-async function eyesPage(browser, origin, width, height, motion) {
+async function eyesPage(browser, origin, width, height, motion, insets) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width, height, context: { isMobile: true, hasTouch: true } });
   const white = eyesLib.whitePng(), at = new Date().toISOString();
   await t.ctx.route(/media\.fixture\.test\/poster/, r => r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: white }));
   t.state.cards.splice(3); shared(t.state.cards);
   t.state.cards[0].video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]);
   if (motion) await t.page.emulateMedia({ reducedMotion: motion });
+  // A notch and a home bar, as the phone reports them (Chromium only; asked for before the page is drawn).
+  if (insets) await (await t.ctx.newCDPSession(t.page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
   t.page.setDefaultTimeout(10000);
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
   await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
@@ -2089,7 +2091,8 @@ async function eyesPage(browser, origin, width, height, motion) {
   return t;
 }
 async function eyes(browser, origin) {
-  for (const [theme, width, height] of [['light', 390, 664], ['dark', 320, 568]]) {
+  // The two walks run side by side: the same screens, half the waiting.
+  await Promise.all([['light', 390, 664], ['dark', 320, 568]].map(async ([theme, width, height]) => {
     const t = await eyesPage(browser, origin, width, height);
     if (theme === 'dark') { await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await large(t); await sleep(600); }
     await eyesWalk(t, async name => {
@@ -2099,9 +2102,27 @@ async function eyes(browser, origin) {
       ok(!bad.length, `${theme}, ${name}: read, pressed and found with ease${bad.length ? ' — ' + bad.slice(0, 4).join('; ') : ''}`);
     });
     await t.ctx.close();
-  }
+  }));
 }
 MORE.push(eyes);
+
+// Held sideways: every screen at four sizes, the two with a notch telling the page what to keep clear of. Nothing to press is
+// small, cut off, or under the notch or the home bar.
+async function sideways(browser, origin) {
+  await Promise.all([[667, 375, 0], [844, 390, 47], [932, 430, 59], [568, 320, 0]].map(async ([width, height, side]) => {
+    const floor = side ? 21 : 0, t = await eyesPage(browser, origin, width, height, null, side ? { top: 0, left: side, right: side, bottom: floor } : null);
+    let last = 'the start';
+    await eyesWalk(t, async name => {
+      await t.page.waitForFunction(() => !document.querySelector('#svp .is-calm'), null, { timeout: 5000 }).catch(() => {});
+      const g = await eyesLib.targets(t.page), m = await eyesLib.edges(t.page, side, floor);
+      const bad = [...g.small.map(x => 'small ' + x), ...g.close.map(x => 'close ' + x), ...g.unnamed.map(x => 'no name ' + x), ...m];
+      ok(!bad.length, `${width}x${height}, ${name}: everything in reach${bad.length ? ' — ' + bad.slice(0, 4).join('; ') : ''}`);
+      last = name;
+    }).catch(e => ok(false, `${width}x${height}: the walk stopped after "${last}" (${e.message.split('\n').slice(0, 5).join(' ')})`));
+    await t.ctx.close();
+  }));
+}
+MORE.push(sideways);
 
 // They asked their phone for stillness: nothing slides, grows or flies.
 async function eyesstill(browser, origin) {
