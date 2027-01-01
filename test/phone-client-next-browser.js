@@ -1749,6 +1749,32 @@ async function teamlinks(browser, origin) {
 }
 MORE.push(teamlinks);
 
+// A change or a message longer than the server takes is said in the box, before it is sent, and the words stay.
+async function toolong(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  const box = t.page.locator('.svp-askc textarea'), go = t.page.locator('.svp-askc .svp-main1'), long = 'Please start faster. '.repeat(1000);
+  const line = () => t.page.evaluate(() => document.querySelector('.svp-askc .is-long')?.textContent || '');
+  await box.fill(long); await sleep(300);
+  ok(await go.isDisabled() && /too long to send\. Take out about 1,099 characters/.test(await line()), `a change too long is not sent, and says by how much (${await line()})`);
+  await t.page.locator('.svp-askc .svp-cancel').tap(); await sleep(900);
+  await press(t, '[data-r=no]'); await sleep(900);
+  ok((await box.inputValue()).length >= long.length - 1 && await go.isDisabled() && !!await line(), `closed and opened again, every word is there (${(await box.inputValue()).length})`);
+  await box.fill('Start faster.'); await sleep(300);
+  ok(!await go.isDisabled() && !await line(), 'shortened, it can be sent');
+  await t.page.locator('.svp-askc .svp-cancel').tap(); await sleep(900);
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const msg = t.page.locator('#svp .svp-c-talk textarea'), send = t.page.locator('#svp .svp-c-talk .svp-main1'), off = () => t.page.evaluate(() => { const n = document.querySelector('#svp .svp-c-talk .svp-c-off'); return n.hidden ? '' : n.textContent; });
+  await msg.fill(long); await sleep(300);
+  ok(await send.isDisabled() && /too long to send/.test(await off()), `a message too long is not sent either (${await off()})`);
+  await msg.fill('Thank you.'); await sleep(300);
+  ok(!await send.isDisabled() && !await off(), 'and shortened, it can');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(toolong);
 // end of area 2.
 
 
