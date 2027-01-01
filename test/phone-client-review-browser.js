@@ -306,10 +306,29 @@ async function queue(browser, origin) {
   await t.ctx.close();
 }
 
+// A read of the one card that comes back empty does not mean the team removed the post: today's page sends the answer.
+async function unread(browser, origin) {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  let asked = 0;
+  const t = await client(browser, origin, null, null, page => page.route(/\/rest\/v1\/calendar_posts\?select=status,[a-z_,]+&client=eq\.[^&]+&id=eq\./, r => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    asked++;
+    return r.fulfill({ headers: cors, contentType: 'application/json', body: '[]' });
+  }));
+  const id = (await seen(t)).id, row = () => t.state.cards.find(c => c.id === id);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Please shorten the start.'); await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3500);
+  ok(asked > 0, 'the card was read before the change they asked for went, and came back empty');
+  ok(row().video_status === 'Tweaks Needed', `their change is still sent (${row().video_status})`);
+  ok(!/no longer on your calendar/i.test(await t.page.evaluate(() => document.body.innerText)), 'and the post is not said to be gone');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [answers, words, extras, extrasLate, carousel, cover, month, letters, queue, kept]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [answers, words, extras, extrasLate, carousel, cover, month, letters, queue, kept, unread].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
