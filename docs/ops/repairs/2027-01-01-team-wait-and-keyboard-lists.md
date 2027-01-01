@@ -11,3 +11,5 @@ Leads: someone whose first call was cancelled (no time left) still read "Call 1 
 Hub, Ads, found on New Year's Day: on the first day of a week or month "so far" read "Jan 1 to 1" and could compare an empty day with a full one (no arrows now, "for 1 day"); a month in a chart read "Dec 26", which looks like 26 December (now "Dec ’26").
 
 Leads: someone opened from the keyboard lost the keyboard when their history arrived (the panel is drawn again), so Tab walked the page behind it. The focus stays on the panel now.
+
+Hiring: picking an application, a role or a filter from the keyboard drew the buttons again and lost the keyboard. It stays on the one pressed now.

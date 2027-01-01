@@ -690,7 +690,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ${statusNote ? `<div class="hp-action-status">${_hpEsc(statusNote)}</div>` : ''}
         </div>`;
     }
-    function _hpPaint() { _hpRenderRoles(); _hpRenderFilters(); _hpRenderList(); _hpRenderDetail(); }
+    // Picking an application, a role or a filter draws the buttons again; the keyboard stays on the one pressed.
+    function _hpPaint() {
+        const was = document.activeElement && document.activeElement.closest && document.activeElement.closest('button');
+        const key = b => b.className.replace(/\s*\bactive\b/, '') + '|' + (b.dataset.hpId || b.textContent.replace(/\d+/g, ''));
+        const held = was ? key(was) : '';
+        _hpRenderRoles(); _hpRenderFilters(); _hpRenderList(); _hpRenderDetail();
+        if (held && !was.isConnected) Array.from(document.querySelectorAll('button')).find(b => key(b) === held)?.focus({ preventScroll: true });
+    }
     async function _hpLoadList(force) {
         if (_hpState.loadingList && !force) return;
         _hpAbort('listController');
