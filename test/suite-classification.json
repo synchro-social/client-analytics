@@ -2826,6 +2826,14 @@
       "ci": "representative"
     },
     {
+      "file": "templates-plain-labels-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every outside request refused, no hosted credentials and no live data.",
+      "reproduce": "node test/templates-plain-labels-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "toast-long-line-stays-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

@@ -15,3 +15,4 @@
 - 2027-01-01: Month and Week opened this month again after a trip to another page. The team now keeps the month and week they went to for the visit, as a client link does.
 - 2027-01-01: the tip on "Save failed" read "HTTP 401". It now says the sign-in was not accepted, or that the server did not answer properly.
 - 2027-01-01: every small note without its own time left after 3 seconds, so long ones could not be read. Long ones now stay up to 9 seconds.
+- 2027-01-01: the client templates page read "Hook-colour" and showed pill tags. Plain words and square corners now.
