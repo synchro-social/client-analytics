@@ -151,6 +151,14 @@ const runs = {
     expect(await change(t, 'video'), 'window closed with no answer: a change request');
     return t;
   },
+  async 'client: another tab sent it'(b, o) {
+    const t = await client(b, o);
+    await say(t, 'Once only'); await sleep(300);
+    await t.page.evaluate(() => Object.keys(localStorage).filter(k => /^syncview_rs_want_v1/.test(k)).forEach(k => localStorage.removeItem(k)));
+    await inS(t.page, '[data-id="rs2"]').first().click(); await sleep(1500);
+    expect(!said(t, 'video', 'rs1', 'Once only').length, 'words another tab already sent do not go twice');
+    return t;
+  },
   async 'client: reply and delete'(b, o) {
     const t = await client(b, o, { thread: true });
     await inS(t.page, '#foldBtn').click(); await sleep(200);
