@@ -181,7 +181,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                     if (!rest) sawFilm(card.id);
                     stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
                     // The film now lies over the cover: from here there is a button to look at the cover again.
-                    if (post && !rest && !card.ran) { card.ran = true; c.classList.add('is-ran'); setTimeout(() => { if (S.open && S.cur === card) draw(); }); }
+                    if (post && !rest && !card.ran) { card.ran = true; c.classList.add('is-ran'); c.classList.toggle('is-late', !svpOne('.svp-pic img.ok', c)); setTimeout(() => { if (S.open && S.cur === card) draw(); }); }
                     if (post && !rest && S.cur === card) svpOne('.svp-rvsw', c).hidden = !swaps(card, S.part);      // the cover was not seen as the poster: the way to it comes now
                 } });
             return card;
@@ -254,7 +254,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpAll('.svp-slides, .svp-count, .svp-gone', card.el).forEach(n => n.remove());
             card.folder = folder;
             if (!folder) return;
-            const ground = post && svpOne('.svp-rvs', card.el);
+            const ground = post ? svpOne('.svp-rvs', card.el) : null;      // null, not false: '?.' stops only at null
             ground?.setAttribute('data-listing', '');      // which pictures there are is still being asked: their place shimmers
             const ids = await svCarouselList(folder, p.client || calState.client);
             ground?.removeAttribute('data-listing');
@@ -493,6 +493,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             card.gliding = [...moved.map(([x, y]) => svpMove(x, [{ transform: `translateY(${y}px)` }, { transform: 'none' }], 240)), svpMove(pic, [{ transform: `translateY(${a.mid - b.mid}px) scale(${a.tall / b.tall})` }, { transform: 'none' }], 240)];
             card.gliding.forEach(x => x.finished.then(() => x.cancel(), () => {}));
         }
+        // The way to the cover from the video (and back): approved or waiting, theirs to look at, when one was sent.
+        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && (!covered(card) || card.ran) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
         // A picture whose server never answers says nothing at all: after a while it counts as one that did not open, so
         // there is something to say and a Try again (the next look only). It is not asked for again by itself: they press.
         function stalls(img, card) {
@@ -506,8 +508,6 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 if (img.isConnected) stalls(img, card);
             }, 15000);
         }
-        // The way to the cover from the video (and back): approved or waiting, theirs to look at, when one was sent.
-        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && (!covered(card) || card.ran) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
             if (on) svpAll('.svp-pic img, .svp-slides img', c).forEach(img => stalls(img, card));

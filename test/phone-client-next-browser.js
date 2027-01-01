@@ -2708,16 +2708,27 @@ async function comeback(browser, origin) {
   const p = t.page, home = () => p.evaluate(() => { const ok = document.querySelector('#svp .svp-c-ok'); return { h1: document.querySelector('#svp .svp-c-lead h1')?.textContent || '', chips: [...document.querySelectorAll('#svp .svp-c-card .svp-c-chip')].filter(c => c.getClientRects().length).map(c => c.closest('.svp-c-card').dataset.id + ':' + c.textContent), first: [...document.querySelectorAll('#svp .svp-c-card')].slice(0, 2).map(c => c.dataset.id).join(','), ok: !!ok && ok.getClientRects().length > 0 }; });
   const now = await home();
   ok(!now.chips.length && !now.ok && /posts are waiting for you/.test(now.h1), `on the first visit nothing is called new (${JSON.stringify(now)})`);
-  await p.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
   const ago = h => new Date(Date.now() - h * 36e5).toISOString(), card = id => t.state.cards.find(c => c.id === id);
+  // Yesterday: they had asked for a change on two videos, and the team had them.
+  const asked = (id, done) => JSON.stringify([{ id: 'back-' + id, role: 'client', is_tweak: true, done, audience: 'client', author: 'Client', body: 'Start faster.', created_at: ago(40), updated_at: ago(done ? 2 : 40) }]);
+  for (const id of ['rs6', 'rs7']) Object.assign(card(id), { video_status: 'Tweaks Needed', status: 'Tweaks Needed', video_tweaks: asked(id, false) });
+  await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  await p.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
+  // Today both are back: rs6 with another file, rs7 with the very file they asked about. rs5 has just arrived.
   card('rs5').video_status_at = ago(3);
-  card('rs6').video_tweaks = JSON.stringify([{ id: 'back1', role: 'client', is_tweak: true, done: true, done_at: ago(2), audience: 'client', author: 'Client', body: 'Start faster.', created_at: ago(40), updated_at: ago(2) }]);
+  Object.assign(card('rs6'), { video_status: 'Client Approval', status: 'Client Approval', video_status_at: ago(2), video_tweaks: asked('rs6', true), asset_url: card('rs6').asset_url + '&cut=2' });
+  Object.assign(card('rs7'), { video_status: 'Client Approval', status: 'Client Approval', video_status_at: ago(2), video_tweaks: asked('rs7', true) });
   for (const k of ['video', 'graphic', 'caption']) Object.assign(card('rs4'), { [k + '_status']: 'Approved', ['client_' + k + '_approved_at']: ago(24) });
   card('rs4').status = 'Approved';
   await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
   const next = await home();
-  ok(next.first === 'rs6,rs5' && next.chips.join('|') === 'rs6:New video, as you asked|rs5:New' && /waiting for you, 2 new/.test(next.h1) && !t.errors.length, `the next day what is new is first and says so (${JSON.stringify(next)})`);
+  ok(next.first === 'rs6,rs7' && next.chips.join('|') === 'rs6:New video, as you asked|rs7:Back for you to check|rs5:New' && /waiting for you, 3 new/.test(next.h1) && !t.errors.length, `the next day what is new is first and says so (${JSON.stringify(next)})`);
   ok(next.ok, 'and what they approved has its own button');
+  // The smallest phone with large letters: their name is whole, and the button is under it rather than over it.
+  await p.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(900);
+  const top = await p.evaluate(() => { const n = document.querySelector('#svp .svp-c-id > span'); n.textContent = 'Maple Lane Coffee'; const b = document.querySelector('#svp .svp-c-ok').getBoundingClientRect(), r = n.getBoundingClientRect(); return { name: n.textContent, whole: n.scrollWidth <= n.clientWidth, clear: b.top >= r.bottom - 1 || b.left >= r.right - 1, in: b.right <= innerWidth && b.height >= 44 }; });
+  ok(top.whole && top.clear && top.in, `their name is whole beside the button on a narrow phone with large letters (${JSON.stringify(top)})`);
+  await p.setViewportSize({ width: 390, height: 664 }); await p.evaluate(() => { document.documentElement.style.removeProperty('--svp-text'); document.documentElement.classList.remove('svp-big'); }); await sleep(700);
   await p.locator('#svp .svp-c-ok').tap({ timeout: 3000 }).catch(() => {}); await sleep(1000);
   const list = await p.evaluate(() => document.querySelector('#svp .svp-sheet.svp-c-okd')?.innerText.replace(/\s+/g, ' ') || '');
   ok(/What you approved Yesterday /.test(list) && (list.match(/Yesterday|Today/g) || []).length === 1, `one tap lists what they approved, by day (${list})`);
@@ -2727,6 +2738,25 @@ async function comeback(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(comeback);
+
+// Their link for the very first time: what this is and what Approve does is said in a line, also with nothing to show.
+async function firsttime(browser, origin) {
+  const over = t => t.page.evaluate(() => document.querySelector('#svp .svp-c-over:not([hidden])')?.innerText.replace(/\s+/g, ' ') || '');
+  const t = await client(browser, origin);
+  const sub = () => t.page.evaluate(() => document.querySelector('#svp .svp-c-lead p')?.textContent || '');
+  const after = () => t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-card .svp-c-after')].filter(n => n.getClientRects().length).map(n => n.textContent)[0] || '');
+  ok(await sub() === 'Your team made these. Approve, or ask for a change.', `the first time, one line says what this is (${await sub()})`);
+  ok(await after() === 'After you approve, your team takes it from there.', `and by the button, what comes after Approve (${await after()})`);
+  await t.page.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  ok(await sub() === 'Look at each one. Approve it, or ask for a change.' && !await after() && !t.errors.length, `on a later visit the usual line, and nothing on the card (${await sub()})`);
+  await t.ctx.close();
+  const u = await client(browser, origin, cards => cards.splice(0, cards.length, ...cards.filter(c => c.name === '__cal_settings__')), 'next', '#svp .svp-c-over:not([hidden])');
+  const empty = await over(u);
+  ok(/Nothing needs you right now Posts from your team show up here for you to approve\./.test(empty) && !u.errors.length, `with no post at all it says what will come (${empty})`);
+  await u.ctx.close();
+}
+MORE.push(firsttime);
 
 // The month at a glance, on the smallest phone: today stands out with a post on it, two waiting days never touch, what goes
 // out in the next days is said without a tap, and an empty month says so although other months' posts are listed under it.
@@ -3697,6 +3727,8 @@ async function done(browser, origin) {
     return [...document.querySelectorAll('#svp .svp-c-over button')].filter(b => { const r = b.getBoundingClientRect(); return r.top < said.bottom && r.bottom > said.top; }).map(b => b.textContent);
   });
   ok(!covered.length, `at the end the message with Undo lies over no button (${covered.join(', ')})`);
+  const end = (await t.page.locator('#svp .svp-c-over').innerText()).replace(/\s+/g, ' ');
+  ok(/Your team takes it from here\./.test(end), `and what happens next is said in a line (${end})`);
   await t.ctx.close();
 }
 MORE.push(done);
@@ -4950,6 +4982,67 @@ async function lostlisttrial(browser, origin) {
   await C.close();
 }
 MORE.push(lostlisttrial);
+
+/* ---- a fresh look at the whole page ---- */
+// The whole card opens its post, as a card does everywhere: a tap on the name or the day is not lost. The message line on
+// it still opens the messages.
+async function wholecard(browser, origin) {
+  const t = await client(browser, origin);
+  const card = '#svp .svp-c-card[data-id="rs1"] ';
+  await t.page.locator(card + '.svp-c-meta b').tap(); await sleep(1500);
+  ok((await seen(t)).id === 'rs1', `a tap on the name on the card opens the post (${(await seen(t)).id})`);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `and answers nothing (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(wholecard);
+
+// A cover with big white letters, or all white, where the words lie over it: it does not shine through them.
+async function overwords(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { thumbnail_url: 'https://media.fixture.test/white.svg', graphic_status: 'Approved' }); });
+  await t.page.route('https://media.fixture.test/white.svg', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="540" height="960"><rect width="540" height="960" fill="white"/></svg>' }));
+  await opened(t, 'rs1');
+  const box = await t.page.evaluate(q => {
+    const c = document.querySelector(q.trim()), h = c.querySelector('h2').getBoundingClientRect(), w = c.querySelector('.svp-rvct').getBoundingClientRect();
+    c.querySelector('.svp-rvl').style.visibility = 'hidden';
+    return { over: c.classList.contains('is-over'), x: innerWidth / 2 - 60, y: h.top, width: 120, height: w.bottom - h.top };
+  }, CARD);
+  ok(box.over, 'the words lie over the picture');
+  const shot = (await t.page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } })).toString('base64');
+  const bright = await t.page.evaluate(async b64 => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data; let most = 0; for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i]); return most;
+  }, shot);
+  ok(bright <= 60, `behind the name and the caption a white cover is nearly dark (brightest ${bright} of 255)`);
+  await t.ctx.close();
+}
+MORE.push(overwords);
+
+// With a message from the team on the post: its preview does not press against the Play button under it, and the Undo
+// above it keeps a finger's height of its own.
+async function elbowroom(browser, origin) {
+  const t = await client(browser, origin, cards => teamNote(cards, 'rs1', 'The intro is two seconds shorter now.'));
+  await opened(t, 'rs1');
+  const gap = await t.page.evaluate(q => {
+    const at = s => document.querySelector(q + s)?.getBoundingClientRect(), n = at('.svp-rvnew'), p = at('.svp-rvx > .svp-rvp:not([hidden])');
+    return n && p && p.height ? Math.round(p.top - n.bottom) : 'missing';
+  }, CARD);
+  ok(gap >= 8, `the message preview stands clear of Play (${gap}px)`);
+  await watched(t); await press(t, '[data-r=yes]');
+  await settles(() => row(t, 'rs1').video_status === 'Approved');
+  await t.page.evaluate(() => { document.querySelectorAll('.sv-toast').forEach(n => n.remove()); _svpC.r?.go('rs1'); }); await sleep(1500);
+  const tall = await t.page.evaluate(q => {
+    const b = document.querySelector(q + '.svp-rvw [data-r=act]'), n = document.querySelector(q + '.svp-rvnew');
+    if (!b || !n) return 'missing';
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = d => b.contains(document.elementFromPoint(x, y + d));
+    let up = 0, down = 0; while (up < 30 && hit(-up - 1)) up++; while (down < 30 && hit(down + 1)) down++;
+    return up + down + 1;
+  }, CARD);
+  ok(tall >= 40, `Undo keeps a finger's height above the message (${tall}px)`);
+  await t.ctx.close();
+}
+MORE.push(elbowroom);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
