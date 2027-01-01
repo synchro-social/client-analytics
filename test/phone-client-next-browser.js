@@ -3056,13 +3056,13 @@ async function coverhangs(browser, origin) {
   await opened(t, 'rs1'); await sleep(22000);
   let m = await seen(t);
   const retry = t.page.locator(CARD + '[data-r=retry]');
-  ok(/cover picture did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
+  ok(/The cover did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
   ok(/video and caption/.test(await t.page.locator(CARD + '.svp-pair').innerText()), `the cover is not offered for approval (${await t.page.locator(CARD + '.svp-pair').innerText()})`);
   stuck = false;
   await retry.tap(); await sleep(2500);
   m = await seen(t);
   ok(!/did not open/.test(m.say) && await t.page.locator(CARD + '.svp-pic img.ok').count() === 1, `Try again brings it (${m.say})`);
-  ok(!t.errors.length, `no page errors (${t.errors})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
   // The same for one picture of several whose server never answers: said, and a tap asks afresh.
   const u = await carousel(browser, origin, 'hang');
@@ -3081,7 +3081,12 @@ async function picsasvideo(browser, origin) {
   const t = await carousel(browser, origin);
   await sleep(900);
   await t.page.evaluate(q => document.querySelector(q + '.svp-slides').scrollTo({ left: 0, behavior: 'instant' }), CARD); await sleep(600);
-  const cdp = await t.ctx.newCDPSession(t.page), r = await t.page.locator(CARD + '.svp-slides').boundingBox(), y = r.y + r.height / 2;
+  const r = await t.page.locator(CARD + '.svp-slides').boundingBox(), y = r.y + r.height / 2;
+  // What the finger lands on, in either engine: it has to be the pictures, or the swipe turns the post.
+  const under = await t.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.svp-slides'), [r.x + r.width * 0.85, y]);
+  ok(under, 'the finger lands on the pictures, not on the video over them');
+  if (!chromium(t)) return t.ctx.close();      // a finger can only be sent in Chromium
+  const cdp = await t.ctx.newCDPSession(t.page);
   for (let i = 0; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: r.x + r.width * (0.85 - i * 0.09), y, id: 1 }] }); await sleep(20); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(1200);
   const at = await t.page.evaluate(q => [document.querySelector(q.trim())?.dataset.id, document.querySelector(q + '.svp-count')?.innerText], CARD);
