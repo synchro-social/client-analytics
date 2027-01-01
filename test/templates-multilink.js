@@ -59,6 +59,9 @@ const sandbox = [
   'const document = { getElementById: function () { return null; } };',
   'function renderClientTemplate() { return ""; }',
   'function mountTemplatesView() {}',
+  'var asked = deps.asked;',
+  'var sayYes = deps.sayYes;',
+  'function showConfirm(title, body, yes) { asked.push({ title: title, body: body }); if (sayYes()) yes(); }',
   'function _tplGet(name, field) { return (templatesData[name] && templatesData[name][field]) || ""; }',
   'function _tplQueueSave(name, field, value, immediate) {',
   '  if (!templatesData[name]) templatesData[name] = { client_name: name };',
@@ -87,8 +90,8 @@ const sandbox = [
   '  _tplRemoveLink: _tplRemoveLink, _tplRenderLinksEdit: _tplRenderLinksEdit, _tplRenderLinksView: _tplRenderLinksView };',
 ].join('\n');
 
-function makeApi(templatesData, queued) {
-  return new Function('deps', sandbox)({ templatesData: templatesData, queued: queued || [] });
+function makeApi(templatesData, queued, asked, sayYes) {
+  return new Function('deps', sandbox)({ templatesData: templatesData, queued: queued || [], asked: asked || [], sayYes: sayYes || (() => true) });
 }
 
 // ── 1. Migration shape (string → list) ──────────────────────────────────────
@@ -167,6 +170,19 @@ function makeApi(templatesData, queued) {
   for (let i = 0; i < TPL_MAX_LINKS + 4; i++) api._tplAddLink('Acme', 'reels_reference_link');
   const list = api._tplGetLinks('Acme', 'reels_reference_link');
   check('Add link is capped at TPL_MAX_LINKS', list.length === TPL_MAX_LINKS);
+}
+
+{
+  // A saved link is gone for good once removed, so it asks first; an empty box just goes.
+  const asked = [], queued = [];
+  const api = makeApi({ Acme: { reels_reference_link: 'https://keep.com' } }, queued, asked, () => false);
+  api._tplRemoveLink('Acme', 'reels_reference_link', 0);
+  check('removing a saved link asks first', asked.length === 1 && asked[0].body === 'https://keep.com');
+  check('saying no keeps the link and saves nothing',
+    queued.length === 0 && api._tplGetLinks('Acme', 'reels_reference_link')[0] === 'https://keep.com');
+  api._tplAddLink('Acme', 'reels_reference_link');
+  api._tplRemoveLink('Acme', 'reels_reference_link', 1);
+  check('an empty box goes without asking', asked.length === 1 && api._tplGetLinks('Acme', 'reels_reference_link').length === 1);
 }
 
 // ── 4. Render (edit + view) ──────────────────────────────────────────────────
