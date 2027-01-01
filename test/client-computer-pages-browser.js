@@ -61,6 +61,20 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
       await t.ctx.close();
     }
+    // A title with no spaces (a file name) wraps instead of running under the team column.
+    {
+      const seed = await open(browser, origin, { stage: 'client' });
+      const state = seed.state;
+      await seed.ctx.close();
+      state.cards.find(c => c.id === 'rs1').name = 'Howtostopscrollingatnightwhenyouhaveanearlymorningandfiveotherthingstodobeforebed';
+      const t = await openClient(browser, origin, { flags: 'on', width: 1280, state });
+      await waitNew(t);
+      const head = t.page.locator('#svReviewStage .sd-t h2');
+      await head.waitFor();
+      const over = await head.evaluate(h => { const words = document.createRange(); words.selectNodeContents(h); const team = h.getRootNode().querySelector('.sd-head, .sd-t').closest('.stage').querySelector('textarea').getBoundingClientRect(); return Math.round(words.getBoundingClientRect().right - team.left); });
+      expect(over <= 0, 'a long unbroken title stops before the team column (' + over + ' px over)');
+      await t.ctx.close();
+    }
     // A first read that fails is tried again by itself once the connection is back.
     {
       let down = true;
