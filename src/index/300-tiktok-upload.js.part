@@ -2652,7 +2652,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     }
 
     async function _tkCancelRow(id) {
-        showConfirm('Cancel upload?', 'This stops the post in Post For Me, so it will not go out, and marks it cancelled in your queue. The video file stays on your computer.', async () => {
+        showConfirm('Cancel this post?', 'It will not go out, and it is marked cancelled in your list. The video file stays on your computer.', async () => {
             let r, j = null;
             try {
                 r = await _writeUiTrackSave('tiktok', 'tiktok_cancel', {}, () => fetch(TIKTOK_UPLOAD_CANCEL_URL, {
@@ -2676,7 +2676,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 showNotify('Cancel failed, try again', (j && j.message && j.code !== 'cancel_failed') ? j.message : 'Post For Me did not confirm the cancel. The upload is still scheduled.');
             }
             Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
-        }, 'Cancel upload');
+        }, 'Cancel the post', undefined, undefined, { label: 'Keep it', run() {} });
     }
 
     function _tkDismissRow(id) {

@@ -2381,7 +2381,10 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
 
     function _igCancelRow(id) {
-        showConfirm('Cancel this scheduled post?', 'This removes the scheduled post from Post For Me, so it will not go out. The video file stays on your computer.', async () => {
+        // One row can go to four networks and Cancel stops all of them, so they are named.
+        const row = igState.uploads.find(x => x.id === id), names = row ? _igRowNets(row).map(n => n.name) : [];
+        const where = names.length > 1 ? ' on ' + _igAnd(names) + '. All of them are cancelled together' : '';
+        showConfirm('Cancel this post?', 'It will not go out' + where + '. The video file stays on your computer.', async () => {
             try {
                 const r = await _igCall({ action: 'cancel', id }, 'instagram_cancel');
                 if (!r.ok) throw new Error((r.json && r.json.error) || 'Post For Me did not cancel it.');
@@ -2390,7 +2393,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 svCardPostCancelled(r.json.row.client, 'instagram', id);
                 svMissedLoad();
             } catch (e) { showNotify('Could not cancel', (e && e.message) || 'The cancel did not go through.'); }
-        });
+        }, 'Cancel the post', undefined, undefined, { label: 'Keep it', run() {} });
     }
 
     // Poll gently: often while something is being posted, rarely while only future posts wait, never when idle.
