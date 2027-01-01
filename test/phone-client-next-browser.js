@@ -2426,15 +2426,21 @@ async function comeback(browser, origin) {
   const p = t.page, home = () => p.evaluate(() => { const ok = document.querySelector('#svp .svp-c-ok'); return { h1: document.querySelector('#svp .svp-c-lead h1')?.textContent || '', chips: [...document.querySelectorAll('#svp .svp-c-card .svp-c-chip')].filter(c => c.getClientRects().length).map(c => c.closest('.svp-c-card').dataset.id + ':' + c.textContent), first: [...document.querySelectorAll('#svp .svp-c-card')].slice(0, 2).map(c => c.dataset.id).join(','), ok: !!ok && ok.getClientRects().length > 0 }; });
   const now = await home();
   ok(!now.chips.length && !now.ok && /posts are waiting for you/.test(now.h1), `on the first visit nothing is called new (${JSON.stringify(now)})`);
-  await p.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
   const ago = h => new Date(Date.now() - h * 36e5).toISOString(), card = id => t.state.cards.find(c => c.id === id);
+  // Yesterday: they had asked for a change on two videos, and the team had them.
+  const asked = (id, done) => JSON.stringify([{ id: 'back-' + id, role: 'client', is_tweak: true, done, audience: 'client', author: 'Client', body: 'Start faster.', created_at: ago(40), updated_at: ago(done ? 2 : 40) }]);
+  for (const id of ['rs6', 'rs7']) Object.assign(card(id), { video_status: 'Tweaks Needed', status: 'Tweaks Needed', video_tweaks: asked(id, false) });
+  await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  await p.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
+  // Today both are back: rs6 with another file, rs7 with the very file they asked about. rs5 has just arrived.
   card('rs5').video_status_at = ago(3);
-  card('rs6').video_tweaks = JSON.stringify([{ id: 'back1', role: 'client', is_tweak: true, done: true, done_at: ago(2), audience: 'client', author: 'Client', body: 'Start faster.', created_at: ago(40), updated_at: ago(2) }]);
+  Object.assign(card('rs6'), { video_status: 'Client Approval', status: 'Client Approval', video_status_at: ago(2), video_tweaks: asked('rs6', true), asset_url: card('rs6').asset_url + '&cut=2' });
+  Object.assign(card('rs7'), { video_status: 'Client Approval', status: 'Client Approval', video_status_at: ago(2), video_tweaks: asked('rs7', true) });
   for (const k of ['video', 'graphic', 'caption']) Object.assign(card('rs4'), { [k + '_status']: 'Approved', ['client_' + k + '_approved_at']: ago(24) });
   card('rs4').status = 'Approved';
   await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
   const next = await home();
-  ok(next.first === 'rs6,rs5' && next.chips.join('|') === 'rs6:New video, as you asked|rs5:New' && /waiting for you, 2 new/.test(next.h1) && !t.errors.length, `the next day what is new is first and says so (${JSON.stringify(next)})`);
+  ok(next.first === 'rs6,rs7' && next.chips.join('|') === 'rs6:New video, as you asked|rs7:Back for you to check|rs5:New' && /waiting for you, 3 new/.test(next.h1) && !t.errors.length, `the next day what is new is first and says so (${JSON.stringify(next)})`);
   ok(next.ok, 'and what they approved has its own button');
   // The smallest phone with large letters: their name is whole, and the button is under it rather than over it.
   await p.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(900);

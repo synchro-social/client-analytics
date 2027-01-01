@@ -259,11 +259,27 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpCWords('visit', JSON.stringify({ at: Date.now(), since: _svpC.since }));
         return _svpC.since;
     }
+    // Their newest request for a change to a part ('' : none).
+    const svpCAskOf = (p, part) => { const n = _calCommentsForView(p, part).filter(n => n && n.role === 'client' && n.is_tweak && !n.parent_id && !n.deleted).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).pop(); return n ? String(n.id || n.created_at) : ''; };
+    /* While the team has it: the link, revision or words they asked about are kept on this phone, once for each request. */
+    function svpCNoteAsked() {
+        for (const p of svpCMine()) for (const [part, st] of svpCParts(p)) {
+            const ask = (st === 'chg' || st === 'make') && svpCAskOf(p, part), now = ask ? svpCAbout(String(p.id), part) : undefined;
+            if (now === undefined) continue;
+            let was = {};
+            try { was = JSON.parse(svpCWords(p.id + '|' + part + '|asked')) || {}; } catch (e) {}
+            if (was.ask !== ask) svpCWords(p.id + '|' + part + '|asked', JSON.stringify({ ask, v: now }));
+        }
+    }
     // What is new on a post that waits: a part made again as they asked, or one that has come since they were last here.
     function svpCNews(p) {
         const waits = svpCParts(p).filter(x => x[1] === 'wait').map(x => x[0]);
-        const again = waits.filter(k => _calCommentsForView(p, k).some(n => n && n.role === 'client' && n.is_tweak && !n.parent_id && !n.deleted));
-        if (again.length) return { rank: 0, words: again.length > 1 ? 'Changed as you asked' : `New ${svpCNoun(p, again[0])}, as you asked` };
+        const again = waits.filter(k => svpCAskOf(p, k));
+        if (again.length) {
+            // "New" only of a file or words that are not the ones they asked about; else it is only said to be theirs to look at.
+            const made = again.filter(k => { let was = {}; try { was = JSON.parse(svpCWords(p.id + '|' + k + '|asked')) || {}; } catch (e) {} const now = svpCAbout(String(p.id), k); return was.ask === svpCAskOf(p, k) && now !== undefined && was.v !== now; });
+            return { rank: 0, words: made.length > 1 ? 'Changed as you asked' : made.length ? `New ${svpCNoun(p, made[0])}, as you asked` : 'Back for you to check' };
+        }
         const since = svpCSince();
         return since && waits.some(k => Date.parse(p[k + '_status_at']) > since) ? { rank: 1, words: 'New' } : null;
     }
@@ -1067,6 +1083,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     function svpCPaint() {
         clearTimeout(_svpC.soon);
         svpCIdeaDraw();
+        if (svpCNext() && calState.client && calState.postsClient === calState.client) svpCNoteAsked();
         clearTimeout(_svpC.tidy);
         _svpC.tidy = setTimeout(svpCTidy, 300);
         if (!_svpC.root) return;
