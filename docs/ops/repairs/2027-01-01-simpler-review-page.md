@@ -11,3 +11,5 @@
 - Guards: `test/review-stage-plain-chat-browser.js`. Undo: remove the switch row, or revert the merge.
 
 1 Jan, later: on the real site the "Send" tip stayed up after a click on the arrow and covered part of "Yes, change it". The arrow has no tip any more; its name for screen readers stays.
+
+1 Jan, 20:12 UTC, the owner on the live page: a refresh on Review opened Month (the saved view is shared by every SyncView page in the browser; a client link now keeps its tab in this browser tab alone), the video began as a square (the 4:3 thumbnail gave the first shape; now only a 9:16 or 16:9 picture does, and the shape a video played in is remembered), and the step numbers sat a pixel off (now drawn, centred). "Not ready for approval yet" on an example post was right: the throwaway example had no work item behind it.

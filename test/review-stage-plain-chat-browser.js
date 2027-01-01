@@ -50,6 +50,26 @@ async function kasperTab(t) {
 }
 
 const runs = {
+  // Sidney on the live page, 1 Jan 2027: a refresh on Review opened Month, the video began as a square, the step numbers sat off centre.
+  async 'client: a refresh stays on the tab, and a 4:3 thumbnail never shapes the video'(b, o) {
+    const t = await client(b, o);
+    const where = () => t.page.evaluate(() => calState.view);
+    const dots = await t.page.evaluate(() => [...document.getElementById('svReviewStage').shadowRoot.querySelectorAll('.stp .sd .dg path')].map(p => { const a = p.getBoundingClientRect(), q = p.closest('.sd').getBoundingClientRect(); return [a.x + a.width / 2 - q.x - q.width / 2, a.y + a.height / 2 - q.y - q.height / 2].map(v => Math.round(Math.abs(v) * 100) / 100); }));
+    expect(dots.length >= 2 && dots.every(d => d[0] <= .1 && d[1] <= .1), 'every step number sits in the middle of its square: ' + JSON.stringify(dots));
+    await t.page.route('https://media.fixture.test/poster-*.png', r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALUlEQVR4nO3NIQEAMAgAsPOEaBITiwo4zFZgUdnvwj9ZxWKxWCwWi8VisVi8MjQGAa7y2YZxAAAAAElFTkSuQmCC', 'base64') }));
+    await t.page.addInitScript(() => { window.__shapes = []; const look = () => { const h = document.getElementById('svReviewStage'), f = h && h.shadowRoot && h.shadowRoot.querySelector('.rs-fv'), v = f && f.querySelector('.fv-player') && f.style.getPropertyValue('--fv-ar'); if (v && !window.__shapes.includes(v)) window.__shapes.push(v); requestAnimationFrame(look); }; look(); });
+    // Another SyncView page in this browser has Month as its saved view.
+    await t.page.evaluate(() => { localStorage.removeItem('sv-video-shapes-v1'); const p = JSON.parse(localStorage.getItem('syncview_calendar_prefs') || '{}'); p.view = 'month'; localStorage.setItem('syncview_calendar_prefs', JSON.stringify(p)); });
+    const back = async () => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length > 0, null, { timeout: 30000 }); await sleep(2500); };
+    await back();
+    expect(await where() === 'review', 'a refresh on Review stays on Review: ' + await where());
+    const shapes = await t.page.evaluate(() => window.__shapes);
+    expect(shapes.length && shapes[0] === '0.5625' && !shapes.includes('1.3333'), 'the video starts tall and is never drawn in the thumbnail\'s 4:3: ' + JSON.stringify(shapes));
+    await t.page.evaluate(() => onCalViewChange('week')); await sleep(500);
+    await back();
+    expect(await where() === 'week', 'a refresh on Week stays on Week: ' + await where());
+    return t;
+  },
   async 'client: the look'(b, o) {
     const t = await client(b, o, { thread: true });
     const s = await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot, vis = q => { const e = r.querySelector(q); return !!e && e.getClientRects().length > 0; };
