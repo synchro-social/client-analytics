@@ -1092,6 +1092,12 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        its margin at 390 wide), so the room under the page is a little over twice the desktop allowance, or the bar
        covers the client's message box buttons at the bottom right (session Curtain Eight). */
     + `
+/* A client on a computer: the same message stands at the bottom left and wraps. In the middle it covered Finish
+   reviewing and Send message on screens under about 1600 px (31 Dec 2026). */
+@media (min-width:861px){.rs.client .toast{left:28px;transform:translate(0,8px);max-width:min(430px,40vw)}
+.rs.client .toast.on{transform:none}
+.rs.client .toast .tx{white-space:normal}
+.rs.client .toast button{flex:none}}
 @media (min-width:861px){.app:not(.bar){height:calc(100vh - var(--rs-top,0px) - var(--rs-bar,0px) - var(--rs-toast,0px));height:calc(100dvh - var(--rs-top,0px) - var(--rs-bar,0px) - var(--rs-toast,0px))}}
 @media (max-width:860px){.app:not(.bar){padding-bottom:calc(14px + var(--rs-bar,0px) * 2.2 + var(--rs-toast,0px))}}
 /* Phone controls keep their hit area in both orientations. The player uses the available width, with the video
@@ -2567,7 +2573,9 @@ ${RS_CORNERS}
             const m = _rsModel(K.item.post, 'kasper', K.item);
             m.client = K.item.client || K.item.post.client || '';
             m.gone = true; m.note = '';
-            out[K.sec === 'tweaks' ? 'tweaks' : 'waiting'].push(m);
+            // Where it was, not at the end: the list does not jump under him, and Next post goes on to the card after it.
+            const list = out[K.sec] || out.waiting;
+            list.splice(K.at >= 0 ? Math.min(K.at, list.length) : list.length, 0, m);
         }
         return out;
     }
@@ -2630,7 +2638,7 @@ ${RS_CORNERS}
             // the client's list, so its box closes with it. A box with words in it is left to the person.
             if (!String(R.S.note.text || '').trim()) _rsLeaveChange(R.S.step);
         }
-        if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec };
+        if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec, at: all.filter(x => x.sec === m.sec).findIndex(x => x.id === m.id) };
         return m;
     }
     /* A refresh right after a press: his answer can still be on its way, so the list shows that card waiting. The page
@@ -4259,8 +4267,9 @@ ${RS_CORNERS}
             ? '<span class="dst">Not this one: the team will take ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ' out</span>'
             : '<span class="dst">Client dropped ' + svTrialReviewWord(_rsCur()) + _re(svTrialReviewLetter(_rsCur(), R.mode)) + ': take it off the card</span>' + _rsDropHtml(x, busy);
         const approve = R.mode === 'client' ? '<button class="b-ok' + (ok ? ' busy' : '') + '" type="button" data-ok="' + x.key + '"' + _rsBusyAttr(okBusy, ok) + '>' + (ok ? RS_SPIN : RI.check) + (ok ? 'Approved' : trialWord || 'Approve the ' + n) + '</button>' : _rsSplit(x, busy, trialWord);
-        // There is no picture to say yes to yet (the page says "No thumbnail yet").
-        const none = R.mode === 'client' && x.key === 'graphic' && x.st === 'wait' && !_rsCur().trial && !_rsCur().thumb && !_rsCur().tframe;
+        // Nothing to say yes to yet (the page says "No thumbnail yet" or "No video yet").
+        const none = R.mode === 'client' && x.st === 'wait' && !_rsCur().trial && (x.key === 'graphic' ? !_rsCur().thumb && !_rsCur().tframe
+            : x.key === 'video' && !/^https?:\/\//i.test(String(_rsCur().post.asset_url || '').trim()));
         const chg = busy === 'chg', fr = busy === 'frame';
         /* Kasper's second layout on a trial card: each version's tile carries its own Approve and change, so the video's
            own Approve and Ask for change would say the same thing twice (Probe K2). Only "Tweaks are on Frame" stays
@@ -4285,7 +4294,7 @@ ${RS_CORNERS}
         const ask = '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change', 'Change')) + '</button>';
         // The step layout keeps its approval arrow. Use the same reading and tab order as the wide board.
         if (R.mode === 'kasper') return _rsKActs(redo + _rsDropHtml(x, busy) + frame + edit + pass + ask + approve);
-        if (none) return '<span class="ap-note">There is no thumbnail to approve yet. Your team is adding it.</span>' + ask;
+        if (none) return '<span class="ap-note">There is no ' + (x.key === 'video' ? 'video' : 'thumbnail') + ' to approve yet. Your team is adding it.</span>' + ask;
         return approve + ask + edit + pass + left + apNote;
     }
     // Kasper's Drop for the version on screen. The wide layout has it beside the version tabs instead (194).
@@ -6066,6 +6075,7 @@ ${RS_CORNERS}
         ['video', 'graphic', 'caption'].forEach(k => S.acted.add(m.id + '|' + k));
         S.menu = '';
         _rsTrialLast = entry;
+        if (R.mode === 'kasper' && _rsItem(m)) _rsItem(m)._heldPlace = true;   // answered: it keeps its place in his list (330)
         const tell = () => {
             if (R.mode === 'client' || (R.mode === 'smm' && !drop)) return;
             showToast(svTrialAnswerName(entry) + (drop ? ' dropped' : ' approved'), { actionLabel: 'Undo', onAction: () => _rsTrialUndo(entry, letter) });
