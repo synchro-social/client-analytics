@@ -3534,6 +3534,31 @@ async function samecutheld(browser, origin) {
 }
 MORE.push(samecutheld);
 
+// Within two minutes of their own Undo: a new cut under the same link is not approved without being watched.
+async function samecutsoon(browser, origin) {
+  // The page has heard of it (a reload).
+  const t = await stamped(browser, origin);
+  await tookBack(t);
+  Object.assign(row(t, 'rs1'), { video_status_at: new Date(Date.now() + 1000).toISOString(), updated_at: new Date(Date.now() + 1000).toISOString() });
+  await t.page.reload({ waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 30000 }); await sleep(2500);
+  if (!await t.page.locator(CARD).count() || (await seen(t)).id !== 'rs1') await opened(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(3000);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `soon after their own Undo, a new cut under the same link is not approved without being watched (${signs(t, 'rs1')} | ${await said(t)})`);
+  await watched(t); await sleep(1200); await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved', 5000);
+  ok(row(t, 'rs1').video_status === 'Approved' && !t.errors.length, `watched, one press approves it (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+  // The page had not heard of it: refused once, and then it still has to be watched.
+  const u = await stamped(browser, origin);
+  await tookBack(u);
+  await u.team('rs1', 'video');
+  await press(u, '[data-r=yes]'); await sleep(3500);
+  await press(u, '[data-r=yes]'); await sleep(3500);
+  ok(row(u, 'rs1').video_status === 'Client Approval', `told it changed, a second press does not approve it unwatched (${signs(u, 'rs1')} | ${await said(u)})`);
+  await u.ctx.close();
+}
+MORE.push(samecutsoon);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
