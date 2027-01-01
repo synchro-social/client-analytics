@@ -150,7 +150,7 @@
           if (k === 'last_week') { from = AH.lastCompleteWeek(); to = AH.addDays(from, 6); prev = [AH.addDays(from, -7), AH.addDays(from, -1)]; }
           else if (k === 'this_week') { from = AH.weekStart(t); to = y < from ? from : y; prev = [AH.addDays(from, -7), AH.addDays(from, -7 + AH.daysBetween(from, to))]; }
           else if (n) { to = y; from = AH.addDays(y, -(n - 1)); }
-          else if (k === 'this_month') { from = AH.monthStart(t); to = y < from ? from : y; var pm = AH.toDate(from); pm.setUTCMonth(pm.getUTCMonth() - 1); var pf = AH.iso(pm); prev = [pf, AH.addDays(pf, AH.daysBetween(from, to))]; }
+          else if (k === 'this_month') { from = AH.monthStart(t); to = y < from ? from : y; var pm = AH.toDate(from); pm.setUTCMonth(pm.getUTCMonth() - 1); var pf = AH.iso(pm), pt = AH.addDays(pf, AH.daysBetween(from, to)); prev = [pf, pt < from ? pt : AH.addDays(from, -1)]; }   // after February: never into this month
           else if (k === 'last_month') { var e = AH.addDays(AH.monthStart(t), -1); from = AH.monthStart(e); to = e; var q = AH.toDate(from); q.setUTCMonth(q.getUTCMonth() - 1); var qf = AH.iso(q); prev = [qf, AH.addDays(from, -1)]; }
           else if (k === 'all') { from = D.firstDate; to = D.lastDate > y ? D.lastDate : y; }
           else { from = P.from || AH.addDays(y, -27); to = P.to || y; k = 'custom'; if (from > to) { var x = from; from = to; to = x; } }

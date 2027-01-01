@@ -109,6 +109,10 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       const first = await page.locator('.ah-main').innerText();
       ok(first.includes('This month so far, Jan 1') && !first.includes('Jan 1 to 1'), 'one day reads as one day');
       ok(!(await page.locator('.ah-main .tile .pill.bad, .ah-main .tile .pill.good').count()), 'a day with nothing in it yet is not compared with a full one');
+      await page.clock.setFixedTime(new Date('2027-03-31T12:00:00'));   // February is shorter than the March days so far
+      await page.selectOption('#ahPeriod', 'last_7'); await page.selectOption('#ahPeriod', 'this_month');
+      ok((await page.locator('.ah-main .pnote').innerText()).includes('compare with Feb 1 to Feb 28'), 'the earlier period stops at the end of the earlier month');
+      await page.clock.setFixedTime(new Date('2027-01-01T12:00:00'));
       await page.selectOption('#ahPeriod', 'all');
       await page.click('.ah-nav[data-id="dashboard"]');
       await page.selectOption('#ahPeriod', 'all');

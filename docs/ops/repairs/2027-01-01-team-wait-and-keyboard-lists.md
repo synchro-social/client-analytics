@@ -15,3 +15,5 @@ Leads: someone opened from the keyboard lost the keyboard when their history arr
 Hiring: picking an application, a role or a filter from the keyboard drew the buttons again and lost the keyboard. It stays on the one pressed now.
 
 2027-01-01: Leads, the Due heading menu opened past the right edge of a narrow screen. It now opens leftwards from its heading. Test in crm-leads-browser.
+
+2027-01-01: Hub, Ads, "This month so far" on 30 or 31 March compared with a stretch that ran into March itself (February is shorter). The earlier period now stops at the end of February. Test in ads-hub-page-browser.
