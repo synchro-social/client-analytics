@@ -2462,6 +2462,10 @@ MORE.push(ideachange);
 // message for the team, and they are told.
 async function ideamoved(browser, origin) {
   const t = await making(browser, origin);
+  // WebKit calls a read that a reload cuts off a page error: the reads in flight are let finish first.
+  const reading = new Set(), over = r => reading.delete(r);
+  t.page.on('request', r => /\/(rest|functions)\/v1\//.test(r.url()) && reading.add(r)); t.page.on('requestfinished', over); t.page.on('requestfailed', over);
+  const quiet = async () => { for (let calm = 0, n = 0; calm < 3 && n < 100; n++) { await sleep(100); calm = reading.size ? 0 : calm + 1; } };
   await suggest(t, 'A quiet close', 'First words.');
   await openRow(t, 'A quiet close');
   const card = () => t.state.cards.find(c => c.name === 'A quiet close');
@@ -2470,6 +2474,7 @@ async function ideamoved(browser, origin) {
   await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words.');
   await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3000);
   Object.assign(card(), { caption: 'First words.', status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted', updated_at: new Date(Date.now() + 60000).toISOString() });
+  await quiet();
   t.state.writeOffline = false;
   await reload(t); await sleep(4000);
   ok(card().caption === 'First words.', `the posted caption is left alone (${card().caption})`);
