@@ -1578,6 +1578,35 @@ async function peekearly(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(peekearly);
+// The app comes, but not the posts: while they are on their way a tap still shows the post, and when they fail it goes away.
+async function peekwaits(browser, origin, posts) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 });
+  await sleep(16000);       // older than the app will take over (150 _calTakeEarlyPostsPage)
+  await posts(t, go);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+const peeking = t => t.page.evaluate(() => !!document.querySelector('#svp .svp-c-peek'));
+const appHere = t => t.page.waitForFunction(() => typeof svpReview === 'function' && window.svpEarly.box && !window.svpEarly.box.firstChild, null, { timeout: 30000 });
+async function peeklate(browser, origin) {
+  await peekwaits(browser, origin, async (t, go) => {
+    let come; const held = new Promise(done => { come = done; });
+    await t.page.route(/rest\/v1\/calendar_posts/, async r => { await held; await r.fallback().catch(() => {}); });
+    go(); await appHere(t);
+    await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap();
+    await sleep(500);
+    ok(await peeking(t), 'the app here and the posts not: a tapped post is on the screen at once');
+    come();
+    const m = await until(t, x => x.id === 'rs1', 20000);
+    await sleep(1200);
+    ok(m.id === 'rs1' && !await peeking(t), `and the app's own screen of it takes its place when they come (${m.id || 'no post'})`);
+  });
+}
+MORE.push(peeklate);
 // Dark chosen on this phone: the first screen is dark before the app is here, not white for half a minute.
 async function earlydark(browser, origin) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });

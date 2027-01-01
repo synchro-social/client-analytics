@@ -1090,7 +1090,7 @@ window.svpEarly = (function () {
         if (c && c !== E.strip.children[E.here]) return E.strip.scrollTo({ left: E.ids.indexOf(c.dataset.id) * step(), behavior: 'smooth' });
         const name = c ? '' : ['data-svp-go', 'data-svp', 'data-tab', 'data-c-go', 'data-view', 'data-c', 'data-p', 'data-r'].find(n => b.hasAttribute(n));
         let_();
-        if (b.dataset.c === 'watch') peek(b.dataset.id);
+        if (b.dataset.c === 'watch') peek(b);
         held = { el: b, late, pid: c?.dataset.id, sel: name ? `[${name}="${b.getAttribute(name)}"]` + (b.dataset.id ? `[data-id="${CSS.escape(b.dataset.id)}"]` : '') : (`.svp-card[data-id="${CSS.escape(c.dataset.id)}"] `) + (b.dataset.part ? `[data-part=${b.dataset.part}]` : '.' + b.classList[0]) };
         b.classList.add('is-held');
     }
@@ -1100,9 +1100,9 @@ window.svpEarly = (function () {
     let peeked = null;
     const unpeek = () => { peeked?.remove(); peeked = null; };
     const leave = (n = 0) => { if (one('.svp-rv.is-post .svp-rvc') || n > 40) setTimeout(unpeek, 300); else setTimeout(leave, 100, n + 1); };
-    function peek(id) {
-        const p = E.rows?.get(id), card = p && [...E.box.querySelectorAll('.svp-c-card')].find(x => x.dataset.id === id);
-        if (!card || peeked) return;
+    function peek(b) {
+        const card = b.closest('.svp-c-card'), p = card && E.rows?.get(b.dataset.id);     // the tapped one itself: the app may be here already, with the early cards moved into its own page (470)
+        if (!p || peeked) return;
         // Words their team has not finished are not for them.
         const name = said(p.name) || 'Untitled', words = !smp(p) && open(norm(p.caption_status)) ? said(p.caption) : '', img = card.querySelector('.svp-pic img');
         peeked = document.createElement('section');
