@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders, svIsRobotName } from './100-onboarding-staff-controls.js';
@@ -19,7 +20,7 @@ import {
 import { _prodSavesOver } from './235-production-save-line.js';
 import {
   PROD_MON, _prodAutoRefreshOnReturn, _prodCardClick, _prodCardFocusValid,
-  _prodCloseSub, _prodFlatOrder, _prodIsoDayNumber, _prodIsoParts, _prodIssueRows, _prodLayerPop,
+  _prodCloseSub, _prodFlatOrder, _prodIsoDayNumber, _prodIsoParts, _prodLayerPop,
   _prodLoadBriefs, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodIsMine, _prodMyMemberId, _prodMyWorkId, _prodOpenDeliverable,
   _prodOpenPicker, _prodOpenProject, 
   _prodOpenTeamView, _prodPolicyTodayISO, _prodProjectAllRows,
@@ -1744,11 +1745,11 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             const inp = pop.querySelector('[data-prod-search]');
             if (inp) {
                 inp.addEventListener('input', () => {
-                    const q = inp.value.toLowerCase();
+                    const q = _svFold(inp.value);
                     let shown = 0;
                     pop.querySelectorAll('[data-prod-fv]').forEach(el => {
                         const v = vals[+el.getAttribute('data-prod-fv')];
-                        const ok = f.name(v).toLowerCase().includes(q);
+                        const ok = _svFold(f.name(v)).includes(q);
                         el.style.display = ok ? '' : 'none';
                         if (ok) shown++;
                     });
@@ -1893,18 +1894,24 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             _prodWirePlainMenu(p);
             return false;
         }
-        function _prodSearchRank(query, primary, secondary, body) {
-            const q = String(query || '').trim().toLowerCase();
+        function _prodSearchRank(query, primary, secondary, body, words) {
+            const q = _svFold(query).trim();
             if (!q) return 0;
-            const p = String(primary || '').trim().toLowerCase();
-            const s = String(secondary || '').trim().toLowerCase();
-            const b = String(body || '').trim().toLowerCase();
+            const p = _svFold(primary).trim();
+            const s = _svFold(secondary).trim();
+            const b = _svFold(body).trim();
             if (p === q) return 0;
             if (p.startsWith(q)) return 1;
             if (p.split(/\s+/).some(part => part.startsWith(q))) return 2;
             if (p.includes(q)) return 3;
             if (s === q || s.startsWith(q)) return 4;
             if (s.includes(q)) return 5;
+            // A video number plus a client: every word somewhere in the name, the client or the number. After the closer matches.
+            const parts = words ? q.split(/\s+/) : [];
+            if (parts.length > 1) {
+                const all = (p + ' ' + s + ' ' + _svFold(words())).split(/[^\p{L}\p{N}]+/u);
+                if (parts.every(part => all.some(word => word.startsWith(part)))) return 6;
+            }
             if (b.includes(q)) return 8;
             return -1;
         }
@@ -1931,14 +1938,14 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             }
             // Matches by rank, best first. Thousands can match one letter and a dozen are shown, so an entry is made when it is taken.
             const found = [];
-            const add = (primary, secondary, body, title, make) => {
-                const rank = _prodSearchRank(query, primary, secondary, body);
+            const add = (primary, secondary, body, title, make, words) => {
+                const rank = _prodSearchRank(query, primary, secondary, body, words);
                 if (rank >= 0) (found[rank] = found[rank] || []).push({ title, make });
             };
             commands.forEach(cmd => add(cmd.title, cmd.meta, '', cmd.title, () => cmd));
             issues.forEach(i => {
                 const title = _prodKnownName(i) || _prodIssueDisplayLabel(i) || 'Untitled issue';
-                add(i.title, _prodIssueLabel(i), i.desc, title, () => ({ icon: _prodStatusSVG(i.status), title, meta: _prodIssueDisplayLabel(i), go: () => _prodOpenDeliverable(i.id) }));
+                add(i.title, _prodIssueLabel(i), i.desc, title, () => ({ icon: _prodStatusSVG(i.status), title, meta: _prodIssueDisplayLabel(i), go: () => _prodOpenDeliverable(i.id) }), () => title + ' ' + fields.client.name(i.project));
             });
             Object.keys(_prodProjects()).sort((a, b) => fields.client.name(a).localeCompare(fields.client.name(b))).forEach(slug => {
                 const title = fields.client.name(slug);
@@ -2107,7 +2114,8 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                     }
                     if (typing || _prodState.paletteOpen) return;
                     if (_prodState.view !== 'board' && (e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'a') {
-                        const all = _prodState.view === 'list' || _prodState.view === 'my' ? _prodIssueRows().map(i => i.id) : _prodVisibleRowOrder();
+                        // What is on screen: a folded group's rows are not picked up unseen.
+                        const all = _prodVisibleRowOrder();
                         if (all.length) {
                             e.preventDefault();
                             _prodState.selected = new Set(all);
@@ -2179,6 +2187,12 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                         const walks = /^(j|k|x|arrowup|arrowdown)$/i.test(e.key) && activeControl.tagName === 'BUTTON' && !document.getElementById('prodLayer').innerHTML;
                         if (!prodRoot.contains(activeControl) || !(walks || activeControl.matches('.prod-listwrap'))) return;
                         if (walks) activeControl.blur();   // the next Enter opens the row, not this button
+                    }
+                    // J and K inside a sub-issue: the next one and the one before, like the arrows at the top.
+                    if (_prodState.view === 'detail' && /^[jk]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !document.getElementById('prodLayer').innerHTML) {
+                        const step = document.querySelector('#prodRoot [data-prod-sibling-nav="' + (/j/i.test(e.key) ? 'next' : 'prev') + '"]:not([disabled])');
+                        if (step) { e.preventDefault(); step.click(); }
+                        return;
                     }
                     if (_prodState.view === 'board') {
                         if (e.key === 'ArrowDown' || String(e.key).toLowerCase() === 'j') { e.preventDefault(); _prodMoveCardFocus(1); return; }

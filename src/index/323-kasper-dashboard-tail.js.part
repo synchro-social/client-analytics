@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _msgInboxLive, _msgMountEmbedded, _msgOnFallback } from './326-core-messages-inbox.js';
 import { svRsKasperOn } from './188-review-stage-switch.js';
@@ -602,7 +603,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     // Matches on name, handle and email. The clients this person opened most
     // recently come first; the rest follow alphabetically.
     function _caFiltered(q) {
-        q = String(q == null ? _caState.search : q).trim().toLowerCase();
+        q = _svFold(q == null ? _caState.search : q).trim();
         const rows = (_caState.rows || []).filter(r => {
             if (r.archived_at && !_caState.showArchived) return false;
             if (!q) return true;
@@ -613,9 +614,9 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                handle fields; a bare "@" is not a search. */
             const bare = q.replace(/^@+/, '');
             if ([r.display_name, r.slug, r.email, r.instagram_handle, r.tiktok_handle, r.youtube_channel_id]
-                .some(v => String(v || '').toLowerCase().includes(q))) return true;
+                .some(v => _svFold(v).includes(q))) return true;
             return bare !== q && !!bare && [r.instagram_handle, r.tiktok_handle, r.youtube_channel_id]
-                .some(v => String(v || '').toLowerCase().replace(/^@+/, '').includes(bare));
+                .some(v => _svFold(v).replace(/^@+/, '').includes(bare));
         });
         const recent = _caRecentMap();
         return rows.slice().sort((a, b) => {
@@ -626,9 +627,9 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     }
     function _caMark(text, q) {
         const s = String(text || ''); q = String(q || '').trim();
-        const i = q ? s.toLowerCase().indexOf(q.toLowerCase()) : -1;
+        const i = q ? _svFold(s).indexOf(_svFold(q)) : -1;
         if (i < 0) return _calEsc(s);
-        return _calEsc(s.slice(0, i)) + '<mark>' + _calEsc(s.slice(i, i + q.length)) + '</mark>' + _calEsc(s.slice(i + q.length));
+        return _calEsc(s.slice(0, i)) + '<mark>' + _calEsc(s.slice(i, i + _svFold(q).length)) + '</mark>' + _calEsc(s.slice(i + _svFold(q).length));
     }
     function _caSearchResults() {
         const q = String(_caState.search || '').trim();
@@ -769,7 +770,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     }
 
     function _caSelect(slug) {
-        if (_caState.edit && _caState.edit.slug !== slug && _caEditDirty() && !confirm('Discard your unsaved changes to this client?')) return;
+        if (_caState.edit && _caState.edit.slug !== slug && !_caState.edit.saving && _caEditDirty() && !confirm('Discard your unsaved changes to this client?')) return;
         if (_caState.edit && _caState.edit.slug !== slug) { if (!_caState.edit.saving) _svDraftClear(..._caDraftKey(_caState.edit.slug)); _caState.edit = null; }
         if (slug !== _caState.selected) { _caState.history = null; _caState.historyOpen = false; _caState.picker = false; }
         if (slug) _caState.from = _caState.listOpen ? { at: window.scrollY } : null;
@@ -1193,7 +1194,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         }
         if (generation !== _caGeneration || _caState.edit !== ed) {
             // The form is gone (another client, or closed): what did not work is said with the name.
-            if (generation === _caGeneration && globalThis.svPhoneNew?.()) showToast(!out.resp.status || out.resp.status >= 500 ? 'Maybe not saved: ' + _caName(r) + '. Open the client to check.' : 'Not saved: ' + _caName(r));
+            if (generation === _caGeneration) showToast(!out.resp.status || out.resp.status >= 500 ? 'Maybe not saved: ' + _caName(r) + '. Open the client to check.' : 'Not saved: ' + _caName(r));
             return;
         }
         ed.saving = false;

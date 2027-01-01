@@ -377,6 +377,12 @@ async function alertsStayUntilHeAct() {
   assert.ok(/data-kasper-card-alert/.test(s._kasperCardAlertHtml('p11')), 'and the card carries it too');
   assert.strictEqual(s._kasperCardAlertHtml('nope'), '');
   assert.strictEqual(s._kasperFailureText(new Error('network down'), 'Your note').indexOf('Not saved: Your note did not go through.'), 0);
+  // A card with no work item says reloading will not help, so nothing after it says to reload.
+  const stuck = s._kasperFailureText(Object.assign(new Error('Reloading will not change that.'), { code: 'native_link_required' }), 'Your video approval');
+  assert.ok(!/Reload the card and decide again/.test(stuck), stuck);
+  // A refused sign-in says to sign in and repeat: reloading and deciding again is not the way out.
+  const out = s._kasperFailureText(new Error('Your sign-in is no longer accepted. Sign in again, then repeat the action.'), 'Your video approval');
+  assert.ok(!/Reload the card and decide again/.test(out), out);
 }
 
 /* ───────────── D. the queue read and the live refresh ───────────── */

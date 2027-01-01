@@ -9,7 +9,7 @@ import {
 import { _svCss, _svRgb } from './050-market-briefs.js';
 import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
-import { WL_CLIENT_CANONICAL, WL_CLIENT_NAMES, wlNormalizeClient } from './070-core-client-names.js';
+import { WL_CLIENT_CANONICAL, WL_CLIENT_NAMES, wlNormalizeClient, _svFold } from './070-core-client-names.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _ptoInvalidateOverviewCaches, _svDateHtml, _svSelectHtml, _svSyncDateControl,
   _syncviewCloseStaffAccount, _syncviewOfferStaffSignIn, _syncviewOpenStaffAccount, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
@@ -1330,7 +1330,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         let rows = (_ccState.kasper.credentials || []).slice();
         const only = window.svpOldOf?.()?.name;   // the new phone interface: the client in its header
         if (only) return rows.filter(r => r.client_slug === calClientSlug(only)).sort((a, b) => String(a.platform || '').localeCompare(String(b.platform || '')));
-        if (q) rows = rows.filter(r => [r.client_name, r.platform, r.label, r.handle, r.notes, r.status].some(v => String(v || '').toLowerCase().includes(q)));
+        if (q) rows = rows.filter(r => [r.client_name, r.platform, r.label, r.handle, r.notes, r.status].some(v => _svFold(v).includes(_svFold(q))));
         rows.sort((a, b) => {
             const au = _ccIsUnmatched(a) ? 0 : 1, bu = _ccIsUnmatched(b) ? 0 : 1;
             if (au !== bu) return au - bu;

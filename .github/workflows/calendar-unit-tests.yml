@@ -820,6 +820,7 @@ jobs:
           Staff can reply to a change request in Notes (threaded, post status unchanged); the client link never gets Reply there (OPEN_REPAIRS 744)|node test/staff-reply-on-change-request-browser.js
           Kasper hiring renders on open and reload|node test/kasper-hiring-reload-browser.js
           A failed load is asked once and can be retried|node test/failed-loads-stop-browser.js
+          Onboarding form fields have room for their focus ring|node test/onboarding-field-ring-browser.js
           Hiring, another application opened while a save is on its way stays open|node test/hiring-switch-while-saving-browser.js
           A client sees a post with an N/A part, never a scrapped clip|node test/client-na-posts-browser.js
           A client deleting their own change request on a Production-linked part also deletes the Production copy (OPEN_REPAIRS 690)|node test/client-delete-front-door-browser.js
@@ -915,6 +916,12 @@ jobs:
           Every save on the new review stage ends on screen (no stuck Saving, a slow server says so, a refused save offers Try again)|node test/review-stage-save-browser.js
           Client link, six owner-approved changes (Enter is a new line on touch screens, calm violet for Ready for your review, no change-your-mind line when empty, phones fold undated posts, your team, clean help poster)|node test/review-stage-client-linkpolish-browser.js
           Client link on a computer, walked (a new tab opens at its top, Week's year stands apart)|node test/client-desktop-walk-browser.js
+          Odd ones out (Try again is a button on Messages, Samples switch has the Calendar corners)|node test/retry-button-and-samples-corners-browser.js
+          The team keeps the month they went to after another page or a refresh|node test/calendar-month-kept-for-staff-browser.js
+          SyncLinear says in plain words that it did not load|node test/synclinear-load-fail-plain-browser.js
+          A save the server did not accept says so in words, not as a number|node test/calendar-save-failed-tip-plain-browser.js
+          A long message stays long enough to read|node test/toast-long-line-stays-browser.js
+          Templates: labels read as words and tags are not pills|node test/templates-plain-labels-browser.js
           [night] Production keyboard focus and accessibility|node docs/syncview-design/tests/prod-a11y-focus.js
           A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
           The review page answers every approve, change and note at once (under 150 ms, three modes, phone and desktop, slow server)|node test/review-stage-instant-browser.js
@@ -954,6 +961,10 @@ jobs:
           TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
           Production list scrolls inside its frame|node docs/syncview-design/tests/prod-list-scroll-containment.js
           Calendar and Samples link boxes, Escape and Enter|node test/calendar-link-box-keys-browser.js
+          A day changed offline shows once saved|node test/calendar-offline-move-shows-day-browser.js
+          Templates opened by address follow the client|node test/templates-address-client-browser.js
+          Organize search finds caption words|node test/calendar-find-by-caption-browser.js
+          Week header across New Year|node test/calendar-week-new-year-browser.js
           A filtered Sheet starts at its first card|node test/calendar-filter-starts-at-first-browser.js
           Organize search: cursor and clear|node test/calendar-name-find-quick-browser.js
           Month name stays on screen in a small window|node test/calendar-month-head-small-window-browser.js
@@ -1053,6 +1064,7 @@ jobs:
           The new phone interface in Safari's engine: panel down, the review at once, a calm Week and Month, the menu|PHONE_NEW_ENGINE=webkit node test/phone-feedback-dec28-browser.js
           What clients open on a phone, in Chromium and Safari's engine: Month under the tabs, a refused change in sight, the onboarding form's width and field size, Month keeps its place|PHONES_ENGINES=chromium,webkit node test/client-phones-safari-browser.js
           The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper|node test/alfred-board-browser.js
+          Alfred's board keeps the part picker and message box after a change is asked|node test/alfred-board-change-browser.js
           Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js
           Video Review is on the Calendar status menu only for the edit bot's videos|node test/video-review-menu-browser.js
           Calendar Sheet cards can be dragged along the strip|node test/calendar-strip-drag-browser.js

@@ -28,6 +28,7 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
   const port = server.address().port;
   const browser = await chromium.launch({ headless: true });
   const saves = [], brainChanges = [];
+  let failSaves = false;
   let brainFacts = [];
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
@@ -38,6 +39,7 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
       if (/functions\/v1\/templates-save/.test(url.pathname)) {
         const body = JSON.parse(route.request().postData() || '{}');
         saves.push(body);
+        if (failSaves) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"down"}' });
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
           ok: true, template: Object.assign({ client_name: body.clientName }, body.patch, { updated_at: new Date().toISOString() }),
         }) });
@@ -107,6 +109,17 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
     if (!/Montserrat/.test(await subtitles())) await page.evaluate(n => { _tplBrainEnsure(n, true); }, NAME).catch(() => {});
     await page.waitForTimeout(500);
     check(/Montserrat/.test(await subtitles()) && !honest.test(await subtitles()), 'once the values are in, the note is gone (' + await subtitles() + ')');
+    // A save that fails, then a refresh: the client has no row, and the typed link is still sent.
+    failSaves = true;
+    await page.evaluate(() => setTemplatesEditMode(true));
+    await page.locator('[data-tpl-link-field="reels_reference_link"] input[data-tpl-link-set="0"]').fill(LINK + '-reel');
+    await page.mouse.click(5, 5);
+    await page.waitForTimeout(1500);
+    failSaves = false;
+    const before = saves.length;
+    await openAgain();
+    await page.waitForTimeout(1500);
+    check(saves.slice(before).some(b => b.clientName === NAME && b.patch.reels_reference_link === LINK + '-reel'), 'a link whose save failed is sent again after a refresh');
     check(!errors.length, 'no page errors: ' + errors.join(' | '));
     await context.close();
   } finally {

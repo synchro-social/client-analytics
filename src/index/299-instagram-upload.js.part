@@ -735,8 +735,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (/^(failed to fetch|load failed|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|the internet connection appears to be offline\.?|signal timed out\.?|the operation timed out\.?)$/i.test(text)) {
             return 'The internet did not answer, so nothing was sent this time. What you picked and typed is still here. Tap the button again.';
         }
-        return String(text).replace(/ upload to storage failed| to storage(?=\. )/g, m => m.endsWith('failed') ? ' upload failed' : '').replace(/(Press|Try) Submit again/g, 'Tap the button again').replace(/press Submit again/g, 'tap the button again')
-            .replace(/and submit again/g, 'and tap the button again').replace(/on the right/g, 'below')
+        return String(text).replace(/ upload to storage failed| to storage(?=\. )/g, m => m.endsWith('failed') ? ' upload failed' : '').replace(/Press the button again/g, 'Tap the button again').replace(/press the button again/g, 'tap the button again')
+            .replace(/on the right/g, 'below')
             .replace(/Check the n8n workflow\./g, 'Try again in a minute.').replace(/\bn8n\b/g, 'the server');
     }
 
@@ -901,7 +901,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     const SV_POST_SOURCE_RENDITIONS = { original: "Frame's original file", high_quality: "Frame's full-size copy", efficient: "Frame's small copy" };
     function svPostSourceNew() {
         // "From Content Calendar" is where a post starts (OPEN_REPAIRS 687); "From files" is the second choice.
-        return { mode: 'card', cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0, seq: 0 };
+        return { mode: 'card', cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0, seq: 0, link: '' };
     }
     // Is "From a card" offered here? The switch, a client, and a single video (not a carousel or photos).
     function svPostSourceOffered(client, singleVideo) {
@@ -952,7 +952,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     async function svPostSourcePick(src, opts) {
         const card = _igCardById(opts.client, opts.cardId);
         const seq = ++src.seq;
-        Object.assign(src, { cardId: card ? card.id : '', cardName: card ? card.name : '', client: opts.client || '', data: null, message: '', previewUrl: '', copiedAt: 0, state: card ? 'copying' : '' });
+        Object.assign(src, { cardId: card ? card.id : '', cardName: card ? card.name : '', client: opts.client || '', data: null, message: '', previewUrl: '', copiedAt: 0, state: card ? 'copying' : '', link: card ? card.link : '' });
         opts.rerender();
         if (!card) return;
         // A later pick, Remove, a client change or a switch back to "From files" retires this one (Codex P2 on #2555):
@@ -974,9 +974,26 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (out.ok && typeof opts.onDone === 'function') opts.onDone(card, out.data);
         opts.rerender();
     }
-    // At the press: the copy, made again first when it is old enough that Post for Me may have deleted it.
+    const SV_VIDEO_MOVED = "This card's video was just replaced in the Calendar. The new one is here now: look at it, then press again.";
+    // The card's video link as the Calendar holds it now; '' when it cannot be read, which never stops a post.
+    async function _svCardLinkNow(src) {
+        try {
+            const j = await _calV2FetchPosts(calClientSlug(src.client), null);
+            const row = ((j && j.posts) || []).find(p => p && String(p.id) === src.cardId);
+            return row ? String(row.asset_url || '').trim() : '';
+        } catch (e) { return ''; }
+    }
+    // At the press: the copy, made again first when the card's video was replaced since it was picked, or when it is
+    // old enough that Post for Me may have deleted it.
     async function svPostSourceFresh(src, side) {
         if (!svPostSourceReady(src)) throw new Error('Pick a card and wait for its video to be copied.');
+        const link = await _svCardLinkNow(src);
+        if (link && src.link && link !== src.link) {
+            const moved = await svPostSourceCopy(src.client, src.cardId, side);
+            if (!moved.ok) throw new Error(moved.message);
+            Object.assign(src, { data: moved.data, copiedAt: Date.now(), link, previewUrl: '' });
+            throw new Error(SV_VIDEO_MOVED);
+        }
         if (svPostSourceYoung(src)) return src.data;
         const out = await svPostSourceCopy(src.client, src.cardId, side);
         if (!out.ok) throw new Error(out.message);
@@ -985,7 +1002,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
     function svPostSourceClear(src) {
         src.seq++;
-        Object.assign(src, { cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0 });
+        Object.assign(src, { cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0, link: '' });
     }
     // The line under the video: what goes, in plain words.
     function svPostSourceFacts(d) {
@@ -1052,9 +1069,10 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
     /* A card's copy is in, on either side: its caption goes into an empty box. Words already there stay, and a line
        under the box says whose they are not, with a button that takes this card's. */
-    function svPostCardCaption(state, card, text, max) {
+    // A long caption is kept whole: the counter turns and the post waits until it is trimmed. It used to be cut without a word.
+    function svPostCardCaption(state, card, text) {
         state.captionKept = null;
-        const mine = String(text || '').slice(0, max);
+        const mine = String(text || '');
         if (state.title.trim()) {
             if (state.title !== mine) state.captionKept = { cardId: card.id, name: card.name, text: mine };
             return;
@@ -1065,11 +1083,11 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     /* The card's caption was changed in the Calendar after the card was picked here: an untouched copy follows it, at the next
        drawing (coming back to this page draws it). Words a person changed here stay. Until 27 Dec 2026 the old copy
        stayed, with nothing said, and went out. True when the words in the box changed. */
-    function svPostCardFollow(state, src, platform, max) {
+    function svPostCardFollow(state, src, platform) {
         const f = state.captionFill;
         if (!f || f.from || state.submitting || state.title !== f.text || !src || src.mode !== 'card' || src.client !== state.client || !svPostSourceReady(src)) return false;
         const card = _igCardById(state.client, src.cardId);
-        const now = String(svPostSourceCaption(card, platform) || '').slice(0, max);
+        const now = String(svPostSourceCaption(card, platform) || '');
         if (!now || now === f.text) return false;
         Object.assign(state, { title: now, captionFill: { name: card.name, text: now } });
         return true;
@@ -1151,8 +1169,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        (no new access of any kind). That read is kept two minutes per client. */
     const SV_CAP_FETCH_TTL_MS = 2 * 60 * 1000;
     const _svCapFetched = new Map();   // slug -> { at, promise }
+    // A dot between two numbers stays: "Video 1.2" is not "Video 12".
     function _svCapKey(s) {
-        return String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        return String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/(\d)\.(?=\d)/g, '$1·').replace(/[^a-z0-9·]+/g, '');
     }
     function _svFileStem(name) { return String(name || '').trim().replace(/\.[a-z0-9]{1,5}$/i, ''); }
     function _svLinkStem(url) {
@@ -1209,7 +1228,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const client = igState.client;
         const hit = await svCalendarCaptionFor(client, file.name, _igNet());
         if (!hit || igState.file !== file || igState.client !== client || igState.title.trim() || igState.submitting) return;
-        igState.title = hit.caption.slice(0, IG_MAX_CAPTION);
+        igState.title = hit.caption;
         igState.titleFromCard = igState.title;
         igState.captionFill = { name: hit.name, text: igState.title };
         if (_igMounted) _igRenderForm();
@@ -1289,7 +1308,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!card) return;
         c.cardId = cardId;
         // The card's caption fills the caption box, but only while that box is empty: typed text is never overwritten.
-        if (!igState.title.trim() && card.caption) { igState.title = card.caption.slice(0, IG_MAX_CAPTION); igState.titleFromCard = igState.title; }
+        if (!igState.title.trim() && card.caption) { igState.title = card.caption; igState.titleFromCard = igState.title; }
         // The card's own YouTube title (17 Dec 2026) fills the YouTube title box, unless the person already typed one.
         // A title a previous card filled in (yt.fromCard) is replaced; one the person typed is kept.
         if (card.ytTitle && (!igState.yt.edited || igState.yt.title === igState.yt.fromCard)) {
@@ -1646,7 +1665,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
     // The card's caption as it stands in the Calendar now, while nobody changed it here (svPostCardFollow).
     function _igCardFollow() {
-        if (!svPostCardFollow(igState, _igSrc(), _igNet(), IG_MAX_CAPTION)) return false;
+        if (!svPostCardFollow(igState, _igSrc(), _igNet())) return false;
         igState.titleFromCard = igState.title;
         return true;
     }
@@ -1960,7 +1979,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             _igRenderForm(); return;
         }
         if (text && !igState.title.trim()) {
-            igState.title = text.slice(0, IG_MAX_CAPTION);
+            igState.title = text;
             igState.captionFill = { name: sorted.caption.path.split('/').pop(), text: igState.title, from: 'the folder' };
         }
         igState.drop = sorted.ask === 'cover' ? { sorted, seq } : null;
@@ -1989,7 +2008,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     // A card's copy is in: its caption fills an EMPTY caption box (with Undo), and its thumbnail, already in Post for
     // Me storage, becomes the cover unless one is already chosen.
     function _igCardCopied(card, data) {
-        svPostCardCaption(igState, card, svPostSourceCaption(card, _igNet()), IG_MAX_CAPTION);
+        svPostCardCaption(igState, card, svPostSourceCaption(card, _igNet()));
         if (igState.captionFill) igState.titleFromCard = igState.captionFill.text;
         const c = _igCover();
         if (data && data.thumb_url && !c.blob && !(c.mode === 'frame' && c.frameMs > 0)) {
@@ -2333,7 +2352,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const when = _igWhen(r);
             const id = _igEsc(r.id);
             const actions = [];
-            if (r.status === 'scheduled' && status !== 'noresult') actions.push(`<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
+            if (r.status === 'scheduled' && status !== 'noresult') actions.push(_igCancelling.has(r.id)
+                ? '<button type="button" class="tk-q-btn tk-q-danger" disabled>Cancelling</button>'
+                : `<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
             const nets = _igRowNets(r);
             const many = nets.length > 1;
             nets.forEach(n => { if (n.url) actions.push(`<a class="tk-q-btn" href="${_igEsc(n.url)}" target="_blank" rel="noopener"${many ? ` aria-label="Open on ${n.name}"` : ''}>${many ? n.name : 'Open'}</a>`); });
@@ -2346,7 +2367,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                         ${r.title ? `<div class="tk-queue-title">${_igEsc(r.title)}</div>` : ''}
                         ${_igPeopleRowHtml(r)}
                         ${many
-                            ? `<div class="tk-q-meta"><span>${kindLabel} · ${_igAnd(nets.map(n => n.name))}</span></div>
+                            ? `<div class="tk-q-meta"><span>${kindLabel}</span></div>
                                <div class="tk-q-nets">${nets.map(n => _igNetworkHtml(n.name, n.status, n.error)).join('')}</div>`
                             : `<div class="tk-q-meta"><span class="tk-st ${_igEsc(status)}">${_igEsc(IG_STATUS_LABELS[status] || status)}</span><span>${kindLabel}${nets[0].name === 'Instagram' ? '' : ' · ' + nets[0].name}</span></div>
                         ${svPostFailedHtml(nets[0].name, r.error)}`}
@@ -2384,8 +2405,12 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (_igMounted) _igRenderQueue();
     }
 
+    const _igCancelling = new Set();
     function _igCancelRow(id) {
         showConfirm('Cancel this scheduled post?', 'This removes the scheduled post from Post For Me, so it will not go out. The video file stays on your computer.', async () => {
+            if (_igCancelling.has(id)) return;
+            _igCancelling.add(id);
+            _igRenderQueue();
             try {
                 const r = await _igCall({ action: 'cancel', id }, 'instagram_cancel');
                 if (!r.ok) throw new Error((r.json && r.json.error) || 'Post For Me did not cancel it.');
@@ -2394,6 +2419,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 svCardPostCancelled(r.json.row.client, 'instagram', id);
                 svMissedLoad();
             } catch (e) { showNotify('Could not cancel', (e && e.message) || 'The cancel did not go through.'); }
+            finally { _igCancelling.delete(id); _igRenderQueue(); }
         });
     }
 

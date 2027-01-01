@@ -25,8 +25,15 @@ const { extractFunction } = require('./helpers/extract-function.js');
 const INDEX = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const sort = new Function(`${extractFunction(INDEX, 'svSortDroppedFiles')}\nreturn svSortDroppedFiles;`)();
 const names = (list) => (list || []).map(f => f.path);
+const key = new Function(`${extractFunction(INDEX, '_svCapKey')}\nreturn _svCapKey;`)();
 let checks = 0;
 const ok = (fn, what) => { fn(); checks++; console.log('  ok  ' + what); };
+
+ok(() => {
+  assert.equal(key('Vid\u00e9o  1'), key('video_1'), 'accents, spaces and underscores still match');
+  assert.notEqual(key('Video 1.2'), key('Video 12'), 'a file "Video 1.2" does not take the caption of card "Video 12"');
+  assert.equal(key('Video 1.2'), key('video 1.2'));
+}, 'a file finds its card by name, and 1.2 is not 12');
 
 ok(() => {
   const r = sort([{ path: 'Reel 15/final.mp4' }, { path: 'Reel 15/thumb.jpg' }, { path: 'Reel 15/caption.txt' }]);

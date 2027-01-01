@@ -180,6 +180,11 @@ const stageShown = page => page.evaluate(() => {
       check(after.v === 'sample-reviews', 'the address still says sample-reviews (was ' + after.v + ')');
       check(after.sample, 'the sample is still on screen');
       check(!after.cal && !(await stageShown(s.page)), 'the Calendar Review page was not drawn in its place');
+      // A box the client cannot type in, with nothing in it, is left out of their Sheet.
+      await s.page.locator('button:visible:has-text("Sheet")').first().click();
+      await s.page.locator('.sxr-cd-input, .kcard, .cal-post').first().waitFor({ timeout: 15000 }).catch(() => {});
+      await s.page.locator('input[value="Fictional sample"], textarea:has-text("Fictional sample")').first().waitFor({ state: 'attached', timeout: 15000 });
+      check(await s.page.locator('.sxr-cd-input:visible').count() === 0, 'no empty Creative direction box on the client Sheet');
       check(s.errors.length === 0, 'no page errors (' + s.errors.join(' | ') + ')');
     } finally { await s.context.close(); }
 
