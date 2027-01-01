@@ -4873,6 +4873,20 @@ async function sheetclose(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(sheetclose);
+// The calendar says which day is today and which one they chose.
+async function daysaid(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  const days = t.page.locator('#svp .svp-c-days:visible button[data-day]');
+  ok(/, today/.test(await t.page.locator('#svp .svp-c-days:visible button.is-now').first().getAttribute('aria-label')), 'today is named');
+  const day = days.nth(9); await day.tap(); await sleep(900);
+  ok(await day.getAttribute('aria-pressed') === 'true' && await t.page.locator('#svp .svp-c-days:visible button[aria-pressed=true]').count() === 1, 'the chosen day is the pressed one');
+  const said = await t.page.locator('#svp .svp-c-daysay').textContent().catch(() => '');
+  ok(/(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d+/.test(said), `and its heading is said (${said})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(daysaid);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
