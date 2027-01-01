@@ -2569,6 +2569,60 @@ async function lookagain(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(lookagain);
+// An approval that waited offline for a post the team has since removed is not dropped without a word.
+async function gonewaiting(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true;
+  await t.page.locator(`${CARD} [data-r=yes]`).tap(); await sleep(3000);
+  const name = row(t, 'rs1').name;
+  Object.assign(row(t, 'rs1'), { status: 'Archived', updated_at: new Date(Date.now() + 2000).toISOString() });
+  t.state.writeOffline = false; await t.ctx.setOffline(false); await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await t.page.waitForSelector('.svp-sheet .svp-ask p', { timeout: 20000 }).catch(() => {}); await sleep(3500);
+  const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet:not([data-gone])')].map(s => s.innerText.replace(/\s+/g, ' ')));
+  ok(said.length === 1 && said[0].includes(`took "${name}" off your calendar`) && /not sent/.test(said[0]), `one message says the post was removed and the answer not sent (${JSON.stringify(said)})`);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `nothing was written on it (${row(t, 'rs1').video_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(gonewaiting);
+// Approved while the film on show was still coming down (a slow line): the next one is asked for at the press, not a moment after it is on screen.
+async function nextearly(browser, origin) {
+  const t = await client(browser, origin), asks = [];
+  t.page.on('request', r => { if (/frameio-view/.test(r.url())) asks.push(JSON.parse(r.postData() || '{}').card_id); });
+  await t.page.evaluate(() => {
+    const P = HTMLMediaElement.prototype, add = P.addEventListener, ready = Object.getOwnPropertyDescriptor(P, 'readyState').get;
+    P.addEventListener = function (n, ...r) { if (n !== 'canplaythrough') return add.call(this, n, ...r); };
+    Object.defineProperty(P, 'readyState', { get() { return Math.min(ready.call(this), 3); }, configurable: true });
+  });
+  await watch(t, 'rs1'); await sleep(1500);
+  const before = asks.includes('rs2');
+  await t.page.locator(`${CARD} [data-r=yes]`).tap(); await sleep(250);
+  ok(!before && asks.includes('rs2'), `the next video is asked for with the press (before it: ${before}; after: ${asks})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(nextearly);
+// Pictures sent as the "video": a finger on them reaches them, so they can be swiped at all.
+async function fingerslides(browser, origin) {
+  const t = await carousel(browser, origin);
+  const hit = await t.page.evaluate(q => { const r = document.querySelector(q + '.svp-slides').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e.closest('.svp-slides') ? 'the pictures' : e.className; }, CARD);
+  ok(hit === 'the pictures', `the finger lands on the pictures (${hit})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(fingerslides);
+// A small phone with large letters, told what is still to look at: the buttons stay on the screen, the pictures keep room.
+async function smallpictures(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(900);
+  await t.page.locator(CARD + '[data-r=yes]').tap(); await sleep(1500);
+  const m = await t.page.evaluate(q => { const c = document.querySelector(q); return { hint: c.querySelector('.svp-rvw').innerText.slice(0, 40), under: Math.round(Math.max(...[...c.querySelectorAll('.svp-pair button')].map(b => b.getBoundingClientRect().bottom)) - innerHeight), pictures: Math.round(c.querySelector('.svp-slides').getBoundingClientRect().height) }; }, CARD);
+  ok(/Before you approve/.test(m.hint) && m.under <= 0 && m.pictures >= 150, `nothing under the edge, room to swipe (${JSON.stringify(m)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(smallpictures);
 
 
 // end of area 4.
