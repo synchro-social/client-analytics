@@ -1572,6 +1572,42 @@ async function ideaonly(browser, origin) {
 }
 MORE.push(ideaonly);
 
+// Accessibility: two fingers make small words bigger, everywhere words are small.
+async function pinch(browser, origin) {
+  const t = await client(browser, origin);
+  const cdp = browser.browserType().name() === 'chromium' ? await t.ctx.newCDPSession(t.page) : null;
+  const refuses = q => t.page.evaluate(q => { if (!document.querySelector(q)) return 'not on the screen'; for (let n = document.querySelector(q); n; n = n.parentElement) { const a = getComputedStyle(n).touchAction; if (a !== 'auto' && a !== 'manipulation' && !a.includes('pinch-zoom')) return (n.className || n.tagName) + ': ' + a; } return ''; }, q);
+  const fingers = async points => { for (let i = 0; i < points.length; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: points[i].map(([x, y], id) => ({ x, y, id: id + 1 })) }); await sleep(20); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(600); };
+  const scale = () => t.page.evaluate(() => visualViewport.scale);
+  const bigger = async (q, where) => {
+    const no = await refuses(q);
+    ok(!no, `nothing refuses two fingers ${where} (${no})`);
+    if (!cdp) return;
+    const b = await t.page.locator(q).first().boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 80);
+    await fingers([20, 40, 60, 80, 100, 120].map(d => [[x - d, y], [x + d, y]]));
+    const s = await scale();
+    ok(s > 1.2, `two fingers make it bigger ${where} (${s.toFixed(2)})`);
+  };
+  await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
+  await bigger(CARD + '.svp-rvct', 'on the caption');
+  await reload(t); if (await t.page.locator('#svp .svp-rv [data-svp=back]').count()) { await t.page.locator('#svp .svp-rv [data-svp=back]').first().tap(); await sleep(900); }
+  await clientCalendar(t);
+  await bigger('#svp .svp-c-rows [data-id]', 'on the calendar');
+  if (cdp) {
+    const b = await t.page.locator('#svp .svp-c-days').boundingBox(), y = b.y + 90, month = () => t.page.locator('#svp .svp-c-top h1').innerText();
+    const was = await month(), x = b.x + b.width / 2;
+    await fingers([20, 60, 100].map(d => [[x - d, y], [x + d, y]]));
+    await fingers([300, 250, 200, 140, 80, 30].map(at => [[at, y]]));
+    ok(await scale() > 1.2 && await month() === was, `made bigger, one finger moves about and does not turn the month (${await month()})`);
+  }
+  await reload(t);      // back to the usual size
+  await t.page.locator('#svp .svp-c-me:visible').first().tap(); await sleep(900);
+  await bigger('#svp .svp-sheet', 'on a sheet');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(pinch);
+
 // end of area 3.
 
 

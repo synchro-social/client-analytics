@@ -216,3 +216,7 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan { background: none; }
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { content: ''; position: absolute; left: calc(50% - 20px); top: 5px; width: 40px; height: 40px; border: 1.5px dashed var(--svp-line); border-radius: var(--svp-r2); }
         #svp .svp-c-row.is-n b { -webkit-line-clamp: 1; }
+        /* Two fingers make small words bigger: nothing on this page may refuse that. Once bigger, one finger moves about. */
+        html.sv-phone-new.sv-client-next #svp :is(.svp-rv.is-post .svp-rvc, .svp-rv.is-post .svp-rvt, .svp-rv.is-post .is-cap .svp-rvct, .svp-c-cal .svp-scroll) { touch-action: pan-y pinch-zoom; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-bar { touch-action: pan-x pinch-zoom; }
+        html.sv-phone-new.sv-client-next.sv-zoomed #svp :is(.svp-rv.is-post .svp-rvc, .svp-rv.is-post .svp-rvt, .svp-rv.is-post .is-cap .svp-rvct, .svp-c-cal .svp-scroll, .svp-c-bar) { touch-action: auto; }

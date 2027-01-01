@@ -968,6 +968,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     }
 
     if (_isClientLink) {
+        // Made bigger with two fingers (028i): one finger then moves about, and does not turn the month or the picture.
+        if (svpCNext()) window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('sv-zoomed', window.visualViewport.scale > 1.01));
         // After a reload on the calendar: Back leads to Review as before, and an opened post opens again. Read here, before 410 lets those steps go.
         if (history.state?.svp) _svpC.back = { post: history.state.at?.post };
         svpView('calendar', {
