@@ -1,6 +1,6 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiPrincipalKey, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
-import { FILMING_PLANS_EF_URL, showToast, svAreaApi, svAreaRegister, svBusyHtml, svBusyText } from './040-shared-briefs.js';
+import { FILMING_PLANS_EF_URL, showToast, svAreaApi, svAreaRegister, svBusyHtml, svBusyText, showConfirm } from './040-shared-briefs.js';
 import {
   CHECK_SVG, PEN_ICON_SVG, PIN_ICON_SVG, TPL_MAX_PINS, TPL_PINS_KEY, TPL_RECENT_KEY, _NOT_SET,
   _maybeRerenderTemplates, _mrExternalLink, _setTplStatus, _templatesEditMode, _templatesSelected,
@@ -107,9 +107,11 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             if (content) { content.innerHTML = renderClientTemplate(name); mountTemplatesView(); }
         }
     }
-    function _tplRemoveLink(name, field, index) {
+    function _tplRemoveLink(name, field, index, sure) {
         const links = _tplGetLinks(name, field);
         if (index < 0 || index >= links.length) return;
+        // A saved link is gone for good once removed, so it asks first. An empty box just goes.
+        if (links[index] && !sure) return showConfirm('Remove this link?', links[index], () => _tplRemoveLink(name, field, index, true), 'Remove link');
         links.splice(index, 1);
         if (links.length === 0) links.push('');
         _tplSaveLinks(name, field, links);
