@@ -2881,6 +2881,72 @@ async function smallpictures(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(smallpictures);
+// A finger, as the phone itself sends it (Chromium only: the other engine cannot be given one from here).
+async function finger(t) {
+  const cdp = await t.ctx.newCDPSession(t.page), send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const drag = async (x0, y0, x1, y1, ms = 160) => { await send('touchStart', [{ x: x0, y: y0, id: 1 }]); for (let i = 1; i <= 10; i++) { await send('touchMove', [{ x: x0 + (x1 - x0) * i / 10, y: y0 + (y1 - y0) * i / 10, id: 1 }]); await sleep(ms / 10); } await send('touchEnd', []); };
+  const pinch = async (x, y, from, to) => { const two = d => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }]; await send('touchStart', two(from)); for (let i = 1; i <= 8; i++) { await send('touchMove', two(from + (to - from) * i / 8)); await sleep(25); } await send('touchEnd', []); };
+  return { drag, pinch };
+}
+const chromium = t => t.page.context().browser().browserType().name() === 'chromium';
+// Pinched in to read, a finger moves about the page: it does not turn to another post. Pinched out again, it does.
+async function zoomswipe(browser, origin) {
+  const t = await client(browser, origin);
+  if (!chromium(t)) { ok(true, 'zoomed swipe: fingers are sent in Chromium only'); return t.ctx.close(); }
+  await t.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+  const f = await finger(t), at = () => t.page.evaluate(q => document.querySelector(q).dataset.id, CARD);
+  await f.pinch(195, 420, 30, 100); await sleep(700);
+  const scale = await t.page.evaluate(() => visualViewport.scale);
+  await f.drag(280, 200, 60, 205); await sleep(1300);
+  ok(scale > 1.5 && await at() === 'rs1', `zoomed in, the post stays (zoom ${scale.toFixed(1)}, on ${await at()})`);
+  await f.pinch(195, 420, 150, 20); await sleep(700);
+  await f.drag(330, 300, 60, 305); await sleep(1500);
+  ok(await at() === 'rs2', `zoomed out again, the swipe goes on (${await at()})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(zoomswipe);
+// Pinched in, a finger moves the view: on the front page and on a sheet. The sheet stays; before, nothing moved and a drag down threw it away.
+async function zoompan(browser, origin) {
+  for (const what of ['front page', 'sheet']) {
+    const t = await client(browser, origin);
+    if (!chromium(t)) { ok(true, 'zoomed pan: fingers are sent in Chromium only'); return t.ctx.close(); }
+    if (what === 'sheet') {
+      await t.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+      await t.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
+      await t.page.locator('.svp-askc textarea').fill('Words I typed'); await t.page.evaluate(() => document.activeElement.blur()); await sleep(500);
+    }
+    const f = await finger(t), view = () => t.page.evaluate(() => [visualViewport.scale, visualViewport.offsetLeft, visualViewport.offsetTop, visualViewport.width, visualViewport.height]);
+    await f.pinch(195, 420, 30, 100); await sleep(700);
+    let [scale, x, y, w, h] = await view();
+    await f.drag(x + w / 2, y + h / 2, x + w / 2 - 40, y + h / 2, 300); await sleep(900);
+    const [, x2] = await view();
+    await f.drag(x2 + w / 2, y + h / 2, x2 + w / 2, y + h / 2 + (y > 100 ? 60 : -60), 300); await sleep(900);     // towards where there is more to see
+    const [, , y2] = await view();
+    ok(scale > 1.5 && Math.abs(x2 - x) > 5 && Math.abs(y2 - y) > 5, `${what}: pinched in, a drag moves the view (${Math.round(x2 - x)}, ${Math.round(y2 - y)})`);
+    if (what === 'sheet') {
+      await f.drag(x2 + w / 2, y2 + 20, x2 + w / 2, y2 + 220, 200); await sleep(900);
+      ok(await t.page.locator('.svp-sheet:not([data-gone]) textarea').count() === 1, 'a drag down while pinched in does not close the sheet');
+    }
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(zoompan);
+// The times beside the video's bar are part of the bar: a thumb that starts on one does not turn to another post.
+async function barends(browser, origin) {
+  const t = await client(browser, origin);
+  if (!chromium(t)) { ok(true, 'time bar ends: fingers are sent in Chromium only'); return t.ctx.close(); }
+  await t.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  const bar = await t.page.locator(CARD + '.svp-scrub').boundingBox(), f = await finger(t);
+  await f.drag(bar.x + bar.width - 8, bar.y + bar.height / 2, bar.x + bar.width - 220, bar.y + bar.height / 2 + 3); await sleep(1500);
+  const at = await t.page.evaluate(q => document.querySelector(q).dataset.id, CARD);
+  ok(at === 'rs1', `a drag from beside the time bar stays on the post (${at})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(barends);
 
 
 // end of area 4.
