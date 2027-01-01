@@ -2110,6 +2110,8 @@ MORE.push(eyes);
 // small, cut off, or under the notch or the home bar.
 async function sideways(browser, origin) {
   await Promise.all([[667, 375, 0], [844, 390, 47], [932, 430, 59], [568, 320, 0]].map(async ([width, height, side]) => {
+    // Only Chromium can be told there is a notch; the iPhone's engine walks the same sizes without one.
+    if (browser.browserType().name() !== 'chromium') side = 0;
     const floor = side ? 21 : 0, t = await eyesPage(browser, origin, width, height, null, side ? { top: 0, left: side, right: side, bottom: floor } : null);
     let last = 'the start';
     await eyesWalk(t, async name => {
