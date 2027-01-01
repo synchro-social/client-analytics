@@ -2188,6 +2188,23 @@ async function lookagain(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(lookagain);
+// An approval that waited offline for a post the team has since removed is not dropped without a word.
+async function gonewaiting(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true;
+  await t.page.locator(`${CARD} [data-r=yes]`).tap(); await sleep(3000);
+  const name = row(t, 'rs1').name;
+  Object.assign(row(t, 'rs1'), { status: 'Archived', updated_at: new Date(Date.now() + 2000).toISOString() });
+  t.state.writeOffline = false; await t.ctx.setOffline(false); await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await t.page.waitForSelector('.svp-sheet .svp-ask p', { timeout: 20000 }).catch(() => {}); await sleep(3500);
+  const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet:not([data-gone])')].map(s => s.innerText.replace(/\s+/g, ' ')));
+  ok(said.length === 1 && said[0].includes(`took "${name}" off your calendar`) && /not sent/.test(said[0]), `one message says the post was removed and the answer not sent (${JSON.stringify(said)})`);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `nothing was written on it (${row(t, 'rs1').video_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(gonewaiting);
 
 
 // end of area 4.
