@@ -28,6 +28,7 @@
             if (ok) return;
             try {
                 var mem = new Mem();
+                window.svNoStore = true;   // it dies with the page: what must outlive a reload goes another way (002)
                 Object.defineProperty(window, name, { configurable: true, get: function () { return mem; } });
             } catch (e) {}
         });
