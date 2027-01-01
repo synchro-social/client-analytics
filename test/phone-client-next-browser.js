@@ -2436,6 +2436,11 @@ async function comeback(browser, origin) {
   const next = await home();
   ok(next.first === 'rs6,rs5' && next.chips.join('|') === 'rs6:New video, as you asked|rs5:New' && /waiting for you, 2 new/.test(next.h1) && !t.errors.length, `the next day what is new is first and says so (${JSON.stringify(next)})`);
   ok(next.ok, 'and what they approved has its own button');
+  // The smallest phone with large letters: their name is whole, and the button is under it rather than over it.
+  await p.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(900);
+  const top = await p.evaluate(() => { const n = document.querySelector('#svp .svp-c-id > span'); n.textContent = 'Maple Lane Coffee'; const b = document.querySelector('#svp .svp-c-ok').getBoundingClientRect(), r = n.getBoundingClientRect(); return { name: n.textContent, whole: n.scrollWidth <= n.clientWidth, clear: b.top >= r.bottom - 1 || b.left >= r.right - 1, in: b.right <= innerWidth && b.height >= 44 }; });
+  ok(top.whole && top.clear && top.in, `their name is whole beside the button on a narrow phone with large letters (${JSON.stringify(top)})`);
+  await p.setViewportSize({ width: 390, height: 664 }); await p.evaluate(() => { document.documentElement.style.removeProperty('--svp-text'); document.documentElement.classList.remove('svp-big'); }); await sleep(700);
   await p.locator('#svp .svp-c-ok').tap({ timeout: 3000 }).catch(() => {}); await sleep(1000);
   const list = await p.evaluate(() => document.querySelector('#svp .svp-sheet.svp-c-okd')?.innerText.replace(/\s+/g, ' ') || '');
   ok(/What you approved Yesterday /.test(list) && (list.match(/Yesterday|Today/g) || []).length === 1, `one tap lists what they approved, by day (${list})`);
