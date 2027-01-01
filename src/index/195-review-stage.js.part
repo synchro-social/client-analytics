@@ -3882,6 +3882,7 @@ ${RS_CORNERS}
     function _rsTrialAll(m) {
         if (svTrialReviewIsPartByPart(m)) { svTrialReviewApprove(m, R.mode, null, true); return; }
         if (_rsHeldForFreshList(m)) return;
+        _rsWantSaid(m, ['video', 'graphic', 'caption']);
         const cur = _rsModelById(m.id) || m;
         R.S.acted.add(m.id + '|video');
         svTrialReviewApprove(cur, R.mode, () => _rsApprove(_rsModelById(m.id) || cur, 'video', R.mode === 'smm' ? 'kasper' : '', true), true, () => _rsTrialToTweaks(_rsModelById(m.id) || cur),
@@ -6199,6 +6200,7 @@ ${RS_CORNERS}
         const own = svTrialReviewIsPartByPart(m);
         if (!m || !m.trial || !(comp === 'graphic' || comp === 'caption' || (own && comp === 'video'))) return;
         const part = comp === 'graphic' ? 'thumbnail' : comp;
+        if (!own) _rsWantSaid(m, [comp]);
         if (own) { svTrialReviewApprove(m, R.mode, null, false, null, null, part, false, R.l2 && _rsBarOn(m)); return; }
         if (_rsHeldForFreshList(m)) return;
         R.S.pressed[m.id + '|' + comp] = 'okp';
@@ -6225,6 +6227,7 @@ ${RS_CORNERS}
     function _rsTrialPressed(entry, m, letter, from) {
         const S = R.S, drop = entry.kind === 'drop', comp = entry.part ? svTrialReviewPartComp(entry.part) : 'video';
         ['video', 'graphic', 'caption'].forEach(k => S.acted.add(m.id + '|' + k));
+        _rsWantSaid(m, entry.part ? [comp] : ['video', 'graphic', 'caption'], letter);
         S.menu = '';
         _rsTrialLast = entry;
         if (R.mode === 'kasper' && _rsItem(m)) _rsItem(m)._heldPlace = true;   // answered: it keeps its place in his list (330)
@@ -6325,7 +6328,7 @@ ${RS_CORNERS}
         // it; Kasper's follows, as one save of a part at a time.
         const said = asked.map(k => m.id + '|' + k).filter(k => R.S.wants[k]);
         if (said.length && R.mode === 'client') said.forEach(k => _rsWantEnd(k, false));
-        else if (said.length) setTimeout(() => { said.forEach(k => _rsWantEnd(k, false)); _rsRender(); }, 0);
+        else _rsWantSaid(m, asked);
         if (comp === 'video' && !trialDone && svTrialReviewIsPartByPart(m)) { svTrialReviewApprove(m, R.mode, null, false, null, null, svTrialReviewVideoAlone(m, R.mode) ? 'video' : '', how === 'pastAlfred'); return; }
         if (_rsHeldForFreshList(m)) return;
         if (R.mode === 'client' && !now && _rsOkAfterNote(m, comp)) { _rsApproveAfterNote(m, comp, how); return; }
@@ -6670,10 +6673,13 @@ ${RS_CORNERS}
             q.kept = !gone;
         } catch (e) {}
     }
-    const _rsWantOpen = (m, k) => { const x = m && !m.gone && m.parts.find(p => p.key === k); return !!x && (x.st === 'wait' || x.st === 'chg'); };
-    const _rsWantCan = (m, k) => _rsPlain() && _rsActive(m) && _rsWantOpen(m, k) && !svTrialReviewNotesOnly(m, R.mode);
-    function _rsWantHold(m, step, text) {
-        const k = _rsWantPart(m, step, text);
+    // `letter`: on a trial card the version the words were written on answers for itself.
+    const _rsWantOpen = (m, k, letter) => {
+        const x = m && !m.gone && m.parts.find(p => p.key === k), v = x && letter ? svTrialReviewPartOf(m, R.mode, k, letter) : null, st = v ? v.st : x && x.st;
+        return st === 'wait' || st === 'chg';
+    };
+    const _rsWantCan = (m, k) => _rsPlain() && _rsActive(m) && _rsWantOpen(m, k, m.trial ? svTrialReviewLetter(m, R.mode) : '') && !svTrialReviewNotesOnly(m, R.mode);
+    function _rsWantHold(m, k, text) {
         const S = R.S, key = m.id + '|' + k, now = Date.now();
         const q = S.wants[key] || (S.wants[key] = { id: _calMintCommentId(), pid: m.id, k, items: [] });
         const onVersion = k === 'video' || ((k === 'graphic' || k === 'caption') && svTrialReviewPartView(m, R.mode));
@@ -6688,7 +6694,8 @@ ${RS_CORNERS}
         if (R.mode !== 'kasper' || !R.l2) return k;
         const open = m.parts.map(p => p.key).filter(x => _rsWantOpen(m, x));
         const named = /\bcaptions?\b/i.test(text) ? 'caption' : /\b(thumbnail|thumb|cover|title)\b/i.test(text) ? 'graphic' : /\b(video|clip|cut|intro|music|audio|subtitles?)\b/i.test(text) ? 'video' : '';
-        return open.includes(named) ? named : open.includes(k) ? k : open[0] || k;
+        if (named && _rsL2Model(m).parts.some(p => p.key === named)) return named;   // approved already: a comment there, nothing is asked
+        return open.includes(k) ? k : open[0] || k;
     }
     function _rsWantHtml(k) {
         const m = _rsCur(), many = R.mode === 'kasper' && R.l2 && m ? m.parts.map(p => p.key).filter(x => x !== k && _rsWantOpen(m, x)) : [];
@@ -6700,19 +6707,32 @@ ${RS_CORNERS}
     // The answer: yes (or none) sends the words as a change, no as a comment.
     function _rsWantEnd(key, yes, to) {
         const S = R.S, q = S.wants[key];
-        if (!q) return;
+        if (!q) return false;
         const m = _rsModelById(q.pid), k = to || q.k;
-        // The card is not on this page (not read yet, or off the list): a client's words go by themselves, Kasper's wait.
-        if (!m && R.mode !== 'client') return;
+        // The card is not on this page: a client's words go by themselves. Kasper's wait for the fresh list, and when the
+        // card is not on that either he is told, with his words.
+        if (!m && R.mode !== 'client') {
+            if (!R.kparts?.fresh) return false;
+            delete S.wants[key];
+            _rsWantSave(q, true);
+            showNotify('Your message was not sent', 'The card is no longer on your list. You wrote: "' + q.items.map(n => n.body).join('\n\n') + '"');
+            return true;
+        }
         delete S.wants[key];
-        if (q.kept && !_rsWantRead()[q.id]) return;   // another tab of this browser sent it
-        if (!m) _calCrqWords(q.pid, q.k, q.items.map(n => ({ id: n.id, body: n.body, created_at: n.at })));
-        else if (!yes || !_rsWantOpen(m, k) || _kasperScrapping.has(q.pid)) q.items.forEach(n => _rsSendNoteTo(m, q.k, n.body, 'team'));
+        if (q.kept && !_rsWantRead()[q.id]) return true;   // another tab of this browser sent it
+        if (!m) _calCrqWords(q.pid, q.k, q.items.map(n => ({ id: n.id, body: (n.letter ? 'Version ' + n.letter + ': ' : '') + n.body, created_at: n.at })));
         else q.items.forEach(n => {
-            if (_rsTrialOwn(m, k)) _rsTrialChange(m, k, n.body, { trialLetter: n.letter });
+            if (!yes || !_rsWantOpen(m, k, n.letter) || _kasperScrapping.has(q.pid)) _rsSendNoteTo(m, q.k, n.body, 'team');
+            else if (_rsTrialOwn(m, k)) _rsTrialChange(m, k, n.body, { trialLetter: n.letter });
             else _rsCpPush(m, k, n.body, n.letter, '', false);
         });
         _rsWantSave(q, true);
+        return true;
+    }
+    // Kasper or a client approved these parts (of this version, when one is named): what was said there was a comment.
+    function _rsWantSaid(m, comps, letter) {
+        const S = R.S, keys = comps.map(k => m.id + '|' + k).filter(k => S.wants[k] && (!letter || S.wants[k].items.some(n => !n.letter || n.letter === letter)));
+        if (keys.length) setTimeout(() => { if (R.S !== S) return; keys.forEach(k => _rsWantEnd(k, false)); _rsRender(); }, 0);
     }
     function _rsWantTick() { const S = R.S; clearTimeout(S.wantT); S.wantT = setTimeout(() => { if (R.S === S) _rsWantSweep(); }, 1000); }
     // Once a second while a question is open. `all`: the page is going away.
@@ -6721,12 +6741,13 @@ ${RS_CORNERS}
         if (!keys.length) return;
         const away = !R.host || R.host.hidden || (R.bar && !S.one), typing = !!String(S.note.text || '').trim() && _rsTyping();
         const due = keys.filter(k => { const q = S.wants[k]; return all || away || q.pid !== S.curId || Date.now() > q.until + (typing ? RS_WANT_TYPING_MS : 0); });
-        due.forEach(k => _rsWantEnd(k, true));
+        const ended = due.filter(k => _rsWantEnd(k, true));
         if (!all && Object.keys(S.wants).length) _rsWantTick();
-        if (due.length && !all && !away) _rsRender();
+        if (ended.length && !all && !away) _rsRender();
     }
     // Once per visit: what an earlier one left unanswered. A fresh one may be another open tab's, which sends it itself.
     function _rsWantRestore() {
+        if (window.__svPartBoard || window.__svAlfredBoard) return;   // Kasper's words are never sent from another's board
         const S = R.S, left = Object.values(_rsWantRead()).filter(q => q && q.pid && q.k && Array.isArray(q.items) && !Object.values(S.wants).some(x => x.id === q.id));
         const fresh = left.filter(q => Date.now() < q.until + RS_WANT_TYPING_MS + 20000);
         left.filter(q => !fresh.includes(q)).forEach(q => { const key = q.pid + '|' + q.k; if (!S.wants[key]) S.wants[key] = Object.assign(q, { kept: true }); });
@@ -6995,13 +7016,15 @@ ${RS_CORNERS}
         const nc = _rsNcOn(m);
         if (S.ncFor) delete S.ncFor[m.id];
         if (k) _rsCountPress(aat ? 'after' : 'request', k);
-        if (k) _rsWantEnd(m.id + '|' + k, !aat);   // a change asked in its own box: what was said before it belongs to it
+        // A change asked in its own box: what was said before it belongs to it. "Approve after tweaks" goes first, then the comment.
+        if (k && aat) _rsWantSaid(m, [k]); else if (k) _rsWantEnd(m.id + '|' + k, true);
         if (k && R.cp && !aat) { _rsCpQueueChange(m, k, t, where, trialLetter, trialPart, nc, closes, trialAll, whole); return; }
         if (k) { _rsSendChange(m, k, t, { where, aat, trialLetter, trialPart, trialAll, whole, needsClient: nc }); return; }
         // a plain note goes on the part it is about, else the part on stage (every note belongs to a part on a card)
         const comp = (asNote && picked && m.parts.some(p => p.key === picked)) ? picked : reply || (stepAt && m.parts.some(p => p.key === stepAt) ? stepAt : m.parts.some(p => p.key === S.step) ? S.step : (m.parts[0] || { key: 'video' }).key);
-        if (!reply && _rsWantCan(m, _rsWantPart(m, comp, t))) { _rsWantHold(m, comp, t); _rsRender({ force: true }); _rsFocusTa(); return; }
-        _rsSendNoteTo(m, comp, t, vis, comp === reply ? replyTo : '');
+        const on = reply || !_rsPlain() ? comp : _rsWantPart(m, comp, t);
+        if (!reply && _rsWantCan(m, on)) { _rsWantHold(m, on, t); _rsRender({ force: true }); _rsFocusTa(); return; }
+        _rsSendNoteTo(m, on, t, vis, comp === reply ? replyTo : '');
         _rsRender({ force: true });
     }
     function _rsStartEdit(k, text) {

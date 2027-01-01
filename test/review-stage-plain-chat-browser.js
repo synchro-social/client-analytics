@@ -11,7 +11,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, SLUG, open, openClient, inS, waitNew, sleep } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, STAFF, SLUG, open, openClient, inS, waitNew, sleep, openReviewMenu, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
@@ -212,6 +212,25 @@ const runs = {
     await t.page.goto(o + '/index.html', { waitUntil: 'domcontentloaded' });
     await kasperTab(t);
     expect(await until(() => change(t, 'video'), 15000) && said(t, 'video').length === 1, 'a change request, there once (' + said(t, 'video').length + ')');
+    return t;
+  },
+  async 'kasper: approves after tweaks with a question open'(b, o) {
+    const t = await kasper(b, o);
+    await say(t, 'First words'); await sleep(200);
+    await pickReviewPart(t.page, 'video'); await openReviewMenu(t.page, 'more');
+    await inS(t.page, '[data-alt="aat"][data-for="video"]').click(); await sleep(300);
+    await inS(t.page, '#ta').fill('Cut two seconds'); await inS(t.page, '#sendBtn').click();
+    expect(await until(() => said(t, 'video', 'rs1', 'Cut two seconds').length), 'the decision and its words are saved');
+    expect(await until(() => said(t, 'video', 'rs1', 'First words').some(n => !n.is_tweak)), 'what he said before it is a comment');
+    return t;
+  },
+  async 'kasper: praise for an approved part'(b, o) {
+    const t = await kasper(b, o);
+    await inS(t.page, '[data-ok="video"]:visible, [data-okp="video"]:visible').first().click();
+    await until(() => card(t).video_status === 'Client Approval'); await sleep(1000);
+    await say(t, 'Love this video'); await sleep(400);
+    expect(await asks(t) === 0, 'nothing is asked about an approved part');
+    expect(await until(() => said(t, 'video', 'rs1', 'Love this video').some(n => !n.is_tweak)) && !/Tweaks/.test(card(t).graphic_status + card(t).video_status), 'it is a comment there, and no other part is changed');
     return t;
   },
   async 'kasper: switch off'(b, o) {
