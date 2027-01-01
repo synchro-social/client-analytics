@@ -1255,7 +1255,8 @@ window.svpEarly = (function () {
     E.ready = own => { if (!on) return; app = true; if (!own) { if (held?.late) let_(); E.done(); } else if (held && !held.late) go(); };
     E.done = () => { if (!on) return; on = false; go(); posts.clear(); E.strip = E.box = E.pic = null; };
     E.live = () => on && !!(E.strip || E.box);
-    E.stop = back => { const v = back && E.strip && one('.svp-main'); let_(); on = false; posts.clear(); E.ids = []; E.strip = E.box = E.pic = null; if (v) v.innerHTML = grey; };
+    // Their posts did not open, or nothing is left to take over: a post shown early (peek) goes too, or it lies over the "Try again".
+    E.stop = back => { const v = back && E.strip && one('.svp-main'); let_(); if (peeked) { unpeek(); tell(''); } on = false; posts.clear(); E.ids = []; E.strip = E.box = E.pic = null; if (v) v.innerHTML = grey; };
     // Not while a finger moves the strip: it would lose hold of it.
     E.busy = () => E.live() && (finger || performance.now() - moved < 140);
     return E;

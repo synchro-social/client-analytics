@@ -1607,6 +1607,25 @@ async function peeklate(browser, origin) {
   });
 }
 MORE.push(peeklate);
+async function peekfail(browser, origin) {
+  await peekwaits(browser, origin, async (t, go) => {
+    let down = true;
+    await t.page.route(/rest\/v1\/calendar_posts/, r => down ? r.abort('internetdisconnected') : r.fallback());
+    await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap();
+    ok(await peeking(t), 'a post tapped before the app is here is on the screen');
+    go();
+    const again = t.page.locator('#svp .svp-c-rev [data-c=again]');
+    const failed = await again.waitFor({ timeout: 30000 }).then(() => true, () => false);
+    await sleep(600);
+    ok(failed && !await peeking(t), `the posts did not open: it goes, and that is what is said (${await peeking(t) ? 'still saying the buttons are on their way' : 'gone'})`);
+    if (failed && !await peeking(t)) {
+      down = false;
+      await again.tap();
+      ok(await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 15000 }).then(() => true, () => false), 'and "Try again" shows their posts');
+    }
+  });
+}
+MORE.push(peekfail);
 // Dark chosen on this phone: the first screen is dark before the app is here, not white for half a minute.
 async function earlydark(browser, origin) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
