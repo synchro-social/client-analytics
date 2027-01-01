@@ -3968,7 +3968,7 @@ ${RS_CORNERS}
         const open = !!S.exp[m.id + k];
         let body;
         if (editing) {
-            const hint = R.mode === 'client' ? 'Sending puts your words on the post.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
+            const hint = R.mode === 'client' ? 'Your words go on the post.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
             body = '<div class="cap-edit"><textarea id="capTa" aria-label="Edit the ' + _rsLname(k) + '">' + _re(S.editText) + '</textarea><div class="row"><span class="hint" role="status">' + hint + '</span><div class="btns"><button class="btn-quiet" type="button" id="capCancel">Cancel</button><button class="btn-dark" type="button" id="capSave">' + (R.mode === 'client' ? 'Send to your team' : 'Save') + '</button></div></div></div>';
         } else if (yt) {
             body = '<div class="tc-yt"><div class="ytimg">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</div><div class="ytx"><div class="ytt">' + _re(text) + '</div><div class="ytm">' + _re(R.mode === 'kasper' ? m.client : (calState.client || '')) + '</div></div></div>';
