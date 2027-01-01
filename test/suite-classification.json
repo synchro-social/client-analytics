@@ -4146,6 +4146,14 @@
       "ci": "representative"
     },
     {
+      "file": "sign-in-first-page-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that signing in with the Enter key leaves no hint over the first page.",
+      "reproduce": "node test/sign-in-first-page-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "templates-asks-for-itself-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

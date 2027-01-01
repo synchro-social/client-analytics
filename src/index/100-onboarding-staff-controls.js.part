@@ -2038,7 +2038,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             if (other) { location.reload(); return; }
             if (_syncviewReturnAfterSignIn()) return;   // leaving for /team: drawing the app here would cancel that
             _syncviewStaffRefreshChrome();
-            _syncviewCloseStaffIdentity(verified);
+            // From the front door there is no button to go back to: focusing the staff menu popped its black label over the first page.
+            _syncviewCloseStaffIdentity(verified, { restoreFocus: !entry });
             if (typeof _writeUiResumeLegacyQueues === 'function') _writeUiResumeLegacyQueues('staff-verified');
             if (typeof _calUnsentSignedIn === 'function') _calUnsentSignedIn();
             if (typeof _sxrRetryUnsent === 'function') _sxrRetryUnsent();
