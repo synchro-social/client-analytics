@@ -378,7 +378,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         const toSign = id => item(id).parts.filter(p => st(id, p) === 'wait' && !p.hold);
         const toAsk = id => item(id).parts.filter(p => (p.no ?? 'Ask for a change') !== '' && S.did.get(key(id, p.key))?.st !== 'chg');
         const word = (id, p) => p.key === 'graphic' && p.label !== 'Carousel' ? partOf(id, 'video') ? 'Cover picture' : 'Picture' : svpPartWord(p);
-        const listed = (id, all) => all.map(p => word(id, p).toLowerCase()).join(' and ');
+        const list = a => post ? a.join(' and ').replace(/ and (?=.* and )/g, ', ') : a.join(' and ');      // 'a, b and c'
+        const listed = (id, all) => list(all.map(p => word(id, p).toLowerCase()));
         // What the parts say of themselves beyond what the two buttons already show.
         const PLAIN = ['', 'Approved', 'Posted', 'A trial, for people who do not follow you yet', 'You asked for a change. Your team is on it.'];
         function said(id) {
@@ -556,7 +557,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const cov = unswiped || under && !card.seen && !seenIt(id, coverKey(id)) && !covered(card);
             const rest = unseen(card, parts);
             if (cov || rest.what.length) {
-                const todo = [...unswiped ? [`swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what].join(' and ');
+                const todo = list([...unswiped ? [`swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what]);
                 card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
                 S.done = '';
                 if (rest.cut) { card.el.classList.add('is-cap'); readDone(card); }
