@@ -586,7 +586,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const undo_ = back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '';
             // What they asked for, in one place: who has it now, and their own words.
             const told = post && quotes && line && !none_ ? `<div class="svp-rvone"><b>${svpEsc(line)}</b>${undo_}${quotes}</div>` : svpEsc(line) + undo_ + quotes;
-            put(w, svpEsc(none_) + retry_ + (none_ && line ? '<br>' : '') + told + (done && !why && it.result || '') + news_);
+            // A message of theirs still waits for its one question (470).
+            const want_ = post && it.want && !why ? `<div class="svp-rvwant" role="group" aria-label="${svpEsc(it.want)}"><b>${svpEsc(it.want)}</b><div><button type="button" data-r="wantno">No, just a comment</button><button type="button" data-r="wantyes">Yes, change it</button></div></div>` : '';
+            put(w, svpEsc(none_) + retry_ + (none_ && line ? '<br>' : '') + told + (done && !why && it.result || '') + (want_ || news_));
+            if (want_) w.hidden = false;
             // On a post of its own the button says what it covers, whenever the post holds more than that one thing.
             const yes_ = !signs.length ? '' : post ? signs.length > 3 ? 'Approve the whole post' : signs.length > 1 || it.parts.length > 1 ? `Approve the ${listed(id, signs)}` : 'Approve'
                 : cant.length ? `Approve the ${listed(id, signs)}` : it.parts.some(p => st(id, p) === 'chg') ? 'Approve the rest' : 'Approve';
@@ -966,7 +969,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // The caption opens in full and closes again: on the words, on "more", or on the handle of the sheet.
             if (post && (r === 'cap' || e.target.classList.contains('svp-rvl'))) { if (!svpOne('.svp-rvmore', c.el).hidden) glide(c, () => { if (!c.el.classList.toggle('is-cap')) svpOne('.svp-rvct', c.el).scrollTop = 0; draw(); }); return; }
             S.had = Object.assign({}, c.saw);
-            if (r === 'yes') (post ? yesAll : yes)(); else if (r === 'no') (post ? noPost : no)(); else if (r === 'act') post ? o.undoAll(c.id, item(c.id).parts.filter(p => p.act).map(p => p.key)) : partOf(c.id, S.part)?.act?.[1](); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay || post && waits(c.id) && !nextId(c.id)) me.close(); else next(true); } else if (r === 'more') { if (post) stay(); const some = post && S.live.has(c.id) ? toSign(c.id).filter(p => !blind(c, p.key)) : []; o.more(c.id, S.part, some.length > 1 ? some.map(p => [p.key, word(c.id, p).toLowerCase()]) : [], yesAll, post && !!svpOne('.svp-pair [data-r=notes]', c.el)); } else if (r === 'notes') o.notes(c.id, S.part);
+            if (r === 'yes') (post ? yesAll : yes)(); else if (r === 'no') (post ? noPost : no)(); else if (r === 'act') post ? o.undoAll(c.id, item(c.id).parts.filter(p => p.act).map(p => p.key)) : partOf(c.id, S.part)?.act?.[1](); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay || post && waits(c.id) && !nextId(c.id)) me.close(); else next(true); } else if (r === 'more') { if (post) stay(); const some = post && S.live.has(c.id) ? toSign(c.id).filter(p => !blind(c, p.key)) : []; o.more(c.id, S.part, some.length > 1 ? some.map(p => [p.key, word(c.id, p).toLowerCase()]) : [], yesAll, post && !!svpOne('.svp-pair [data-r=notes]', c.el)); } else if (r === 'notes') o.notes(c.id, S.part); else if (r === 'wantno' || r === 'wantyes') o.want(c.id, r === 'wantyes');
             else if (r === 'on' || r === 'back') { const to = r === 'on' ? nextId(c.id) : S.ids[S.ids.indexOf(c.id) - 1]; if (to) go(to, '', r === 'back'); }
             else if (r === 'play') c.player.toggle(film(c.id));
             else if (r === 'retry') { retryPic(c); retryList(c); draw(); }

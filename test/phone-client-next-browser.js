@@ -5720,6 +5720,101 @@ async function removedheld(browser, origin) {
 }
 MORE.push(removedheld);
 
+/* ---- the one question after a message (as the computer page: a message is held and the page asks; none is yes) ---- */
+const wqNotes = (t, part, words, id = 'rs1') => {
+  const c = row(t, id); let l = []; try { l = JSON.parse(c[part + '_tweaks'] || '[]'); } catch (e) {}
+  return l.concat((part === 'video' ? c.comments : c[part + '_comments']) || []).filter(n => n.body === words);
+};
+const wqAsks = t => t.page.locator('#svp .svp-c-want, #svp .is-post .svp-rvwant').count();
+const wqSay = async (t, words) => { await t.page.locator('#svp .svp-c-talk textarea').fill(words); await t.page.locator('#svp .svp-c-talk .svp-c-box .svp-main1').tap(); await sleep(700); };
+const wqOpen = async t => { await opened(t, 'rs1'); await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1200); };
+const wqChange = (t, part, words) => settles(() => row(t, 'rs1')[part + '_status'] === 'Tweaks Needed' && wqNotes(t, part, words).some(n => n.is_tweak), 12000);
+const wqComment = (t, part, words) => settles(() => wqNotes(t, part, words).some(n => !n.is_tweak), 12000);
+const wqLater = t => t.page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 61000; });
+async function wantq(browser, origin) {
+  const run = async (name, fn) => {
+    const t = await client(browser, origin);
+    try { await fn(t); ok(!t.errors.length, `${name}: no page errors (${t.errors})`); } finally { await t.ctx.close(); }
+  };
+  await run('no', async t => {
+    await wqOpen(t); await wqSay(t, 'Love it');
+    const q = await t.page.locator('#svp .svp-c-want').innerText().catch(() => '');
+    ok(/Should we change the video\?/.test(q) && /No, just a comment/.test(q) && /Yes, change it/.test(q), `a message asks what it is (${q.replace(/\s+/g, ' ')})`);
+    ok(/Love it/.test(await flat(t, '#svp .svp-c-says')), 'and stands in the conversation at once');
+    ok(!wqNotes(t, 'video', 'Love it').length && row(t, 'rs1').video_status === 'Client Approval', 'nothing is sent while it is open');
+    await t.page.locator('#svp .svp-c-want [data-want=no]').tap();
+    ok(await wqComment(t, 'video', 'Love it') && row(t, 'rs1').video_status === 'Client Approval', 'No: a comment, the video still waits for them');
+    await sleep(900);
+    ok(!await wqAsks(t) && wqNotes(t, 'video', 'Love it').length === 1, 'the question is gone and the words are there once');
+  });
+  await run('yes', async t => {
+    await wqOpen(t); await wqSay(t, 'Make it shorter');
+    await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
+    ok(await wqChange(t, 'video', 'Make it shorter'), `Yes: a change on the video (${signs(t, 'rs1')})`);
+    ok(!await wqAsks(t), 'and the question is gone');
+  });
+  await run('no answer', async t => {
+    await wqOpen(t); await wqSay(t, 'First thing'); await wqSay(t, 'Second thing');
+    ok(await wqAsks(t) === 1 && row(t, 'rs1').video_status === 'Client Approval', 'two messages, one question, nothing sent');
+    await wqLater(t);
+    const both = 'First thing\n\nSecond thing';
+    ok(await wqChange(t, 'video', both), `a minute with no answer: a change request with both (${signs(t, 'rs1')})`);
+  });
+  await run('the list', async t => {
+    await wqOpen(t); await wqSay(t, 'Use the other song');
+    await t.page.evaluate(() => history.back()); await sleep(900);
+    const q = await flat(t, CARD + '.svp-rvwant');
+    ok(/Should we change the video\?/.test(q) && row(t, 'rs1').video_status === 'Client Approval', `back on the post it is still asked there (${q})`);
+    await home(t);
+    ok(await wqChange(t, 'video', 'Use the other song'), `gone to the list with no answer: a change request (${signs(t, 'rs1')})`);
+  });
+  await run('no on the post', async t => {
+    await wqOpen(t); await wqSay(t, 'Nice one');
+    await t.page.evaluate(() => history.back()); await sleep(900);
+    await press(t, '[data-r=wantno]');
+    ok(await wqComment(t, 'video', 'Nice one') && row(t, 'rs1').video_status === 'Client Approval', 'No on the post: a comment');
+    await sleep(900);
+    ok(!await wqAsks(t), 'and the question is gone from the post');
+  });
+  await run('approve', async t => {
+    await opened(t, 'rs1'); await watched(t);
+    await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1200);
+    await wqSay(t, 'Great work');
+    await t.page.evaluate(() => history.back()); await sleep(900);
+    await press(t, '[data-r=yes]');
+    ok(await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved', 10000) && await wqComment(t, 'video', 'Great work'), `Approve: approved, and the message was a comment (${signs(t, 'rs1')})`);
+    await sleep(1500);
+    ok(row(t, 'rs1').video_status === 'Approved' && !wqNotes(t, 'video', 'Great work').some(n => n.is_tweak), 'and it stays approved');
+    await press(t, '[data-r=more]').catch(() => {}); await sleep(700);
+  });
+  await run('named', async t => {
+    await wqOpen(t); await wqSay(t, 'The caption needs a stronger start');
+    ok(/Should we change the caption\?/.test(await flat(t, '#svp .svp-c-want')), `words that name the caption ask about it (${await flat(t, '#svp .svp-c-want')})`);
+    await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
+    ok(await wqChange(t, 'caption', 'The caption needs a stronger start') && row(t, 'rs1').video_status === 'Client Approval', `and Yes changes that alone (${signs(t, 'rs1')})`);
+  });
+  await run('another app', async t => {
+    await wqOpen(t); await wqSay(t, 'Cut the end');
+    await t.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    ok(await wqChange(t, 'video', 'Cut the end'), `swapped for another app with no answer: a change request (${signs(t, 'rs1')})`);
+  });
+  await run('closed', async t => {
+    await wqOpen(t); await wqSay(t, 'Brighter please');
+    await t.page.reload({ waitUntil: 'domcontentloaded' });
+    ok(await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed' && wqNotes(t, 'video', 'Brighter please').some(n => n.is_tweak), 30000), `closed with no answer: a change request on the next visit (${signs(t, 'rs1')} | ${await toasts(t)})`);
+    await sleep(2000);
+    ok(wqNotes(t, 'video', 'Brighter please').length === 1 && !/not sent/i.test(await toasts(t)), `once, and nothing says it failed (${wqNotes(t, 'video', 'Brighter please').length} | ${await toasts(t)})`);
+  });
+  await run('a new cut', async t => {
+    await wqOpen(t); await wqSay(t, 'Too dark');
+    Object.assign(row(t, 'rs1'), { asset_url: origin + '/film-second.mp4', updated_at: new Date(Date.now() + 1000).toISOString() });
+    await t.page.evaluate(() => loadCalendarPosts({ background: true, skipCache: true })); await sleep(2500);
+    await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
+    ok(await wqComment(t, 'video', 'Too dark') && row(t, 'rs1').video_status === 'Client Approval', `the video was replaced meanwhile: a comment, not a change (${signs(t, 'rs1')} | ${await toasts(t)})`);
+  });
+}
+MORE.push(wantq);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
