@@ -4321,7 +4321,7 @@ MORE.push(gonelong);
 // end of words the client typed.
 /* ---- dead ends: a part that cannot be shown (review 2) ---- */
 // `rs1` with a cover that never opens. `alone`: nothing else waits for them.
-async function deadcover(browser, origin, change, alone) {
+async function unshowable(browser, origin, change, alone) {
   const t = await client(browser, origin, cards => {
     cards[0].thumbnail_url = 'https://media.fixture.test/gone.jpg';
     if (change) change(cards[0]);
@@ -4337,7 +4337,7 @@ const picturePost = c => Object.assign(c, { asset_url: '', video_status: 'N/A', 
 // The big button under a part that cannot be shown moves on, or closes the post when nothing else waits.
 async function deadbutton(browser, origin) {
   // A picture post, others waiting.
-  let t = await deadcover(browser, origin, picturePost);
+  let t = await unshowable(browser, origin, picturePost);
   let m = await seen(t);
   ok(/did not open/.test(m.say) && /Next post$/.test(m.buttons), `a picture post that will not open offers the next post (${m.say} | ${m.buttons})`);
   await main1(t).tap(); m = await until(t, x => x.id !== 'rs1', 5000);
@@ -4346,7 +4346,7 @@ async function deadbutton(browser, origin) {
   await t.ctx.close();
 
   // The same, alone.
-  t = await deadcover(browser, origin, picturePost, true);
+  t = await unshowable(browser, origin, picturePost, true);
   m = await seen(t);
   ok(/Done$/.test(m.buttons), `alone, it says Done (${m.say} | ${m.buttons})`);
   await main1(t).tap(); await sleep(1500);
@@ -4356,7 +4356,7 @@ async function deadbutton(browser, origin) {
 
   // A video post: they approve what can be shown, and the button that is left works too.
   for (const alone of [false, true]) {
-    t = await deadcover(browser, origin, null, alone);
+    t = await unshowable(browser, origin, null, alone);
     await watched(t); await press(t, '[data-r=yes]');
     await settles(() => row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').caption_status === 'Approved'); await sleep(2000);
     m = await seen(t);
