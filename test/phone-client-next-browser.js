@@ -2198,6 +2198,15 @@ MORE.push(turnedtyping);
 async function turnedtap(browser, origin) {
   const t = await client(browser, origin), p = t.page, unsigned_ = () => signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval';
   await watch(t, 'rs1');
+  // The video keeps its place, playing or paused, through a turn and back.
+  const film = () => p.evaluate(q => { const v = document.querySelector(q + 'video'); return { at: v.currentTime, paused: v.paused }; }, CARD), turn = async (width, height) => { await p.setViewportSize({ width, height }); await sleep(800); };
+  await p.locator(CARD + '.svp-rvp').tap(); await sleep(1800);
+  const a = await film(); await turn(844, 390); const b = await film(); await turn(390, 664); const c = await film();
+  ok(!a.paused && !b.paused && !c.paused && a.at > .5 && b.at > a.at && c.at > b.at, `a playing video goes on from where it was (${JSON.stringify([a, b, c])})`);
+  await p.evaluate(q => document.querySelector(q + 'video').pause(), CARD); await sleep(400);
+  const d = await film(); await turn(844, 390); await turn(390, 664); const e = await film();
+  ok(d.paused && e.paused && Math.abs(e.at - d.at) < .05, `a paused one stays where it was (${JSON.stringify([d, e])})`);
+  await sleep(900);
   const tapAt = async sel => { const r = await p.locator(sel).first().evaluate(b => { const x = b.getBoundingClientRect(); return [x.left + x.width / 2, x.top + x.height / 2]; }); await p.touchscreen.tap(...r); };
   await p.setViewportSize({ width: 844, height: 390 }); await sleep(150);
   await tapAt(CARD + '.svp-pair [data-r=yes]'); await sleep(1500);
