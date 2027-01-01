@@ -3330,6 +3330,20 @@ async function keepit(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(keepit);
+// Before they have watched it, Play is the solid button and Approve the quiet one; afterwards Approve is solid again.
+async function playfirst(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  const look = () => t.page.evaluate(q => { const solid = b => { const c = b && getComputedStyle(b).backgroundColor.match(/[\d.]+/g).map(Number); return !!b && (c[3] ?? 1) > .9; }, c = document.querySelector(q.trim()); return { play: solid(c.querySelector('.svp-rvp')), approve: solid(c.querySelector('[data-r=yes]')) }; }, CARD);
+  let m = await look();
+  ok(m.play && !m.approve, `unwatched: Play is solid, Approve is not (${JSON.stringify(m)})`);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(700);
+  m = await look();
+  ok(m.approve && !m.play && !t.errors.length, `once it has played, Approve is the solid one (${JSON.stringify(m)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(playfirst);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */

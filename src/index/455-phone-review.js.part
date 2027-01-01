@@ -194,6 +194,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const cover = partOf(id, 'graphic'), unseen_ = video && !!cover && !cover.hold && !_svpPlayed.has(filmKey(id)) && (st(id, cover) === 'wait' || c.classList.contains('is-unseen'));
             c.classList.toggle('is-vid', video);
             c.classList.toggle('is-unseen', unseen_);
+            c.classList.toggle('is-first', video && !watchedFilm(id));      // not watched yet: Play is the button, Approve waits behind it
             c.classList.toggle('is-over', video && !unseen_ && !c.classList.contains('is-short'));
             const home = unseen_ ? svpOne('.svp-rvx', c) : at;
             if (btn.parentNode !== home) home === at ? at.insertBefore(btn, svpOne('.svp-rvsw', c)) : home.append(btn);
@@ -558,6 +559,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const c = S.cur?.id === id && S.cur.el;
             if (!seenIt(id, filmKey(id))) _svpPlayed.delete(filmKey(id));       // a new cut: nothing of it has been played
             if (c && c.classList.contains('is-unseen') && svpOne('.svp-pic img.ok', c)) saw(id, 'graphic', coverKey(id));
+            if (c) c.classList.remove('is-first');
             saw(id, 'video', filmKey(id));
         }, watchedFilm = id => seenIt(id, filmKey(id));
         /* How much of a video has been played to them, in the film's own seconds (a jump along the bar plays nothing). Only
