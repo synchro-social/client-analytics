@@ -245,6 +245,14 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     const trouble = await page.evaluate(() => { const issue = _prodIssue('vid-2'); return [_prodLinkTrouble(issue, 'attachment', 'https://f.io/x https://f.io/y'), _prodLinkTrouble(issue, 'attachment', 'https://f.io/x')]; });
     ok(/two links/.test(trouble[0]) && !trouble[1], 'two links pasted together are refused, one is taken (' + JSON.stringify(trouble) + ')');
     await t.close();
+    console.log('14. Search by a few words, in any order');
+    t = await open('/?prod=1'); page = t.page;
+    const ranks = await page.evaluate(() => [
+      _prodSearchRank('video 3 acme', 'Video 3', 'VID-1', '', () => 'Video 3 Acme Test Co'),
+      _prodSearchRank('video 4 acme', 'Video 3', 'VID-1', '', () => 'Video 3 Acme Test Co'),
+      _prodSearchRank('video 3', 'Video 3', 'VID-1', '', () => 'Video 3 Acme Test Co')]);
+    ok(ranks[0] >= 0 && ranks[1] < 0 && ranks[2] === 0, 'words from the name and the client find it, a wrong word does not (' + ranks.join(',') + ')');
+    await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
   if (failures) { console.error('\n' + failures + ' failed'); process.exit(1); }

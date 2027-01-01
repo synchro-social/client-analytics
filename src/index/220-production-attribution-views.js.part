@@ -1893,7 +1893,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             _prodWirePlainMenu(p);
             return false;
         }
-        function _prodSearchRank(query, primary, secondary, body) {
+        function _prodSearchRank(query, primary, secondary, body, words) {
             const q = String(query || '').trim().toLowerCase();
             if (!q) return 0;
             const p = String(primary || '').trim().toLowerCase();
@@ -1905,6 +1905,12 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             if (p.includes(q)) return 3;
             if (s === q || s.startsWith(q)) return 4;
             if (s.includes(q)) return 5;
+            // A video number plus a client: every word somewhere in the name, the client or the number. After the closer matches.
+            const parts = words ? q.split(/\s+/) : [];
+            if (parts.length > 1) {
+                const all = (p + ' ' + s + ' ' + String(words()).toLowerCase()).split(/[^\p{L}\p{N}]+/u);
+                if (parts.every(part => all.some(word => word.startsWith(part)))) return 6;
+            }
             if (b.includes(q)) return 8;
             return -1;
         }
@@ -1931,14 +1937,14 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             }
             // Matches by rank, best first. Thousands can match one letter and a dozen are shown, so an entry is made when it is taken.
             const found = [];
-            const add = (primary, secondary, body, title, make) => {
-                const rank = _prodSearchRank(query, primary, secondary, body);
+            const add = (primary, secondary, body, title, make, words) => {
+                const rank = _prodSearchRank(query, primary, secondary, body, words);
                 if (rank >= 0) (found[rank] = found[rank] || []).push({ title, make });
             };
             commands.forEach(cmd => add(cmd.title, cmd.meta, '', cmd.title, () => cmd));
             issues.forEach(i => {
                 const title = _prodKnownName(i) || _prodIssueDisplayLabel(i) || 'Untitled issue';
-                add(i.title, _prodIssueLabel(i), i.desc, title, () => ({ icon: _prodStatusSVG(i.status), title, meta: _prodIssueDisplayLabel(i), go: () => _prodOpenDeliverable(i.id) }));
+                add(i.title, _prodIssueLabel(i), i.desc, title, () => ({ icon: _prodStatusSVG(i.status), title, meta: _prodIssueDisplayLabel(i), go: () => _prodOpenDeliverable(i.id) }), () => title + ' ' + fields.client.name(i.project));
             });
             Object.keys(_prodProjects()).sort((a, b) => fields.client.name(a).localeCompare(fields.client.name(b))).forEach(slug => {
                 const title = fields.client.name(slug);
