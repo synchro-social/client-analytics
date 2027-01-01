@@ -1902,6 +1902,34 @@ async function ideaonly(browser, origin) {
 }
 MORE.push(ideaonly);
 
+// A change to a suggestion the server already has, made with the line down: never "your team has it", never turned into a
+// message about a caption that "moved on", and it goes when the line is back, also after the page is opened again.
+async function ideachange(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A late supper', 'First words.');
+  await openRow(t, 'A late supper');
+  const card = () => t.state.cards.find(c => c.name === 'A late supper');
+  t.state.writeOffline = true;
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words.');
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3500);
+  let said = await allText(t);
+  ok(/Your change is not with your team yet/.test(said) && !/Your team has it/.test(said) && /Second words\./.test(said), `the post says the change is only here (${said.slice(0, 220)})`);
+  ok(!/Message not sent|message was not sent|moved on/i.test(said), 'and no message was made of it');
+  await reload(t); await clientCalendar(t).catch(() => {}); await sleep(1500);
+  said = await allText(t);
+  ok(/Change not sent yet/.test(said) && !/moved on/i.test(said), `still so after the page is opened again (${said.slice(0, 220)})`);
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => card().caption === 'Second words.', 20000); await sleep(2500);
+  said = await allText(t);
+  ok(card().caption === 'Second words.' && !/Change not sent|moved on/i.test(said), `it arrives by itself (${card().caption})`);
+  ok(!/Second words/.test(String(card().caption_tweaks || '') + JSON.stringify(card().caption_comments || [])), 'as the caption, not as a message');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideachange);
+
 // end of area 3.
 
 

@@ -7,7 +7,7 @@ import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
 import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientPartLocked, _calClientUnsent, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
-import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostUnmade, _calNewPostsResume } from './175-client-new-posts.js';
+import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqMine, _calCrqVersion } from './185-client-review-queue.js';
 import { svRsHelpUrl } from './188-review-stage-switch.js';
@@ -146,9 +146,12 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
         return (svpOut(p) ? 'Went out ' : day >= today ? 'Goes out ' : 'Planned for ') + (day === today ? 'today' : day === soon ? 'tomorrow' : svpWhen(day));
     }
     // A suggestion the server itself turned down: nothing sends it again but them (175).
+    // A change to a suggestion their team already has that is still only here: '' when there is none.
+    const svpCChanged = id => !svpCNext() || _calNewPostUnmade(id) || !_calNewPostWaiting(id) ? '' : _calClientUnsent(id)?.network === false ? 'Your change was not saved. It is kept on this phone.' : 'Your change is not with your team yet. It goes by itself.';
     const svpCRefused = id => { const r = _calNewPostUnmade(id) && _calClientUnsent(id); return !!r && !r.network; };
     function svpCTag(p) {
         const st = svpCParts(p).map(x => x[1]);
+        if (svpCChanged(String(p.id))) return svpTag(_calClientUnsent(String(p.id))?.network === false ? 'Change not saved' : 'Change not sent yet', 'Tweaks Needed');
         if (svpCNext() && _calNewPostUnmade(String(p.id))) return svpTag(svpCRefused(String(p.id)) ? 'Not sent' : 'Not sent yet', 'Tweaks Needed');     // theirs, suggested, and the server does not have it
         if (svTrialEnded(p)) return svpTag('Trial ended', 'N/A');
         if (svTrialSkipsClient(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
@@ -197,7 +200,7 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' && svpCNext() && svpUndoLeft(p, part) ? 'Your Undo did not go through. It is still approved.' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // Their own suggestion: not "your team is still working on the caption", which they wrote.
-        if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: svpCRefused(pid) ? 'Your suggestion was not sent. It is kept on this phone. Tap the three dots to send it again.' : _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
+        if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: svpCRefused(pid) ? 'Your suggestion was not sent. It is kept on this phone. Tap the three dots to send it again.' : svpCChanged(pid) ? svpCChanged(pid) : _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
         return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) ? svpCNewest(p) : '', unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
@@ -864,7 +867,7 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
         svpCThreadPaint();
         // An answer that waits for the internet goes by itself and tells nobody (185): look again until it is gone.
         clearTimeout(_svpC.again);
-        if (svpCGoing() || svpCKept() || svpCNext() && _crqMine().length) _svpC.again = setTimeout(svpCPaint, 1500);
+        if (svpCGoing() || svpCKept() || svpCNext() && (_crqMine().length || svpCMine().some(p => _calNewPostWaiting(String(p.id))))) _svpC.again = setTimeout(svpCPaint, 1500);
     }
     // The app's own questions and notices ("your team changed this post", "Scrap this clip?") as a sheet of this screen.
     function svpCQuestion({ title, msg, yes, run, no, only }) {
