@@ -4098,9 +4098,9 @@ async function videoexample(browser, origin) {
 MORE.push(videoexample);
 // Two people share one link: a second phone on the same practice data. The server refuses a save made over a newer card.
 const theirPhone = { stage: 'client', linkedParts: true, staleGuard: true, mergeComments: true, creates: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } };
-async function twoPhones(browser, origin, change, first = '#svp .svp-c-card') {
+async function twoPhones(browser, origin, change, first = '#svp .svp-c-card', more) {
   const go = async state => {
-    const t = await open(browser, origin, Object.assign({ state }, theirPhone));
+    const t = await open(browser, origin, Object.assign({ state }, theirPhone, more));
     if (!state && change) change(t.state.cards);
     t.page.setDefaultTimeout(10000);
     await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
@@ -4144,6 +4144,28 @@ async function twowriters(browser, origin) {
   await a.ctx.close(); await b.ctx.close();
 }
 MORE.push(twowriters);
+// One removes a suggestion while the other is changing it: Save does not say the team sees the change.
+async function tworemove(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, { collab: true });
+  await suggest(a, 'A night bake', 'Lights on at two.');
+  await openRow(a, 'A night bake');
+  await a.page.locator('#svp .svp-c-idea .svp-main1').tap(); await sleep(900);
+  await a.page.locator('.svp-c-new textarea[data-f=caption]').fill('Lights on at one.');
+  await readAgain(b.page, 'client'); await clientCalendar(b); await openRow(b, 'A night bake');
+  await press(b, '[data-r=more]'); await sleep(900);
+  await b.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await b.page.locator('.svp-sheet .svp-main2').last().tap();
+  const made = () => a.state.cards.find(c => c.name === 'A night bake') || {};
+  await settles(() => made().video_status === 'N/A'); await sleep(1500);
+  await a.page.locator('.svp-c-new .svp-main1').tap();
+  await a.page.waitForSelector(sheetGone + ' .svp-c-theirs', { timeout: 20000 }).catch(() => {});
+  const said = await inSheet(a), all = await body(a);
+  ok(/changes were not sent/.test(said) && /taken off your calendar/.test(said) && /Lights on at one\./.test(said) && !/Your team sees the change/.test(all), `told it was taken off and given the words back (${said || all.replace(/\s+/g, ' ').slice(0, 300)})`);
+  ok(made().caption === 'Lights on at two.', `nothing is written on the removed post (${made().caption})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(tworemove);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
@@ -4493,7 +4515,7 @@ async function gonenote(browser, origin) {
   // The page's own retry of the message still fails: it never reached the team before the post went.
   await comeBack(t);
   const said = await sheetSays(t);
-  ok(/took a post off your calendar/.test(said) && /was not sent/.test(said) && said.includes('Please use the other song on this one.'), `the next visit says the message was not sent and shows the words (${said})`);
+  ok(/post was taken off your calendar/.test(said) && /was not sent/.test(said) && said.includes('Please use the other song on this one.'), `the next visit says the message was not sent and shows the words (${said})`);
   await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(900);
   const copied = await t.page.evaluate(() => navigator.clipboard.readText().catch(() => null));
   ok(copied === null || copied === 'Please use the other song on this one.', `and they can be copied (${copied})`);
@@ -4517,10 +4539,10 @@ async function goneidea(browser, origin) {
   await readAgain(t.page, 'client'); await sleep(2500);
   await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(1500);
   const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-c-new [role=status]')].map(x => x.hidden ? '' : x.textContent).join(''));
-  ok(/took this off your calendar/.test(said) && /not sent/.test(said) && !/kept as a message/.test(said), `Save says it was taken off and nothing was sent (${said})`);
+  ok(/taken off your calendar/.test(said) && /not sent/.test(said) && !/kept as a message/.test(said), `Save says it was taken off and nothing was sent (${said})`);
   await t.page.goBack(); await sleep(4500);
   const back = await sheetSays(t);
-  ok(/took your suggestion off your calendar/.test(back) && back.includes('Second words, much better.'), `after Back the words are shown to them (${back})`);
+  ok(/suggestion was taken off your calendar/.test(back) && back.includes('Second words, much better.'), `after Back the words are shown to them (${back})`);
   await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap(); await sleep(900);
   await reload(t);
   ok(!/Second words/.test(await sheetSays(t)), `and only once (${await sheetSays(t)})`);
