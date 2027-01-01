@@ -1775,6 +1775,7 @@
         /* Title — reads as a heading, not a form field */
         .cal-fld-name { width: 100%; box-sizing: border-box; border: 0; outline: 0; background: transparent;
             padding: 3px 4px; font-family: inherit; font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); }
+        .cal-fld-name:not(:focus) { text-overflow: ellipsis; }
         .cal-fld-name::placeholder { color: var(--sv-fg-c2c2bd); }
         .cal-fld-name:focus { background: var(--field-bg); border-radius: 7px; }
 
@@ -2293,6 +2294,7 @@
         .cal-link-thumb.has-link .cal-link-pill-open:hover { background: var(--sv-slot-thumb-bg-hover); }
         .cal-link-thumb.has-link .cal-link-ico { color: var(--sv-slot-thumb-fg); }
         .cal-link-post.has-link .cal-link-pill-open { background: var(--sv-slot-video-bg); color: var(--sv-slot-video-fg); }
+        .cal-link-field.has-link.cal-link-bad .cal-link-pill-open, .cal-link-field.has-link.cal-link-bad .cal-link-pill-open:hover, .cal-link-field.has-link.cal-link-bad .cal-link-ico { background: var(--sv-bg-fffbeb); color: var(--sv-fg-b45309); }
         .cal-link-post.has-link .cal-link-pill-open:hover { background: var(--sv-slot-video-bg-hover); }
         .cal-link-post.has-link .cal-link-ico { color: var(--sv-slot-video-fg); }
         /* The row's colour runs to its end, under the buttons beside the link (owner, 2026-10-28: "the color should
@@ -3400,6 +3402,8 @@
         /* Posts waiting in another month (180 _calElsewhereHtml): one row beside the month's name, never a second one (the
            weekday names stick at this header's height). On a narrower window it says it in fewer words. */
         @media (min-width: 768px) { .cal-month-label:has(> .cal-elsewhere) { display: flex; align-items: baseline; white-space: nowrap; } }
+        /* As a flex item the year loses its leading space ("3 Jan2027"). */
+        @media (min-width: 768px) { .cal-month-label:has(> .cal-elsewhere) > .cal-week-year { white-space: pre; } }
         @media (max-width: 1279px) { .cal-elsewhere-long { display: none; } }
         @media (min-width: 1024px) and (max-width: 1279px) {
             .cal-month-header:has(.cal-elsewhere) .cal-month-sum { min-width: 0; column-gap: 8px; }
@@ -3500,6 +3504,8 @@
         .cal-ph-actions button { font: inherit; font-size: 0.74rem; font-weight: 700; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); cursor: pointer; }
         .cal-ph-actions .cal-ph-save { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); }
         .cal-ph-actions .cal-ph-del { color: var(--sv-fg-b91c1c); }
+        .cal-ph-post { font: inherit; font-size: 0.74rem; font-weight: 700; padding: 8px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); color: var(--text-primary); cursor: pointer; }
+        .cal-ph-post:hover { border-color: var(--text-primary); }
         /* Review tab — client-facing 3-panel approval queue. Reuses .kcard-*. */
         .cal-review-wrap { padding: 18px 12px 60px; max-width: 1100px; margin: 0 auto; }
         .cal-review-list { display: flex; flex-direction: column; gap: 14px; }
@@ -3965,6 +3971,13 @@
 
         @media (max-width: 374px) { #calView .cal-tile.cal-tile .cal-fld-substatus-trigger { gap: 2px; padding: 0 3px; font-size: 0.59rem; } }
 
+        /* A narrower or lower window: the buttons wrap or take too much height to stay, but the month's name,
+           its arrows and the weekday names do, so scrolling to today never leaves them behind. */
+        @media (min-width: 768px) and (max-width: 1119px), (min-width: 768px) and (max-height: 679px) {
+            body.cal-page #calView:has(> .cal-toolbar.is-picker-shell) #calBody .cal-month-header { position: sticky; top: 60px; z-index: 40; background: var(--bg); }
+            body.cal-page #calView:has(> .cal-toolbar.is-picker-shell) #calBody .cal-month-heads { top: 108px; }
+        }
+
         /* Opening a busy Month scrolls straight to today. Keep both rows
            in reach at their normal positions below the fixed site header.
            Only the single-line staff toolbar has this height. */
@@ -3997,7 +4010,7 @@
         }
 
         @media (min-width: 1120px) {
-            #calView :is(.cal-month-cell.out .cal-month-num,
+            #calView :is(.cal-month-cell.out:not(.today) .cal-month-num,
                 .cal-week-col:not(.today) .cal-week-day, .cal-notyet-h) { color: var(--text-secondary); }
             #calView :is(.cal-nav-btn, .cal-today-btn, .cal-month-cell.today .cal-month-num, .cal-move-grip, .cal-ph-add), .cal-ph-pop :is(.cal-ph-kindbtn, .cal-ph-actions button, .cal-ph-input) { border-radius: 7px; }
         }
