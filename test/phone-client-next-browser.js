@@ -1720,6 +1720,15 @@ async function removedopen(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(removedopen);
+// On a narrow phone a long name gets the card's whole line, not what the day leaves over.
+async function longcard(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').name = 'How we make our sourdough from a starter older than the shop'; });
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(900);
+  const m = await t.page.evaluate(() => { const meta = document.querySelector('#svp .svp-c-card[data-id=rs1] .svp-c-meta'), b = meta.querySelector('b').getBoundingClientRect(), d = meta.querySelector('span').getBoundingClientRect(); return { name: Math.round(b.width), line: meta.clientWidth - 32, under: d.top >= b.bottom - 2 }; });
+  ok(m.name >= m.line - 2 && m.under, `the name has the whole line, the day is under it (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(longcard);
 
 
 // end of area 4.
