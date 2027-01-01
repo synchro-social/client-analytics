@@ -2687,6 +2687,25 @@ async function offlinewords(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(offlinewords);
+// "Please look again" names their picture as the page does: a post with no video has no cover, and a carousel is one.
+async function lookname(browser, origin) {
+  for (const noun of ['picture', 'carousel']) {
+    const t = noun === 'carousel' ? await carousel(browser, origin) : await client(browser, origin, cards => Object.assign(cards.find(c => c.id === 'rs1'), { asset_url: '', video_status: 'N/A' }));
+    if (noun === 'picture') await opened(t, 'rs1');
+    else { Object.assign(row(t, 'rs1'), { video_status: 'N/A', updated_at: new Date().toISOString() }); await readAgain(t.page, 'client'); await sleep(1500); await t.got.swipe(); }
+    await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+    await press(t, '[data-r=yes]'); await sleep(2500);
+    Object.assign(row(t, 'rs1'), { graphic_status: 'In Progress', graphic_status_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+    t.state.writeOffline = false; await t.ctx.setOffline(false);
+    await t.page.evaluate(() => dispatchEvent(new Event('online')));
+    const told = () => t.page.evaluate(() => document.querySelector('.svp-sheet[aria-label="Please look again"]:not([data-gone]) .svp-ask p')?.textContent || '');
+    let text = '';
+    for (const end = Date.now() + 20000; !(text = await told()) && Date.now() < end;) await sleep(400);
+    ok(new RegExp(`of the ${noun} for`).test(text) && !/cover/.test(text), `their ${noun} is called that (${text || (await t.page.evaluate(() => document.querySelector('#svp')?.innerText.replace(/\s+/g, ' ').slice(0, 200)))})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(lookname);
 
 // Someone who comes back the next day sees at once what is new, new first, and what they approved is one tap away.
 async function comeback(browser, origin) {
