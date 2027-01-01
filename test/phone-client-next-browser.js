@@ -4196,6 +4196,29 @@ async function tworemovedyes(browser, origin) {
   await a.ctx.close(); await b.ctx.close();
 }
 MORE.push(tworemovedyes);
+// The team sends a new cut while a change is being typed: it is not sent about the new one without saying.
+async function newcuttyping(browser, origin) {
+  const t = await client(browser, origin);
+  await watchOn(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  const at = new Date().toISOString();
+  Object.assign(row(t, 'rs1'), { asset_url: row(t, 'rs1').asset_url + '?v=2', video_status_at: at, updated_at: at });
+  await readAgain(t.page, 'client'); await sleep(1500);
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  const said = await inSheet(t);
+  ok(/video changed while you were writing/.test(said) && row(t, 'rs1').video_status === 'Client Approval', `asked first, nothing sent yet (${row(t, 'rs1').video_status} | ${said})`);
+  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(1500);
+  await press(t, '[data-r=no]'); await sleep(900);
+  const kept = await t.page.locator('.svp-askc textarea').inputValue();
+  ok(kept === 'Louder music, please.', `"Look at it first" keeps their words (${kept})`);
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed');
+  ok(row(t, 'rs1').video_status === 'Tweaks Needed' && /Louder music/.test(row(t, 'rs1').video_tweaks), `sent once they have seen it was changed (${row(t, 'rs1').video_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(newcuttyping);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
