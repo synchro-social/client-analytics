@@ -3028,7 +3028,7 @@ async function threeparts(browser, origin) {
   const say = await t.page.evaluate(() => document.querySelector('#svp .is-post .svp-rvc:not([inert]) .svp-rvw:not([hidden])')?.textContent || '');
   ok(/the video, cover and caption\./.test(say) && !t.errors.length, `a post being changed names its three parts as a list (${say})`);
   const card = await t.page.evaluate(() => { const c = document.querySelector('#svp .is-post .svp-rvc:not([inert])'); return ['.svp-rvs', '.svp-rvl'].map(q => c.querySelector(q).innerText).join(' ').replace(/\s+/g, ' '); });
-  ok(/the video, cover picture and caption\./.test(card) && !t.errors.length, `a post being changed names its three parts as a list (${card})`);
+  ok(/the video, cover and caption\./.test(card) && !t.errors.length, `a post being changed names its three parts as a list (${card})`);
   ok((card.match(/your team is|team is on it/gi) || []).length === 1, `and says once that the team is on it (${card})`);
   await t.ctx.close();
 }
@@ -3136,6 +3136,89 @@ async function noblackcut(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(noblackcut);
+
+// A message that arrives after the posts takes the place of the sentence under the heading: nothing under it moves.
+async function latemail(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; }));
+  const at = () => t.page.evaluate(() => ['.svp-pic', '.svp-main1'].map(q => Math.round(document.querySelector('#svp .svp-c-card ' + q).getBoundingClientRect().top)).join());
+  const before = await at();
+  teamNote(t.state.cards, 'rs3', 'We moved this one a day later.');
+  await readAgain(t.page, 'client'); await sleep(1500);
+  const line = t.page.locator('#svp .svp-c-mail'), box = await line.boundingBox();
+  ok(await line.isVisible() && box.height >= 44 && await at() === before && !t.errors.length, `the message line arrives without moving the picture or the button (${before} -> ${await at()}, ${box && Math.round(box.height)}px to press)`);
+  await t.ctx.setOffline(true); await sleep(900);
+  ok(await at() === before && !await line.isVisible(), `nor does losing the internet move them (${await at()})`);
+  await t.ctx.setOffline(false); await sleep(900);
+  ok(await at() === before && await line.isVisible(), `and the message is there again with it (${await at()})`);
+  await t.ctx.close();
+}
+MORE.push(latemail);
+
+// "more" opens the caption in one movement, not in a jump; the two buttons under it do not move at all.
+async function capglide(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].caption = 'Most mornings start the same way and that is the point of this one. '.repeat(7); });
+  await watch(t, 'rs1');
+  const run = async () => {
+    await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const c = document.querySelector(q.trim()); at.push([Math.round(c.querySelector('.svp-rvh').getBoundingClientRect().top), Math.round(c.querySelector('.svp-pair').getBoundingClientRect().top)]); requestAnimationFrame(tick); }; tick(); }, CARD);
+    await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(700);
+    const at = await t.page.evaluate(() => window.__at.splice(0));
+    return { way: new Set(at.map(x => x[0])).size, from: at[0][0], to: at.at(-1)[0], still: new Set(at.map(x => x[1])).size === 1 };
+  };
+  const opened_ = () => t.page.evaluate(q => document.querySelector(q.trim()).classList.contains('is-cap'), CARD);
+  if (await opened_()) { await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(700); }      // watching may have opened it, to be read
+  const open_ = await run(), shut_ = await run();
+  ok(open_.way > 4 && open_.to < open_.from - 40 && open_.still && !t.errors.length, `the caption slides open (${open_.way} places from ${open_.from} to ${open_.to}, buttons still: ${open_.still})`);
+  ok(shut_.way > 4 && Math.abs(shut_.to - open_.from) <= 1 && shut_.still, `and slides shut (${shut_.way} places back to ${shut_.to})`);
+  await t.ctx.close();
+}
+MORE.push(capglide);
+
+// A post that waits grows out of its calendar row, as the others do.
+async function watchgrows(browser, origin) {
+  const t = await client(browser, origin, shared);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+  await t.page.evaluate(() => { window.__flew = false; new MutationObserver(() => { if (document.querySelector('#svp .svp-rvfly')) window.__flew = true; }).observe(document.getElementById('svp'), { childList: true, subtree: true }); });
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').first().tap(); await sleep(1500);
+  ok(await t.page.evaluate(() => window.__flew && !document.querySelector('#svp .svp-rvfly')) && (await seen(t)).part === 'video' && !t.errors.length, 'a waiting post grows out of its row');
+  await t.ctx.close();
+}
+MORE.push(watchgrows);
+
+// A short narrow phone (320x568): Approve stays on two lines, and the calendar shows the first post that waits whole.
+async function narrow(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(900);
+  const lines = await t.page.evaluate(q => [...document.querySelectorAll(q + '.svp-pair button')].map(b => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }), CARD);
+  ok(lines.length === 2 && Math.max(...lines) <= 2, `the two buttons under a carousel stay on two lines at most (${lines})`);
+  await home(t);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  const m = await t.page.evaluate(() => { const row = document.querySelector('#svp .svp-c-rows .svp-c-row'), bar = document.querySelector('#svp .svp-c-bar'); return { row: Math.round(row.getBoundingClientRect().bottom), bar: Math.round(bar.getBoundingClientRect().top), day: Math.round(document.querySelector('#svp .svp-c-days button').getBoundingClientRect().height) }; });
+  ok(m.row <= m.bar && m.day >= 44 && !t.errors.length, `the first waiting post of the calendar is whole above the bar (${m.row} vs ${m.bar}, days ${m.day}px)`);
+  await t.ctx.close();
+}
+MORE.push(narrow);
+
+// The buttons stacked under a post have the same corners, as everywhere else in the app.
+async function corners(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  const r = await t.page.evaluate(q => ['.svp-rvx > .svp-rvp', '.svp-rvnew', '.svp-pair .svp-main1'].map(s => { const e = document.querySelector(q + s); return e && e.getClientRects().length ? getComputedStyle(e).borderTopLeftRadius : null; }), CARD);
+  ok(r[0] && r[2] && r.filter(Boolean).every(x => x === r[2]) && !t.errors.length, `"Play the video", the message and the two buttons have one corner (${r})`);
+  await t.ctx.close();
+}
+MORE.push(corners);
+
+// Large letters on a small phone: the message line shows whole lines only, and a long button keeps its words off its edges.
+async function bigfit(browser, origin) {
+  const t = await small(browser, origin, cards => { cards.forEach(c => { c.video_tweaks = '[]'; }); teamNote(cards, 'rs3', 'We moved this one a day later.'); });
+  const m = await t.page.evaluate(() => { const s = document.querySelector('#svp .svp-c-mail span'), q = getComputedStyle(s); return { cut: s.scrollHeight > s.clientHeight + 1, under: parseFloat(q.paddingBottom), bottom: Math.round(s.getBoundingClientRect().bottom), pic: Math.round(document.querySelector('#svp .svp-c-card .svp-pic').getBoundingClientRect().top) }; });
+  ok(!(m.cut && m.under) && m.bottom <= m.pic, `the message line shows whole lines and stays off the picture (${JSON.stringify(m)})`);
+  const air = await t.page.evaluate(() => { const o = document.querySelector('#svp .svp-c-over'), b = document.createElement('button'); b.type = 'button'; b.className = 'svp-main1'; b.textContent = "Read your team's new message"; o.hidden = false; o.append(b); const r = document.createRange(); r.selectNodeContents(b); const w = r.getBoundingClientRect(), k = b.getBoundingClientRect(); b.remove(); o.hidden = true; return { lines: Math.round(w.height), above: Math.round(w.top - k.top), below: Math.round(k.bottom - w.bottom) }; });
+  ok(air.above >= 6 && air.below >= 6 && !t.errors.length, `a button of two lines has room above and below them (${JSON.stringify(air)})`);
+  await t.ctx.close();
+}
+MORE.push(bigfit);
 
 
 MORE.push(todaysame);
