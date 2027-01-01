@@ -2231,6 +2231,17 @@ async function fingerslides(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(fingerslides);
+// A small phone with large letters, told what is still to look at: the buttons stay on the screen, the pictures keep room.
+async function smallpictures(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(900);
+  await t.page.locator(CARD + '[data-r=yes]').tap(); await sleep(1500);
+  const m = await t.page.evaluate(q => { const c = document.querySelector(q); return { hint: c.querySelector('.svp-rvw').innerText.slice(0, 40), under: Math.round(Math.max(...[...c.querySelectorAll('.svp-pair button')].map(b => b.getBoundingClientRect().bottom)) - innerHeight), pictures: Math.round(c.querySelector('.svp-slides').getBoundingClientRect().height) }; }, CARD);
+  ok(/Before you approve/.test(m.hint) && m.under <= 0 && m.pictures >= 150, `nothing under the edge, room to swipe (${JSON.stringify(m)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(smallpictures);
 
 
 // end of area 4.
