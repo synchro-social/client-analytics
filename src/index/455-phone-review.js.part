@@ -772,7 +772,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 svpAsk({ title: `The ${word(id, partOf(id, k)).toLowerCase()} changed while you were writing.`, yes: 'Look at it first', no: 'Send anyway', post: item(id).pic || item(id).post, act: () => { if (S.open && S.cur === card) show(k); }, or: go });
             };
             svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {
-                about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.some(p => p.unsent) ? 'Your approval has not reached your team yet. What you send here replaces it.' : parts.every(p => st(id, p) === 'ok') ? 'It stays approved' + (_calIsSample(item(id).post) ? '.' : ', and goes out unless your team changes it.') : navigator.onLine === false ? 'No internet right now. It is kept and sent when you are back online.' : 'Your team sees this right away.',
+                about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.every(p => p.unsent) ? 'Your approval has not reached your team yet. What you send here replaces it.' : parts.every(p => st(id, p) === 'ok') ? 'It stays approved' + (_calIsSample(item(id).post) ? '.' : ', and goes out unless your team changes it.') : navigator.onLine === false ? 'No internet right now. It is kept and sent when you are back online.' : 'Your team sees this right away.',
                 again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film(id)); },
                 send }));
         }

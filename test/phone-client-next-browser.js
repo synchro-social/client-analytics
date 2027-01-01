@@ -5947,6 +5947,30 @@ async function behind(browser, origin) {
     await settles(() => signs(t, 'rs1') === 'Tweaks Needed/Approved/Approved', 30000);
     ok(signs(t, 'rs1') === 'Tweaks Needed/Approved/Approved' && wqNotes(t, 'video', 'Cut the first two seconds.').some(n => n.is_tweak), `the change goes in place of the video's approval (${signs(t, 'rs1')} | ${await toasts(t)})`);
   });
+  await run('a change while a retry is starting', async t => {
+    await watch(t, 'rs1');
+    t.state.writeOffline = true;
+    await press(t, '[data-r=yes]'); await sleep(2500);
+    await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200);
+    await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+    await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+    await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
+    await press(t, '[data-r=no]'); await sleep(900);
+    await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+    await box(t).fill('Cut the first two seconds.');
+    await sleep(4000);      // past the queue's own first retries, so the next one is the one started here
+    // A retry reads the card before it sends. The first of those reads is slow here: the change is sent while the retry
+    // waits on it at the caption, and the video's turn comes after the change has failed once and the saves work again.
+    let first = true;
+    await t.page.route(/\/rest\/v1\/calendar_posts\?.*id=eq\.rs1/, async route => { if (first) { first = false; await sleep(8000); } await route.fallback().catch(() => {}); });
+    await t.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(500);
+    await send(t); await sleep(1500);
+    t.state.writeOffline = false; await sleep(14000);
+    slow = false; await sleep(3500);      // the reads already waiting come through
+    await t.page.evaluate(() => dispatchEvent(new Event('online')));
+    await settles(() => signs(t, 'rs1') === 'Tweaks Needed/Approved/Approved', 40000);
+    ok(signs(t, 'rs1') === 'Tweaks Needed/Approved/Approved' && wqNotes(t, 'video', 'Cut the first two seconds.').some(n => n.is_tweak), `the withdrawn approval is not sent by a retry already under way (${signs(t, 'rs1')})`);
+  });
   await run('the text beside the caption', async t => {
     await watch(t, 'rs1');
     await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);

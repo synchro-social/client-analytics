@@ -433,10 +433,13 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* The new client page: they ask for a change while their approval of that part still waits on this phone. The screen
        must not go on calling it approved, so it is taken back here and the change goes in its place (a request replaces a
        held approve anyway, above). Had the server got it without this phone hearing, the request still follows it. */
+    const _calCrqCanWithdraw = (pid, comp) => {
+        const e = _calCrqEntry(pid, comp);
+        return !!e && e.kind === 'approve' && !e.note && !e.trial && _calCrqHeld(pid, comp) && !_crqApprovalSourcePending(e);
+    };
     function _calCrqWithdraw(pid, comp) {
-        const entry = _calCrqEntry(pid, comp);
-        if (!entry || entry.kind !== 'approve' || entry.note || entry.trial || !_calCrqHeld(pid, comp) || _crqApprovalSourcePending(entry)) return false;
-        const post = _crqPost(entry);
+        if (!_calCrqCanWithdraw(pid, comp)) return false;
+        const entry = _calCrqEntry(pid, comp), post = _crqPost(entry);
         if (post) { delete post._saveError; delete post._calFailedIntent; delete post._calFailedIntentLabel; }
         _crqDrop(pid, comp);
         _crqUnapply(entry, null);
@@ -745,7 +748,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
                 if (typeof navigator !== 'undefined' && navigator.onLine === false) { again = true; continue; }
                 const post = _crqPost(entry);
                 // The next look: asked before a held answer goes, so a post that has closed is not answered at all.
-                if (post && _crqNext() && (await _calCrqArchivedStop(entry.pid) || !_crqGet(entry.pid, entry.comp))) continue;
+                // Anything pressed meanwhile (a change in place of an approval, _calCrqWithdraw) replaced this answer.
+                if (post && _crqNext() && (await _calCrqArchivedStop(entry.pid) || _crqGet(entry.pid, entry.comp)?.diag !== entry.diag)) continue;
                 const key = entry.pid + '|' + entry.comp;
                 _crqRun.checking.add(key);
                 const sent = !post ? await _crqGone(entry)
@@ -1117,6 +1121,6 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWithdraw, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqSetShut, _crqInMemory,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqCanWithdraw, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWithdraw, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqSetShut, _crqInMemory,
   calCrqSetTrial
 };
