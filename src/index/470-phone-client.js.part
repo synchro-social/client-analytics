@@ -73,6 +73,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     function svpCEarlier(pid, part) {
         const key = svpCKey(pid, part), was = svpCWords(key) && _svpCKept[calClientSlug(calState.client) + '|' + key].v, now = svpCAbout(pid, part);
+        // Words given back (svpCGiveBack) know only when they were written: earlier if the part has moved since.
+        if (was && was[0] === '\u0001') return Date.parse(svpPost(pid)?.[part + '_status_at']) > Number(was.slice(1)) + 6e4;
         return !!was && now !== undefined && was !== now;
     }
 
@@ -107,7 +109,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             const part = e.on || e.comp, K = e.pid + '|' + part + (e.ver ? '|' + e.ver : ''), has = svpCWords(K);
             // Their own words, without the version's name the app put in front (189): sent again, it is put there once.
             const sent = String(e.body || '').trim(), words = e.keepStatus && svpCNext() ? sent.replace(/^(?:Video|Version) [A-G](?:, (?:thumbnail|caption))?:\s*/, '') : sent;
-            if (words && !has.includes(words)) svpCWords(K, has ? words + '\n\n' + has : words);
+            if (words && !has.includes(words)) svpCWords(K, has ? words + '\n\n' + has : words, svpCNext() && e.at ? '\u0001' + e.at : undefined);
             // A caption they rewrote: their words go back in its box (with what it read then), unless they wrote others since.
             const caption = svpCNext() && e.note && String(e.edits?.caption || '');
             if (caption && !svpCWords(e.pid + '|caption-words')) svpCWords(e.pid + '|caption-words', caption, String(e.prev?.caption || ''));

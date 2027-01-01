@@ -4974,6 +4974,19 @@ async function samplenote(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(samplenote);
+// Words given back days later, after a new video arrived, still say they were about the earlier one.
+async function backearlier(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_status_at = new Date(Date.now() - 864e5).toISOString(); });
+  await t.page.evaluate(() => window.svpTell('unsent', { pid: 'rs1', comp: 'video', kind: 'request', body: 'Cut the first second.', at: Date.now() - 8 * 864e5, refusedAt: Date.now(), actionId: 'a-old', client: calClientSlug(calState.client) }));
+  await sleep(1500);
+  await watch(t, 'rs1'); await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc [data-about=video]').tap({ timeout: 2000 }).catch(() => {}); await sleep(500);
+  const said = (await t.page.locator('.svp-askc').innerText()).replace(/\s+/g, ' ');
+  ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Cut the first second.' && /earlier video/.test(said), `the box holds the words and says they were about the earlier video (${said.slice(0, 200)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(backearlier);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
