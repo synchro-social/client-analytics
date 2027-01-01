@@ -3060,11 +3060,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             const inProgress = spec.sourceMode === 'inprogress' ? '1' : '0';
             const chips = clients.map(client => {
                 const label = client.clientName || '—';
-                // Two post groups of one client read as the same chip twice: name the post on each (31 Dec 2026).
-                const twin = clients.filter(o => o.clientName === client.clientName).length > 1;
-                const post = twin ? wlChipPostName(client) : '';
                 return `<a class="wl-now-client-chip" href="${wlEscape(wlParentUrl(client.anySub) || '#')}" target="_blank" rel="noopener noreferrer" aria-label="${wlEscape(label)} · ${client.count} ${spec.suffix}" data-wl-rollup="1" data-wl-count-badge="1" data-wl-source="${spec.sourceMode}" data-wl-parent-id="${wlEscape(client.parentId || '')}" data-wl-assignee-id="${wlEscape(client.assigneeId || '')}" data-wl-client="${wlEscape(client.clientName || '')}" data-wl-in-progress="${inProgress}" data-wl-editor-name="${wlEscape(wlDisplayName(editor.assigneeName) || 'Unknown')}">
-                    <span class="wl-now-client-chip-name">${wlEscape(label)}</span>${post ? `<span class="wl-chip-post">${wlEscape(post)}</span>` : ''}
+                    <span class="wl-now-client-chip-name">${wlEscape(label)}</span>
                     <span class="wl-now-client-chip-count">${client.count}</span>
                 </a>`;
             }).join('');
@@ -3340,15 +3337,6 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         const made = wlSyncLinearUrl.made || (wlSyncLinearUrl.made = new Map());
         if (!made.has(ident)) made.set(ident, svRoute.fast('/?prod=1&d=' + encodeURIComponent(ident)));
         return made.get(ident);
-    }
-
-    /* The post a chip belongs to, without the client name it starts with. */
-    function wlChipPostName(group) {
-        const parent = wlState.parentById.get(group.parentId);
-        const title = String((parent && parent.title) || (group.anySub && group.anySub.parentIdentifier) || '').trim();
-        const bits = title.split('|').map(bit => bit.trim()).filter(Boolean);
-        if (bits.length > 1 && bits[0].toLowerCase() === String(group.clientName || '').trim().toLowerCase()) bits.shift();
-        return bits.join(' | ');
     }
 
     /* The parent a loose sub-issue hangs off, as far as this board can see it.

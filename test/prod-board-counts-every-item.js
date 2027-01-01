@@ -58,7 +58,6 @@ const run = new Function(
 run(prodState, rows => { seen.push(...rows.map(r => r.id)); return rows; }, () => items, () => true,
   () => items.filter(d => !d.parent), () => []);
 ok(seen.join(',') === 'post,video,graphic', 'with sub-issues hidden in the lists, the table still counts them');
-ok(/_prodState\.view === 'board' \? '' : '[^\n]*id="prodGroupBtn"/.test(INDEX), 'the table offers no Display button: grouping and ordering do nothing there');
 
 if (failures) { console.error(failures + ' failure(s)'); process.exit(1); }
 console.log('OK: the Projects table counts every item');

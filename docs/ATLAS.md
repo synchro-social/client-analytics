@@ -721,8 +721,6 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Group by:** Status, Client/project or Assignee.
   - **Ordering:** Due date, Updated or Created.
   - The app remembers these choices in your browser.
-  - The Projects page has no Display button (since 31 Dec 2026): it always counts every item.
-- **The box on a group heading** ticks that whole group, and unticks it on a second press (since 31 Dec 2026).
 - **Selecting several rows** shows a "N selected" bar with bulk actions: Assign to…, Change status…, Change due date… and Copy issue IDs. Right-clicking a row gives the same menu for that one issue. Two items in those menus always refuse:
   - **Delete:** "Deleting is not available here, for anyone". Archive the post on the content calendar instead.
   - **Move to project / another team:** not allowed. An issue's client and team come from where it was created.
