@@ -6905,7 +6905,9 @@ ${RS_CORNERS}
                     if (R.S !== S) return;
                     if (_rsSaving(m, comp)) { setTimeout(off, 200); return; }
                     if (!_rsError(m, comp)) _sxrKasperState.items = _sxrKasperState.items.filter(x => x !== m.item);
+                    if (R.kparts) ['urgent', 'waiting', 'tweaks'].forEach(k => { if (R.kparts[k] && S.curId !== m.id) R.kparts[k] = R.kparts[k].filter(x => x !== m.item); });
                     _rsRender();
+                    _kasperPaintReview();
                 };
                 setTimeout(off, 200);
             }
