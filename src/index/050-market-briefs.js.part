@@ -1203,7 +1203,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         svTypedResume('tpl', 'all', {
             tabs,
             // a client with nothing on this page yet has no row; the words typed for it are the first
-            posts: () => [...new Set(Object.keys(templatesData).concat(tabs ? Object.keys(_svTypedRead('tpl', 'all')) : []))].map(name => Object.assign({}, templatesData[name], { id: name, name })),
+            posts: () => [...new Set(Object.keys(templatesData).concat(Object.keys(_svTypedRead('tpl', 'all'))))].map(name => Object.assign({}, templatesData[name], { id: name, name })),
             busy: name => !!(_tplDirty[name] || _tplSaveInFlight[name]),
             send: (name, fields) => {
                 for (const field of Object.keys(fields)) {
