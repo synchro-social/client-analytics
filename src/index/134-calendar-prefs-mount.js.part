@@ -36,7 +36,11 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             // (CAL_FILTERS_KEY), so switching tabs doesn't carry them over.
             localStorage.setItem(CAL_PREFS_KEY, JSON.stringify({ view: calState.visitView || calState.view, client, zoom: calState.zoom }));
         } catch {}
+        _calKeepClientTab();
     }
+    // The tab a client link is on, for a refresh of this browser tab alone: the saved view above is shared with every
+    // other SyncView page here, so a refresh on Review opened the Month another page had picked (Sidney, 1 Jan 2027).
+    function _calKeepClientTab() { if (_isClientLink) try { sessionStorage.setItem('sv-client-tab', calState.visitView || calState.view); } catch {} }
     function _calFiltersRead() {
         try { const m = JSON.parse(localStorage.getItem(CAL_FILTERS_KEY) || '{}'); return (m && typeof m === 'object') ? m : {}; } catch { return {}; }
     }
@@ -978,7 +982,8 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (_isClientLink) {
             let reload = false;
             try { const nav = performance.getEntriesByType('navigation')[0]; reload = !!nav && nav.type === 'reload'; } catch {}
-            return (reload && saved && saved !== 'smmreview') ? saved : 'review';
+            let kept = ''; try { kept = sessionStorage.getItem('sv-client-tab') || ''; } catch {}
+            return (reload && ['organizer', 'month', 'week', 'trials'].includes(kept)) ? kept : 'review';
         }
         if (saved && saved !== 'review' && saved !== 'smmreview') return saved;
         return 'organizer';
@@ -993,6 +998,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         calState.embedded = true;
         calState.visitView = null;
         calState.view = _calResolveInitialView(prefs.view);
+        _calKeepClientTab();
         svClientPostStart();   // a client's link for one post
         calState.zoom = _calNormZoom(prefs.zoom);
         _calLoadClientFilters(name);
