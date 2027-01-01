@@ -5,6 +5,7 @@
  *   - leaving the app right after Approve does not send it before the server has been asked whether the team changed it.
  *   - the finish does not count an answer that was not saved;
  *   - a deleted message is not shown as sent;
+ *   - a caption rewrite that expired is not lost;
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/client-phone-unsent-browser.js
  */
@@ -82,6 +83,7 @@ async function closedAtOnce(browser, origin) {
   await t.ctx.close();
 }
 
+const wordsNow = t => t.page.evaluate(() => JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}'));
 // The team took the video back just before they pressed: nothing is saved, and the finish must not say the team has it.
 async function refused(browser, origin) {
   const t = await client(browser, origin, cards => Object.assign(cards[0], { graphic_status: 'Approved', caption_status: 'Approved' }));
@@ -112,11 +114,24 @@ async function deleted(browser, origin) {
   ok(/Your message to your team/.test(before) && !/Your message to your team/.test(after), `once deleted, it is not shown as sent (before ${/Your message to your team/.test(before)}, after: ${after.slice(0, 200)})`);
   await t.ctx.close();
 }
+// A new caption kept for more than a week without reaching the server is not lost: it is back in its box.
+async function oldCaption(browser, origin) {
+  const t = await client(browser, origin);
+  const slug = await t.page.evaluate(() => { try { return calClientSlug(calState.client); } catch (e) { return ''; } });
+  await t.page.evaluate(slug => {
+    const e = { kind: 'approve', pid: 'rs1', comp: 'caption', at: Date.now() - 8 * 864e5, seen: {}, serverStatus: { caption: 'Client Approval' }, prev: {}, edits: { caption: 'My own better words.' }, note: { id: 'n1', role: 'client', body: 'Caption changed', created_at: '2026-10-01T00:00:00.000Z' } };
+    localStorage.setItem('sv-client-review-queue-v1', JSON.stringify({ [slug + '|rs1|caption']: e }));
+  }, slug || 'fixturestudio');
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(8000);
+  const kept = Object.entries(await wordsNow(t)).find(([k]) => /rs1\|caption-words$/.test(k));
+  ok(kept && kept[1].t === 'My own better words.', `an expired caption rewrite keeps their words (${JSON.stringify(await wordsNow(t))})`);
+  await t.ctx.close();
+}
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium'].launch();
-  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce, refused, deleted].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
+  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce, refused, deleted, oldCaption].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
   finally { await browser.close(); server.close(); }
   console.log(`\n${checks - failures.length}/${checks} checks pass`);
   process.exit(failures.length ? 1 : 0);
