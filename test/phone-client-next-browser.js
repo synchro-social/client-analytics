@@ -3093,6 +3093,48 @@ MORE.push(todaysame);
 
 // end of area 5.
 
+/* ---- fresh eyes (area 6) ---- */
+// A caption that was not saved is called a caption on the first screen too, not "your answer".
+async function captionhome(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill('My own words for this one.');
+  await t.page.route(/calendar-upsert/, r => r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'fixture refuses' }) }));
+  await t.page.locator('.svp-write .svp-main1').tap(); await sleep(5000);
+  await t.page.reload({ waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"]', { timeout: 30000 }); await sleep(2500);
+  const line = await t.page.locator('#svp .svp-c-card[data-id="rs1"] em.is-bad').innerText().catch(() => '');
+  ok(line === 'Your caption was not saved', `the first screen says it was the caption (${line})`);
+  await t.ctx.close();
+}
+MORE.push(captionhome);
+
+// While a video plays only the buttons and the bar stay: a line the page must say has a solid backing, and the three dots are gone until it stops.
+async function playingline(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '.svp-rvp'); await sleep(2600);
+  row(t, 'rs1').caption = 'The team rewrote these words while the video was playing.';
+  await readAgain(t.page, 'client'); await sleep(900);
+  const look = () => t.page.evaluate(q => {
+    const c = document.querySelector(q), w = c.querySelector('.svp-rvw'), i = c.querySelector('.svp-rvi');
+    return { playing: c.classList.contains('is-clear'), say: w.hidden ? '' : w.textContent, tall: Math.round(w.getBoundingClientRect().height), back: getComputedStyle(w).backgroundColor, dots: getComputedStyle(i).opacity + ' ' + getComputedStyle(i).pointerEvents };
+  }, CARD);
+  let m = await look();
+  ok(m.playing && /just changed/.test(m.say), `the line is said over the playing video (${JSON.stringify(m)})`);
+  ok(/^rgb\(/.test(m.back), `on a solid backing, so it reads on light footage (${m.back})`);
+  ok(m.tall < 64, `the backing is no bigger than its words (${m.tall} px)`);
+  ok(m.dots === '0 none', `and no three dots float over the video (${m.dots})`);
+  await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+  m = await look();
+  ok(!m.playing && m.dots === '1 auto', `stopped, the three dots are back (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(playingline);
+// end of fresh eyes.
+
+
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
