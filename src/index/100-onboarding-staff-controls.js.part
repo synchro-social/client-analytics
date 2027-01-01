@@ -1336,6 +1336,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         _syncviewStaffVerificationEpoch++;
     }
     function _syncviewAcceptStaffVerification() {
+        _syncviewSignInRefused = false;
         _syncviewStaffVerificationEpoch++;
         _syncviewStaffIdentityVerified = true;
         // A verification accepted while the gate is up IS the gate coming down,
@@ -1346,7 +1347,10 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
                 && _syncviewStaffIdentityValid()) _syncviewLiftStaffGate();
         } catch (e) {}
     }
+    // A stored sign-in the server refused: the sign-in box says so, rather than appearing for no reason.
+    let _syncviewSignInRefused = false, _syncviewSigningOut = false;
     function _syncviewStaffIdentityClear() {
+        if (!_syncviewSigningOut && _syncviewStaffIdentityLoad()) _syncviewSignInRefused = true;
         _syncviewStaffPurgeSensitiveState();
         try { if (typeof _kasperForgetAdmin === 'function') _kasperForgetAdmin(); } catch (e) {}
         if (typeof _syncviewInvalidateStaffVerification === 'function') _syncviewInvalidateStaffVerification();
@@ -1882,7 +1886,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         _syncviewCloseStaffAccount();
         window.svpTell?.('out');   // the new phone interface (413)
         svPassSignOut(_syncviewStaffIdentityLoad());
-        _syncviewStaffIdentityClear();
+        _syncviewSignInRefused = false;
+        _syncviewSigningOut = true;   // their own choice, so the sign-in box gives no reason
+        try { _syncviewStaffIdentityClear(); } finally { _syncviewSigningOut = false; }
         try { showToast('Signed out'); } catch (e) {}
         const button = document.getElementById('headerMenuButton');
         if (button) button.focus();
@@ -1949,10 +1955,11 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     const _syncviewStaffAuthSecureHtml = () => '<div class="staff-auth-secure" id="staffIdentitySecure"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"/></svg><span>' + (globalThis.svPhoneNew?.() ? 'Only SyncView sees your key.' : 'Your role key stays on this device and is sent only to SyncView secure functions.') + '</span></div>';
     /* The top of the sign-in card and its note are the same while the staff list loads and once it is there, so nothing moves. */
     function _syncviewStaffAuthTopHtml(entry) {
-        if (globalThis.svPhoneNew?.()) return '<h2 id="staffIdentityTitle">Sign in to SyncView</h2><p class="staff-auth-intro" id="staffIdentityIntro">Choose your name and enter your role key.</p>';
+        const why = _syncviewSignInRefused ? 'Your sign-in no longer works. Sign in again, or ask an Admin.' : '';
+        if (globalThis.svPhoneNew?.()) return '<h2 id="staffIdentityTitle">Sign in to SyncView</h2><p class="staff-auth-intro" id="staffIdentityIntro">' + (why || 'Choose your name and enter your role key.') + '</p>';
         return '<div class="staff-auth-head"><span class="staff-auth-mark" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.2 14.2 4v4.1c0 3.4-2 5.9-5.2 7.7-3.2-1.8-5.2-4.3-5.2-7.7V4L9 2.2Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="m6.8 8.8 1.5 1.5 3-3.1" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
             + '<div class="staff-auth-title-wrap"><div class="staff-auth-eyebrow">SyncView staff</div><h2 id="staffIdentityTitle">Staff sign in</h2></div></div>'
-            + '<p class="staff-auth-intro" id="staffIdentityIntro">' + (entry
+            + '<p class="staff-auth-intro" id="staffIdentityIntro">' + (why ? why : entry
                 ? 'Choose your name and enter your personal role key to open SyncView.'
                 : 'Choose your roster name and enter the role key for your work.') + '</p>';
     }
