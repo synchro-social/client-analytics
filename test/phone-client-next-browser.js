@@ -5845,6 +5845,12 @@ async function wantq(browser, origin) {
     await t.page.locator('#svp .svp-c-want [data-want=yes][data-part=video]').tap();
     ok(await wqChange(t, 'video', 'Make the intro shorter') && row(t, 'rs1').graphic_status === 'Client Approval', `Yes on the video changes that alone (${signs(t, 'rs1')})`);
   });
+  await run('two, left unanswered', async t => {
+    await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'The caption has a typo');
+    await t.page.evaluate(() => history.back()); await sleep(900); await t.page.evaluate(() => history.back()); await sleep(900);
+    ok(await wqChange(t, 'video', 'Make the intro shorter') && await wqChange(t, 'caption', 'The caption has a typo'), `left on both: both are changes (${signs(t, 'rs1')} | ${await toasts(t)})`);
+    ok(row(t, 'rs1').graphic_status === 'Client Approval', 'and the cover still waits');
+  });
   await run('removed by them', async t => {
     await wqOpen(t); await wqSay(t, 'The offer has ended');
     await t.page.evaluate(() => history.back()); await sleep(900);
