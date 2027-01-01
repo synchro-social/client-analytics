@@ -83,6 +83,7 @@
         #svp .is-post .svp-rvnew span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
         #svp .is-post .svp-rvw .svp-rvsaid { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 10px 16px 0; }
+        @media (max-width: 350px) { #svp .is-post .svp-rvl .svp-pair:not(.is-one) { grid-template-columns: 4fr 5fr; } }      /* the words of Approve are the longer ones */
         #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; padding-block: 6px; line-height: 1.2; text-wrap: balance; }      /* "Approve the video, cover and caption" stands on two or three lines */
         /* Sideways: the video on the left, the sheet beside it. */
         @media (orientation: landscape) and (max-height: 500px) {
@@ -285,6 +286,14 @@
             html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > .svp-pic { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 4px var(--svp-wait); }
             html.sv-phone-new.sv-client-next #svp .svp-c-days .has > i { left: calc(50% - 17px); }
             html.sv-phone-new.sv-client-next #svp .svp-c-days em { right: calc(50% - 19px); }
+        }
+        /* A short phone: the days close up a little, so the first post that waits is not half under the bar. */
+        @media (orientation: portrait) and (max-height: 600px) {
+            html.sv-phone-new.sv-client-next #svp .svp-c-days button { height: 44px; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-pic, html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { top: 5px; left: calc(50% - 17px); width: 34px; height: 34px; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .has > i { left: calc(50% - 17px); }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days em { right: calc(50% - 19px); bottom: 1px; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-head.is-wait { padding-top: 0; }
         }
         /* The line above the month: what goes out this week, and whether they have something to do. */
         #svp .svp-c-week { flex: none; margin: 0 var(--svp-side) 6px; font-size: var(--svp-t5); line-height: 1.35; color: var(--svp-soft); }

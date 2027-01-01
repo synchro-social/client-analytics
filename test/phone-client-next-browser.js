@@ -3134,6 +3134,20 @@ async function watchgrows(browser, origin) {
 }
 MORE.push(watchgrows);
 
+// A short narrow phone (320x568): Approve stays on two lines, and the calendar shows the first post that waits whole.
+async function narrow(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(900);
+  const lines = await t.page.evaluate(q => [...document.querySelectorAll(q + '.svp-pair button')].map(b => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }), CARD);
+  ok(lines.length === 2 && Math.max(...lines) <= 2, `the two buttons under a carousel stay on two lines at most (${lines})`);
+  await home(t);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  const m = await t.page.evaluate(() => { const row = document.querySelector('#svp .svp-c-rows .svp-c-row'), bar = document.querySelector('#svp .svp-c-bar'); return { row: Math.round(row.getBoundingClientRect().bottom), bar: Math.round(bar.getBoundingClientRect().top), day: Math.round(document.querySelector('#svp .svp-c-days button').getBoundingClientRect().height) }; });
+  ok(m.row <= m.bar && m.day >= 44 && !t.errors.length, `the first waiting post of the calendar is whole above the bar (${m.row} vs ${m.bar}, days ${m.day}px)`);
+  await t.ctx.close();
+}
+MORE.push(narrow);
+
 // The buttons stacked under a post have the same corners, as everywhere else in the app.
 async function corners(browser, origin) {
   const t = await client(browser, origin);
