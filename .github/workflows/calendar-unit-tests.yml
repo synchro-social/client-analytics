@@ -914,6 +914,7 @@ jobs:
           [night] Client link in a dark browser, frame by frame (dark from the first frame, loading screen in the page's shape)|node test/client-link-dark-first-paint-browser.js
           Client review page polish behind its switch (Approve spinner then check, no wait cursor, a sent change keeps its box open, no Sending text, delete cross with a confirm, old page when off)|node test/review-client-polish-browser.js
           Review page first switch, chat and update bar (old list never paints on the first Sheet to Review, phone-style conversation, bar clear of the stage buttons)|node test/review-stage-chat-switch-browser.js
+          Simpler review page behind its switch (one message box, then Should we change it?, no answer counts as a change, also when the page closes or the line drops; client, Kasper and the post window; old page when off)|node test/review-stage-plain-chat-browser.js
           Staff Calendar Review tab under the staff bar (toggle never moves, no second heading, old page when off)|node test/review-stage-staff-layout-browser.js
           Every save on the new review stage ends on screen (no stuck Saving, a slow server says so, a refused save offers Try again)|node test/review-stage-save-browser.js
           Client link, six owner-approved changes (Enter is a new line on touch screens, calm violet for Ready for your review, no change-your-mind line when empty, phones fold undated posts, your team, clean help poster)|node test/review-stage-client-linkpolish-browser.js

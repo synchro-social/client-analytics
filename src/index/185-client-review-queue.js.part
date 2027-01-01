@@ -1045,11 +1045,11 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
        Only what the person has just pressed, or what has been read against the server since (on the new client page an
        approval only then): an answer still being checked (`checking`) could land on something the team has moved on, so it
        stays here and is checked on the next visit. */
-    function _crqLeave() {
+    function _crqLeave(e) {
         if (!_crqActive()) return;
         // The review page (195) hands over the changes still waiting their turn. It loads after 260, whose own pagehide
         // step takes the client off the page, so it cannot listen for pagehide itself.
-        window.dispatchEvent(new Event('sv-client-leaving'));
+        window.dispatchEvent(new CustomEvent('sv-client-leaving', { detail: { closing: !!e && e.type === 'pagehide' } }));
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         _crqMine().forEach(entry => {
             const post = _crqPost(entry);

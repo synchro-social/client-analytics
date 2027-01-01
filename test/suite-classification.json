@@ -3141,6 +3141,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-stage-plain-chat-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and people), no hosted credentials and no live data. Checks the simpler review page behind review_plain_chat: a message shows at once and asks Should we change it?, No is a comment, no answer is a change request (a minute, another post, a closed page, no connection, a crash), Approve makes it a comment, an approved part is never asked about; for the client, Kasper and the window over Month; pages unchanged with the switch off.",
+      "reproduce": "node test/review-stage-plain-chat-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-save-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

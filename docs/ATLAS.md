@@ -537,6 +537,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Back button (since 22 Dec):** the browser's Back goes one tab back at a time (Month to Review), and with a window open it only closes that window.
 - **Replying (since 22 Dec):** while a client answers a team note, the message button says **Send reply**.
 - **Polish (`review_client_polish`, on for all clients since 28 Oct, watched until 31 Oct).** Approve shows its check at the click and is undone, with a reason, if refused. A spinner replaces "Sending". A bare × deletes your own note, after "Delete this note?". Notes appear as quiet rows with day lines. Client replies sit under the team message they answer. Notes have unread badges.
+- **Simpler page (`review_plain_chat`, Jan 2027).** On a computer the client page, Kasper's page and the window opened from Month, Week or the Sheet drop the repeated labels, and the conversation is plain bubbles with one Message box. A sent message shows at once and asks "Should we change the video?". No answer within a minute, another post opened, or the page closed = a change request. Approve, or "No, just a comment" = a comment. Until then nobody is told. An approved part is never asked about. Not on phones, the SMM page, Alfred's board or a designer's board.
 
 #### Sheet tab (client side)
 - In Notes on a computer, Enter sends. A little ring on Send means the note is waiting for the conversation to load. Editing the words, choosing another part or changing between **Comment** and **Request a change** cancels that send and keeps the draft. On a touch screen Enter starts another line.
@@ -1248,6 +1249,7 @@ Read-only from `syncview_runtime_flags` on 2026-10-28. "All staff" means every s
 | `workload_calm_staff` | Calm Workload design | All staff |
 | `review_stage_client_pages` | The guided client Review page and the SMM Review tab | All clients |
 | `review_client_polish` | Client link polish: instant Approve, quiet notes, unread badges | All clients (watched until 2026-10-31) |
+| `review_plain_chat` | Simpler review page on a computer, one message box, then "Should we change it?" (no answer = a change) | Starts with the owner and the test client (Jan 2027) |
 | `review_help_video_url` | The "?" help video on the client link | Set |
 | `review_stage_kasper_staff` | Kasper's new Review Session page | No longer read: permanent since 15 Dec 2026 |
 | `review_stage_kasper_layout2` | Kasper's second layout (wide screens) | No longer read: permanent since 15 Dec 2026 |

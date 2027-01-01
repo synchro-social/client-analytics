@@ -327,6 +327,8 @@ async function open(browser, origin, opt) {
       };
       // opt.polish: the client review page's polish (review_client_polish) for the fixture client, or a given value.
       if (opt.polish) values.review_client_polish = opt.polish === true ? { clients: [SLUG] } : opt.polish;
+      // opt.plain: the plain page with message bubbles (review_plain_chat), for the fixture client and every staff member.
+      if (opt.plain) values.review_plain_chat = opt.plain === true ? { clients: [SLUG], all: true } : opt.plain;
       // opt.unread: the old staff badges row (unread_badges_v2), or a given value. Since 2026-10-29 (session Permafive) the
       // page no longer reads it: the badges and Kasper's polish are on for every signed-in staff member either way, and
       // tests pass it only to prove the row changes nothing.
