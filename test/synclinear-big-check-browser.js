@@ -190,6 +190,21 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     await page.keyboard.press(way[1]); await sleep(400);
     ok(await shown() === 'vid-2', 'the other comes back');
     await t.close();
+    console.log('9. Enter around a heading in a description');
+    t = await open('/?prod=1'); page = t.page;
+    const box = '[data-prod-description-control="rich"]';
+    await page.evaluate(() => _prodOpenDeliverable('vid-2'));
+    await page.waitForSelector('[data-prod-description="vid-2"]', { timeout: 15000 });
+    await sleep(600);
+    await page.evaluate(() => _prodBeginDescriptionEdit('vid-2'));
+    await page.click(box);
+    await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
+    await page.keyboard.type('# Title'); await page.keyboard.press('Enter'); await page.keyboard.type('under');
+    const lines = () => page.$eval(box, el => [...el.children].map(b => b.getAttribute('data-md') + ':' + b.textContent));
+    ok((await lines()).join('|') === 'h:Title|p:under', 'the next line goes under the heading (' + (await lines()).join('|') + ')');
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Home'); await page.keyboard.press('Enter'); await page.keyboard.type('above');
+    ok((await lines()).join('|') === 'p:above|h:Title|p:under', 'Enter before the heading opens a line above it (' + (await lines()).join('|') + ')');
+    await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
   if (failures) { console.error('\n' + failures + ' failed'); process.exit(1); }

@@ -1337,12 +1337,15 @@ import { _prodRender } from './260-production-refresh-boot.js';
           });
           /* 4. Same rule as _prodDescRichBuild: a blank line beside a heading or rule is
              kept in the model and collapsed on screen. */
+          /* Never the line being written on: after Enter under a heading the new line was hidden at once, so the
+             next letters went back into the heading. */
           const blocks = Array.from(root.children);
+          const caretNode = window.getSelection().anchorNode;
           blocks.forEach((block, i) => {
             const kind = block.getAttribute('data-md');
             const blank = kind === 'p' && _prodDescRichIsEmpty(_prodDescRichContainer(block));
             const blockish = b => !!b && ['h', 'hr'].includes(b.getAttribute('data-md'));
-            block.classList.toggle('prod-md-gap', blank && (blockish(blocks[i - 1]) || blockish(blocks[i + 1])));
+            block.classList.toggle('prod-md-gap', blank && !block.contains(caretNode) && (blockish(blocks[i - 1]) || blockish(blocks[i + 1])));
           });
           root.classList.toggle('is-empty', blocks.length <= 1 && (!blocks[0] || _prodDescRichIsEmpty(_prodDescRichContainer(blocks[0]))));
           return root;
@@ -1438,6 +1441,10 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const hr = _prodDescRichMakeBlock('hr'); hr.setAttribute('data-md-raw', String(container.textContent || '').trim());
             const p = _prodDescRichMakeBlock('p');
             block.replaceWith(hr); hr.after(p); place(p); return true;
+          }
+          /* Enter before a heading's first letter opens a line above it: the words stay a heading. */
+          if (kind === 'h' && !_prodDescRichIsEmpty(container) && _prodDescRichCaretAtStart(container, range)) {
+            const p = _prodDescRichMakeBlock('p'); block.before(p); place(p); return true;
           }
           if (kind === 'ul' && _prodDescRichIsEmpty(container)) { place(_prodDescRichContainer(_prodDescRichConvert(block, 'p'))); return true; }
           const tail = document.createRange();
