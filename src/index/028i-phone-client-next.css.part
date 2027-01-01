@@ -35,6 +35,8 @@
         /* Which picture of how many: at the top between Back and the post count, where no message ever lies over it. */
         #svp .is-post .svp-rvs > .svp-count { top: calc(19px + env(safe-area-inset-top, 0px)); bottom: auto; }
         /* A picture of several that did not arrive: said where it would be, on a plain ground. A tap on it asks again. */
+        /* A picture of several still on its way: its place shimmers, so a slow line does not look like an empty post. */
+        #svp .is-post .svp-slides img[data-wait]:not([data-bad]) { background: linear-gradient(100deg, var(--svp-press) 35%, var(--svp-second) 50%, var(--svp-press) 65%) 100% 0/300% 100%; animation: svp-shimmer var(--sv-sheen-dur) linear infinite; }
         #svp .is-post .svp-slides img[data-bad] { opacity: 0; }
         #svp .is-post .svp-gone { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 20px; text-align: center; background: var(--svp-card); color: var(--svp-soft); font-size: var(--svp-t5); pointer-events: none; }
         #svp .is-post .svp-gone b { color: var(--svp-ink); font-size: var(--svp-t4); }

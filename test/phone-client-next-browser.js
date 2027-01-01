@@ -2312,6 +2312,30 @@ async function deadpicture(browser, origin) {
 }
 MORE.push(deadpicture);
 
+// A picture of several still on its way shimmers in its place; once it is here it does not.
+async function slidecoming(browser, origin) {
+  let come; const arrive = new Promise(done => { come = done; });
+  const folder = 'https://drive.google.com/drive/folders/FOLDERONE_abcdefgh123', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { thumbnail_url: '', asset_url: folder, video_status: 'N/A' });
+  const ids = [1, 2, 3].map(i => 'AAAAAAAAAAAAAAAA' + i);
+  await t.page.route(/thumbnail-folder-resolve/, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }));
+  await t.page.route(/drive\.google\.com\/thumbnail|googleusercontent\.com/, async r => { await arrive; await r.fulfill({ headers: cors, contentType: 'image/png', body: picture }).catch(() => {}); });
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
+  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap(); await sleep(1500);
+  const look = () => t.page.evaluate(q => { const m = document.querySelector(q + '.svp-slides img'); if (!m) return 'no picture place'; const s = getComputedStyle(m); return s.animationName + (/gradient/.test(s.backgroundImage) ? ' ground' : ' bare'); }, CARD);
+  const before = await look();
+  come(); await sleep(1500);
+  const after = await look();
+  ok(before === 'svp-shimmer ground' && after === 'none bare', `a picture on its way shimmers and stops once it is here (${before} -> ${after})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(slidecoming);
+
 // The team works together with them on the calendar, so they may suggest a post.
 const collab = cards => { cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) }); };
 // As client(), with a server that takes a new post, and the team working with them on the calendar.
