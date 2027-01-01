@@ -23,7 +23,7 @@ import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
 import { svpShort } from './435-phone-notes.js';
 import { svpChanged, svpReview, svpSawOwn } from './455-phone-review.js';
-import { svpUndo, svpUndoOn } from './465-phone-undo.js';
+import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
@@ -174,7 +174,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
             const entry = svpCNext() && _calCrqEntry(pid, part), sending = entry ? held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : 'Sending to your team. Keep this page open.' : '';
             parts.push({ key: part, sending, draft: svpCNext() && st === 'wait' && !no && !held && !S.errors[K] && !!svpCDraft(p, part), label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
-                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
+                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' && svpCNext() && svpUndoLeft(p, part) ? 'Your Undo did not go through. It is still approved.' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // Their own suggestion: not "your team is still working on the caption", which they wrote.
         if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
@@ -230,7 +230,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     // Approved for what they saw, and nothing newer.
     async function svpCApprove(pid, part, quiet) {
         const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
-        if (!why) svpSawOwn(pid, [part], 'ok');
+        if (!why) { svpSawOwn(pid, [part], 'ok'); svpUndoNote(pid, part, false); }
         if (!row) { if (!why && quiet !== true && svpUndoOn(p, part)) svpCSaidYes(p, part); return why; }
         if (!p) return SVP_C_GONE;
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
@@ -265,6 +265,19 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const what = signed.length === parts.length && svpCParts(p).every(x => x[1] === 'ok') ? 'Approved' : names[0].toUpperCase() + names.slice(1) + ' approved';
         svpSay(what + svpCWhich(pid), 'Undo', () => svpCUndoAll(pid, signed), 7000);
         return out;
+    }
+    // An Undo from before the page was opened again that never went through: said once, with the button. Only when the
+    // server still says approved: this phone's copy of the post can be the older one.
+    async function svpCTellUndo() {
+        for (const p of svpCMine()) {
+            const parts = svpCParts(p).map(x => x[0]).filter(part => svpUndoLeft(p, part));
+            if (!parts.length) continue;
+            const pid = String(p.id), row = await _calReadFreshCardStamp(calClientSlug(calState.client), pid, ['status', ...parts.map(part => part + '_status')]).catch(() => null);
+            if (!row) return void addEventListener('online', () => setTimeout(svpCTellUndo, 1500), { once: true });
+            const still = parts.filter(part => _calNormStatus(row[part + '_status']) === 'Approved'), can = still.filter(part => svpUndoOn(svpPost(pid), part));
+            parts.filter(part => !still.includes(part)).forEach(part => svpUndoNote(pid, part, false));
+            if (still.length) return svpSay(`Not undone: “${svpName(p)}” is still approved`, can.length ? 'Undo' : 'Show', () => can.length ? svpCUndoAll(pid, can) : svpCOpen(pid), 15000);
+        }
     }
     async function svpCUndoAll(pid, parts, late = false) {          // late: a part was already too late on an earlier try
         const slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), done = [], lost = [];
@@ -785,6 +798,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (review) svpCReview(); else { window.svpEarly.stop(); if (!_svpC.one) svpToastAt(84); svpCCalendar(); }
         if (svpCNext()) svpCReopen();
         if (svpCMine().length) svpCGiveBack();
+        if (!_svpC.undid && svpCNext() && svpCMine().length && !C.loading) { _svpC.undid = true; setTimeout(svpCTellUndo, 1500); }
         // A message that failed on an earlier visit goes once more by itself; after half a day the person decides.
         if (!_svpC.sent && svpCMine().length && !C.loading) { _svpC.sent = true; for (const p of svpCMine()) for (const e of _noteOutboxFor(p.id, x => Date.now() - x.at < 432e5)) if (e.state === 'failed') setTimeout(_noteOutboxRetry, 0, e.id); }
         if (_svpC.one?.paint) _svpC.one.paint();
@@ -952,7 +966,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             size: svpCPaint,
             open(pid) { svpCOpen(pid); },
             ask: svpCQuestion,
-            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false, landed: false, picked: '' }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.lost.clear(); _svpC.now.clear(); clearTimeout(_svpC.again); },
+            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false, undid: false, landed: false, picked: '' }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.lost.clear(); _svpC.now.clear(); clearTimeout(_svpC.again); },
         });
         // Their own message was taken away and the answer got lost: the server is asked first. Gone there too: nothing to say.
         const cutLook = async ({ pid, id }) => {

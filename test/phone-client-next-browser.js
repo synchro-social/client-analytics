@@ -1114,6 +1114,27 @@ async function covertryagain(browser, origin) {
 }
 MORE.push(covertryagain);
 
+// An Undo that never went through is not lost in silence when the page is loaded again or the tab closed.
+async function undolost(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]');
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(1500);
+  t.state.writeOffline = true;
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(2500);
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 30000 }); await sleep(4000);
+  const said = await toasts(t);
+  ok(/Not undone:.*still approved/.test(said) && row(t, 'rs1').video_status === 'Approved', `said after the reload, with the button (${said})`);
+  t.state.writeOffline = false;
+  const before = t.state.attempts.filter(a => /take_back|client_approval/.test(JSON.stringify(a.body))).length;
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap().catch(() => {}); await sleep(3000);
+  const after = t.state.attempts.filter(a => /take_back|client_approval/.test(JSON.stringify(a.body))).length;
+  ok(after > before && !/Not undone/.test(await toasts(t)), `one press sends it again (${after - before} sent | ${await toasts(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(undolost);
+
 // end of area 1.
 
 
