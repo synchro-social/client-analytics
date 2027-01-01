@@ -619,7 +619,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
     const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';
-    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, want: svpCWantEnd, pressed: svpCWantPressed, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCShown, painted: svpCPen }, o));
+    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, want: svpCWantAnswer, pressed: svpCWantPressed, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCShown, painted: svpCPen }, o));
     const svpCShown = (id, part) => { svpCPen(id, part); svpCLookAgain(id); };
 
     // Rewriting the caption yourself: a small button under its words.
@@ -960,6 +960,12 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             if (leaving || pid !== on || now > q.until + (typing ? SVP_C_WANT_TYPING_MS : 0)) svpCWantEnd(pid, q.part, true);
         }
         if (!leaving && Object.keys(svpCWants()).length) svpCWantTick();
+    }
+    /* Answered on the post itself, where no bubble shows what happens to their words: "No" says so. "Yes" shows as the
+       change on the post. */
+    function svpCWantAnswer(pid, part, yes) {
+        svpCWantEnd(pid, part, yes);
+        if (!yes && !svpCWantOf(pid, part)) svpSay(navigator.onLine === false ? 'No internet. Your comment is kept and goes later.' : 'Your team gets it as a comment', '', null, 4000);
     }
     // Approve was pressed, even if they are first asked to look at something: what they said was a comment.
     const svpCWantPressed = (pid, parts) => queueMicrotask(() => parts.forEach(part => svpCWantEnd(pid, part, false)));

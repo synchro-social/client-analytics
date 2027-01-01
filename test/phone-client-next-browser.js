@@ -5775,6 +5775,7 @@ async function wantq(browser, origin) {
     await wqOpen(t); await wqSay(t, 'Nice one');
     await t.page.evaluate(() => history.back()); await sleep(900);
     await press(t, '[data-r=wantno]');
+    ok(/gets it as a comment/.test(await toasts(t)), `No on the post says what happens to the words (${await toasts(t)})`);
     ok(await wqComment(t, 'video', 'Nice one') && row(t, 'rs1').video_status === 'Client Approval', 'No on the post: a comment');
     await sleep(900);
     ok(!await wqAsks(t), 'and the question is gone from the post');
