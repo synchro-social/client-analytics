@@ -3262,6 +3262,43 @@ async function playingline(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(playingline);
+// A video that will not play: what it says names a button that is on the screen (there is none called More here).
+async function deadwhere(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.route(/media\.fixture\.test\/clip/, r => r.abort());
+  await opened(t, 'rs1');
+  for (let i = 0; i < 3; i++) { await t.page.locator(CARD + '[data-r=yes]').tap({ timeout: 5000 }).catch(() => {}); await sleep(1700); }
+  const m = await seen(t);
+  ok(!/under More/.test(m.say) && /tell your team: tap Ask for a change/.test(m.say), `it says which button to tap (${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(deadwhere);
+
+// No cover was ever sent: it says there is none, not that one failed to open.
+async function nocoveryet(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  const m = await seen(t);
+  ok(/There is no cover here yet/.test(m.say) && !/did not open/.test(m.say), `it says there is none (${m.say})`);
+  ok(!await t.page.locator(CARD + '[data-r=cover]').isVisible(), 'and no button offers to show it');
+  await t.ctx.close();
+}
+MORE.push(nocoveryet);
+
+// A caption nobody wrote is not offered for approval: the video and cover are.
+async function nocaptionyet(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].caption = ''; cards[0].caption_alt = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  const m = await seen(t);
+  ok(/There is no caption here yet/.test(m.say) && /\/Approve the video and cover$/.test(m.buttons), `it says so and offers the rest only (${m.say} | ${m.buttons})`);
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  if (row(t, 'rs1').video_status !== 'Approved') await press(t, '[data-r=yes]');        // the cover is shown first
+  await settles(() => row(t, 'rs1').video_status === 'Approved');
+  ok(row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').caption_status === 'Client Approval', `the empty caption stays unanswered (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(nocaptionyet);
+
 // end of fresh eyes.
 
 

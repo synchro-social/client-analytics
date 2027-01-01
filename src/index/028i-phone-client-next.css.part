@@ -272,6 +272,8 @@
         @media (max-height: 700px) {
             html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvw.is-hint > .svp-rvnew { display: none; }
             html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc.is-cap .svp-rvct { max-height: 24vh; max-height: round(down, 24vh, 1lh); }
+            /* The longer button gets the wider half, so it stands on fewer lines. */
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc:has(.svp-rvw.is-hint) .svp-pair:not(.is-one) { grid-template-columns: 2fr 3fr; }
         }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta { flex-wrap: wrap; row-gap: 0; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }

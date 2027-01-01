@@ -436,7 +436,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (on) arrived(card);
             turnedPics(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
-            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics'));      // approved or waiting: theirs to look at
+            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim());      // approved or waiting: theirs to look at, when one was sent
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) (?!to)/, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
@@ -480,9 +480,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // And what they typed to the team and did not send: a tap opens the box with it.
             const news_ = why ? '' : it.news ? banner(it.unsent ? 'New message. Yours is not sent yet' : 'New message from your team', it.news) : it.unsent ? banner('Finish your message', it.unsent) : '';
             const dead = c.classList.contains('is-pics') ? svpAll('.svp-slides img', c).findIndex(m => m.hasAttribute('data-bad')) : -1;      // which one, when they are several
-            const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') && !c.classList.contains('is-pics') ? 'There is no video here yet.' : dead >= 0 ? `Picture ${dead + 1} did not open, so the pictures cannot be approved yet.` : `The ${c.dataset.part === 'video' && !svCarouselFolderOf(it.pic || it.post) ? word(id, partOf(id, 'graphic')).toLowerCase() : 'picture'} did not open.`;
+            const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') && !c.classList.contains('is-pics') ? 'There is no video here yet.' : dead >= 0 ? `Picture ${dead + 1} did not open, so the pictures cannot be approved yet.` : post && cant.every(p => p.key === 'graphic' ? !String((it.pic || it.post).thumbnail_url || '').trim() : p.key !== 'video' && unwritten(id, p.key)) ? `There is no ${cant.map(p => word(id, p).toLowerCase()).join(' or ')} here yet.` : `The ${c.dataset.part === 'video' && !svCarouselFolderOf(it.pic || it.post) ? word(id, partOf(id, 'graphic')).toLowerCase() : 'picture'} did not open.`;
             const retry_ = none_ && svpOne('.svp-pic .svp-none', c) && svpPicUrl(it.pic || it.post) ? '<button type="button" data-r="retry">Try again</button>' : '';
-            w.hidden = !news_ && !none_ && (!(line || once && (quotes || back)) || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-words', !!(line || none_)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
+            w.hidden = !news_ && !none_ && (!(line || once && (quotes || back)) || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-words', !!(line || none_ || back && !why)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
             // A screen reader hears the sentence alone, once: not the buttons and the message that share its box.
             const heard = once ? say : w.hidden || /^(Approved|The .+ (is|are) approved\.)$/.test(say) ? none_ : none_ + (none_ && say ? ' ' : '') + say, sr = svpOne('.sr-only[role=status]', c);
             if (on && sr.textContent !== heard) sr.textContent = heard;
@@ -530,6 +530,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             card.cover = on; card.asked = asked; if (on) { card.seen = true; saw(card.id, 'graphic', coverKey(card.id)); }
             card.player.stop(); clear(card, false); S.part = k; card.el.dataset.part = k; looked(card, k); stage(card, k); draw();
         }
+        const unwritten = (id, k) => { const p = item(id).post; return (k === 'title' ? [p.youtube_title, p.name] : [p.caption, p.caption_alt]).every(x => !String(x || '').trim()); };
         // A part with nothing to see cannot be approved: no video at all, or a picture that did not open.
         function blind(card, k) {
             const it = item(card.id), pic = it.pic || it.post, folder = svCarouselFolderOf(pic);
@@ -537,6 +538,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // The one picture on show did not open (with several, the others still can).
             const gone = !!url && !!svpOne('.svp-pic .svp-none', card.el) && !(card.pics > 1);
             if (k === 'video') return !svpHasVideo(film(card.id)) && !(folder && card.pics !== 0 && !broke && !gone);
+            // A caption or a title nobody wrote: nothing to sign either (the rule the team's own side keeps).
+            if (post && (k === 'caption' || k === 'title')) return unwritten(card.id, k);
             if (k !== 'graphic') return false;
             if (folder) return card.pics === 0 || broke || gone;
             return url ? gone : !_calDeriveThumbInfo(pic).frame;
@@ -585,7 +588,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const rest = unseen(card, parts);
             if (cov || rest.what.length) {
                 const todo = list([...unswiped ? [post ? 'swipe through all the pictures' : `swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what]);
-                card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
+                card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ` If it will not play, tell your team${!post ? ' under More' : toAsk(id).length ? ': tap Ask for a change' : ': tap the three dots'}.` : '');      // (no button is called More on the post look)
                 S.done = '';
                 if (rest.cut) { card.el.classList.add('is-cap'); readDone(card); }
                 if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: post || svpCalm.matches ? 'instant' : 'smooth' });      // a smooth run there passes pictures that then count
