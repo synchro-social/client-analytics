@@ -535,7 +535,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         let sent = false, tried = null;
         // What stays as it is, said before they save: only the caption's own words are theirs to write here.
         const alt = String(p.caption_alt || '').trim(), cta = String(p.cta || '').trim(), stays = alt && cta ? 'The second caption and the call to action stay as they are.' : alt ? 'The second caption stays as it is.' : cta ? 'The call to action stays as it is.' : '';
-        const hint = svpCNext() ? (stays ? stays + ' ' : '') + 'Your team sees your new words right away.' : '';
+        const hint = svpCNext() ? (stays ? stays + ' ' : '') + (navigator.onLine === false ? 'No internet right now. Your words are kept on this phone.' : 'Your team sees your new words right away.') : '';
         // Words kept from an earlier visit, written over a caption the team has changed since: theirs is shown beside them,
         // or saving would put these in the place of words the client never read.
         const theirs = svpCNext() && svpCWords(key) && svpCWords(key).trim() !== from.trim() && (b => b !== undefined && b !== from)(_svpCKept[calClientSlug(calState.client) + '|' + key]?.v) ? from : '';

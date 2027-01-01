@@ -745,7 +745,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // It opens on the part whose words did not go, or were left in the box; else on what is on show.
             const first = (parts.find(p => p.key === want) || parts.find(p => S.why.has(key(id, p.key))) || parts.find(p => p.bad || how(p.key).words) || parts.find(p => p.key === S.part) || parts[0]).key;
             svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {
-                about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.every(p => st(id, p) === 'ok') ? 'It stays approved' + (_calIsSample(item(id).post) ? '.' : ', and goes out unless your team changes it.') : 'Your team sees this right away.',
+                about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.every(p => st(id, p) === 'ok') ? 'It stays approved' + (_calIsSample(item(id).post) ? '.' : ', and goes out unless your team changes it.') : navigator.onLine === false ? 'No internet right now. It is kept and sent when you are back online.' : 'Your team sees this right away.',
                 again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film(id)); },
                 send: (text, extra, k) => answer(id, k, 'chg', () => o.change(id, k, text, extra)) }));
         }

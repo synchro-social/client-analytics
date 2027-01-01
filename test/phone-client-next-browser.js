@@ -2671,6 +2671,22 @@ async function weekidea(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(weekidea);
+// With no internet, neither box promises that their team sees the words right away.
+async function offlinewords(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await press(t, '[data-r=no]'); await sleep(900);
+  let text = (await t.page.locator('.svp-askc').innerText()).replace(/\s+/g, ' ');
+  ok(/No internet/.test(text) && !/right away\./.test(text.replace('No internet right now.', '')), `the change box (${text.slice(0, 160)})`);
+  await t.page.locator('.svp-askc [data-k=cancel]').tap(); await sleep(900);
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  text = (await t.page.locator('.svp-write').innerText()).replace(/\s+/g, ' ');
+  ok(/No internet right now\. Your words are kept/.test(text) && !/sees your new words/.test(text), `the caption screen (${text.slice(0, 200)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(offlinewords);
 
 // Someone who comes back the next day sees at once what is new, new first, and what they approved is one tap away.
 async function comeback(browser, origin) {
