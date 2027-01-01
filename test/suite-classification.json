@@ -3549,6 +3549,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-closed-post-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright with Chromium; every backend call answered locally (the review-stage fixture), no hosted credentials and no live data. A client's page that is behind the team: after the team archives, removes, schedules or posts a post, their approval, change request, rewritten caption or scrap does not move it and they are told; on a scheduled or posted one their words reach the team as a note; a message still goes; a post the team did not touch is approved as before.",
+      "reproduce": "node test/client-closed-post-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-client-scrap-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
