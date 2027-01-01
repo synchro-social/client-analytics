@@ -1128,7 +1128,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpCThreadPaint();
         // An answer that waits for the internet goes by itself and tells nobody (185): look again until it is gone.
         clearTimeout(_svpC.again);
-        if (svpCGoing() || svpCKept() || svpCNext() && (_crqMine().length || svpCMine().some(p => _calNewPostWaiting(String(p.id))))) _svpC.again = setTimeout(svpCPaint, 1500);
+        if (svpCGoing() || svpCKept() || svpCNext() && (_crqMine().length || svpCMine().some(p => _calNewPostWaiting(String(p.id)) && !_calNewPostRefused(String(p.id))))) _svpC.again = setTimeout(svpCPaint, 1500);
     }
     // The app's own questions and notices ("your team changed this post", "Scrap this clip?") as a sheet of this screen.
     function svpCQuestion({ title, msg, yes, run, no, only }) {

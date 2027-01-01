@@ -4897,6 +4897,24 @@ async function bluewords(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(bluewords);
+// A refused change to their suggestion waits for them: the page does not work itself out again every second and a half for it.
+async function refusedidle(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A quiet corner', 'First words.');
+  await openRow(t, 'A quiet corner');
+  await t.page.route(/calendar-upsert|calendar-card-write|production-write/, r => r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"refused"}' }));
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words.');
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(5000);
+  ok(/Your change was not saved/.test(await allText(t)), `the refusal is said (${(await allText(t)).slice(0, 160)})`);
+  await t.page.evaluate(() => { const o = window.setTimeout; window.__slow = 0; window.setTimeout = function (f, ms) { if (ms === 1500) window.__slow++; return o.apply(this, arguments); }; });
+  await sleep(8000);
+  const n = await t.page.evaluate(() => window.__slow);
+  ok(n <= 1, `left alone, nothing is looked at again and again (${n} in 8 s)`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(refusedidle);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
