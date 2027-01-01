@@ -353,7 +353,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         _calCrqSetShut(svpCShutHeard); _svpC.shut.delete(K);
         let ran;
         try { ran = run(p, K, S); } finally { _calCrqVersion(pid, null); }
-        if (ran === false || !(S.saving[K] || S.errors[K])) { _svpC.now.delete(K); if (!had) _svpC.acted.delete(K); const why = off(p); svpCPaint(); return why; }
+        if (ran === false || !(S.saving[K] || S.errors[K])) { const why = await off(p); _svpC.now.delete(K); if (!had) _svpC.acted.delete(K); svpCPaint(); return why; }
         let held = false;
         while (S.saving[K] && !(held = _calCrqHeld(pid, part))) await svpCWait(40);
         _svpC.now.delete(K);
@@ -571,7 +571,10 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             if (no?.id && (no.words === words || svpCNext() && no.words === text)) S.draftActionIds[K] = no.id; else if (S.drafts[K] !== words) delete S.draftActionIds[K];        // the same words again are the same request
             S.drafts[K] = words;
             _calReviewRequestTweak(pid, part, named ? { keepStatus: true } : undefined);
-        }, () => {
+        }, async () => {
+            // Nothing to send as a change. On a post taken off meanwhile, no message either: their words are handed back.
+            const row = await read;
+            if (svpCNext() && (svpCOffRow(row) || _calClientScrapped(svpPost(pid)))) return svpCShutSaid('removed');
             const id = svpCNote(pid, part, text, true); svpCWords(key + '|noted', JSON.stringify({ words: text, at: Date.now(), id }));
             svpSay(after ? 'Your words go to your team as a message' : 'This post had just changed. Your words go to your team as a message.', '', null, 6000);
             return '';

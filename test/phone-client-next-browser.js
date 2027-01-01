@@ -5681,6 +5681,42 @@ async function undotitle(browser, origin) {
 }
 MORE.push(undotitle);
 
+// Removed by the other person, and this phone has already read that: Send does not post the words as a message instead.
+async function removedknown(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await press(a, '[data-r=no]'); await sleep(900);
+  await a.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  await removeOn(b); await settles(() => row(a, 'rs1').video_status === 'N/A'); await sleep(2500);
+  await readAgain(a.page, 'client'); await sleep(1800);
+  await a.page.locator('.svp-askc .svp-main1').tap(); await sleep(3500);
+  const said = await inSheet(a);
+  ok(signs(a, 'rs1') === 'N/A/N/A/N/A' && !/Louder music/.test(JSON.stringify(row(a, 'rs1'))), `nothing of it is put on the removed post (${signs(a, 'rs1')})`);
+  ok(/change was not sent/.test(said) && /taken off your calendar/.test(said) && /Louder music/.test(said), `told, with the words to take along (${said})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(removedknown);
+
+// Held without internet, and removed by the other person before it could go: not sent, and the team is not blamed.
+async function removedheld(browser, origin) {
+  const t = await client(browser, origin);
+  await watchOn(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(1500);
+  const at = new Date().toISOString();
+  Object.assign(row(t, 'rs1'), { video_status: 'N/A', graphic_status: 'N/A', caption_status: 'N/A', updated_at: at });
+  t.state.writeOffline = false; await t.ctx.setOffline(false); await sleep(6000);
+  const said = await t.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+  ok(signs(t, 'rs1') === 'N/A/N/A/N/A' && !/Louder music/.test(JSON.stringify(row(t, 'rs1'))), `it does not bring the post back (${signs(t, 'rs1')})`);
+  ok(/taken off your calendar, so your change was not sent/.test(said) && /Louder music/.test(said) && !/Your team took/.test(said), `told plainly, with the words (${(said.match(/.{0,60}taken off.{0,120}/) || [said.slice(-200)])[0]})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(removedheld);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';

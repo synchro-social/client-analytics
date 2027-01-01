@@ -258,9 +258,11 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqTell('This post changed while your ' + _crqWhat(entry) + ' was waiting',
             'Your ' + _crqWhat(entry) + ' was not saved, so it does not overwrite the newer update. Please look at the post again.');
     }
-    function _crqTellGone(entry) {
+    function _crqTellGone(entry, how) {
         _crqLost(entry);
         const name = _crqNext() && ((_crqPost(entry) || {}).name || entry.name);
+        // Removed by whoever else has the link, not by the team: not blamed on them.
+        if (how === 'removed') return _crqTellNamed('Your change was not sent', '"' + (name || 'A post') + '"', _crqWords(entry), all => all.join(' and ') + (all.length > 1 ? ' were' : ' was') + ' taken off your calendar, so your change was not sent.');
         if (name) return _crqTellNamed('Not sent', '"' + name + '"', _crqWords(entry), all => 'Your team took ' + all.join(' and ') + ' off your calendar, so your answer for ' + (all.length > 1 ? 'them' : 'it') + ' was not sent.');
         _crqTell('This post is no longer on your calendar',
             'Your team took it off while your ' + _crqWhat(entry) + ' was waiting, so it was not sent.' + _crqWords(entry));
@@ -769,7 +771,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqDrop(entry.pid, entry.comp);
         if (approval) _crqUnapply(entry, null);
         else _crqSaving(entry, false);
-        if (!(_crqNext() && _crqShut?.(entry, how))) _crqTellGone(entry);
+        if (!(_crqNext() && _crqShut?.(entry, how))) _crqTellGone(entry, how);
         loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
         return 'gone';
     }
