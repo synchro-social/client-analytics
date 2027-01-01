@@ -1033,8 +1033,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svMissedLeave, svMi
         }
         if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
         if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
-        if (act === 'schedule' && globalThis.svPhoneNew?.()) { svCardPostSchedule(name, id); return; }
-        if (act === 'schedule') { try { svSharedClientNote(name); } catch (e) {} navTo('tiktok-upload'); return; }
+        if (act === 'schedule') { svCardPostSchedule(name, id); return; }
         if (act === 'ping') {
             const w = (d.waits || {})[client + '|' + id] || {};
             svUrgentPingEditor(ev, name, Object.assign({}, p, { linear_issue_id: w.issue || '', video_status_at: w.video || '' }));
