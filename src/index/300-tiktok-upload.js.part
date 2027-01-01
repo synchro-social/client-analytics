@@ -113,6 +113,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         queueLimit: TK_QUEUE_PAGE,  // rows shown in the open tab; "Show more" adds a page
         submitting: false,
         error: null,
+        notice: '',
         progress: 0,
         source: null,               // "From a card" (post_sources_v1): the card whose video post-source copied (299)
     };
@@ -229,6 +230,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         uploads: [],
         submitting: false,
         error: null,
+        notice: '',
         progress: 0,
     };
     let _ttpPollTimer = null;
@@ -1247,6 +1249,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 ${tkState.submitting
                     ? `<button class="tk-mini-btn" onclick="_tkCancelUpload()">Cancel</button>`
                     : ''}
+                ${!tkState.error && !tkState.submitting && tkState.notice ? `<div class="tk-step-note" role="status">${_tkEscape(tkState.notice)}</div>` : ''}
             </div>
         `;
 
@@ -1381,7 +1384,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         if (tkState.client) svAcctBind('tiktok', tkState.client, 'tkAcct', _tkRenderForm);
         document.querySelectorAll('input[name=tkMediaType]').forEach(el => el.addEventListener('change', (e) => {
             tkState.mediaType = e.target.value;
-            tkState.error = null;
+            tkState.error = null; tkState.notice = '';
             _tkSaveDraft(); _tkRenderForm();
         }));
 
@@ -1615,7 +1618,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         tkState.file = file;
         tkState.objectUrl = URL.createObjectURL(file);
         tkState.fileMeta = { name: file.name, size: file.size, type: file.type };
-        tkState.error = null;
+        tkState.error = null; tkState.notice = '';
         _tkSaveDraft();
         _tkRenderForm();
         _tkTryCaptionFill(file);
@@ -1779,7 +1782,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
         // Which backend takes this upload, read fresh. The form is locked while it is read.
         tkState.submitting = true;
-        tkState.error = null;
+        tkState.error = null; tkState.notice = '';
         _tkRenderForm();
         const source = await _tkSource(true);
         tkState.submitting = false;
@@ -1794,7 +1797,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         if (sameDraft && _tkRetryMediaFresh(again) && !cardStale) {
             const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at }, source };
             tkState.submitting = true;
-            tkState.error = null;
+            tkState.error = null; tkState.notice = '';
             tkState.progress = 90;
             _tkRenderForm();
             _tkCreateViaFunction(again.media, again.key, again.scheduledAtWall, again.scheduledAtUTC, target, again.what);
@@ -1849,7 +1852,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         fd.append('media', tkState.file, tkState.file.name);
 
         tkState.submitting = true;
-        tkState.error = null;
+        tkState.error = null; tkState.notice = '';
         tkState.progress = 0;
         _tkRenderForm();
 
@@ -1941,9 +1944,10 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         _tkDropForget();
         tkState.progress = 0;
         _tkClearDraft();
+        // A line under the button, as on Instagram: a box to close after every post was one click too many in a batch.
+        tkState.notice = scheduledAtWall ? `Scheduled for ${_tkFormatScheduledLong(scheduledAtWall, target.tz)}. It is in the queue.` : 'Sent to TikTok. It will show as Posted here once TikTok confirms.';
         _tkRenderForm();
         _tkRenderQueue();
-        showNotify('Upload queued', scheduledAtWall ? `Scheduled for ${_tkFormatScheduledLong(scheduledAtWall, target.tz)}.` : 'The post is uploading to TikTok now.');
         svMissedLoad(null, { id: row.id, client: row.client });
         Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);   // pick up the server-side row + (re)start polling
     }
@@ -1968,7 +1972,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         const controller = new AbortController();
         _tkActivePhotoAbort = controller;
         tkState.submitting = true;
-        tkState.error = null;
+        tkState.error = null; tkState.notice = '';
         tkState.progress = 50;
         _tkRenderForm();
         let copied;
@@ -2004,7 +2008,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         // through instead.
         const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at }, source: source || 'n8n' };
         tkState.submitting = true;
-        tkState.error = null;
+        tkState.error = null; tkState.notice = '';
         tkState.progress = 0;
         _tkRenderForm();
 
@@ -2201,7 +2205,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         // account. Read once here, thread the snapshot through instead.
         const target = { client: tkState.client, profile: tkState.profile, title: tkState.title, options: { ...tkState.options }, tz: tkState.schedule.tz, schedule: { postNow: tkState.schedule.postNow, at: tkState.schedule.at }, source: source || 'n8n' };
         tkState.submitting = true;
-        tkState.error = null;
+        tkState.error = null; tkState.notice = '';
         tkState.progress = 0;
         _tkRenderForm();
 
@@ -2387,7 +2391,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.progress = 0;
             _tkRenderForm();
             svCardAlreadyOut(out.json.nets, ['TikTok'], () => {
-                Object.assign(tkState, { submitting: true, error: null, progress: 90 });
+                Object.assign(tkState, { submitting: true, error: null, notice: '', progress: 90 });
                 _tkRenderForm();
                 _tkCreateViaFunction(media, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, what, true);
             });

@@ -435,8 +435,34 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         };
     }
     // Asked before anything is saved for sending, so Cancel leaves nothing that could go out later.
+    // On the upload link, some boxes filled and others left blank: every box becomes a video on the team's lists, so ask.
+    function _linearBlankAsk() {
+        if (!_isIntake || linearSubmitInFlight || _linearIntakeRead()) return null;
+        const input = document.getElementById('linearClientSearch');
+        if (!input || !_linearResolveClientRow(input.value, input.dataset.clientSlug)) return null;
+        const videos = saveLinearForm().videos || [];
+        const filled = videos.filter(v => [v.main_cam, v.side_cam, v.audio, v.notes].some(s => String(s || '').trim()));
+        return filled.length && filled.length < videos.length ? { filled, all: videos.length } : null;
+    }
     function submitLinearUpload(e) {
-        const mode = _linearChosenMode(), ask = _linearEmptyAsk(mode);
+        const mode = _linearChosenMode(), blank = _linearBlankAsk();
+        if (blank) {
+            const n = blank.filled.length, of = count => count + ' video' + (count === 1 ? '' : 's'), none = blank.all - n;
+            const send = videos => () => {
+                if (!document.getElementById('linearSubmitBtn')) return;
+                if (videos) _linearDrawVideos(videos);
+                submitLinearForm(mode);
+            };
+            if (e) _confirmOnce(e);
+            const status = document.getElementById('linearStatus');
+            if (status) status.textContent = '';
+            showConfirm('Send ' + of(n) + ' or ' + blank.all + '?',
+                'Only ' + n + ' of the ' + blank.all + ' video boxes ' + (n === 1 ? 'has' : 'have') + ' something in ' + (n === 1 ? 'it' : 'them')
+                    + '. Sending all ' + blank.all + ' asks the team for ' + none + ' more with nothing attached.',
+                send(blank.filled), 'Send ' + of(n), null, null, { label: 'Send all ' + blank.all, run: send(null) });
+            return Promise.resolve();
+        }
+        const ask = _linearEmptyAsk(mode);
         if (!ask) return submitLinearForm(mode);
         _confirmOnce(e);   // the second press of a double click must not answer it
         showConfirm(ask.title, ask.text, () => {
