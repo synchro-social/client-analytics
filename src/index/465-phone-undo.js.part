@@ -6,6 +6,7 @@ import { _calCrqEntry } from './185-client-review-queue.js';
 import { svTrialRouted } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpParts, svpPost } from './410-phone-base.js';
+import { svpSawAt } from './455-phone-review.js';
     /* THE NEW PHONE INTERFACE: a client takes back an approval of theirs, for ten minutes (the owner, 27 Dec 2026).
        The server decides (supabase/functions/_shared/client-take-back.mjs): its own clock, its own history. Here only: when
        it is worth offering, the one request, and what the card looks like after it. Nothing is changed on screen before the
@@ -106,12 +107,16 @@ import { svpParts, svpPost } from './410-phone-base.js';
        The server's own row is read first, and the save carries its time: approved again or planned meanwhile, on any phone,
        is seen here or refused there (calendar-upsert's guard), never written over. */
     async function svpUndoTidy(slug, pid, part, mark, was) {
+        // The new client page: the time the part got by this Undo, which its next approval is held to (185 _calCrqStill).
+        const time = document.documentElement.classList.contains('sv-client-next') ? [part + '_status_at'] : [];
         for (const wait of [0, 1500, 6000]) {
             if (wait) await new Promise(done => setTimeout(done, wait));
             if (wait && !svpUndoIs(svpPost(pid), part, 'Client Approval')) return;        // answered again meanwhile: that answer brings its own
-            const row = await _calReadFreshCardStamp(slug, pid, ['status', 'video_status', 'graphic_status', 'caption_status', 'title_status', mark]);
+            const row = await _calReadFreshCardStamp(slug, pid, ['status', 'video_status', 'graphic_status', 'caption_status', 'title_status', mark, ...time]);
             if (!row?.updated_at || svpUndoIs(row, part, 'Approved') && row[mark] === was[mark]) continue;      // not read, or its work item has not moved the card yet
             if (!svpUndoIs(row, part, 'Client Approval') || /^(scheduled|posted|archived)$/i.test(row.status || '')) return;
+            const now = time.length && svpPost(pid);
+            if (now && svpUndoIs(now, part, 'Client Approval')) { svpSawAt(pid, part, String(now[time[0]] || ''), String(row[time[0]] || '')); now[time[0]] = row[time[0]]; }
             const post = { id: pid, [mark]: '', status: computeOverallStatus(Object.assign({}, was, row)) };
             try { const resp = await _calUpsertFetch(slug, { client: slug, post, comments_base_at: row.updated_at }, 'ui'); if (resp.ok && (await resp.json()).ok) return; } catch (e) {}
         }

@@ -74,7 +74,14 @@ const svpSawSave = () => { if (document.documentElement.classList.contains('sv-c
 /* Their own Approve ('ok') and Undo ('undid') on this phone move the part's time too: what was seen before both stays
    seen. Nothing else does: any other newer time is a new turn of the team's. */
 function svpSawOwn(id, parts, how) {
-    for (const [k, w] of _svpPlayed) if (k.startsWith(id + '|') && parts.includes(w?.part)) w[how] = Date.now();
+    for (const [k, w] of _svpPlayed) if (k.startsWith(id + '|') && parts.includes(w?.part)) { w[how] = Date.now(); if (how === 'ok') delete w.known; }
+    svpSawSave();
+}
+/* The time their Undo gave the part is known (465): what counted as seen at `was` is held to exactly that, no longer to
+   "about when they pressed". So a new cut sent right after is watched again. */
+function svpSawAt(id, part, was, at) {
+    const near = t => !!t && Math.abs(Date.parse(was) - t) < 12e4;
+    for (const [k, w] of _svpPlayed) if (k.startsWith(id + '|') && w?.part === part) { if (w.at === was || near(w.ok) || near(w.undid)) w.at = at; w.known = 1; }
     svpSawSave();
 }
 // The times their own Undo left on the parts, once the server has said them: from then only those count, not any near
@@ -297,7 +304,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         // Seen is seen for one turn of the part: the card's own time of its status tells them apart.
         const turnAt = (id, part) => String(item(id).post?.[part + '_status_at'] || '');
         const saw = (id, part, k) => { svpSawKeep(k, { ..._svpPlayed.get(k), part, at: turnAt(id, part) }); if (S.cur?.id === id && S.cur.hint) setTimeout(settled); };
-        const seenIt = (id, k) => { const w = _svpPlayed.get(k); if (!w) return false; const at = turnAt(id, w.part), near = t => !!t && Math.abs(Date.parse(at) - t) < 12e4; return w.at === at || !!w.own?.includes(at) || !!w.undid && (near(w.ok) || near(w.undid)); };
+        const seenIt = (id, k) => { const w = _svpPlayed.get(k); if (!w) return false; const at = turnAt(id, w.part), near = t => !!t && Math.abs(Date.parse(at) - t) < 12e4; return w.at === at || !!w.own?.includes(at) || !!w.undid && !w.known && (near(w.ok) || near(w.undid)); };
         const readKey = id => id + '|read|' + svpHash(['caption', 'title'].map(k => partOf(id, k) && !partOf(id, k).hold ? words(item(id), k) : '').join(''));
         const readDone = card => { card.capRead = true; svpSawKeep(readKey(card.id)); };     // words are named by themselves
         // An opened caption scrolls in its box: it is read once its end has been on screen. Until then the box fades out there.
@@ -432,6 +439,18 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             }
             card.picTurn = turn;
         }
+        /* A new cut can come under the same link, told only by a new time of the part's status. The player still holds the old
+           file: it is put away, so the next play asks for the video again, from its start, and that play counts as watching it. */
+        function turnedFilm(card) {
+            const p = partOf(card.id, 'video'), turn = turnAt(card.id, 'video');
+            if (!p || st(card.id, p) !== 'wait') return;
+            if (card.filmTurn !== undefined && card.filmTurn !== turn && !watchedFilm(card.id)) {
+                const was = card.player.playing;
+                card.player.forget();
+                if (card === S.cur && S.part === 'video' && stage(card, 'video') && was) card.player.toggle(film(card.id));
+            }
+            card.filmTurn = turn;
+        }
         // The caption opens and closes in one movement: its words slide and the picture gives way with them, instead of both jumping.
         // The two buttons and the time bar stay where they are.
         function glide(card, change) {
@@ -470,6 +489,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (on && S.part && m !== S.part && !card.cover && (!S.did.has(key(id, S.part)) || S.did.get(key(id, S.part)).st === 'chg' && partOf(id, S.part)?.hold && toSign(id).length)) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
             if (on) arrived(card);
             turnedPics(card);
+            turnedFilm(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
             swap.hidden = !swaps(card, k);
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
@@ -1098,4 +1118,4 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 draw(); if (matchMedia('(min-height: 560px)').matches) ta.focus({ preventScroll: true });       // on a low screen the keyboard would hide what the box says
             } });
     }
-export { svpAskChange, svpChanged, svpReview, svpSawOwn, svpSawPin, svpTooLong };
+export { svpAskChange, svpChanged, svpReview, svpSawAt, svpSawOwn, svpSawPin, svpTooLong };

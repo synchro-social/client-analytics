@@ -144,6 +144,8 @@ import { svpIcon, svpSay } from './410-phone-base.js';
                 if (post && svFrameStageHost() === host) svFrameStageUnmount();
                 post = null; host.replaceChildren(); if (scrub) scrub.hidden = true; off?.();
             },
+            // The video behind the same link is another one now: asked for again, and played from its start.
+            forget() { me.stop(); at = 0; },
         };
         // A page came over the screen this one is on (410): nobody sees it now, so it rests. Out of the page itself: forgotten.
         const cover = () => { if (!host.isConnected) removeEventListener('svp-cover', cover); else if (want && !_svpOnTop(host)) me.toggle(post); };
