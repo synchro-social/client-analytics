@@ -301,6 +301,13 @@
             #svp .svp-c-card { flex-basis: 280px; }
         }
 
+        /* Sideways, a phone has a notch at one end: the whole page stands between the two sides it says to keep clear of. */
+        @media (orientation: landscape) {
+            html.sv-phone-new.sv-client-next #svp { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); }
+            html.sv-phone-new.sv-client-next #svp :is(.svp-c-rev, .svp-c-cal) { padding-left: 0; padding-right: 0; }
+            html.sv-phone-new.sv-client-next, html.sv-phone-new.sv-client-next body { background: var(--svp-page); }
+        }
+
         /* ---- their calendar ---- */
         html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-tabs, html.sv-phone-new.sv-client-next #svp .svp-c-else, html.sv-phone-new.sv-client-next #svp .svp-c-top [data-c=more] { display: none; }
         html.sv-phone-new.sv-client-next #svp .svp-c-top { padding-top: 0; }
