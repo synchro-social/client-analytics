@@ -2153,6 +2153,46 @@ async function eyesstill(browser, origin) {
 }
 MORE.push(eyesstill);
 
+// The keyboard is up and the phone is turned over and back: in every box they write in, the line they are on and the button
+// that sends it stay in sight, and nothing they typed is lost.
+const KEYS_UP = '(() => { Object.defineProperty(visualViewport, "height", { configurable: true, get: () => Math.round(innerHeight * (window.__keys || 1)) }); })()';
+async function turnedtyping(browser, origin) {
+  const long = 'Please start the video faster and use a brighter picture on the cover. '.repeat(8), more = async (t, name) => { await press(t, '[data-r=more]'); await sleep(900); await t.page.locator(`#svp .svp-sheet [data-a=${name}]`).tap(); await sleep(1500); };
+  const suggest = async t => { await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500); await t.page.locator('#svp [data-c=new], #svp [data-c=newday]').first().tap(); await sleep(900); };
+  const boxes = [
+    ['a change', async t => { await opened(t, 'rs1'); await press(t, '[data-r=no]'); await sleep(900); }, '.svp-askc textarea', '.svp-askc .svp-main1'],
+    ['a caption', async t => { await opened(t, 'rs1'); await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900); }, '.svp-write textarea', '.svp-write .svp-main1'],
+    ['a message', async t => { await opened(t, 'rs1'); await more(t, 'msg'); }, '.svp-c-talk textarea', '.svp-c-talk .svp-main1'],
+    ['a suggestion', suggest, '.svp-c-new textarea >> nth=1', '.svp-c-send .svp-main1'],
+  ];
+  for (const [w, h] of [[390, 844], [320, 568]]) {
+    await Promise.all(boxes.map(async ([name, open, bsel, ssel]) => {
+      const t = await eyesPage(browser, origin, w, h);
+      await t.page.evaluate(KEYS_UP);
+      await open(t);
+      const box = t.page.locator('#svp ' + bsel), said = () => t.page.evaluate(() => visualViewport.dispatchEvent(new Event('resize')));
+      await box.focus(); await t.page.evaluate(() => { window.__keys = .55; }); await said();
+      await box.fill(long); await box.press('End'); await box.pressSequentially(' Last words.'); await sleep(900);
+      for (const [how, width, height] of [['upright', w, h], ['turned sideways', h, w], ['turned back', w, h]]) {
+        if (how !== 'upright') { await t.page.setViewportSize({ width, height }); await sleep(500); await said(); await sleep(900); }
+        const m = await t.page.evaluate(ssel => {
+          const ta = document.activeElement, floor = visualViewport.height, send = [...document.querySelectorAll('#svp ' + ssel)].find(x => x.checkVisibility() && !x.closest('[inert]'));
+          if (ta?.tagName !== 'TEXTAREA' || !send) return { lost: ta?.tagName };
+          let top = 0, bot = floor;
+          for (let n = ta.parentElement; n && n.id !== 'svp'; n = n.parentElement) if (getComputedStyle(n).overflowY !== 'visible') { const r = n.getBoundingClientRect(); top = Math.max(top, r.top); bot = Math.min(bot, r.bottom); }
+          const a = ta.getBoundingClientRect(), b = send.getBoundingClientRect(), css = getComputedStyle(ta), line = parseFloat(css.lineHeight) || 20;
+          const caret = a.bottom - parseFloat(css.paddingBottom) - line / 2 - (ta.scrollHeight - ta.scrollTop - ta.clientHeight);     // they are at the end of their words
+          const on = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2).find(n => n.id !== 'svpRim');
+          return { line: caret > top - 2 && caret < bot + 2, room: Math.round(Math.min(a.bottom, bot) - Math.max(a.top, top) - line), send: b.top >= 0 && b.bottom <= floor + 1 && b.left >= 0 && b.right <= innerWidth + 1 && (on === send || send.contains(on)), letters: ta.value.length };
+        }, ssel);
+        ok(m.line && m.room >= 0 && m.send && m.letters === long.length + 12, `${w}x${h}, ${name}, keyboard up, ${how}: their line and the button in sight, nothing lost (${JSON.stringify(m)})`);
+      }
+      await t.ctx.close();
+    }));
+  }
+}
+MORE.push(turnedtyping);
+
 // end of area 2.
 
 
