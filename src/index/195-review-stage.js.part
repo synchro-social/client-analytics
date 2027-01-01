@@ -994,6 +994,9 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
        none), one surface for the stage card, the notes panel and the strip's current post, one border and one
        shadow for both panels, in light and dark. No colour literal here: only the app's tokens. */
     const RS_CSS_PLAIN = `
+.rs.plain{
+--bub:#5b4bd6; --bub-ink:#fff;
+}
 @media (min-width:861px){
 .rs.client .sk-head{display:none}
 .rs.client .chipp:not(.done){width:auto;min-width:128px;max-width:210px}
@@ -1017,7 +1020,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .pm-b{display:flex;flex-direction:column;min-width:0;align-items:flex-start}
 .pm.you .pm-b{align-items:flex-end}
 .pm-t{padding:9px 13px;border-radius:12px 12px 12px 4px;background:var(--fill);color:var(--text-primary);font-size:.87rem;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere}
-.pm.you .pm-t{border-radius:12px 12px 4px 12px;background:#5b4bd6;color:#fff}
+.pm.you .pm-t{border-radius:12px 12px 4px 12px;background:var(--bub);color:var(--bub-ink)}
 .pm-t a{color:inherit}
 .pm-m{display:inline-flex;align-items:center;gap:5px;margin:4px 3px 4px;font-size:.72rem;font-weight:600;color:var(--text-secondary)}
 .pm-m svg{width:12px;height:12px}
@@ -1030,7 +1033,7 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .pm-evb{white-space:pre-wrap;margin-top:8px;padding:10px 13px;border:1px solid var(--border);border-radius:10px;color:var(--text-primary);font-size:.82rem;line-height:1.45}
 .rs.plain .pm-c .cbox{flex-direction:row;align-items:flex-end;border-radius:10px;background:var(--fill);border-color:transparent;padding:4px}
 .pm-c .ta-wrap{flex:1;min-width:0}
-.pm-send{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;background:#5b4bd6;color:#fff}
+.pm-send{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;background:var(--bub);color:var(--bub-ink)}
 .pm-send:disabled{background:transparent;color:var(--off-fg)}
 .pm-send svg{width:16px;height:16px}
 .rs.plain .ch-scroll>:first-child{margin-top:auto}
@@ -6682,11 +6685,17 @@ ${RS_CORNERS}
         return st === 'wait' || st === 'chg';
     };
     const _rsWantCan = (m, k) => _rsPlain() && _rsActive(m) && _rsWantOpen(m, k, m.trial ? svTrialReviewLetter(m, R.mode) : '') && !svTrialReviewNotesOnly(m, R.mode);
+    // Which cut of a trial version the words were written on: words about a cut that was replaced since never mark the new one.
+    function _rsWantSaw(m, k, letter) {
+        const v = letter && m.trial && (m.trial.versions || []).find(x => x.letter === letter), part = k === 'graphic' ? 'thumbnail' : k, e = (v && v.effective) || {};
+        return v ? JSON.stringify([v.revs && v.revs[part] !== undefined ? v.revs[part] : v.revision, part === 'video' ? v.frame_url : part === 'thumbnail' ? e.thumbnail_url : e.caption]) : '';
+    }
     function _rsWantHold(m, k, text) {
         const S = R.S, key = m.id + '|' + k, now = Date.now();
         const q = S.wants[key] || (S.wants[key] = { id: _calMintCommentId(), pid: m.id, k, items: [] });
         const onVersion = k === 'video' || ((k === 'graphic' || k === 'caption') && svTrialReviewPartView(m, R.mode));
-        q.items.push({ id: _calMintCommentId(), body: text, at: new Date(now).toISOString(), letter: (onVersion && m.trial && svTrialReviewLetter(m, R.mode)) || '' });
+        const letter = (onVersion && m.trial && svTrialReviewLetter(m, R.mode)) || '';
+        q.items.push({ id: _calMintCommentId(), body: text, at: new Date(now).toISOString(), letter, saw: _rsWantSaw(m, k, letter) });
         q.until = now + RS_WANT_MS;
         _rsWantSave(q);
         _rsWantTick();
@@ -6729,7 +6738,7 @@ ${RS_CORNERS}
         }
         if (!m) _calCrqWords(q.pid, q.k, q.items.map(n => ({ id: n.id, body: (n.letter ? 'Version ' + n.letter + ': ' : '') + n.body, created_at: n.at })));
         else q.items.forEach(n => {
-            if (!yes || !_rsWantOpen(m, k, n.letter) || _kasperScrapping.has(q.pid)) _rsSendNoteTo(m, q.k, n.body, 'team');
+            if (!yes || !_rsWantOpen(m, k, n.letter) || (n.saw && !to && n.saw !== _rsWantSaw(m, k, n.letter)) || _kasperScrapping.has(q.pid)) _rsSendNoteTo(m, q.k, n.body, 'team');
             else if (_rsTrialOwn(m, k)) _rsTrialChange(m, k, n.body, { trialLetter: n.letter });
             else _rsCpPush(m, k, n.body, n.letter, '', false);
         });
@@ -6779,8 +6788,9 @@ ${RS_CORNERS}
         if (window.__svPartBoard || window.__svAlfredBoard) return;   // Kasper's words are never sent from another's board
         const S = R.S, left = Object.values(_rsWantRead()).filter(q => q && q.pid && q.k && Array.isArray(q.items) && !Object.values(S.wants).some(x => x.id === q.id));
         const fresh = left.filter(q => Date.now() < q.until + RS_WANT_TYPING_MS + 20000);
-        left.filter(q => !fresh.includes(q)).forEach(q => { const key = q.pid + '|' + q.k; if (!S.wants[key]) S.wants[key] = Object.assign(q, { kept: true }); });
-        if (fresh.length) setTimeout(() => { if (R.S === S) _rsWantRestore(); }, 60000);
+        let more = 0;   // two tabs can each have left one on the same part: the second goes after the first
+        left.filter(q => !fresh.includes(q)).forEach(q => { const key = q.pid + '|' + q.k; if (!S.wants[key]) S.wants[key] = Object.assign(q, { kept: true }); else more++; });
+        if (fresh.length || more) setTimeout(() => { if (R.S === S) _rsWantRestore(); }, more ? 3000 : 60000);
         if (Object.keys(S.wants).length) _rsWantTick();
     }
     window.addEventListener('pagehide', () => { if (R.S && R.mode === 'kasper') _rsWantSweep(true); });

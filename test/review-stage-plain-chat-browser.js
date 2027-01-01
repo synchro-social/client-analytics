@@ -134,9 +134,11 @@ const runs = {
     const kept = await t.page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.startsWith('syncview_rs_want')); return [k, localStorage.getItem(k)]; });
     await inS(t.page, '[data-want-no]').click(); await comment(t, 'video');
     const v = JSON.parse(kept[1]); Object.values(v).forEach(q => { q.until = Date.now() - 600000; q.items[0].body = 'Left behind'; });
+    const twin = JSON.parse(JSON.stringify(Object.values(v)[0])); twin.id = 'twin1'; twin.items[0].id = 'twin1n'; twin.items[0].body = 'Left in a second tab'; v.twin1 = twin;
     await t.page.addInitScript(([k, x]) => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem(k, x); } }, [kept[0], JSON.stringify(v)]);
     await t.page.reload();
     expect(await change(t, 'video', 'rs1', 'Left behind'), 'sent as a change request on the next visit');
+    expect(await until(() => said(t, 'video', 'rs1', 'Left in a second tab').some(n => n.is_tweak), 15000), 'and the one a second tab left on the same part');
     return t;
   },
   async 'client: the window over Month'(b, o) {
