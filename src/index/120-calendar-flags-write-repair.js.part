@@ -3841,7 +3841,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             const rows = await resp.json();
             const row = Array.isArray(rows) ? rows[0] : null;
             const members = row ? _calRuntimeFlagRawMembers(row.value) : null;
-            if (!members || !members.every(member => _calRuntimeFlagSlug(member) !== null)) throw _calWriteHeldError('calendar_flag_malformed', 'Saving is on hold while its switch is checked. Your change is kept; retry in a moment.');
+            if (!members || !members.every(member => _calRuntimeFlagSlug(member) !== null)) throw _calWriteHeldError('calendar_flag_malformed', 'Checking whether saving is on failed. Your change is kept; retry in a moment.');
             return new Set(members.map(x => _calRuntimeFlagSlug(x)).filter(Boolean));
         })();
         return Promise.race([read, timeout]).then(
