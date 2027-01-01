@@ -5129,7 +5129,15 @@ import { svDatesFollow } from './199-dates-follow.js';
         // — without this it stays disabled until the debounced save + rerender.
         if (input.dataset.fld === 'asset_url') _calCapGenBtnRefresh(input.dataset.pid);
     }
+    // A stray bracket or quote copied along in front of a pasted address ("}https://...") made the card say
+    // "not a link". It is taken off, with its partner at the end, only from text the person has just put in.
+    function _calCleanPastedLink(v) {
+        const t = String(v || '').trim(), m = /^[\s"'<>()\[\]{}]+(?=https?:\/\/)/i.exec(t);
+        return m ? t.slice(m[0].length).replace(/[\s"'<>()\[\]{}]+$/, '') : t;
+    }
     function _calOnLinkBlur(input) {
+        const clean = input.value === input.defaultValue ? input.value : _calCleanPastedLink(input.value);
+        if (clean !== input.value.trim() && input.value !== input.defaultValue) { input.value = clean; _calOnLinkInput(input); }
         _calOnFieldBlur(input);
         // Still the focused box: the person went to another window, often to copy the link, so it stays open for them.
         // (Redrawing it now took the focus away, which fired this a second time.)

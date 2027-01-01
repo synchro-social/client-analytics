@@ -8,3 +8,5 @@
 - The caption history window said every change is kept from now on, even when the card's history showed a change.
   Nothing was lost: a change put straight back within a few minutes, or a first caption, leaves no earlier version.
   The window now says so.
+
+Added 2027-01-01: a stray bracket or quote copied along in front of a pasted thumbnail or video link is taken off when the box is left (the card said "not a link"). Text already on a card is not changed until someone types or pastes in that box. Test: test/calendar-link-not-a-link-browser.js.
