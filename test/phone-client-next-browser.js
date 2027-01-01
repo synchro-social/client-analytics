@@ -3526,6 +3526,33 @@ async function oldcaption(browser, origin) {
 }
 MORE.push(oldcaption);
 
+// The link open in two tabs: what is written in one is not wiped by anything done in the other.
+async function twotabs(browser, origin) {
+  const a = await client(browser, origin);
+  const b = { ctx: a.ctx, state: a.state, page: await a.ctx.newPage() };
+  b.page.setDefaultTimeout(10000);
+  await b.page.goto(a.link + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await b.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  const write = async (t, id, words) => {
+    await opened(t, id);
+    await press(t, '[data-r=more]'); await sleep(900);
+    await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(900);
+    await t.page.locator('.svp-c-talk textarea').fill(words);
+  };
+  const kept = () => a.page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).filter(([k]) => k.endsWith('|note')).map(([k, v]) => k.split('|')[1] + ': ' + v.t).sort().join(' / '));
+  await write(b, 'rs1', 'Typed in the newer tab.');
+  await write(a, 'rs2', 'Typed in the older tab.');
+  let now = await kept();
+  ok(now === 'rs1: Typed in the newer tab. / rs2: Typed in the older tab.', `both are kept (${now})`);
+  // Sent in one tab: the other does not bring it back.
+  await b.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(1500);
+  await a.page.locator('.svp-c-talk textarea').fill('Typed in the older tab, and more.');
+  now = await kept();
+  ok(now === 'rs2: Typed in the older tab, and more.', `what was sent stays sent (${now})`);
+  ok(!a.errors.length, `no page errors (${a.errors})`);
+  await a.ctx.close();
+}
+MORE.push(twotabs);
 // end of words the client typed.
 
 (async () => {

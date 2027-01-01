@@ -38,14 +38,23 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
 
     /* ---- words typed and not sent yet: kept on this phone for two weeks ---- */
     const SVP_C_WORDS = 'sv-phone-client-words-v1';
-    let _svpCKept = null;
+    let _svpCKept = null, _svpCRaw;
+    /* The next look reads the store again when another tab of the same link has written since, so what is saved back holds
+       that tab's words too and only the key being set changes. A browser that keeps nothing: this page's own copy. */
+    function svpCStore() {
+        if (!_svpCKept || svpCNext()) try {
+            const raw = localStorage.getItem(SVP_C_WORDS);
+            if (!_svpCKept || raw !== _svpCRaw) { _svpCKept = JSON.parse(raw) || {}; _svpCRaw = raw; }
+        } catch (e) { _svpCKept ||= {}; }
+        return _svpCKept;
+    }
+    const svpCKeep = () => { try { const raw = JSON.stringify(_svpCKept); localStorage.setItem(SVP_C_WORDS, raw); _svpCRaw = raw; } catch (e) {} };
     function svpCWords(key, text, about) {
-        if (!_svpCKept) { try { _svpCKept = JSON.parse(localStorage.getItem(SVP_C_WORDS)) || {}; } catch (e) { _svpCKept = {}; } }
-        const all = _svpCKept, at = calClientSlug(calState.client) + '|' + key;
+        const all = svpCStore(), at = calClientSlug(calState.client) + '|' + key;
         if (text === undefined) return all[at] ? all[at].t : '';
         if (text) all[at] = { t: text, at: Date.now(), v: about ?? all[at]?.v }; else delete all[at];
         for (const k in all) if (Date.now() - all[k].at > 12096e5) delete all[k];
-        try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(all)); } catch (e) {}
+        svpCKeep();
         return text;
     }
 
@@ -72,7 +81,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
     // Their own Undo moves the part's time too: `own` is when they did that, and a time about then is not the team's.
     const svpCNewer = (p, part, e) => { const t = Date.parse(p[part + '_status_at']); return t > e.at && !(Math.abs(t - e.own) < 6e4); };
     const svpCDraft = (p, part) => { const e = svpCEntry(p.id, part); return e && !svpCNewer(p, part, e) ? e.t.trim() : ''; };
-    const svpCStamp = (pid, part, more) => { const e = svpCEntry(pid, part); if (!e) return; Object.assign(e, more); try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(_svpCKept)); } catch (x) {} };
+    const svpCStamp = (pid, part, more) => { const e = svpCEntry(pid, part); if (!e) return; Object.assign(e, more); svpCKeep(); };
     // Before an Approve or an Undo of theirs: were the words about what is on show? After an Undo of an Approve they still are.
     function svpCWasFresh(pid, part) { const p = svpPost(pid), e = p && svpCEntry(pid, part); return !!e && (!!e.fresh || !svpCNewer(p, part, e)); }
     const svpCNote_ = pid => svpCNext() ? svpCWords(pid + '|note').trim() : '';      // typed to the team, not sent
