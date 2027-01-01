@@ -9,3 +9,5 @@
 - Kasper sees every part at once, so his question offers Video, Thumbnail, Caption or "No, just a comment". Unanswered, it goes to the part his words name, else the part he is on, else the first one still open. Words that name an approved part are a comment there.
 - **Known and left:** the account manager's page, the phone page, Alfred's board and the designer's board keep the old chat.
 - Guards: `test/review-stage-plain-chat-browser.js`. Undo: remove the switch row, or revert the merge.
+
+1 Jan, later: on the real site the "Send" tip stayed up after a click on the arrow and covered part of "Yes, change it". The arrow has no tip any more; its name for screen readers stays.

@@ -5503,7 +5503,7 @@ ${RS_CORNERS}
     function _rsPlainComposer(paused, typed) {
         const nt = R.S.note, re = nt.re, ph = paused ? 'Finish the edit first' : re ? 'Reply to ' + _re(re.who) : 'Message';
         return '<div class="compose cl pm-c' + (typed ? ' typed' : '') + '" id="compose">' + (re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" data-tip="Not a reply">' + RI.x + '</button></div>' : '')
-            + '<div class="cbox"><div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + ph + '" aria-label="' + (re ? ph : 'Message the team') + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea></div><button class="pm-send" type="button" id="cmtBtn" aria-label="Send message" data-tip="Send"' + (typed ? '' : ' disabled') + '>' + RI.up + '</button></div></div>';
+            + '<div class="cbox"><div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + ph + '" aria-label="' + (re ? ph : 'Message the team') + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea></div><button class="pm-send" type="button" id="cmtBtn" aria-label="Send message"' + (typed ? '' : ' disabled') + '>' + RI.up + '</button></div></div>';
     }
     /* POLISH, ROUND 3: THE CLIENT'S NOTES BADGES (review_client_polish; the staff side's round 8, session Beacon). What the
        client has read is this browser's own mark (syncview_notes_seen_v1, 180: a last-seen time per post, the one the
