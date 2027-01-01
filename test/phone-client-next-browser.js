@@ -4860,6 +4860,20 @@ async function lostlisttrial(browser, origin) {
 }
 MORE.push(lostlisttrial);
 
+/* ---- a fresh look at the whole page ---- */
+// The whole card opens its post, as a card does everywhere: a tap on the name or the day is not lost. The message line on
+// it still opens the messages.
+async function wholecard(browser, origin) {
+  const t = await client(browser, origin);
+  const card = '#svp .svp-c-card[data-id="rs1"] ';
+  await t.page.locator(card + '.svp-c-meta b').tap(); await sleep(1500);
+  ok((await seen(t)).id === 'rs1', `a tap on the name on the card opens the post (${(await seen(t)).id})`);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `and answers nothing (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(wholecard);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
