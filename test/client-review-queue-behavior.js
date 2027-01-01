@@ -108,7 +108,7 @@ function sandbox(opts) {
         setTimeout: (fn, ms) => { if (ms === 5000) { if (o.meanwhile) o.meanwhile(); fn(); } return 0; }, clearTimeout: () => {},
     };
     const names = Object.keys(env);
-    const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWordsLanded, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
+    const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqArchivedStop, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWordsLanded, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
         (...names.map(n => env[n]));
     return { api, env, log, post, o };
 }
@@ -390,6 +390,22 @@ const DAY = 24 * 60 * 60 * 1000;
         await ok.api._calCrqResend();
         t(!ok.api._crqMine().length && !ok.log.flushes && !ok.log.patches.length && /no longer on your calendar.*approval was waiting/.test(ok.log.notes.join()),
             'archived while an approval waited: nothing is written, the client is told');
+    }
+    // Archived while the page still showed it, and the client presses then: asked just before the save (170, 190).
+    {
+        const now = sandbox({ serverRow: { status: 'Archived', caption_status: 'Client Approval' } });
+        now.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved', status: 'Approved' }, serverStatus: { caption: 'Client Approval' } });
+        t(await now.api._calCrqArchivedStop('p1') === true && !now.api._crqMine().length && /no longer on your calendar/.test(now.log.notes.join()),
+            'pressed on a post archived meanwhile: the save is stopped and the client is told');
+        const live = sandbox({ serverRow: { status: 'Client Approval', caption_status: 'Client Approval' } });
+        live.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved' }, serverStatus: { caption: 'Client Approval' } });
+        t(await live.api._calCrqArchivedStop('p1') === false && live.api._crqMine().length === 1, 'a post still on the calendar is saved as before');
+        const deaf = sandbox({ fetchFails: true });
+        deaf.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved' }, serverStatus: { caption: 'Client Approval' } });
+        t(await deaf.api._calCrqArchivedStop('p1') === false && deaf.api._crqMine().length === 1, 'server unreachable: the save goes on and the answer stays held');
+        const read = f => require('fs').readFileSync(require('path').join(__dirname, '..', 'src/index', f), 'utf8');
+        t(/_isClientLink && !isBlank && !_calPageGoing && _calCrqQueued\(pid\) && await _calCrqArchivedStop\(pid\)/.test(read('170-calendar-links-status.js.part'))
+            && /_calCrqGuardRequest\(surface, pid, comp, callback\)/.test(read('140-calendar-legacy-outbox.js.part')), 'the card save and the change request both ask first');
     }
     // 3c. The team moves the part in the same second: the refused request's words still go on it.
     {

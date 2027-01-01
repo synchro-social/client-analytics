@@ -4225,6 +4225,7 @@
         .cal-cm-time { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; }
         .cal-cm-done-tag { font-size: 0.62rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sv-fg-166534); background: var(--sv-bg-dcfce7); padding: 1px 7px; border-radius: 99px; }
         .cal-cm-row-body { font-size: 0.9rem; color: var(--text-primary); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+        .cal-cm-row-body a.msg-link { color: inherit; text-decoration: underline; }
         .cal-cm-row.is-reply .cal-cm-row-body { font-size: 0.86rem; }
         /* Note outbox: a note on its way, or not sent (190, _noteOutboxStatusHtml). */
         .is-outbox-sending .cal-cm-row-body, .is-outbox-sending .cal-review-comment-body, .is-outbox-sending .msg-b-text, .is-outbox-sending .prod-comment-body { opacity: 0.72; }
@@ -5452,6 +5453,8 @@
         .pto-table td { border-bottom: 1px solid var(--border-light); padding: 10px 9px; color: var(--text-secondary); font-size: 0.69rem; vertical-align: middle; }
         .pto-table-note { max-width: 320px; margin-top: 5px; color: var(--text-muted); font-size: 0.6rem; line-height: 1.4; white-space: normal; }
         .pto-table-note strong { color: var(--text-secondary); }
+        /* A pasted link or a long unbroken word in a note wraps instead of widening the page (1 Jan 2027). */
+        :is(.pto-request-note, .pto-table-note, .pto-history-note, .pto-request-name) { overflow-wrap: anywhere; }
         .pto-table tr:last-child td { border-bottom: 0; }
         .pto-table strong { color: var(--text-primary); }
         .pto-request-history-cards { display: none; }

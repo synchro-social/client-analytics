@@ -718,6 +718,25 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
         return 'gone';
     }
+    /* The same for an answer pressed on a page that has not heard of the archive yet (170, just before the save).
+       A server that cannot be asked lets the save go on: it fails too, and the resend above asks again. */
+    // Asked first and without waiting: a save with no answer queued must start in the same breath as before.
+    function _calCrqQueued(pid) { return _crqMine().some(e => e.pid === pid); }
+    async function _calCrqArchivedStop(pid) {
+        const mine = _crqMine().filter(e => e.pid === pid);
+        if (!mine.length) return false;
+        let row;
+        try { row = await _crqReadServerRow(mine[0]); } catch (e) { return false; }
+        if (!row || _crqNorm(row.status) !== 'archived') return false;
+        mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
+        return true;
+    }
+    // A change request asks first too, before it posts anything: 'parked' is the request path's "nothing left to do".
+    async function _calCrqGuardRequest(surface, pid, comp, send) {
+        if (surface !== 'calendar' || !_isClientLink || !await _calCrqArchivedStop(pid)) return send();
+        delete _calReviewState.sendingNotes[pid + '|' + comp];
+        return { state: 'parked' };
+    }
     async function _crqResendApprove(entry, post) {
         const key = entry.pid + '|' + entry.comp;
         const comps = _crqComps(entry);
@@ -979,7 +998,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken,
+  _calCrqAfterLoad, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken,
   _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqTellChanged,
   calCrqSetTrial
 };

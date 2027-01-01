@@ -23,6 +23,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   const browser = await chromium.launch();
   const results = [];
   let picked = null;
+  let held = false;
   try {
     const context = await browser.newContext();
     // Everything external is answered locally; nothing reaches a live backend.
@@ -70,11 +71,17 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
       const on = r => r.top >= 0 && r.bottom <= innerHeight;
       return { name: on(document.querySelector('.hp-detail-head').getBoundingClientRect()), row: on([...document.querySelectorAll('.hp-row')].pop().getBoundingClientRect()) };
     });
+    // Keyboard: Enter on a row opens it and the keyboard stays on that row, though the list is drawn again.
+    await page.locator('.hp-row').nth(3).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(600);
+    held = await page.evaluate(() => document.activeElement === document.querySelectorAll('.hp-row')[3]);
   } finally {
     await browser.close();
     server.close();
   }
   console.log(JSON.stringify(results));
+  assert.equal(held, true, 'an application opened from the keyboard keeps the keyboard on its row');
   for (const r of results) {
     assert.equal(r.rendered, true, `${r.label}: the hiring list never rendered`);
     assert.equal(r.path, '/kasper/hiring-process', `${r.label}: the hiring subtab was dropped from the URL`);

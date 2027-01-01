@@ -447,7 +447,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         /* Row actions: plain text, no box, shown on hover (always on touch screens). */
         .tk-queue-item { position: relative; }
         .tk-queue-actions { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; gap: 14px; opacity: 0; transition: opacity 0.15s; }
-        .tk-queue-item:hover .tk-queue-actions, .tk-queue-item:focus-within .tk-queue-actions { opacity: 1; }
+        .tk-queue-item:hover .tk-queue-actions, .tk-queue-item:focus-within .tk-queue-actions, .tk-queue-item:has(.tk-q-danger:disabled) .tk-queue-actions { opacity: 1; }
         .tk-queue-actions .tk-q-btn { border: 0; background: none; min-height: 0; padding: 4px; width: auto; color: var(--text-secondary); font-weight: 500; }
         .tk-queue-actions .tk-q-btn:hover { color: var(--text-primary); text-decoration: underline; border: 0; }
         .tk-queue-actions .tk-q-primary { color: var(--text-primary); font-weight: 600; }
@@ -738,6 +738,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             if (d.options && typeof d.options === 'object') Object.assign(tkState.options, d.options);
             if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule, globalThis.svPhoneNew?.() && tkState.source?.active && d.schedule.day ? {} : { cardDay: '', day: '' });   // the card is not kept with the draft; in the new phone interface it is still there after a look at another page, and its day with it
             if (d.fileMeta && typeof d.fileMeta === 'object') tkState.fileMeta = d.fileMeta;
+            // A video chosen from files: back on "From files", where the line asking for it again is.
+            if (d.fromFiles && tkState.fileMeta) tkState.source = Object.assign(svPostSourceNew(), { mode: 'files' });
             if (d.mediaType === 'photo' || d.mediaType === 'video') tkState.mediaType = d.mediaType;
             if (Array.isArray(d.photosMeta)) tkState.photosMeta = d.photosMeta;
         } catch (e) { console.warn('[SyncView] TikTok draft load error:', e); }
@@ -789,6 +791,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 mediaType: tkState.mediaType,
                 photosMeta: tkState.photos.length ? tkState.photos.map(p => ({ name: p.file.name, size: p.file.size, type: p.file.type })) : tkState.photosMeta,
             };
+            payload.fromFiles = !!payload.fileMeta && !(tkState.source && tkState.source.active);
             const files = tkState.mediaType === 'photo' ? payload.photosMeta : (tkState.source && tkState.source.active) ? { card: tkState.source.cardId } : payload.fileMeta;
             _svTabFormSave(TIKTOK_FORM_KEY, JSON.stringify(payload),
                 String(tkState.title || '').trim() && JSON.stringify([tkState.client, tkState.title.trim()]), files && JSON.stringify(files));
@@ -976,7 +979,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
     // The card's caption as it stands in the Calendar now, while nobody changed it here (299 svPostCardFollow).
     function _tkCardFollow() {
-        if (!svPostCardFollow(tkState, _tkSrc(), 'tiktok', 2200)) return false;
+        if (!svPostCardFollow(tkState, _tkSrc(), 'tiktok')) return false;
         _tkSaveDraftSoon();
         return true;
     }
@@ -1515,7 +1518,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // A caption the file name filled, still as it was filled, leaves with the video (or the client) it came from.
     // A card's copy is in: its caption fills an EMPTY caption box, with Undo, as a file name's match does.
     function _tkCardCopied(card) {
-        svPostCardCaption(tkState, card, svPostSourceCaption(card, 'tiktok'), 2200);
+        svPostCardCaption(tkState, card, svPostSourceCaption(card, 'tiktok'));
         _tkSaveDraftSoon();
     }
     // The schedule is one text, day and time together, so a day alone is kept beside it until a time is picked.
@@ -1583,7 +1586,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             _tkRenderForm(); return;
         }
         if (text && !tkState.title.trim()) {
-            tkState.title = text.slice(0, 2200);
+            tkState.title = text;
             tkState.captionFill = { name: sorted.caption.path.split('/').pop(), text: tkState.title, from: 'the folder' };
         }
         tkState.drop = null;
@@ -2170,7 +2173,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The video finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the video (that part is not saved between attempts).';
+            tkState.error = 'The video finished uploading to storage, but the server could not be reached to finish creating the post. Press the button again. This re-uploads the video (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2294,7 +2297,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The images finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the images (that part is not saved between attempts).';
+            tkState.error = 'The images finished uploading to storage, but the server could not be reached to finish creating the post. Press the button again. This re-uploads the images (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2326,7 +2329,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // answer. A 5xx, no JSON, and also HTTP 200 with a failed row: the
     // function stores a Post For Me timeout or 5xx as a failed row and answers
     // 200, though Post For Me may have taken the post. Before 2026-10-10 that
-    // answer dropped the key, so pressing Submit again could post twice; the
+    // answer dropped the key, so pressing again could post twice; the
     // Instagram twin was corrected for the same answer on 2026-10-08
     // (OPEN_REPAIRS 384 item 2; this one is 404). Line comments on purpose:
     // test/comment-strip-is-honest.js measures a region of this file.
@@ -2368,13 +2371,13 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 // know, and a changed re-submit then made a second post.
                 // (Line comments on purpose: test/comment-strip-is-honest.js
                 // measures a region of this file that a block comment here would end early.)
-                tkState.error = 'Cancelled while the post was being created, so it may already exist. Check the queue on the right before posting again. To finish this same post, press Submit again without changing anything: it cannot post twice.';
+                tkState.error = 'Cancelled while the post was being created, so it may already exist. Check the queue on the right before posting again. To finish this same post, press the button again without changing anything: it cannot post twice.';
                 _tkRenderForm();
                 try { Promise.resolve(_tkFetchQueue()).catch(() => {}); } catch (err) {}
                 return;
             }
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = `The ${what} finished uploading to storage, but the server could not be reached to finish creating the post. Press Submit again without changing anything: it finishes this same post and cannot post it twice.`;
+            tkState.error = `The ${what} finished uploading to storage, but the server could not be reached to finish creating the post. Press the button again without changing anything: it finishes this same post and cannot post it twice.`;
             _tkRenderForm();
             return;
         }
@@ -2403,9 +2406,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 // names), or a timeout the function stored the same way (the
                 // post may exist). The page cannot tell which, so say both.
                 tkState.error = (err ? `Upload failed: ${String(err).replace(/[\s.]+$/, '')}.` : 'Post For Me did not take this post.')
-                    + ' If that names something to change, change it and submit again. If not, press Submit again without changing anything: that finishes this same post and cannot post it twice.';
+                    + ' If that names something to change, change it and press the button again. If not, press the button again without changing anything: that finishes this same post and cannot post it twice.';
             } else if (tkState.retryCreate) {
-                tkState.error += ' Press Submit again without changing anything: it finishes this same post and cannot post it twice.';
+                tkState.error += ' Press the button again without changing anything: it finishes this same post and cannot post it twice.';
             }
             _tkRenderForm();
             return;
@@ -2582,7 +2585,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         if (svPostFailedWanted('tiktok')) tkState.queueTab = 'failed';
 
         const hidden = _tkLoadHidden();
-        const visible = tkState.uploads.filter(r => !hidden.has(r.id));
+        // An x pressed before waiting posts lost it must not keep one out of sight: it still posts.
+        const visible = tkState.uploads.filter(r => !hidden.has(r.id) || TK_UPCOMING.includes(_tkEffectiveStatus(r)));
         const t = (r) => { const d = _tkRowTime(r); return d ? d.getTime() : 0; };
         // Soonest first; an upload with no time yet is happening now, so it leads.
         const groups = {
@@ -2607,10 +2611,13 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             // list confirms them: the state may have moved on elsewhere.
             const readOnly = tkState.queueFromCache && !r.optimistic;
             const id = _tkEscape(r.id);
-            if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(`<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
+            if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(_tkCancelling.has(r.id)
+                ? '<button type="button" class="tk-q-btn tk-q-danger" disabled>Cancelling</button>'
+                : `<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
             if (!readOnly && status === 'failed' && !_tkIsOverdue(r)) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" onclick="_tkRetryRow('${id}')">Retry</button>`);
             if (r.tiktok_url) actions.push(`<a class="tk-q-btn" href="${_tkEscape(r.tiktok_url)}" target="_blank" rel="noopener">Open</a>`);
-            if (!readOnly) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" data-tip="Dismiss" aria-label="Dismiss">&times;</button>`);
+            // Not on a post still waiting to go out: Dismiss only hides the row, and it would post all the same.
+            if (!readOnly && !TK_UPCOMING.includes(status)) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" data-tip="Dismiss" aria-label="Dismiss">&times;</button>`);
             const tz = r.scheduled_for && r.timezone ? ` · ${_tkEscape(r.timezone.split('/').pop().replace(/_/g, ' '))}` : '';
             return `
                 <div class="tk-queue-item${readOnly ? ' tk-queue-item-cached' : ''}">
@@ -2646,8 +2653,14 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         `;
     }
 
+    // Cancel takes a few seconds: the button says so and a second press sends nothing.
+    const _tkCancelling = new Set();
     async function _tkCancelRow(id) {
         showConfirm('Cancel upload?', 'This stops the post in Post For Me, so it will not go out, and marks it cancelled in your queue. The video file stays on your computer.', async () => {
+            if (_tkCancelling.has(id)) return;
+            _tkCancelling.add(id);
+            _tkRenderQueue();
+            const settled = () => { _tkCancelling.delete(id); _tkRenderQueue(); };
             let r, j = null;
             try {
                 r = await _writeUiTrackSave('tiktok', 'tiktok_cancel', {}, () => fetch(TIKTOK_UPLOAD_CANCEL_URL, {
@@ -2657,6 +2670,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 }));
                 try { j = await r.json(); } catch { j = null; }
             } catch (e) {
+                settled();
                 showNotify('Cancel failed, try again', 'Could not reach the server. The upload is still scheduled.');
                 return;
             }
@@ -2670,7 +2684,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             } else {
                 showNotify('Cancel failed, try again', (j && j.message && j.code !== 'cancel_failed') ? j.message : 'Post For Me did not confirm the cancel. The upload is still scheduled.');
             }
-            Promise.resolve(_tkFetchQueue()).finally(_tkScheduleNextPoll);
+            Promise.resolve(_tkFetchQueue()).finally(() => { settled(); _tkScheduleNextPoll(); });
         }, 'Cancel upload');
     }
 

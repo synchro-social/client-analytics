@@ -1577,6 +1577,10 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             try { _calCacheWrite(useSlug, calState.posts); } catch {}
         }
     }
+    // "Failed to fetch" is the browser's own wording for no connection. Say that instead.
+    function _calNetWords(e, offline, fallback) {
+        return /failed to fetch|networkerror|load failed/i.test(e && e.message) ? 'No internet connection. ' + offline : (e && e.message) || fallback;
+    }
     /*
      * Park an archived post's sub-issues in Backlog.
      *
@@ -1836,7 +1840,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                     _calRenderBody({ preserveScroll: true });
                     try { _calCacheWrite(slug, calState.posts); } catch {}
                 }
-                showNotify('Archive failed', e.message || 'Could not archive this post. It is back on the calendar.');
+                showNotify('Archive failed', _calNetWords(e, 'The card was not archived and is back on the calendar.', 'Could not archive this post. It is back on the calendar.'));
                 if (calClientSlug(calState.client) === slug) loadCalendarPosts();
             }
         }, 'Archive', null, 'cal-archive');
@@ -2805,7 +2809,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         } catch (e) {
             btn.disabled = false;
             btn.textContent = 'Save';
-            showNotify('Save failed', (e && e.message) || 'Could not save the caption prompt. Try again.');
+            showNotify('Save failed', _calNetWords(e, 'Try saving the caption prompt again.', 'Could not save the caption prompt. Try again.'));
         }
     }
     /* Thumbnail title prompt editor -- the twin of the caption prompt above,
@@ -2925,7 +2929,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         } catch (e) {
             btn.disabled = false;
             btn.textContent = 'Save';
-            showNotify('Save failed', (e && e.message) || 'Could not save the thumbnail title prompt. Try again.');
+            showNotify('Save failed', _calNetWords(e, 'Try saving the thumbnail title prompt again.', 'Could not save the thumbnail title prompt. Try again.'));
         }
     }
 
@@ -3458,7 +3462,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const vs = st.versions;
         if (!vs) body = '<div class="caph-wait">' + _svWait('Loading the history', ['34%', '92%', '96%', '71%']) + '</div>';
         else if (st.error && !vs.length) body = '<div class="caph-empty"><b>' + _calEsc(st.error) + '</b><button type="button" class="cal-prompt-btn" onclick="_calCapHistFetch()">Try again</button></div>';
-        else if (vs.length < 2) body = '<div class="caph-empty"><span class="caph-empty-ic">' + CAL_CAPH_ICONS.history + '</span><b>No earlier versions yet</b><p>Every change to this caption is kept here from now on.</p></div>';
+        else if (vs.length < 2) body = '<div class="caph-empty"><span class="caph-empty-ic">' + CAL_CAPH_ICONS.history + '</span><b>No earlier versions yet</b><p>A first caption, or a change put back within a few minutes, leaves nothing earlier to show.</p></div>';
         else {
             const sel = Math.max(0, Math.min(st.sel, vs.length - 1)), v = vs[sel], prev = vs[sel - 1], last = vs.length - 1;
             const kind = CAL_CAPH_KINDS[v.kind] || CAL_CAPH_KINDS.saved;
@@ -5041,7 +5045,9 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
     function _calWeekDatesHtml(start) {
         const end = _calParseIso(_calAddDaysISO(start, 6));
         const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-        return `${_calEsc(`${dayMonth(_calParseIso(start))} – ${dayMonth(end)}`)}<span class="cal-week-year"> ${end.getFullYear()}</span>`;
+        const from = _calParseIso(start), year = d => `<span class="cal-week-year"> ${d.getFullYear()}</span>`;
+        // A week across New Year says both years, or its first day reads as a year later than it is.
+        return `${_calEsc(dayMonth(from))}${from.getFullYear() === end.getFullYear() ? '' : year(from)} – ${_calEsc(dayMonth(end))}${year(end)}`;
     }
     function renderCalWeek() {
         const start = calState.weekCursor;
@@ -5655,7 +5661,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         } catch (e) {
             btn.disabled = false;
             btn.textContent = 'Save';
-            showNotify('Save failed', (e && e.message) || 'Could not save the YouTube title prompt. Try again.');
+            showNotify('Save failed', _calNetWords(e, 'Try saving the YouTube title prompt again.', 'Could not save the YouTube title prompt. Try again.'));
         }
     }
 

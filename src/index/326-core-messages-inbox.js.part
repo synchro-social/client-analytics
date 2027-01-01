@@ -19,7 +19,7 @@ import {
 } from './190-calendar-approval-comments.js';
 import { _prodCanonicalCommentGate, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _calLoadPostsWithoutScreen, _calV2Client, _calV2FetchPosts, _calV2Ready } from './150-calendar-hydration-import.js';
-import { wlCanonicalClient } from './070-core-client-names.js';
+import { wlCanonicalClient, _svFold } from './070-core-client-names.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* ── Messages inbox (Notes Step 2) ─────────────────────────────────────
        Plan: docs/plans/2026-10-13-notes-messages.md, section 6 "Step 2".
@@ -407,8 +407,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _msgListHtml() {
         if (typeof svuActive === 'function' && svuActive()) return svuMsgListHtml();
-        const query=_msgIsPhone()?_msgPhone.query.trim().toLowerCase():'';
-        const list=_msgState.conversations.filter(c=>(_msgState.filter!=='new'||Number(c.unread)>0||c.post_id===_msgState.openId)&&(!query||[_msgClientName(c),c.title,c.last_body].join(' ').toLowerCase().includes(query)));
+        const query=_msgIsPhone()?_svFold(_msgPhone.query).trim():'';
+        const list=_msgState.conversations.filter(c=>(_msgState.filter!=='new'||Number(c.unread)>0||c.post_id===_msgState.openId)&&(!query||_svFold([_msgClientName(c),c.title,c.last_body].join(' ')).includes(query)));
         if (!list.length) {
             if(query)return '<div class="msg-list-empty">No conversations match your search.</div>';
             return `<div class="msg-list-empty">${_msgState.filter === 'new' ? 'No new messages' : 'No conversations yet.'}</div>`;
