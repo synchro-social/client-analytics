@@ -164,6 +164,18 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     await page.waitForFunction(() => !/Refused at first/.test(document.querySelector('#tkQueueCol')?.innerText || ''), null, { timeout: 10000 });
     const retried = [...store.table.values()].find((r) => r.title === 'Refused at first');
     assert.deepEqual([retried.status, !!retried.upload_post_id], ['processing', true], 'Retry posted it from the kept request'); checks++;
+    // A retry of a post whose time has passed goes out at once, so it asks first.
+    store.table.set('late', { client: CLIENT, profile: ACCOUNT, timezone: 'UTC', error: 'refused', id: 'late', title: 'Missed its time', status: 'failed', scheduled_for: at(-1), created_at: at(-2), updated_at: at(-1), post_body: {} });
+    await page.evaluate(() => _tkFetchQueue());
+    await page.waitForFunction(() => /Missed its time/.test(document.querySelector('#tkQueueCol')?.innerText || ''), null, { timeout: 10000 });
+    const before = fnCalls.filter((c) => c.action === 'retry').length;
+    await row('Missed its time').locator('button:has-text("Retry")').click();
+    await page.waitForSelector('#confirmOverlay.active');
+    assert.match(await page.locator('#confirmOverlay').innerText(), /Post it now\?[\s\S]*goes out on TikTok right away[\s\S]*Not now[\s\S]*Post now/, 'it says the post goes out at once'); checks++;
+    await page.click('#confirmOverlay >> text="Not now"');
+    await page.waitForTimeout(300);
+    assert.equal(fnCalls.filter((c) => c.action === 'retry').length, before, 'Not now sends nothing'); checks++;
+    store.table.delete('late');
     await tab('Upcoming');
 
     // 4. Cancel: success, already posted, failure.
