@@ -146,6 +146,8 @@
             /* What the page still has to say over a playing video stands on a solid backing: light footage would swallow it. */
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words { position: relative; z-index: 2; margin: 0 12px; padding: 8px 12px; border-radius: var(--svp-r2); background: var(--svp-stage); }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words:not(.is-bad) { color: var(--svp-ink); }
+            /* A fault is red, and red cannot be read over light footage: it has its solid backing from the start. */
+            #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvw.is-bad { position: relative; z-index: 2; margin: 0 12px; padding: 8px 12px; border-radius: var(--svp-r2); background: var(--svp-stage); }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words > :is(.svp-rvnew, .svp-rvsaid) { display: none; }
         }
 
