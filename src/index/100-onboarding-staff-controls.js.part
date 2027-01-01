@@ -941,7 +941,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-sec.collapsed .ob-sec-chev{ transform:rotate(-90deg); }
       .ob-sec-body{ display:grid; grid-template-rows:1fr; transition:grid-template-rows 0.3s cubic-bezier(.4,0,.2,1); }
       .ob-sec.collapsed .ob-sec-body{ grid-template-rows:0fr; }
-      .ob-sec-inner{ min-height:0; overflow:hidden; }
+      .ob-sec-inner{ min-height:0; overflow:hidden; margin:0 -4px; padding:0 4px; }   /* room for the 3px ring round a field */
       .ob-sec-intro{ font-size:0.85rem; line-height:1.5; color:var(--text-secondary); margin:2px 0 14px; }
       /* Nested sub-groups: a thin coloured rail makes the Section -> group -> field
          hierarchy readable at a glance, kept low-key so it reads almost subconsciously. */
