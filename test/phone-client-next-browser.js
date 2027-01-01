@@ -1527,6 +1527,36 @@ async function lightopen(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(lightopen);
+// A tap before the app is here: on a slow line that is half a minute, so their post is on the screen at once.
+async function peekearly(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 });
+  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap();
+  const look = () => t.page.evaluate(() => { const p = document.querySelector('#svp .svp-c-peek'); if (!p) return null; const r = p.getBoundingClientRect(), img = p.querySelector('img'); return { words: p.innerText.replace(/\s+/g, ' '), full: r.width >= innerWidth && r.height >= innerHeight - 1, picture: !!img && img.getBoundingClientRect().height > 150 }; });
+  await sleep(600);
+  const seenPeek = await look(), name = row(t, 'rs1').name, said = String(row(t, 'rs1').caption || '').slice(0, 20).replace(/\s+/g, ' ');
+  ok(!!seenPeek && seenPeek.full && seenPeek.words.includes(name) && seenPeek.words.includes(said) && seenPeek.picture, `their post is on the screen at once, picture and words (${seenPeek ? seenPeek.words.slice(0, 90) : 'nothing'})`);
+  ok(!!seenPeek && !/Loading|Approval|Tweaks|In Progress|Kasper|SMM|Approve/.test(seenPeek.words), 'with no button that cannot answer yet, and plain words');
+  await sleep(10000);
+  const onPicture = await t.page.evaluate(() => { const a = document.querySelector('.sv-toast.show')?.getBoundingClientRect(), b = document.querySelector('#svp .svp-c-peekpic')?.getBoundingClientRect(); return !!a && !!b && a.top >= b.top && a.bottom <= b.bottom; });
+  ok(onPicture, `and what is said meanwhile lies on the picture, not on the words or where the buttons come (${await toasts(t)})`);
+  if (seenPeek) {
+    await t.page.locator('#svp .svp-c-peek header button').tap();
+    ok(!await look(), 'Back takes them to their posts');
+    await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-pic').tap();
+    ok(!!await look(), 'and the picture opens it again');
+  }
+  go();
+  const m = await until(t, x => x.id === 'rs1', 20000);
+  await sleep(1200);
+  ok(m.id === 'rs1' && !await look(), `and the app's own screen of that post takes its place (${m.id || 'no post'})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(peekearly);
 // end of area 2.
 
 

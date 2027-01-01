@@ -192,6 +192,19 @@
         #svp .svp-c-mail svg { flex: none; }
         #svp .svp-c-mail.is-left::before { background: var(--svp-soft); }        /* their own words waiting, not news */
         #svp .svp-c-card em.is-mine, html.sv-phone-new.sv-client-next #svp .svp-c-row em.is-mine { color: var(--svp-soft); font-weight: 500; }
+
+        /* Their post, tapped before the app is here (030): to look at and read, until its buttons can answer. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-peek { position: absolute; inset: 0; z-index: 30; pointer-events: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px var(--svp-side) calc(env(safe-area-inset-bottom, 0px) + 12px); background: var(--svp-page); }
+        #svp .svp-c-peek header { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
+        #svp .svp-c-peek header button { grid-row: span 2; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--svp-r); background: var(--svp-second); }
+        #svp .svp-c-peek header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--svp-t3); font-weight: 700; }
+        #svp .svp-c-peek header span { font-size: var(--svp-t6); color: var(--svp-soft); }
+        #svp .svp-c-peekpic { flex: 1; min-height: 0; overflow: hidden; border-radius: 24px; background: var(--svp-second); }
+        #svp .svp-c-peekpic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+        #svp .svp-c-peekpic .svp-skel { border-radius: 24px; }
+        #svp .svp-c-peekcap { flex: none; max-height: 7em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: var(--svp-t4); line-height: 1.4; }
+        #svp .svp-c-peekwait { flex: none; text-align: center; font-size: var(--svp-t6); color: var(--svp-soft); }
+        #svp .svp-c-peekbtns { flex: none; display: flex; gap: 10px; }
         #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
         /* Large letters: the date goes under the name, so the name has the whole width and is not cut to a few letters. */
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh { grid-template-columns: minmax(0, 1fr) auto; }
