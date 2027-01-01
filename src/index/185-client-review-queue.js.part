@@ -120,10 +120,13 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
        on a later visit: written down first, because its file may not be here yet, or the page closes in this very moment. */
     function _crqGiveBack(entry, why) {
         if (!window.svPhoneNew?.()) return;
+        _crqLost(entry);
         const back = Object.assign({}, entry, { client: _crqSlug(), why: String(why || ''), refusedAt: Date.now() });
         try { localStorage.setItem(CLIENT_REVIEW_REFUSED_KEY, JSON.stringify((JSON.parse(localStorage.getItem(CLIENT_REVIEW_REFUSED_KEY)) || []).concat(back).slice(-60))); window.svpTell('unsent'); }
         catch (e) { window.svpTell('unsent', back); }
     }
+    // The new client page counts what they answered (470). One that is dropped unsaved comes off that count.
+    function _crqLost(entry) { if (_crqNext()) window.svpTell?.('lost', { pid: entry.pid, parts: _crqComps(entry) }); }
     function _crqMine() {
         const slug = _crqSlug();
         const all = _crqRead();
@@ -244,6 +247,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     }
     const _crqNext = () => !!globalThis.document?.documentElement.classList.contains('sv-client-next');
     function _crqTellChanged(entry) {
+        _crqLost(entry);
         const name = _crqNext() && (_crqPost(entry) || {}).name;
         if (name) {
             const what = 'your ' + _crqWhat(entry) + (entry.kind === 'approve' && !entry.note && entry.comp !== 'caption' ? ' of the ' + (entry.comp === 'graphic' ? 'cover picture' : entry.comp) : '') + ' for "' + name + '"';
@@ -253,6 +257,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             'Your ' + _crqWhat(entry) + ' was not saved, so it does not overwrite the newer update. Please look at the post again.');
     }
     function _crqTellGone(entry) {
+        _crqLost(entry);
         const name = _crqNext() && ((_crqPost(entry) || {}).name || entry.name);
         if (name) return _crqTellNamed('Not sent', '"' + name + '"', _crqWords(entry), all => 'Your team took ' + all.join(' and ') + ' off your calendar, so your answer for ' + (all.length > 1 ? 'them' : 'it') + ' was not sent.');
         _crqTell('This post is no longer on your calendar',
@@ -491,6 +496,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         }
         if (!_crqRun.moved.has(key) && !_crqApprovalSourcePending(entry)) _crqGiveBack(entry, errorText);
         _crqDrop(pid, comp);
+        if (!_crqApprovalSourcePending(entry)) _crqLost(entry);      // also one the team moved on, which is not given back
         const noted = entry.kind === 'request' ? _crqRefusedRequest(entry) : null;
         _crqTakeBackEdit(entry);
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
@@ -544,6 +550,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* Put a dropped approve back to what the server holds, on screen. */
     function _crqUnapply(entry, serverRow) {
         const post = _crqPost(entry);
+        _crqLost(entry);
         _crqTakeBackEdit(entry);
         if (post) Object.assign(post, entry.prev || {}, serverRow || {});
         _crqSaving(entry, false);

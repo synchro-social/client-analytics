@@ -4058,6 +4058,105 @@ async function leftunchecked(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(leftunchecked);
+/* ---- review faults: told something that is not true ---- */
+// An answer that was not saved is not counted as one the team has: the finish screen does not thank them for it.
+const videoOnly = cards => cards.forEach(c => { const done = c.id === 'rs1' ? ['graphic', 'caption'] : ['video', 'graphic', 'caption']; done.forEach(k => { c[k + '_status'] = 'Approved'; }); if (c.id !== 'rs1') c.status = 'Approved'; c.video_tweaks = '[]'; });
+const takeBack = t => { const at = new Date().toISOString(); Object.assign(row(t, 'rs1'), { video_status: 'In Progress', status: 'In Progress', video_status_at: at, updated_at: at }); };
+const finish = async t => {
+  for (let i = 0; i < 4; i++) {
+    const sheet = t.page.locator('.svp-sheet:not([data-gone]) .svp-main1');
+    if (await sheet.count()) { await sheet.first().tap(); await sleep(900); }
+    else if (await t.page.locator('#svp .svp-rv.is-post > .svp-rb').count()) await home(t);
+    else break;
+  }
+  await sleep(900);
+  return flat(t, '#svp .svp-c-over');
+};
+async function lostanswer(browser, origin) {
+  let t = await client(browser, origin, videoOnly);
+  await watch(t, 'rs1');
+  takeBack(t);
+  await press(t, '[data-r=yes]'); await sleep(3500);
+  let end = await finish(t);
+  ok(row(t, 'rs1').video_status === 'In Progress' && end && !/has your answers|thank you/.test(end), `a refused approval is not thanked for (${row(t, 'rs1').video_status} | ${end})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+  // The same for one kept without internet, which the team took back before it could go.
+  t = await client(browser, origin, videoOnly);
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await press(t, '[data-r=yes]'); await sleep(3000);
+  takeBack(t);
+  await t.ctx.setOffline(false); t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await t.page.waitForFunction(() => !/"comp"/.test(localStorage.getItem('sv-client-review-queue-v1') || ''), null, { timeout: 30000 }).catch(() => {});
+  await sleep(2500);
+  end = await finish(t);
+  ok(row(t, 'rs1').video_status === 'In Progress' && end && !/has your answers|thank you/.test(end), `nor a kept one that was dropped (${row(t, 'rs1').video_status} | ${end})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lostanswer);
+
+// Approved on another phone, and their change could not be saved here: it is not called sent while it is only kept.
+async function queuedchange(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; }));
+  await watch(t, 'rs1');
+  const at = new Date().toISOString();
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', client_video_approved_at: at, video_status_at: at, updated_at: at });
+  t.state.writeOffline = true;
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('Cut the first two seconds.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  let said = (await body(t)).replace(/\s+/g, ' ');
+  ok(row(t, 'rs1').video_status === 'Approved' && !/was sent|not approved now/.test(said) && /already approved[^]*not sent yet/i.test(said), `kept, it is not called sent and the approval is not called gone (${(/This (was|had been)[^.]*\.[^.]*\./.exec(said) || [said.slice(0, 300)])[0]})`);
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => /two seconds/.test(row(t, 'rs1').video_tweaks), 25000);
+  ok(/two seconds/.test(row(t, 'rs1').video_tweaks) && row(t, 'rs1').video_status === 'Approved' && !t.errors.length, `and then reaches the team as a note (${row(t, 'rs1').video_status}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(queuedchange);
+
+// A message about an approved part that failed is not shown on the post as one the team has, and deleted it is gone.
+async function notedgone(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.forEach(c => { c.video_tweaks = '[]'; }); const at = '2026-10-12T10:00:00.000Z'; Object.assign(cards[0], { video_status: 'Approved', client_video_approved_at: at, video_status_at: at }); });
+  await watch(t, 'rs1');
+  let refuse = true;
+  await t.page.route(/calendar-upsert|calendar-card-write|production-write/, r => !refuse || r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"fixture_refused"}' }));
+  const post = async () => (await flat(t, CARD.trim()));
+  const ask = async words => {
+    await press(t, '[data-r=no]'); await sleep(700);
+    const about = t.page.locator('.svp-askc [data-about=video]');
+    if (await about.count()) await about.tap();
+    await t.page.locator('.svp-askc textarea').fill(words);
+    await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  };
+  const talk = async () => { await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('.svp-sheet:not([data-gone]) [data-a=msg]').tap(); await sleep(900); };
+  const back = async () => { await t.page.evaluate(() => history.back()); await sleep(1200); };
+  await ask('Cut the first two seconds.');
+  let m = await post();
+  ok(/not sent yet: .Cut the first two seconds/.test(m) && !/Your message: /.test(m), `failed, the post says it is not sent (${m})`);
+  await talk();
+  await t.page.locator('.svp-c-says [data-k=fail]').tap(); await sleep(700);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap(); await sleep(700);
+  await back();
+  m = await post();
+  ok(!/Cut the first two seconds/.test(m), `deleted, the post does not show it (${m})`);
+  refuse = false;
+  await ask('Make the ending shorter.');
+  m = await post();
+  ok(/Your message: .Make the ending shorter/.test(m) && !/not sent/.test(m), `sent, it stands on the post (${m})`);
+  await talk();
+  await t.page.locator('.svp-c-says [data-k=mine]').last().tap(); await sleep(700);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(2500);
+  await back();
+  m = await post();
+  ok(!/Make the ending shorter/.test(m) && !t.errors.length, `taken back by them, it leaves the post too (${m}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(notedgone);
+
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
