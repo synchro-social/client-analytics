@@ -1494,6 +1494,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const p = _crmState.person;
         const wasOpen = !panel.hidden;
         const typing = document.activeElement && panel.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) ? document.activeElement.id : '';
+        // A button the keyboard is on is drawn again when the person's history lands; the keyboard stays on it.
+        const held = !typing && document.activeElement && panel.contains(document.activeElement) ? [document.activeElement.className, document.activeElement.textContent] : null;
         const asPage = !!_crmState.personPage;
         panel.classList.toggle('is-page', asPage);
         panel.setAttribute('role', asPage ? 'region' : 'dialog');
@@ -1559,6 +1561,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             _crmPanelLayer = svLayerOpen({ key: 'crm-person', region: '#crmPanel', isOpen: () => { const n = document.getElementById('crmPanel'); return !!n && !n.hidden; }, close: () => _crmClosePanel(true) });
             const first = panel.querySelector('.crm-x'); if (first) first.focus({ preventScroll: true });
         } else if (typing) { const n = document.getElementById(typing); if (n) n.focus({ preventScroll: true }); }
+        else if (held && !panel.contains(document.activeElement)) {
+            const n = Array.from(panel.querySelectorAll('button, a[href]')).find(b => b.className === held[0] && b.textContent === held[1]) || panel.querySelector('.crm-x');
+            if (n) n.focus({ preventScroll: true });
+        }
     }
     function _crmPersonFailedHtml() { return '<div class="crm-person-failed crm-gap"><p class="crm-muted">' + _calEsc(_crmState.personError) + '</p><button type="button" class="crm-btn crm-btn-soft" onclick="_crmReopenPerson()">Try again</button></div>'; }
     function _crmReopenPerson() { _crmOpenPerson(_crmState.openId, { page: _crmState.personPage, edit: _crmState.editing }); }
