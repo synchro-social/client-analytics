@@ -545,7 +545,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             if (e.state !== 'failed' || _svpC.lost.has(e.id)) continue;
             _svpC.lost.add(e.id);
             if (_svpC.thread?.pid === pid || !svpPost(pid)) continue;
-            const goes = _crqHeldNotes(pid).some(x => x.id === e.id);      // 185 sends it again by itself
+            const goes = svpCNext() && _crqHeldNotes(pid).some(x => x.id === e.id);      // 185 sends it again by itself
             if (navigator.onLine === false) svpSay('No internet. Your message is kept' + (goes ? ' and goes by itself.' : '.'), '', null, 3000);
             else svpSay(goes ? 'Your message is not sent yet. It goes by itself' : 'Your message was not sent', 'Show', () => { _svpC.thread?.layer.close(); svpCThread(pid); }, 12000);
         }
