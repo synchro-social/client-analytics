@@ -68,10 +68,22 @@ async function leftAtOnce(browser, origin) {
   await t.ctx.close();
 }
 
+// The page closed before the answer came: it is kept on the phone, and goes after the next opening has asked.
+async function closedAtOnce(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t);
+  t.state.postsDelay = 6000;
+  await approve(t); await sleep(400); await leave(t); await sleep(300);
+  t.state.postsDelay = 0;
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(12000);
+  ok(approvals(t) > 0 && row(t).video_status === 'Approved', `closed before the server answered, the approval goes at the next opening (sent ${approvals(t)}, ${row(t).video_status})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium'].launch();
-  try { for (const run of [newCut, unchanged, leftAtOnce].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
+  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
   finally { await browser.close(); server.close(); }
   console.log(`\n${checks - failures.length}/${checks} checks pass`);
   process.exit(failures.length ? 1 : 0);

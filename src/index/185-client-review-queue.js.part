@@ -321,6 +321,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqRun.left.delete(diag);
         // An approval with the caption in it is read against the team's caption first (170 _calClientCaptionRead).
         if (kind === 'approve' && _crqComps({ comp }).includes('caption')) _crqRun.checking.add(pid);
+        // The phone asks about the video and the cover too (_calCrqStill): until it has, a closing page keeps them.
+        _crqRun.checking[kind === 'approve' && (comp === 'video' || comp === 'graphic') && window.svPhoneNew?.() ? 'add' : 'delete'](key);
         _crqComps({ comp }).forEach(c => _crqRun.own.add(pid + '|' + c));
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
         if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSending();
@@ -349,7 +351,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             const newer = (c === 'video' || c === 'graphic') && now !== 'approved'
                 && Date.parse(row && row[c + '_status_at']) > Date.parse((entry.seen || {})[c + '_status_at']);
             if (row && !newer && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
-                && (shows.some(k => k in edits) || _crqShowsSame(entry, row))) { _crqRun.moved.delete(key); continue; }
+                && (shows.some(k => k in edits) || _crqShowsSame(entry, row))) { _crqRun.moved.delete(key); _crqRun.checking.delete(key); continue; }
             _crqRun.moved.set(key, row || { status: 'Archived' });
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
         }
