@@ -2404,6 +2404,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
            late to save. Fields it holds leave `edits`; when nothing is left to
            save there is nothing to send. */
         const clientAnswer = _isClientLink && !isBlank && (edits.caption_status === 'Approved' || ('caption' in edits && 'caption_tweaks' in edits));
+        if (_isClientLink && !isBlank && 'caption' in edits && !clientAnswer && !_calPageGoing && await _calClientCaptionShut(_saveSlug, realId, edits.caption)) {
+            delete edits.caption;
+            if (!Object.keys(edits).length) return;
+        }
         if (!isBlank && (!_isClientLink || ('caption' in edits && !clientAnswer && !_calPageGoing)) && calState.posts.some(p => p.id === realId)) {
             if (_calDesktopEditing() && CAL_TEXT_FIELDS.some(field => field in edits)) {
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
@@ -3329,6 +3333,24 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         if (!('caption' in bucket)) bucket.caption = text;   // newer typing wins
         post.caption = bucket.caption;
         _calFlushCardSave(pid);
+    }
+    /* The next look: a caption of theirs that waited for the internet, on a post since scheduled, posted or removed, is not
+       written onto it. Open: their words go to the team as a message (470). True: this save is over. */
+    async function _calClientCaptionShut(slug, pid, text) {
+        if (!document.documentElement.classList.contains('sv-client-next')) return false;
+        const parts = ['status', 'video_status', 'graphic_status', 'caption_status'], read = await _calFreshRow(slug, pid, 'id,caption,' + parts.join());
+        if (!read) return false;
+        const row = read.row, how = !row || _calNormStatus(row.status) === 'Archived' ? 'gone'
+            : ['Posted', 'Scheduled'].find(w => parts.some(k => _calNormStatus(row[k]) === w))?.toLowerCase();
+        if (!how) return false;
+        const post = calState.posts.find(p => p.id === pid);
+        if (post && row) post.caption = row.caption;
+        if (post) ['_saveError', '_calFailedIntent', '_calFailedIntentLabel'].forEach(k => { delete post[k]; });
+        _svDraftClear('cal', slug, pid, 'caption');
+        _calForgetUnsent(pid, pid, { caption: text });
+        window.svpCCaptionShut?.(pid, how, text);
+        loadCalendarPosts({ background: true, quiet: true });
+        return true;
     }
     function _calClientResumeCaptions() {
         if (!_isClientLink || calState.fromCache || calState.postsClient !== calState.client) return;

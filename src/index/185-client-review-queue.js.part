@@ -726,6 +726,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
                 }
                 if (typeof navigator !== 'undefined' && navigator.onLine === false) { again = true; continue; }
                 const post = _crqPost(entry);
+                // The next look: asked before a held answer goes, so a post that has closed is not answered at all.
+                if (post && _crqNext() && (await _calCrqArchivedStop(entry.pid) || !_crqGet(entry.pid, entry.comp))) continue;
                 const key = entry.pid + '|' + entry.comp;
                 _crqRun.checking.add(key);
                 const sent = !post ? await _crqGone(entry)
@@ -764,7 +766,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqDrop(entry.pid, entry.comp);
         if (approval) _crqUnapply(entry, null);
         else _crqSaving(entry, false);
-        _crqTellGone(entry);
+        if (!(_crqNext() && _crqShut?.(entry, 'gone'))) _crqTellGone(entry);
         loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
         return 'gone';
     }
@@ -777,8 +779,43 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         if (!mine.length) return false;
         let row;
         try { row = await _crqReadServerRow(mine[0]); } catch (e) { return false; }
-        if (!row || _crqNorm(row.status) !== 'archived') return false;
+        if (row && _crqNorm(row.status) !== 'archived') return _crqStopOut(mine, row);
         mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
+        return true;
+    }
+    // Set by the next look (470): true when the press is on screen and it says the outcome there.
+    let _crqShut = null;
+    function _calCrqSetShut(fn) { _crqShut = fn; }
+    /* The next look: scheduled or posted since they looked. No answer moves it; words they wrote go to the team as a
+       note, which leaves every status as it is. True: the save stops here. */
+    async function _crqStopOut(mine, row) {
+        if (!_crqNext()) return false;
+        const answers = mine.filter(e => e.kind !== 'words' && !(e.kind === 'request' && e.keepStatus));
+        const seen = answers.flatMap(e => _crqComps(e).map(c => row[c + '_status'])).concat(row.status).map(_crqNorm);
+        const how = answers.length && ['posted', 'scheduled'].find(w => seen.includes(w));
+        if (!how) return false;
+        const tell = [];
+        for (const entry of answers) {
+            const post = _crqPost(entry), key = entry.pid + '|' + entry.comp, words = entry.kind === 'request' || !!entry.note;
+            let sent = false;
+            if (words && post) {
+                const note = entry.kind === 'request' ? _crqNote(entry, post) : Object.assign({}, entry.note, { body: 'I would write the caption like this:\n\n' + entry.edits.caption });
+                try { sent = await _crqPostNote(post, entry.kind === 'request' ? entry.on || entry.comp : 'caption', Object.assign({}, note, { is_tweak: false })); }
+                catch (e) { _crqRun.inflight.delete(key); _crqSaving(entry, true); _crqSchedule(); continue; }      // kept until the words arrive
+            }
+            _crqDrop(entry.pid, entry.comp);
+            if (entry.kind === 'approve') _crqUnapply(entry, null);
+            else { _crqSaving(entry, false); _calReviewState.drafts[key] = ''; delete _calReviewState.sendingNotes[key]; }
+            if (post) Object.keys(row).filter(k => /status$/.test(k)).forEach(k => { post[k] = row[k]; });
+            if (!_crqShut?.(entry, how, sent)) tell.push({ post, entry, words, sent });
+        }
+        // Once for the post, however many of its answers were waiting.
+        if (tell.length) {
+            const name = (tell[0].post || {}).name, lost = tell.find(t => t.words && !t.sent);
+            _crqTell('This post is already ' + how, (name ? '“' + name + '”. ' : '') + 'Nothing was changed.'
+                + (lost ? ' Your words were not sent, so please message your team.' + _crqWords(lost.entry) : tell.some(t => t.sent) ? ' Your words went to your team as a message.' : ''));
+        }
+        loadCalendarPosts({ background: true, quiet: true });
         return true;
     }
     // A change request asks first too, before it posts anything: 'parked' is the request path's "nothing left to do".
@@ -1058,6 +1095,6 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _crqInMemory,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqSetShut, _crqInMemory,
   calCrqSetTrial
 };
