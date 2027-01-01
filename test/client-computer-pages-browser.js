@@ -93,6 +93,20 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       expect(got[3] === 'Like <b>this</b>: https://example.invalid/a?x=1&y=2.' && got[4] === 0, 'the words are unchanged and nothing else became markup');
       await t.ctx.close();
     }
+    // A post with no video (a carousel, its video marked N/A) is not told a video is coming, and shows no "N/A".
+    {
+      const t = await openClient(browser, origin, { flags: 'on', width: 1280, height: 720, polish: true, collab: true });
+      await waitNew(t);
+      Object.assign(t.state.cards.find(c => c.id === 'rs1'), { asset_url: '', video_status: 'N/A', updated_at: new Date().toISOString() });
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await waitNew(t);
+      await t.page.locator('[data-tab="organizer"]:visible').click();
+      const card = t.page.locator('.cal-card[data-pid="rs1"]').first();
+      await card.waitFor({ timeout: 15000 }).catch(async () => console.log(await t.page.evaluate(() => [calState.view, [...document.querySelectorAll('.cal-card')].map(e => e.dataset.pid).join(), (calState.posts || []).length])));
+      const text = await card.innerText();
+      expect(!/coming soon/i.test(text) && !/N\/A/i.test(text), 'a photo post shows no video placeholder and no N/A: ' + text.replace(/\s+/g, ' ').slice(0, 120));
+      await t.ctx.close();
+    }
   } finally {
     await browser.close();
     server.close();
