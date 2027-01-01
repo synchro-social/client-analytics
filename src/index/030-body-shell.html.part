@@ -1066,7 +1066,7 @@ window.svpEarly = (function () {
         const card = p => { const id = esc(p.id), t = esc(said(p.name) || 'Untitled'), video = open(norm(p.video_status));
             return `<article class="svp-c-card" data-id="${id}" data-k="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${t}">${video ? `<span class="svp-play">${icon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${t}</b><span>${esc(date(p))}</span></div><button type="button" class="svp-main1" data-c="watch" data-id="${id}">${video ? 'Watch and approve' : 'Look and approve'}</button></article>`; };
         const box = document.createElement('div'); box.className = 'svp-c-rev';
-        box.innerHTML = `<div class="svp-c-hold"><header class="svp-c-id"><button type="button" class="svp-c-me" data-c="more" aria-label="More"><b>${esc(name.slice(0, 1).toUpperCase())}</b></button><span>${esc(name)}</span></header>`
+        box.innerHTML = `<div class="svp-c-hold"><header class="svp-c-id${name.length > 28 ? ' is-long' : ''}"><button type="button" class="svp-c-me" data-c="more" aria-label="More"><b>${esc((Array.from(name)[0] || '').toUpperCase())}</b></button><span>${esc(name)}</span></header>`
             + `<div class="svp-c-lead"><h1>${n === 1 ? '1 post is waiting for you' : n + ' posts are waiting for you'}</h1><p>${n === 1 ? 'Look at it.' : 'Look at each one.'} Approve it, or ask for a change.</p></div>`
             + `<div class="svp-c-strip" aria-label="Posts that wait for you">${list.map(card).join('')}</div><div class="svp-c-over svp-say" hidden></div></div>`;
         v.removeAttribute('aria-hidden'); v.replaceChildren(box);
