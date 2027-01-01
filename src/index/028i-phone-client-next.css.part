@@ -12,6 +12,7 @@
         #svp .svp-rv.is-post.is-page { background: var(--svp-lift); }
         /* The post is a viewer, as on the team's phone: dark in both themes, so the picture can be everything. The end page keeps the theme. */
         #svp .svp-rv.is-post.is-page:not(.is-end) { background: var(--svp-stage); }
+        #svp .svp-rv.is-post.is-page.is-fly:not(.is-end) { background: none; }       /* while the row's picture grows into the post, the calendar is still there under it (455) */
         #svp .is-post .svp-rvc, #svp .is-post:not(.is-end) > .svp-rb {
             --svp-ink: #ffffff; --svp-soft: rgba(255,255,255,.76); --svp-main: #ffffff; --svp-onmain: #111215; --svp-second: rgba(255,255,255,.14); --svp-lift: var(--svp-stage); --svp-card: var(--svp-stage); --svp-press: rgba(255,255,255,.08); --svp-line: rgba(255,255,255,.12); --svp-round: var(--svp-picbtn); --svp-roundline: var(--svp-picline); --svp-dot: #1d9bf0; --svp-bad: #ff8a80;
             color: var(--svp-ink);
@@ -198,6 +199,7 @@
         #svp .svp-c-lead[hidden] { display: none; }
         #svp .svp-c-lead h1 { font-size: var(--svp-t1); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
         #svp .svp-c-lead p { margin-top: 2px; font-size: var(--svp-t5); color: var(--svp-soft); }
+        #svp .svp-c-lead p.is-off { color: var(--svp-ink); font-weight: 600; }
         #svp .svp-c-strip { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 12px; padding: 12px 11.5% 2px; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         #svp .svp-c-strip::-webkit-scrollbar { display: none; }
         #svp .svp-c-strip[hidden] { display: none; }

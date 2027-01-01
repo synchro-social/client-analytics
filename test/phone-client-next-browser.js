@@ -2978,6 +2978,9 @@ async function threeparts(browser, origin) {
   await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
   const say = await t.page.evaluate(() => document.querySelector('#svp .is-post .svp-rvc:not([inert]) .svp-rvw:not([hidden])')?.textContent || '');
   ok(/the video, cover and caption\./.test(say) && !t.errors.length, `a post being changed names its three parts as a list (${say})`);
+  const card = await t.page.evaluate(() => { const c = document.querySelector('#svp .is-post .svp-rvc:not([inert])'); return ['.svp-rvs', '.svp-rvl'].map(q => c.querySelector(q).innerText).join(' ').replace(/\s+/g, ' '); });
+  ok(/the video, cover picture and caption\./.test(card) && !t.errors.length, `a post being changed names its three parts as a list (${card})`);
+  ok((card.match(/your team is|team is on it/gi) || []).length === 1, `and says once that the team is on it (${card})`);
   await t.ctx.close();
 }
 MORE.push(threeparts);
@@ -3028,6 +3031,62 @@ async function capfits(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(capfits);
+
+// Without internet the first screen says so by itself, and the line goes when the connection is back. Nothing under the thumb moves.
+async function offhome(browser, origin) {
+  const t = await client(browser, origin);
+  const look = () => t.page.evaluate(() => ({ text: document.querySelector('#svp .svp-c-lead p').textContent, at: Math.round(document.querySelector('#svp .svp-c-card .svp-main1').getBoundingClientRect().top) }));
+  const before = await look();
+  await t.ctx.setOffline(true); await sleep(700);
+  const off = await look();
+  await t.ctx.setOffline(false); await sleep(900);
+  const back = await look();
+  ok(/No internet right now\. Nothing is lost\./.test(off.text) && back.text === before.text && !t.errors.length, `the first screen says there is no internet, and stops saying it (${off.text} | ${back.text})`);
+  ok(Math.abs(off.at - before.at) <= 1 && Math.abs(back.at - before.at) <= 1, `and its button stays where it was (${before.at}, ${off.at}, ${back.at})`);
+  await t.ctx.close();
+}
+MORE.push(offhome);
+
+// Pressing Approve never makes the words under the picture twitch: they move once at most, not there and back.
+async function notwitch(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const h = document.querySelector(q + '.svp-rvh h2'); if (h && h.closest('.svp-rvc').dataset.id === 'rs1') { const y = Math.round(h.getBoundingClientRect().top); if (at.at(-1) !== y) at.push(y); } requestAnimationFrame(tick); }; tick(); }, CARD);
+  await press(t, '[data-r=yes]'); await sleep(700);
+  const at = await t.page.evaluate(() => window.__at.splice(0));
+  ok(at.length <= 2 && signs(t, 'rs1') === 'Approved/Approved/Approved' && !t.errors.length, `the words move once at most when Approve is pressed (${at.join(' -> ')})`);
+  await t.ctx.close();
+}
+MORE.push(notwitch);
+
+// Sending the video back does not flash a dark "your team has it" screen before the cover that still waits comes.
+async function noflash(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('Start later');
+  await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const c = document.querySelector(q.trim()), n = c?.querySelector('.svp-rvn > b'), w = n ? n.textContent : ''; if (at.at(-1) !== w) at.push(w); requestAnimationFrame(tick); }; tick(); }, CARD);
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2200);
+  const at = await t.page.evaluate(() => window.__at.splice(0));
+  ok(at.every(w => !w) && row(t, 'rs1').video_status === 'Tweaks Needed' && (await seen(t)).part === 'graphic' && !t.errors.length, `the cover that waits stands there at once (${JSON.stringify(at)})`);
+  await t.ctx.close();
+}
+MORE.push(noflash);
+
+// A post opened from the calendar grows out of its row while the calendar fades under it: never a cut to a black screen.
+async function noblackcut(browser, origin) {
+  // An approved post opens straight from its row (one that waits slides up from below instead).
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved' }); shared(cards); });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(600);
+  const day = t.page.locator('#svp [data-day="2026-10-23"]');
+  if (await day.count()) { await day.tap(); await sleep(600); }
+  await t.page.evaluate(() => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const p = document.querySelector('#svp .svp-rv.is-page'), f = p && p.querySelector('.svp-rvfloor'); if (p) at.push([getComputedStyle(p).backgroundColor !== 'rgba(0, 0, 0, 0)', f ? +getComputedStyle(f).opacity : 1]); requestAnimationFrame(tick); }; tick(); });
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(900);
+  const at = await t.page.evaluate(() => window.__at.splice(0)), flew = at.some(x => x[1] < 1);
+  ok(flew && !at[0][0] && at[0][1] < .6 && at.at(-1)[0] && !t.errors.length, `the calendar is still there when the post starts to grow (${at.slice(0, 4).join(' ')} ... ${at.at(-1)})`);
+  await t.ctx.close();
+}
+MORE.push(noblackcut);
 
 
 MORE.push(todaysame);

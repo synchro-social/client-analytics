@@ -359,14 +359,14 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
     const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';
-    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen }, o));
+    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen, painted: svpCPen }, o));
 
     // Rewriting the caption yourself: a small button under its words.
-    function svpCPen(pid, part) {
+    function svpCPen(pid, part, answered) {      // answered: the screen has their yes already, before the post does
         const p = svpPost(pid), r = _svpC.one || _svpC.r, box = r && svpAll('.svp-rvc', r.el).find(c => c.dataset.id === String(pid) && !c.inert);
         if (!box) return;
         // The next look has the caption under the picture all the time, so the button stands there, whatever is on show.
-        const under = svpOne('.svp-rvcap', box), pen = svpOne('.svp-c-pen', box), idea = !!under && svpCIdeaOpen(p), may = idea || (under || part === 'caption') && p && svpCMayWrite(p), act = idea ? 'idea' : 'pen';
+        const under = svpOne('.svp-rvcap', box), pen = svpOne('.svp-c-pen', box), idea = !!under && svpCIdeaOpen(p), may = idea || (under || part === 'caption') && p && svpCMayWrite(p) && !(answered && svpCOnReview()), act = idea ? 'idea' : 'pen';
         if (pen && (!may || pen.dataset.c !== act)) pen.remove();
         if (may && !svpOne('.svp-c-pen', box)) (under || svpOne('.svp-rvs', box)).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="${act}" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}${idea ? 'Change it' : 'Change the caption'}</button>`);
     }
@@ -810,7 +810,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
         const unsent = held && svpCNext(), posts = unsent ? new Set([..._svpC.acted].filter(k => _calCrqHeld(k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1))).map(k => k.slice(0, k.lastIndexOf('|')))).size : 0;
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done${unsent ? ' is-held' : ''}">${svpIcon(unsent ? 'clock' : 'check', 34)}</span>`) + (going ? '<b>One moment</b>' : unsent ? '<b>Not sent yet</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
-            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
+            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : svpCNext() && off ? 'No internet right now. Nothing is lost.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
             + (told ? `<button type="button" class="svp-main1" data-c="open" data-id="${svpEsc(told.id)}">Read your team's new message</button>` : '')
             + (left ? `<button type="button" class="${told ? 'svp-main2' : 'svp-main1'}" ${svpCLeftGo(left)}>Send what you wrote</button>` : '')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
@@ -969,7 +969,10 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         if (!n) { const end = svpCEnd(); if (over._was !== end) { over._was = end; over.innerHTML = end; } window.svpEarly.done(); return svpCRows(strip, []); }
         svpOne('h1', lead).textContent = n === 1 ? '1 post is waiting for you' : n + ' posts are waiting for you';
         const kept = svpCKept();
-        svpOne('p', lead).textContent = kept ? svpCKeptWords(kept) : (n === 1 ? 'Look at it.' : 'Look at each one.') + ' Approve it, or ask for a change.';
+        // Without internet the first screen says so by itself, calmly; the line goes when the connection is back.
+        const off = svpCNext() && navigator.onLine === false, sub = svpOne('p', lead);
+        sub.textContent = off ? 'No internet right now. Nothing is lost.' + (kept ? ' Keep this page open.' : '') : kept ? svpCKeptWords(kept) : (n === 1 ? 'Look at it.' : 'Look at each one.') + ' Approve it, or ask for a change.';
+        sub.classList.toggle('is-off', off);
         const pics = [];
         svpCRows(strip, list.map(p => {
             const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold), id = svpEsc(p.id), name = svpEsc(svpName(p));
