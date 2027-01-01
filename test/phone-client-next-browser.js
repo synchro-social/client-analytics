@@ -4284,6 +4284,179 @@ async function gonelong(browser, origin) {
 }
 MORE.push(gonelong);
 // end of words the client typed.
+/* ---- dead ends: a part that cannot be shown (review 2) ---- */
+// `rs1` with a cover that never opens. `alone`: nothing else waits for them.
+async function deadpicture(browser, origin, change, alone) {
+  const t = await client(browser, origin, cards => {
+    cards[0].thumbnail_url = 'https://media.fixture.test/gone.jpg';
+    if (change) change(cards[0]);
+    if (alone) cards.slice(1).forEach(c => Object.assign(c, { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved' }));
+  });
+  await t.page.route(/media\.fixture\.test\/gone/, r => r.abort());
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await opened(t, 'rs1'); await sleep(1500);
+  return t;
+}
+const main1 = t => t.page.locator(CARD + '.svp-pair .svp-main1');
+const picturePost = c => Object.assign(c, { asset_url: '', video_status: 'N/A', caption_status: 'Approved' });
+// The big button under a part that cannot be shown moves on, or closes the post when nothing else waits.
+async function deadbutton(browser, origin) {
+  // A picture post, others waiting.
+  let t = await deadpicture(browser, origin, picturePost);
+  let m = await seen(t);
+  ok(/did not open/.test(m.say) && /Next post$/.test(m.buttons), `a picture post that will not open offers the next post (${m.say} | ${m.buttons})`);
+  await main1(t).tap(); m = await until(t, x => x.id !== 'rs1', 5000);
+  ok(m.id && m.id !== 'rs1', `and the press goes to it (${m.id})`);
+  ok(signs(t, 'rs1') === 'N/A/Client Approval/Approved' && !t.errors.length, `the picture is not approved (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+
+  // The same, alone.
+  t = await deadpicture(browser, origin, picturePost, true);
+  m = await seen(t);
+  ok(/Done$/.test(m.buttons), `alone, it says Done (${m.say} | ${m.buttons})`);
+  await main1(t).tap(); await sleep(1500);
+  ok(!await t.page.locator('#svp .svp-rv.is-post').count() && await t.page.locator('#svp .svp-c-card[data-id=rs1]').count() === 1, 'and the press closes the post, which still waits on the first screen');
+  ok(signs(t, 'rs1') === 'N/A/Client Approval/Approved' && !t.errors.length, `the picture is not approved (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+
+  // A video post: they approve what can be shown, and the button that is left works too.
+  for (const alone of [false, true]) {
+    t = await deadpicture(browser, origin, null, alone);
+    await watched(t); await press(t, '[data-r=yes]');
+    await settles(() => row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').caption_status === 'Approved'); await sleep(2000);
+    m = await seen(t);
+    ok(m.id === 'rs1' && (alone ? /Done$/ : /Next post$/).test(m.buttons), `video and caption approved, the post stays for the cover (${m.id} ${m.buttons})`);
+    await main1(t).tap(); await sleep(1500);
+    if (alone) ok(!await t.page.locator('#svp .svp-rv.is-post').count(), 'Done closes the post');
+    else ok((await seen(t)).id !== 'rs1', `Next post goes on (${(await seen(t)).id})`);
+    ok(signs(t, 'rs1') === 'Approved/Client Approval/Approved' && !t.errors.length, `the cover stays unanswered (${signs(t, 'rs1')}; ${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(deadbutton);
+
+// The same on a trial post: the button leaves it, and no version is answered by that press.
+async function deadtrial(browser, origin) {
+  const C = await clientTrials(browser, origin, { view: '', width: 390, height: 664, context: { isMobile: true, hasTouch: true }, trials: { rs1: { letters: 'A' } }, prep: (state, card) => { card('rs1').thumbnail_url = 'https://media.fixture.test/gone.jpg'; } });
+  await C.ctx.route(/media\.fixture\.test\/gone/, r => r.abort());
+  await C.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await C.page.goto(C.url('month'), { waitUntil: 'domcontentloaded' });
+  await C.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  const t = { page: C.page };
+  await C.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(3500);
+  await watched(t); await press(t, '[data-r=yes]'); await sleep(4000);
+  const of = () => ['video', 'thumbnail', 'caption'].map(p => C.part('rs1', p, 'A')).join('/');
+  let m = await seen(t);
+  ok(m.id === 'rs1' && /did not open/.test(m.say) && /Next post$/.test(m.buttons), `a trial with a cover that will not open stays for it (${of()} | ${m.say} | ${m.buttons})`);
+  const before = of();
+  await main1(t).tap(); await sleep(1500); m = await seen(t);
+  ok(m.id && m.id !== 'rs1' && of() === before && !C.errors.length, `and Next post goes on, answering nothing (${m.id}; ${of()}; ${C.errors})`);
+  await C.close();
+}
+MORE.push(deadtrial);
+
+// A carousel whose folder reads fail while `got.down(list)` says so (list: the list of all its pictures, else the cover).
+const LOSTFOLDER = 'https://drive.google.com/drive/folders/FOLDERTWO_abcdefgh123';
+async function lostDrive(page, down) {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, ids = [1, 2, 3].map(i => 'CCCCCCCCCCCCCCCC' + i);
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const got = { lists: 0, down };
+  await page.route(/thumbnail-folder-resolve/, r => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+    const list = !!r.request().postDataJSON().list;
+    if (list) got.lists++;
+    if (got.down(list)) return r.fulfill({ status: 503, headers: cors, body: '' });
+    return r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) });
+  });
+  await page.route(/drive\.google\.com\/thumbnail/, r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture }));
+  return got;
+}
+async function lostList(browser, origin, card, down) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], card));
+  const got = await lostDrive(t.page, down);
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await opened(t, 'rs1');
+  return Object.assign(t, { got });
+}
+const againIn = t => t.page.locator(CARD + '.svp-rvw [data-r=retry]');
+const slidesIn = t => t.page.locator(CARD + '.svp-slides img').count();
+const pictureCarousel = { asset_url: '', video_status: 'N/A', thumbnail_url: LOSTFOLDER };
+// A list of pictures that did not come is asked for again: by itself, when the internet returns, and with a button.
+async function lostlist(browser, origin) {
+  // A carousel post; the cover came, the list did not.
+  let t = await lostList(browser, origin, pictureCarousel, list => list);
+  await sleep(9500);
+  let m = await seen(t);
+  ok(/did not open/.test(m.say) && await againIn(t).count() === 1, `it says so, with a Try again button (${m.say})`);
+  const asked = t.got.lists; await sleep(4000);
+  ok(asked >= 3 && t.got.lists === asked, `asked again twice by itself, then left alone (${asked} then ${t.got.lists})`);
+  t.got.down = () => false;
+  await againIn(t).tap(); await sleep(2000);
+  m = await seen(t);
+  ok(await slidesIn(t) === 3 && !/did not open/.test(m.say) && /Approve the carousel and caption$/.test(m.buttons), `Try again brings them, and Approve is whole again (${m.say} | ${m.buttons})`);
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && /swipe/.test((await seen(t)).say) && !t.errors.length, `and they are still to be swiped first (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+
+  // One lost answer: they come by themselves.
+  let n = 0;
+  t = await lostList(browser, origin, pictureCarousel, list => list && n++ < 1);
+  await sleep(4000); m = await seen(t);
+  ok(await slidesIn(t) === 3 && !/did not open/.test(m.say) && /Approve the carousel and caption$/.test(m.buttons), `one lost answer is made good by itself (${t.got.lists} asked | ${m.say} | ${m.buttons})`);
+  await t.ctx.close();
+
+  // The internet returns, after it gave up asking.
+  t = await lostList(browser, origin, pictureCarousel, list => list);
+  await sleep(9500); t.got.down = () => false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(2000);
+  m = await seen(t);
+  ok(await slidesIn(t) === 3 && !/did not open/.test(m.say), `and when the internet returns (${m.say} | ${m.buttons})`);
+  await t.ctx.close();
+
+  // Sent as the "video", and neither the cover nor the list came.
+  t = await lostList(browser, origin, { asset_url: LOSTFOLDER, thumbnail_url: '' }, () => true);
+  await sleep(9500); m = await seen(t);
+  ok(await againIn(t).count() === 1, `with nothing at all on show there is a button too (${m.say})`);
+  t.got.down = () => false;
+  if (await againIn(t).count()) await againIn(t).tap();
+  await sleep(2500); m = await seen(t);
+  ok(await slidesIn(t) === 3 && !/did not open/.test(m.say) && await t.page.locator(CARD + '.svp-pic img.ok').count() === 1, `and it brings the cover and the pictures (${m.say} | ${m.buttons})`);
+  await t.ctx.close();
+
+  // A carousel as the cover of a video: found out on its own screen, where the button is.
+  t = await lostList(browser, origin, { thumbnail_url: LOSTFOLDER }, list => list);
+  await watched(t);
+  await press(t, '.svp-rvsw'); await sleep(9500); m = await seen(t);
+  ok(m.part === 'graphic' && await againIn(t).count() === 1, `a carousel cover that did not open has it (${m.say})`);
+  await press(t, '.svp-rvsw'); await sleep(900);
+  t.got.down = () => false;
+  ok(await againIn(t).count() === 1, 'also back on the video');
+  await againIn(t).tap(); await sleep(2500); m = await seen(t);
+  ok(await slidesIn(t) === 3 && !/did not open/.test(m.say) && row(t, 'rs1').graphic_status === 'Client Approval', `there it brings the pictures, approving nothing (${m.part} | ${m.say} | ${m.buttons})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lostlist);
+
+// The same on a trial post.
+async function lostlisttrial(browser, origin) {
+  const C = await clientTrials(browser, origin, { view: '', width: 390, height: 664, context: { isMobile: true, hasTouch: true }, trials: { rs1: { letters: 'A' } }, prep: (state, card) => { card('rs1').thumbnail_url = LOSTFOLDER; } });
+  const got = await lostDrive(C.page, list => list);
+  await C.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await C.page.goto(C.url('month'), { waitUntil: 'domcontentloaded' });
+  await C.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  const t = { page: C.page };
+  await C.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(3500);
+  await press(t, '.svp-rvsw'); await sleep(9500);
+  let m = await seen(t);
+  ok(await againIn(t).count() === 1, `a trial's carousel has the button too (${m.say})`);
+  got.down = () => false;
+  if (await againIn(t).count()) await againIn(t).tap();
+  await sleep(2500); m = await seen(t);
+  ok(await slidesIn(t) === 3 && !/did not open/.test(m.say) && !C.errors.length, `and it brings the pictures (${m.say} | ${m.buttons}; ${C.errors})`);
+  await C.close();
+}
+MORE.push(lostlisttrial);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
