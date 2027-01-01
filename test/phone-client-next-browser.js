@@ -2341,7 +2341,7 @@ async function captionhome(browser, origin) {
 }
 MORE.push(captionhome);
 
-// While a video plays only the buttons and the bar stay: the three dots are gone until it stops.
+// While a video plays only the buttons and the bar stay: a line the page must say has a solid backing, and the three dots are gone until it stops.
 async function playingline(browser, origin) {
   const t = await client(browser, origin);
   await opened(t, 'rs1');
@@ -2354,6 +2354,8 @@ async function playingline(browser, origin) {
   }, CARD);
   let m = await look();
   ok(m.playing && /just changed/.test(m.say), `the line is said over the playing video (${JSON.stringify(m)})`);
+  ok(/^rgb\(/.test(m.back), `on a solid backing, so it reads on light footage (${m.back})`);
+  ok(m.tall < 64, `the backing is no bigger than its words (${m.tall} px)`);
   ok(m.dots === '0 none', `and no three dots float over the video (${m.dots})`);
   await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
   m = await look();
