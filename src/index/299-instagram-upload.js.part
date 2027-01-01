@@ -1257,6 +1257,21 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         cur.note = (size && Math.abs(size.w / size.h - IG_COVER_RATIO) > 0.02) ? 'This image is ' + size.w + '×' + size.h + ', not 9:16. Instagram will crop it to fit.' : '';
         _igRenderForm(); _igRenderPreview();
     }
+    // "Post again": the collabs, tags and Facebook tick of the cancelled post. Says what it filled and what it could not.
+    function _igAgain(row) {
+        const filled = [], left = [];
+        for (const [key, word] of [['collabs', 'collabs'], ['tags', 'tagged people']]) {
+            const names = Array.isArray(row[key]) ? row[key] : [];
+            if (!names.length) continue;
+            igState[key] = names.join(', '); filled.push(word);
+        }
+        if ((row.network || 'instagram') === 'instagram') {
+            igState.facebookOff = !row.facebook;
+            if (row.facebook) filled.push('Also post to Facebook');
+            if (row.networks) for (const [k, word] of [['youtube', 'YouTube'], ['linkedin', 'LinkedIn']]) if (row.networks[k]) left.push(word + ' (post it from its own tab)');
+        }
+        return { filled, left };
+    }
     /* What a client change takes away: a Calendar cover (and the card it came
        from, which also retires a copy still in flight) and a caption that card
        filled in, if nobody edited it. Typed text stays. */
@@ -1837,7 +1852,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         }
         document.querySelectorAll('[data-ig-car-idx]').forEach(b => b.addEventListener('click', () => _igCarouselAction(Number(b.getAttribute('data-ig-car-idx')), b.getAttribute('data-action'))));
         $('igCapFillUndo')?.addEventListener('click', () => { _igDropCaptionFill(); _igRenderForm(); $('igTitle')?.focus(); });
-        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onDay: _igCardDay, onWhen: _igSameHour, onFiles: () => _igTryCaptionFill(igState.file),
+        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onDay: _igCardDay, onWhen: _igSameHour, onAgain: _igAgain, onFiles: () => _igTryCaptionFill(igState.file),
             free: () => !igState.submitting && !igState.file && !igState.items.length && (!igState.title.trim() || igState.title === igState.titleFromCard) });
         $('igCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(igState); igState.titleFromCard = igState.title; _igRenderForm(); _igRenderPreview(); });
         $('igSubmit')?.addEventListener('click', () => _igSubmit());
