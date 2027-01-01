@@ -1953,6 +1953,27 @@ async function named(browser, origin) {
 }
 MORE.push(named);
 
+// Accessibility: the one line of blue words on the first screen can be read, and is big enough to press.
+async function readable(browser, origin) {
+  const at = new Date().toISOString();
+  for (const theme of ['light', 'dark']) {
+    const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]); });
+    if (theme === 'dark') { await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await sleep(400); }
+    const m = await t.page.locator('#svp .svp-c-msg').first().evaluate(el => {
+      const rgb = c => { const m = c.match(/[\d.]+/g).map(Number); return c.startsWith('color(') ? m.slice(0, 3).map(v => v * 255) : m.slice(0, 3); };
+      const lum = c => c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+      let back = el; while (back && /rgba\(.*, 0\)|transparent/.test(getComputedStyle(back).backgroundColor)) back = back.parentElement;
+      const a = lum(rgb(getComputedStyle(el).color)), b = lum(rgb(getComputedStyle(back || document.body).backgroundColor));
+      const r = el.getBoundingClientRect(), x = r.left + 12, hit = y => document.elementFromPoint(x, y) === el; let up = r.top + r.height / 2, down = up; while (hit(up - 1)) up--; while (hit(down + 1)) down++;
+      return { ratio: (Math.max(a, b) + .05) / (Math.min(a, b) + .05), high: down - up + 1, colour: getComputedStyle(el).color, back: getComputedStyle(back).backgroundColor };
+    });
+    ok(m.ratio >= 4.5, `${theme}: "New message from your team" can be read (${m.ratio.toFixed(2)}, ${m.colour} on ${m.back})`);
+    ok(m.high >= 43, `${theme}: and is big enough to press (${Math.round(m.high)}px)`);
+    await t.ctx.close();
+  }
+}
+MORE.push(readable);
+
 // end of area 3.
 
 

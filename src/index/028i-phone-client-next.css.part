@@ -183,8 +183,8 @@
         #svp .svp-c-meta span { flex: none; font-size: var(--svp-t6); color: var(--svp-soft); }
         #svp .svp-c-card em { flex: none; padding: 2px 16px 0; font-style: normal; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-dot); }
         #svp .svp-c-card em.is-bad { color: var(--svp-bad); }
-        #svp .svp-c-card .svp-c-msg { position: relative; z-index: 1; flex: none; padding: 2px 16px 0; text-align: left; font-size: var(--svp-t6); font-weight: 700; color: var(--svp-dot); }
-        #svp .svp-c-card .svp-c-msg::after { content: ''; position: absolute; inset: -12px 0 -8px; }
+        #svp .svp-c-card .svp-c-msg { position: relative; z-index: 1; flex: none; padding: 2px 16px 0; text-align: left; font-size: var(--svp-t6); font-weight: 700; color: color-mix(in srgb, var(--svp-dot) 85%, var(--svp-ink)); }      /* the dot's blue, dark enough to read as words */
+        #svp .svp-c-card .svp-c-msg::after { content: ''; position: absolute; inset: -14px 0 -10px; }
         #svp .svp-c-mail { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin-top: 8px; padding: 0 8px 0 12px; border-radius: var(--svp-r2); background: var(--svp-second); color: var(--svp-ink); text-align: left; font-size: var(--svp-t5); font-weight: 700; }
         #svp .svp-c-mail[hidden] { display: none; }
         #svp .svp-c-mail::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--svp-dot); }
