@@ -3,6 +3,7 @@
  * THE CLIENT'S PHONE PAGE AS IT IS TODAY (?phone=new): nothing is approved that they did not see.
  *   - a new video under the same link (only the part's own time tells) is not approved by a page that still shows the old one;
  *   - leaving the app right after Approve does not send it before the server has been asked whether the team changed it.
+ *   - the finish does not count an answer that was not saved;
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/client-phone-unsent-browser.js
  */
@@ -80,10 +81,22 @@ async function closedAtOnce(browser, origin) {
   await t.ctx.close();
 }
 
+// The team took the video back just before they pressed: nothing is saved, and the finish must not say the team has it.
+async function refused(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { graphic_status: 'Approved', caption_status: 'Approved' }));
+  await watch(t);
+  row(t).video_status = 'Kasper Approval'; row(t).video_status_at = '2026-10-02T09:00:00.000Z';
+  await approve(t); await sleep(5000);
+  await t.page.locator(CARD + '.svp-pair button').filter({ hasText: 'Done' }).tap(); await sleep(2000);
+  const text = await said(t);
+  ok(!approvals(t) && !/Your team has your answers|thank you/.test(text), `an answer that was not saved is not counted at the finish (${text.slice(0, 200)})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium'].launch();
-  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
+  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce, refused].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
   finally { await browser.close(); server.close(); }
   console.log(`\n${checks - failures.length}/${checks} checks pass`);
   process.exit(failures.length ? 1 : 0);

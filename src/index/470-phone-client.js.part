@@ -180,7 +180,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (!S.errors[K]) svpCWords(K + '|unsent', '');
         if (held && !_svpC.one && !svpCOnReview()) svpSay('No internet. Your answer is kept.', '', null, 3000);        // Review and an opened post say it themselves, above the buttons
         svpCPaint();
-        if (S.errors[K]) return svpCWhy(S.errors[K]);
+        if (S.errors[K]) { if (!had) _svpC.acted.delete(K); return svpCWhy(S.errors[K]); }      // not saved: the finish must not count it
         const now = svpPost(pid);
         return !held && now && svpCState(now, part) === 'wait' && svpCTrial()?.turn(now)?.letter === turn ? SVP_C_MOVED : '';      // the same part of the next version waits: that one is new
     }
@@ -691,6 +691,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             if (cut && d.state === 'error' && navigator.onLine !== false && !Object.keys(d.edits || {}).some(k => !/tweaks$|^_|^comments|_at$/.test(k))) return void cutLook(cut);
             if (kind === 'notes') svpCThreadPaint();
             if (kind === 'unsent') svpCGiveBack(d);
+            if (kind === 'dropped') for (const k of d) _svpC.acted.delete(k);      // 185: an answer that had waited was not saved
             if (kind === 'save' && _svpC.pen) setTimeout(() => _svpC.pen?.look(), 150);      // the save itself is over a moment later
             // An answer says it on its own part; a message says it in the conversation; anything else that did not save says it here.
             const S = _calReviewState, mine = k => k.startsWith(d.pid + '|');

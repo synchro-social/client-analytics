@@ -512,6 +512,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* Put a dropped approve back to what the server holds, on screen. */
     function _crqUnapply(entry, serverRow) {
         const post = _crqPost(entry);
+        window.svpTell?.('dropped', _crqComps(entry).map(c => entry.pid + '|' + c));      // the phone's finish counts only what was saved
         _crqTakeBackEdit(entry);
         if (post) Object.assign(post, entry.prev || {}, serverRow || {});
         _crqSaving(entry, false);
