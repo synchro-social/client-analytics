@@ -6,7 +6,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { wlShortName } from './070-core-client-names.js';
-import { svCarouselArrowsSync, svCarouselAt, svCarouselBadgeHtml, svCarouselGo, svCarouselImageUrl, svCarouselLook, svCarouselPressAgain, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
+import { svCarouselArrowsSync, svCarouselAt, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselGo, svCarouselImageUrl, svCarouselLook, svCarouselPressAgain, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
 import { _calPreviewBarHtml, _calPreviewTile, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { svNoteActsView } from './196-note-actions.js';
 import { svReactChipsHtml } from './197-note-reactions.js';
@@ -191,6 +191,11 @@ svg{display:block;flex-shrink:0}
 .chipp.done .cn{color:var(--text-secondary);font-weight:600}
 .chipp.done:not(.k){width:258px}
 .chipp.done:not(:hover){opacity:.55}
+.toast.swapped{background:#9a3412;color:#fff;padding:10px 14px}
+.rs .toast.swapped{pointer-events:none}
+.rs .toast.swapped .tx{white-space:normal}
+.rs:has(.toast.on:not(.swapped)) .toast.swapped{visibility:hidden}
+.toast.swapped.again{animation:rsAgain .5s ease}@keyframes rsAgain{30%{filter:brightness(1.5)}}
 .chipp .dk{margin-left:auto;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--tl-ok);color:var(--tl-ok-fg);flex-shrink:0}
 .chipp .dk.chg{background:var(--tl-chg);color:var(--tl-chg-fg)}
 .chipp .dk svg{width:10px;height:10px}
@@ -2902,6 +2907,7 @@ ${RS_CORNERS}
             return svThumbZoomOpen(img.currentSrc || img.getAttribute('src'), { openUrl: folder, opener: img });
         };
         R.root.addEventListener('click', (e) => { zoom(e); });
+        R.root.addEventListener('click', _rsSwapAsks, true);
         R.root.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.id === 'bigthumbImg' && zoom(e)) e.preventDefault(); });
         const settle = () => { if (R.pending && !_rsTyping()) { R.pending = false; _rsRender(); } };
         R.root.addEventListener('pointerdown', () => { R.pressing = true; R.pressSeq = (R.pressSeq || 0) + 1; }, true);
@@ -3178,8 +3184,9 @@ ${RS_CORNERS}
         ['theatre', 'side', 'chat'].forEach(id => { _rsQ(id).hidden = empty; });
         _rsQ('recap').hidden = !empty;
         _rsQ('stage').classList.toggle('is-empty', empty);
-        if (empty) { _rsStageOff(); _rsRecap(); return; }
+        if (empty) { _rsSwapNote(null); _rsStageOff(); _rsRecap(); return; }
         R.S.shown = m.id;
+        _rsSwapNote(m);
         _rsPlaceKeep(m);
         // What is on screen now: a kept press (_rsHoldPress) may only ever approve this.
         if (R.l2 && R.mode === 'kasper' && !m.sample) R.S.shownSeen = Object.assign({ card: String(m.post._baseAt || '') }, Object.fromEntries(Object.keys(RS_PART).map(k => [k, _kasperPartSeen(m.post, k)])));
@@ -3861,6 +3868,43 @@ ${RS_CORNERS}
         }
         if (!car) _rsCarouselBadge(bt, null, null);
     }
+    /* A part swapped while the page is open (a computer; the phone review says it itself, 455): the line says so, the new
+       one is already drawn, and the first Approve after it only asks for a look. The page can only see what it reads: a
+       file replaced under the same link, or a swap that lands as the press is made, shows nothing here. */
+    function _rsSwapNote(m) {
+        const S = R.S;
+        let bar = R.root.getElementById('rsSwapped');
+        const parts = [];
+        if (m && !m.sample && !m.trial && (R.mode === 'kasper' || R.mode === 'client') && _rsDesktopReview()) {
+            const now = {};
+            m.parts.forEach(x => { if (KASPER_PART_SHOWS_KEYS.has(x.key)) now[x.key] = _kasperPartSeen(m.post, x.key).shows + (x.key === 'graphic' ? '\n' + (svCarouselFolderOf(m.post) || '') : ''); });
+            const drawn = (S.drawn || (S.drawn = new Map())).get(m.id), swapped = (S.swapped || (S.swapped = new Map()));
+            if (drawn) Object.keys(now).forEach(k => {
+                // A part that was empty and now has something is new, not swapped.
+                if (!drawn[k] || drawn[k] === now[k] || !drawn[k].replace(/\s/g, '')) return;
+                swapped.set(m.id + '|' + k, false);
+            });
+            S.drawn.set(m.id, now);
+            m.parts.forEach(x => { if (x.st === 'wait' && swapped.has(m.id + '|' + x.key)) parts.push(x.key); });
+        }
+        if (!parts.length) { if (bar) bar.remove(); return; }
+        if (!bar) { bar = document.createElement('div'); bar.id = 'rsSwapped'; bar.className = 'toast swapped on'; bar.setAttribute('role', 'alert'); R.root.querySelector('.rs').appendChild(bar); }
+        const words = parts.map(k => 'The ' + _rsLname(k) + ' was just changed. ' + (k === 'caption' || k === 'title' ? 'Read' : 'Look at') + ' it again.').join(' ');
+        if (bar.textContent !== words) bar.innerHTML = '<span class="tx">' + _re(words) + '</span>';
+    }
+    // Their own new words are not news to them: what that part showed is forgotten, and read afresh.
+    function _rsSwapForget(id, k) { const d = R.S.drawn && R.S.drawn.get(id); if (d) delete d[k]; }
+    // The first Approve after a swap is not an answer: it asks for the look the line asks for.
+    function _rsSwapAsks(e) {
+        const b = e.target.closest && e.target.closest('.b-ok,[data-alt]'), m = b && !b.disabled && b.id !== 'moveOn' && R.S && R.S.swapped && _rsCur();
+        if (!m) return;
+        const k = b.dataset.ok || b.dataset.for, fresh = m.parts.map(x => x.key).filter(x => (!k || x === k) && R.S.swapped.get(m.id + '|' + x) === false);
+        if (!fresh.length) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        fresh.forEach(x => R.S.swapped.set(m.id + '|' + x, true));
+        const bar = R.root.getElementById('rsSwapped');
+        if (bar) { bar.classList.remove('again'); void bar.offsetWidth; bar.classList.add('again'); }
+    }
     function _rsCarOf(m) { return m && m.car && m.thumb && m.car.thumb === m.thumb ? m.car.look : null; }
     // A carousel on stage: the label reads "Carousel" and the count + "Open in Drive" row sits on the picture (Kasper, 11 Nov).
     // With several pictures it says which one is on show, and has an arrow on each side (Sidney, 22 Dec 2026).
@@ -3941,6 +3985,7 @@ ${RS_CORNERS}
     // On desktop the next click or key must see the selected post and part immediately.
     // Delaying the selection until the fade finished could even undo a quick switch back.
     let _rsSwapT = null;
+    const KASPER_PART_SHOWS_KEYS = new Set(['video', 'graphic', 'caption', 'title']);   // the parts 306 can tell apart
     function _rsSwap(apply) {
         const v = _rsQ(R.l2 ? 'l2g' : 'view');
         if (_rsSwapT) { clearTimeout(_rsSwapT.t); _rsSwapT.apply(); _rsSwapT = null; }
@@ -6828,6 +6873,7 @@ ${RS_CORNERS}
                caption, the note and the approval go in ONE save, the one Approve makes. They used to be three in a row, and
                a page closed in between left a caption changed with nobody told, or told and still waiting. A save that is
                refused changes nothing, moves nowhere and puts the words back in the edit box (_rsEditBack). */
+            _rsSwapForget(m.id, k);
             window._calClientReviewCaptionEdit(m.id, t, _rsEditNote(t, String(m.caption || '')));
             S.capSent[key] = { text: S.editText, base: String(S.editBase[key] || '') };
             _rsEditDraftDrop(key);
@@ -6842,6 +6888,7 @@ ${RS_CORNERS}
             _rsAdvance(m, k);
             return;
         }
+        _rsSwapForget(m.id, k);
         window._calOnFieldBlur({ dataset: { pid: m.id, fld: k === 'title' ? (_calHasYtField(m.post) ? 'youtube_title' : 'name') : 'caption' }, value: t });
         _rsEditDraftDrop(key);
         _rsFlash(RS_PART[k] + ' saved', k);
@@ -6852,6 +6899,7 @@ ${RS_CORNERS}
     function _rsEditBack(m, k, sent) {
         const S = R.S, key = m.id + '|' + k, here = S.curId === m.id && !S.note.part && !S.editing;
         [S.cpOk, S.slow, S.pressed, S.retry, S.retryText].forEach(o => { delete o[key]; });
+        _rsSwapForget(m.id, k);
         _calReviewState.errors[key] = '';
         S.editBase[key] = sent.base;
         _rsEditDraftPut(key, sent.text);
