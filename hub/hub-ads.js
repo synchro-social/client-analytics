@@ -527,7 +527,7 @@
           });
           if (sorts[S.sort]) {
             var f = sorts[S.sort], lowBest = S.sort === 'cpr';
-            ads = ads.filter(function (a) { return AH.ok(f(a)) || !lowBest; }).sort(function (a, b) { var x = f(a), y = f(b); if (!AH.ok(x)) return 1; if (!AH.ok(y)) return -1; return lowBest ? x - y : y - x; });
+            ads.sort(function (a, b) { var x = f(a), y = f(b); if (!AH.ok(x) || !AH.ok(y)) return !AH.ok(x) - !AH.ok(y); return lowBest ? x - y : y - x; });
           }
           if (!ads.length) return h + '<div class="empty">' + (S.status === 'active' && S.adset === 'all' ? 'No ads are running right now.' : 'No ads match this filter.') + '</div>';
           h += '<div class="grid">';
