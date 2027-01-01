@@ -345,7 +345,10 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             let row;
             try { row = await _crqReadServerRow(entry); } catch (e) { throw new Error('The server has not answered yet.'); }
             const now = row && _crqNorm(row[c + '_status']);
-            if (row && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
+            // A new video or cover under the same link: only the part's own time tells it from the one they saw.
+            const newer = (c === 'video' || c === 'graphic') && now !== 'approved'
+                && Date.parse(row && row[c + '_status_at']) > Date.parse((entry.seen || {})[c + '_status_at']);
+            if (row && !newer && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
                 && (shows.some(k => k in edits) || _crqShowsSame(entry, row))) { _crqRun.moved.delete(key); continue; }
             _crqRun.moved.set(key, row || { status: 'Archived' });
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
