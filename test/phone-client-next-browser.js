@@ -2072,7 +2072,8 @@ async function suggestoffline(browser, origin) {
   const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
   ok(/not with your team yet/i.test(inside) && !/still working on|team has it/i.test(inside), `and so does the post (${inside})`);
   await press(t, '[data-r=more]'); await sleep(900);
-  ok(await t.page.locator('.svp-sheet [data-a=msg]').count() === 1 && await t.page.locator('.svp-sheet [data-a=scrap]').count() === 0, 'it cannot be scrapped before the team has it (that was refused as "scheduled or posted")');
+  // Never the old scrap, which was refused as "scheduled or posted": it is taken off here (the walk `ideaunsent`).
+  ok(await t.page.locator('.svp-sheet [data-a=msg]').count() === 1 && /^\s*Remove it\s*$/.test(await t.page.locator('.svp-sheet [data-a=scrap]').innerText()), 'before the team has it, it is offered as "Remove it"');
   await t.page.goBack(); await sleep(700);
   await t.page.goBack(); await sleep(900);
   t.state.writeOffline = false;
