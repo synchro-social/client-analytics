@@ -396,6 +396,22 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'facebook' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
         navTo('tiktok-upload');
     }
+    /* "Post again" on a cancelled post (a new time means cancel and post again). The card it came from is only known while
+       the post is live, so this browser notes it as it cancels. With the card, its video, caption and cover come back by
+       themselves; without one the video is picked again. The day and hour come back while they are still ahead. */
+    const CP_CANCELLED_KEY = 'syncview_cancelledCards_v1';
+    const _cpCancelled = () => { try { return JSON.parse(localStorage.getItem(CP_CANCELLED_KEY)) || {}; } catch (e) { return {}; } };
+    async function svPostCancelNote(client, id) {
+        const slug = calClientSlug(client), cards = slug && await svCardPostsFresh(slug);
+        const card = cards && Object.keys(cards).find(k => (cards[k] || []).some(n => n.id === id));
+        if (!card) return;
+        const all = Object.entries(_cpCancelled()).filter(([k]) => k !== id).slice(-49);
+        try { localStorage.setItem(CP_CANCELLED_KEY, JSON.stringify(Object.fromEntries(all.concat([[id, card]])))); } catch (e) {}
+    }
+    function svPostAgain(row, side, net) {
+        _cpWant = { client: row.client, cardId: _cpCancelled()[row.id] || '', side, due: Date.parse(row.scheduled_for || '') > Date.now() ? row.scheduled_for : '', tz: row.timezone || '', title: row.title || 'This post', again: true };
+        _cpGoPost(row.client, { side, name: net });
+    }
     // "Schedule" on Today, the new phone interface: the Post page as it was left (any side), with this post picked.
     function svCardPostSchedule(client, pid) {
         _cpWant = { client, cardId: pid, side: '' };
@@ -436,6 +452,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svCardPostAgain, svCardPostStop, svMissedAdd, svMissedSkip
     });
 export {
-  SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
+  SV_POSTFORME_URL, svPostAgain, svPostCancelNote, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
   svCardPostSent, svCardPostState, svCardStillGoing, svCardStatsHtml, svCardResultHtml, svPhoneLiveHtml, svTileStatsHtml, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
 };

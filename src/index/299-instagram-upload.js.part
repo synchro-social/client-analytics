@@ -9,7 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostPeopleOn, svPostNetworksAny, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svPostAgain, svPostCancelNote, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -2330,6 +2330,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const id = _igEsc(r.id);
             const actions = [];
             if (r.status === 'scheduled' && status !== 'noresult') actions.push(`<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
+            if (status === 'cancelled') actions.push(`<button type="button" class="tk-q-btn" data-ig-again="${id}">Post again</button>`);
             const nets = _igRowNets(r);
             const many = nets.length > 1;
             nets.forEach(n => { if (n.url) actions.push(`<a class="tk-q-btn" href="${_igEsc(n.url)}" target="_blank" rel="noopener"${many ? ` aria-label="Open on ${n.name}"` : ''}>${many ? n.name : 'Open'}</a>`); });
@@ -2365,6 +2366,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             </div>`;
         col.querySelectorAll('[data-ig-tab]').forEach(b => b.addEventListener('click', () => { igState.queueTab = b.getAttribute('data-ig-tab'); igState.queueLimit = IG_QUEUE_PAGE; _igRenderQueue(); }));
         col.querySelector('[data-ig-more]')?.addEventListener('click', () => { igState.queueLimit += IG_QUEUE_PAGE; _igRenderQueue(); });
+        col.querySelectorAll('[data-ig-again]').forEach(b => b.addEventListener('click', () => { const row = igState.uploads.find(x => x.id === b.dataset.igAgain); if (row) svPostAgain(row, 'instagram', (_igRowNets(row)[0].name || 'Instagram').toLowerCase()); }));
         col.querySelectorAll('[data-ig-cancel]').forEach(b => b.addEventListener('click', () => _igCancelRow(b.getAttribute('data-ig-cancel'))));
     }
 
@@ -2386,6 +2388,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const where = names.length > 1 ? ' on ' + _igAnd(names) + '. All of them are cancelled together' : '';
         showConfirm('Cancel this post?', 'It will not go out' + where + '. The video file stays on your computer.', async () => {
             try {
+                await svPostCancelNote((igState.uploads.find(x => x.id === id) || {}).client, id);
                 const r = await _igCall({ action: 'cancel', id }, 'instagram_cancel');
                 if (!r.ok) throw new Error((r.json && r.json.error) || 'Post For Me did not cancel it.');
                 igState.uploads = igState.uploads.map(x => x.id === id ? r.json.row : x);

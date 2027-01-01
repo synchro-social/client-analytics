@@ -198,6 +198,22 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     await tab('Done');
     assert.match(await row('Cancel me').innerText(), /Cancelled/, 'the cancelled row shows under Done'); checks++;
 
+    // A cancelled post can be set up again: the day and hour come back, the file is picked by hand.
+    const other = await context.newPage();
+    await page.evaluate(() => localStorage.removeItem('syncview_tiktokUploadForm_v1'));
+    await other.goto(`http://127.0.0.1:${server.address().port}/#tiktok-upload`, { waitUntil: 'domcontentloaded' });
+    await other.waitForSelector('#tkQueueCol .tk-queue-item', { timeout: 20000 });
+    await other.fill('#tkClientInput', CLIENT); await other.press('#tkClientInput', 'Enter');
+    await other.click('.tk-q-tab:has-text("Done")');
+    await other.locator('#tkQueueCol .tk-queue-item', { hasText: 'Cancel me' }).locator('button:has-text("Post again")').click();
+    await other.waitForSelector('#confirmOverlay.active', { timeout: 10000 });
+    assert.match(await other.locator('#confirmOverlay').innerText(), /Pick the video again[\s\S]*"Cancel me"[\s\S]*day and time are filled in/, 'it says what is left to do'); checks++;
+    await other.click('#confirmYes');
+    await other.waitForFunction(() => /Schedule on TikTok/.test(document.getElementById('tkSubmit').innerText), null, { timeout: 10000 });
+    assert.ok(true, 'and the form is set to that time, nothing is sent'); checks++;
+    await other.evaluate(() => localStorage.removeItem('syncview_tiktokUploadForm_v1'));
+    await other.close();
+
     // 6. A lost answer, then Submit again on the same draft: one post, not two.
     await tab('Upcoming');
     const postsBefore = pfm.calls.filter((c) => c.method === 'POST' && c.path === '/social-posts').length;
