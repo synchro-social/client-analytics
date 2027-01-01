@@ -3344,6 +3344,26 @@ async function playfirst(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(playfirst);
+// After the video has played, their cover is still one tap away: paused, and at its end.
+async function coveragain(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  const look = () => t.page.evaluate(q => { const c = document.querySelector(q.trim()), b = c.querySelector('.svp-rvsw'), pic = c.querySelector('.svp-rvs > .svp-pic'); return { say: b.checkVisibility() ? b.textContent : '', part: c.dataset.part, cover: getComputedStyle(pic).opacity }; }, CARD);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  let m = await look();
+  ok(!m.say, `nothing of it lies over the running video (${JSON.stringify(m)})`);
+  await t.page.evaluate(q => document.querySelector(q + 'video').pause(), CARD); await sleep(900);
+  m = await look();
+  ok(m.say === 'See the cover', `paused, the cover is offered (${JSON.stringify(m)})`);
+  await t.page.evaluate(q => { const v = document.querySelector(q + 'video'); v.currentTime = v.duration - .3; v.play(); }, CARD); await sleep(2500);
+  m = await look();
+  ok(m.say === 'See the cover', `and at its end (${JSON.stringify(m)})`);
+  await t.page.locator(CARD + '.svp-rvsw').tap(); await sleep(1200);
+  m = await look();
+  ok(m.part === 'graphic' && m.cover === '1' && m.say === 'Back to the video' && !t.errors.length, `one tap shows the cover, with a way back (${JSON.stringify(m)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(coveragain);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */

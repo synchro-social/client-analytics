@@ -166,6 +166,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                     const small = !rest && c.classList.contains('is-unseen') && filmBox(card);
                     if (!rest) sawFilm(card.id);
                     stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
+                    // The film now lies over the cover: from here there is a button to look at the cover again.
+                    if (post && !rest && !card.ran) { card.ran = true; c.classList.add('is-ran'); setTimeout(() => { if (S.open && S.cur === card) draw(); }); }
                 } });
             return card;
         }
@@ -446,7 +448,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (on) arrived(card);
             turnedPics(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
-            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics'));      // approved or waiting: theirs to look at
+            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && (!covered(card) || card.ran) && !c.classList.contains('is-pics'));      // approved or waiting: theirs to look at
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) (?!to)/, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
