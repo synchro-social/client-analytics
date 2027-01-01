@@ -44,6 +44,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calNewPostsWrite(rows.concat({ id, slug: calClientSlug(calState.client), at: Date.now(), made: false, gone: true, v: {}, sent: {} }));
     }
     function _calNewPostGone(id) { return _calNewPostsRead().some(r => r.id === id && r.gone); }
+    // New phone interface: a change of theirs to a suggestion the server already has, still only on this phone.
+    function _calNewPostWaiting(id) { return !!globalThis.svPhoneNew?.() && _calNewPostsRead().some(r => r.id === id && !r.gone && Object.keys(r.v).length); }
     // Typed on a suggested post. One the client emptied again before it was ever saved is no post.
     function _calNewPostKeep(pid, field, value) {
         const blank = _calIsBlankId(pid);
@@ -53,6 +55,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (row?.gone) return;
         if (!row) rows.push(row = { id, slug: calClientSlug(calState.client), made: !blank, v: {}, sent: {} });
         row.at = Date.now();
+        // New phone interface: what the server had before this change (the screen still shows it), so that when the change
+        // is sent again these words are not taken for somebody else's and sent to the team as a note.
+        if (row.made && globalThis.svPhoneNew?.() && !(row.had && field in row.had)) (row.had || (row.had = {}))[field] = String(calState.posts.find(p => p.id === id)?.[field] || '');
         row.v[field] = value;
         _calNewPostsWrite(row.made || Object.values(row.v).some(v => String(v).trim()) ? rows : rows.filter(r => r !== row));
     }
@@ -64,7 +69,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         for (const f of CAL_NEW_POST_FIELDS) {
             if (!(f in edits)) continue;
             if (!landed) row.sent[f] = edits[f];
-            else if (f in row.v && _svDraftNorm(row.v[f]) === _svDraftNorm(edits[f])) delete row.v[f];
+            else if (f in row.v && _svDraftNorm(row.v[f]) === _svDraftNorm(edits[f])) { delete row.v[f]; if (row.had) delete row.had[f]; }
         }
         _calNewPostsWrite(rows.filter(r => r !== row || Object.keys(r.v).length));
     }
@@ -103,14 +108,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         for (const f of Object.keys(row.v)) {
             const theirs = _svDraftNorm(stored?.[f]);
             if (stored && theirs === _svDraftNorm(row.v[f])) continue;
-            if (!theirs || theirs === _svDraftNorm(row.sent[f])) edits[f] = row.v[f];
+            if (!theirs || theirs === _svDraftNorm(row.sent[f]) || row.had && f in row.had && theirs === _svDraftNorm(row.had[f])) edits[f] = row.v[f];
             else if (f === 'caption') late = row.v[f];   // your team wrote one since: theirs stays, these words go as a note
         }
         _calClientOwnNew.add(id);
         _calForgetUnsent(id, id, {});
         if (stored) {
             _calFailedNewCards.delete(id);
-            const card = _calMigratePostShape(Object.assign({}, calState.posts[at], stored));
+            const card = _calMigratePostShape(Object.assign({}, calState.posts[at], stored, globalThis.svPhoneNew?.() ? edits : null));
             delete card._saveError;
             if (at >= 0) calState.posts[at] = card; else calState.posts.push(card);
             _calNewPostSaved(id, Object.fromEntries(Object.entries(row.v).filter(([f]) => !(f in edits))), true);
@@ -122,4 +127,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         _calRepaintWhenFree();
     }
-export { _calNewPostDrop, _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume };
+export { _calNewPostDrop, _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume };

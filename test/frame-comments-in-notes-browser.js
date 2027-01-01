@@ -39,7 +39,7 @@ const iso = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
 const FRIO_COMMENTS = () => [
   { id: 'c1', frame: 48, time_seconds: 2, text: 'Open on the product, not the logo.', author: 'Team Member', guest: false, created_at: iso(300), done: false, replies: [] },
   { id: 'c2', frame: 120, time_seconds: 65, text: 'The caption covers her face here. Move it up a little?', author: '', guest: true, created_at: iso(90),
-    done: false, replies: [{ id: 'r1', text: 'Moved, check the new version.', author: 'Another Member', guest: false, created_at: iso(20) }] },
+    done: false, replies: [{ id: 'r1', text: '[Another Member] Moved, check the new version.', author: 'Kasper Fixture', guest: false, created_at: iso(20) }] },
 ];
 const NOTES = [
   { id: 'n1', role: 'smm', author: 'Fixture SMM', body: 'Note from the team: cut the first second.', created_at: iso(200), done: false },
@@ -190,6 +190,7 @@ async function runOn(browser, origin, label, device) {
   const roots = rows.filter(r => !r.reply);
   expect(roots.length === 2 && rows.length === 3, `${label}: both Frame.io comments and the reply are rows (${roots.length} comments, ${rows.length} rows)`);
   expect(roots.every(r => r.label === 'Frame.io'), `${label}: each comment is marked "Frame.io"`);
+  expect(rows.some(r => r.reply && /^Moved, check/.test(r.text)), `${label}: a note signed for someone shows their words without the "[Name]" in front (${rows.filter(r => r.reply).map(r => r.text)})`);
   expect(roots[0] && roots[0].tc === '0:02' && roots[1] && roots[1].tc === '1:05', `${label}: with its video time (${roots.map(r => r.tc).join(', ')})`);
   expect(rows.every(r => !r.tcButton && r.actions === 0), `${label}: read only: no buttons on a Frame.io row, the time is a label (no player to move)`);
   const ord = await order(page);

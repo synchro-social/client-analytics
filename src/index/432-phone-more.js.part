@@ -48,6 +48,8 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         _svpArchiving.delete(String(pid));
         const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim(), smp = _calIsSample(svpMade(p));       // a sample is never posted
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
+        // Words that are not a link stay in the box; the row says so, as the card does on a computer.
+        const none = fld => String(((fld === 'asset_url' ? (ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : fld] : ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p[fld])) || '').trim() ? 'Not a link' : 'Add it';
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 24)}<span>${words}</span></${tag.split(' ')[0]}>`;
         svpSheet({ label: 'More', post: p, cls: 'svp-moresheet', html: `<div class="svp-sh"><span class="svp-pic"></span><span class="svp-nm">${svpEsc(svpName(p))}</span></div>
@@ -58,8 +60,8 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
             ${_trlShape(p)?.enabled ? svpRowHtml('trial', 'flask', 'Trial versions', own ? '' : String(svpVersions(p).length || '')) : ''}
             ${svpRowHtml('files', 'folder', 'Work and files')}
             ${smp ? '' : svpRowHtml('where', 'globe', 'Platforms', _calPostPlatforms(p).map(k => CAL_PLATFORM_BY_KEY[k]?.label).filter(Boolean).join(', '))}
-            ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : 'Add it')}
-            ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
+            ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : none('asset_url'))}
+            ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : none('thumbnail_url'))}
             ${cta || smp ? '' : svpRowHtml('cta', 'horn', 'Call to action' + L, 'Add it')}
             ${alt && !smp ? svpRowHtml('caption_alt', 'caption', 'Second caption') : ''}
             <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${svpHue(c)}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>

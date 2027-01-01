@@ -74,7 +74,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     // held: the entries whose part this page shows as waiting.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), ver: new Map(), refused: [] };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), ver: new Map(), refused: [], changed: [] };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -228,6 +228,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             'We could not reach SyncView for ' + (entry.seen ? 'a week' : 'a while') + ' after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
     }
     function _crqTellChanged(entry) {
+        /* The next look has them moving to the next post at once, so 'this post' would be the wrong one: it is named, with
+           what of it was not saved. Several found together are told together. */
+        const name = globalThis.document?.documentElement.classList.contains('sv-client-next') && (_crqPost(entry) || {}).name;
+        if (name) {
+            const title = 'Please look again', up = document.querySelector('.svp-sheet[aria-label="' + title + '"]:not([data-gone]) .svp-ask p');
+            if (!up) _crqRun.changed = [];
+            const what = 'your ' + _crqWhat(entry) + (entry.kind === 'approve' && !entry.note && entry.comp !== 'caption' ? ' of the ' + (entry.comp === 'graphic' ? 'cover picture' : entry.comp) : '') + ' for "' + name + '"';
+            if (!_crqRun.changed.includes(what)) _crqRun.changed.push(what);
+            const all = _crqRun.changed;
+            const msg = 'Your team made changes before your answer arrived, so this was not saved: ' + all.join(', ') + '. Please look again.';
+            return up ? void (up.textContent = msg) : _crqTell(title, msg);
+        }
         _crqTell('This post changed while your ' + _crqWhat(entry) + ' was waiting',
             'Your ' + _crqWhat(entry) + ' was not saved, so it does not overwrite the newer update. Please look at the post again.');
     }
