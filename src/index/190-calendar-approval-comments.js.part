@@ -59,7 +59,7 @@ import { _prodOpenRowId } from './220-production-attribution-views.js';
 import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
-import { svClientViewerOn, svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svClientViewerOn, svPlainOn, svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialNotesPost, svTrialTabPost, svTrialTabReset, svTrialNotesSwitchHtml, svTrialSkipsClient, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
@@ -2136,6 +2136,21 @@ import { svWhoPaint } from './199-who-has-it.js';
         const cap = ask.querySelector('.cal-cm-audience-cap');
         if (cap) cap.textContent = 'Pick who reads it first';
     }
+    /* THE SIMPLER PAGES (188 svPlainOn), for the team: one box, and who reads it is asked once the words are there. The words stay
+       in the box until that is answered, so nothing goes to anyone by itself. `_calPlainAsk` is the card being asked about. */
+    let _calPlainAsk = '';
+    const _calPlainNotes = () => !_isClientLink && svPlainOn();
+    function _calPlainAskHtml() {
+        const name = _calClientFirstName(), btn = (val, words, tip) => `<button type="button" data-plain-send="${val}" onclick="_calPlainSend('${val}')" data-tip="${_calEscAttr(tip)}">${_calEsc(words)}</button>`;
+        return `<div class="cal-cm-plain-ask" role="group" aria-label="Who should read this?"><span role="status">Who should read this?</span><div>${btn('client', name, name + ' reads this on their page. The status stays the same.')}${_calNoAsk ? '' : btn('change', 'Team, to change it', 'The editor is told. The status goes to Tweaks Needed.')}${btn('note', _calNoAsk ? 'Team only' : 'Team, just a note', name + ' does not see this. The status stays the same.')}</div></div>`;
+    }
+    function _calPlainSend(val) {
+        const box = document.getElementById('calCommentComposer');
+        if (!_calPlainAsk || !String(box?.value || '').trim()) return;
+        _calPlainAsk = '';
+        _calSetComposeAudience(val === 'client' ? 'client' : 'internal');
+        if (val === 'change') _calSubmitComposerAsTweak(); else _calSubmitComposer();
+    }
     function _calPickWhoReads(val) {
         _calSetComposeAudience(val);
         document.getElementById('calCommentComposer')?.focus({ preventScroll: true });
@@ -2162,7 +2177,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         const hint = document.querySelector('#calCommentsModal [data-cm-quiet]');
         if (hint) hint.textContent = _calComposeQuietLine();
         const ta = document.getElementById('calCommentComposer');
-        if (ta && !_calReplyTarget && !_calEditTarget) ta.placeholder = _calComposePlaceholder('smm');
+        if (ta && !_calReplyTarget && !_calEditTarget) ta.placeholder = _calPlainNotes() ? 'Message' : _calComposePlaceholder('smm');
     }
     // Team only is the lock in the box, without words (Sidney, 21 Dec 2026). A note the client will read says so.
     function _calComposeQuietLine() {
@@ -2193,13 +2208,13 @@ import { svWhoPaint } from './199-who-has-it.js';
         const toClient = _calComposeAudience === 'client';
         const loading = send.hasAttribute('data-send-pending');
         const empty = !box.querySelector('textarea').value.trim();
-        const noReader = _calAsksWho && !_calWhoPicked;
+        const noReader = _calAsksWho && !_calWhoPicked && !_calPlainNotes();
         const waiting = _calSendWaitsTurn(box);
         send.classList.toggle('is-tweak', !toClient && !noReader && !_calNoAsk);
         more.classList.toggle('is-tweak', !toClient && !noReader && !_calNoAsk);
         send.disabled = loading || empty || waiting || noReader;
         const desktop = _calDesktopEditing();
-        const title = noReader ? 'Pick who reads it first' : waiting ? 'This part is still saving' : (toClient || _calNoAsk ? 'Send' : 'Request change') + ' (Enter)';
+        const title = _calPlainNotes() && !waiting ? 'Send (Enter)' : noReader ? 'Pick who reads it first' : waiting ? 'This part is still saving' : (toClient || _calNoAsk ? 'Send' : 'Request change') + ' (Enter)';
         if (!loading && (!desktop || send.dataset.tip !== title)) send.ariaLabel = send.dataset.tip = title;
         // A plain comment stays available during a team change request.
         more.disabled = toClient || loading || empty || noReader || _calNoAsk;
@@ -2233,6 +2248,14 @@ import { svWhoPaint } from './199-who-has-it.js';
        client's own box sends a plain note as before. */
     function _calComposerPrimarySend() {
         const box = document.querySelector('#calCommentsModal .cal-cm-composer[data-cm-staff-root]');
+        if (box && !_calReplyTarget && !_calEditTarget && _calPlainNotes()) {
+            const send = box.querySelector('.cal-cm-send');
+            if (!send || send.disabled || send.hasAttribute('data-send-pending') || _calPlainAsk === _calOpenCommentsPid) return;
+            _calCaptureModalDrafts();
+            _calPlainAsk = _calOpenCommentsPid;
+            _calRenderCommentsModal({ keepFocus: true });
+            return;
+        }
         if (box && !_calReplyTarget && !_calEditTarget && _calComposeAudience !== 'client') {
             const send = box.querySelector('.cal-cm-send');
             if (_calAsksWho && !_calWhoPicked) { _calAskWho(); return; }
@@ -3316,6 +3339,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             }
         }
         _calNotesHeld = '';
+        _calPlainAsk = '';
         _calNotesOrderRead(pid);
         _calOpenCommentsPid = pid;
         _calReplyTarget = null;
@@ -3942,7 +3966,8 @@ import { svWhoPaint } from './199-who-has-it.js';
                     '<a class="prod-comment-attachment" href="' + _calEscAttr(item.url) + '" target="_blank" rel="noopener noreferrer">' + _calEsc(item.name || 'Attachment') + '</a>'
                 ).join('') + '</div>'
                 : '';
-            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}" data-cm-row="${c.id}">
+            const mine = !_isClientLink && c.role !== 'client' && ((!!c.author_member_id && c.author_member_id === _calCurrentAuthorId()) || author === _calCurrentAuthor());
+            return `<div class="cal-cm-row${isReply ? ' is-reply' : ''}${mine ? ' is-mine' : ''}${c._outbox ? ' is-outbox is-outbox-' + c._outbox : ''}" data-cm-row="${c.id}">
                 <div class="cal-cm-avatar ${roleCls}">${_calEsc(initial)}</div>
                 <div class="cal-cm-body-col">
                     <div class="cal-cm-head-line">
@@ -4198,7 +4223,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             ? 'Edit this note...'
             : isReply
             ? `Reply to ${target ? (_calNoteAuthorName(target, 'thread')) : 'thread'}…`
-            : role === 'client' && _calComposeIsTweak ? 'Describe the change you need…' : _calComposePlaceholder(role);
+            : role !== 'client' && _calPlainNotes() ? 'Message' : role === 'client' && _calComposeIsTweak ? 'Describe the change you need…' : _calComposePlaceholder(role);
         const replyingTo = target
             ? `<div class="cal-cm-replying-to">${isEdit ? 'Editing' : 'Replying to'} <strong>${_calEsc(_calNoteAuthorName(target, 'thread'))}</strong> <button class="cal-cm-cancel-reply" type="button" onclick="${isEdit ? '_calBeginCommentEdit(null)' : '_calBeginReply(null)'}" aria-label="Cancel" data-tip="Cancel"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></div>`
             : '';
@@ -4232,10 +4257,11 @@ import { svWhoPaint } from './199-who-has-it.js';
         // The client can be picked on every card, with work items or without: the client link reads the card's own copy
         // of the note (130 _calCommentsForView). It was a button on some cards and a bare lock on others.
         // While the client waits for an answer the box asks, on every card (_calAsksWho), and the icon is not needed.
-        const asksWho = staffRoot && _calAsksWho, noReader = asksWho && !_calWhoPicked;
+        const plain = staffRoot && _calPlainNotes();
+        const asksWho = staffRoot && _calAsksWho && !plain, noReader = asksWho && !_calWhoPicked;
         const canPickClient = staffRoot;
         const toClient = staffRoot && _calComposeAudience === 'client';
-        const audienceIcon = canPickClient && !asksWho
+        const audienceIcon = canPickClient && !asksWho && !plain
             ? `<button type="button" class="cal-cm-aud-icon" onclick="_calToggleComposeAudience()" aria-pressed="${toClient ? 'true' : 'false'}" data-tip="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}" aria-label="${toClient ? 'The client can see this. Click for team only.' : 'Team only. Click to write to the client.'}">${toClient ? _CAL_EYE_ICO : _CAL_LOCK_ICO}</button>`
             : '';
         // Client picks comment vs change request. Default comment, so a reply or
@@ -4263,7 +4289,8 @@ import { svWhoPaint } from './199-who-has-it.js';
             </div>`
             : '';
         const sendWords = noReader ? 'Pick who reads it first' : (isEdit ? 'Save edit' : staffRoot && !toClient && !_calNoAsk ? 'Request change' : 'Send') + ' (Enter)';
-        const heads = asksWho ? `<div class="cal-cm-heads">${compPicker}${_calWhoReadsHtml()}</div>` : compPicker;
+        const about = !plain ? '' : `<label class="cal-cm-about">About <select onchange="_calSetComposeComp(this.value)" aria-label="What is it about?">${_calComposeCompsFor(post).map(c => `<option value="${c}"${_calComposeComp === c ? ' selected' : ''}>the ${_calEsc(c === 'video' && svTrialNotesLetter(post) ? 'video ' + svTrialNotesLetter(post) : String(COMP_LABELS[c] || c).toLowerCase())}</option>`).join('')}</select></label>`;
+        const heads = plain ? (_calPlainAsk === post.id && draft.trim() ? _calPlainAskHtml() : '') + about : asksWho ? `<div class="cal-cm-heads">${compPicker}${_calWhoReadsHtml()}</div>` : compPicker;
         const sendIco = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9 3.5L13.5 8L9 12.5"/></svg>`;
         const draftNote = (!isReply && !isEdit && draft && _calRootDraftRestored)
             ? _svDraftNoteHtml(`onclick="_calNoteDraftDiscard()"`, _calRootDraftRestored === 'sending' ? '(it may already have been sent: check the thread before sending again)' : '')
@@ -4278,7 +4305,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             ${heads}
             ${changeToggle}
             <div class="cal-cm-composer${toClient ? ' is-to-client' : ''}"${staffRoot ? ' data-cm-staff-root="1"' : ''}>
-                ${audienceIcon || (asksWho ? '' : staffRoot
+                ${audienceIcon || (asksWho || plain ? '' : staffRoot
                     ? `<span class="cal-cm-lock" role="img" data-tip="Team only. The client can’t see this." aria-label="Team only. The client can’t see this.">${_CAL_LOCK_ICO}</span>`
                     : `<div class="cal-cm-avatar ${roleCls}" style="width:28px;height:28px;border-radius:8px;font-size:0.72rem;">${_calEsc(initial)}</div>`)}
                 <textarea id="calCommentComposer" rows="1" placeholder="${_calEscAttr(placeholder)}" oninput="_calOnComposerInput(this)" onkeydown="_calOnComposerKey(event)">${_calEsc(draft)}</textarea>
@@ -5255,12 +5282,12 @@ function _calCaptionEditBodyHtml(c) {
     Object.assign(window, {
         _calBeginCommentEdit, _calBeginReply, _calCloseSendMenu, _calComposerPrimarySend, _calDeleteComment,
         _calDismissResolveDest, _calNoteDraftDiscard, _calOnComposerInput, _calOnComposerKey,
-        _calPickWhoReads, _calReviewApprove, _calReviewComment, _calReviewOnDraftInput, _calReviewOpenInSheet,
-        _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp, _calSetComposeIsTweak,
-        _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience, _calToggleSendMenu,
-        _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard, _noteOutboxRetry,
-        _noteOutboxRetryRequest, closeCalComments, closeCalPreview, openCalComments, openCalPreview,
-        openCalViewer, svCalNotesStep, svCardNotesIntent
+        _calPickWhoReads, _calPlainSend, _calReviewApprove, _calReviewComment, _calReviewOnDraftInput,
+        _calReviewOpenInSheet, _calReviewRequestTweak, _calReviewToggleCard, _calSetComposeComp,
+        _calSetComposeIsTweak, _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience,
+        _calToggleSendMenu, _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard,
+        _noteOutboxRetry, _noteOutboxRetryRequest, closeCalComments, closeCalPreview, openCalComments,
+        openCalPreview, openCalViewer, svCalNotesStep, svCardNotesIntent
     });
 export {
   _calStaffNameById, _calAskChange,

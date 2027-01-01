@@ -13,3 +13,15 @@
 1 Jan, later: on the real site the "Send" tip stayed up after a click on the arrow and covered part of "Yes, change it". The arrow has no tip any more; its name for screen readers stays.
 
 1 Jan, 20:12 UTC, the owner on the live page: a refresh on Review opened Month (the saved view is shared by every SyncView page in the browser; a client link now keeps its tab in this browser tab alone), the video began as a square (the 4:3 thumbnail gave the first shape; now only a 9:16 or 16:9 picture does, and the shape a video played in is remembered), and the step numbers sat a pixel off (now drawn, centred). "Not ready for approval yet" on an example post was right: the throwaway example had no work item behind it.
+
+## Second round (1 January 2027, 22:34 UTC; approved from pictures 22:54 and 22:58)
+
+Same switch, same people. Computers only (861 px and wider).
+
+- Clients read **Image**, never Visual. The team keeps Thumbnail. **Approve is the last button, on the right**, on every review page. A pencil on the caption opens its editor.
+- No boxes inside boxes: the window from Month, the Review tab and Kasper's page have no frames round the parts.
+- Month and Week: a bar without frames. Cards without frames, the picture at the side (the owner picked it from four drawings), not taller than before. Clients see one filled label, "Needs your OK"; the rest are dots. The bin left the client's card: Scrap is in the window.
+- The client's Sheet: the picture shows a play sign and plays in **the Viewer**, the review window without its steps. Notes opens it too. A message there asks "Should we change something?" and offers only the parts still open. When the video is approved already, no answer means a comment, so silence never takes an approval back.
+- The team's Notes are a chat with one box. After the arrow it asks **"Who should read this?"**: the client's first name, "Team, to change it" (a change request, the status moves) or "Team, just a note". Nothing is sent before the answer, and the words stay in the box. A reply goes at once.
+- **Known and left:** Notes on Samples, the phone pages, Alfred's board and the designer's board keep the old look.
+- Guards: `test/simpler-pages-two-browser.js`, `test/review-stage-plain-chat-browser.js`. Undo: the switch row, or revert the merge.

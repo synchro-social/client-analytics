@@ -3437,6 +3437,40 @@
         .cal-today-btn { padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); font-family: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; color: var(--text-primary); }
         .cal-today-btn:hover { border-color: var(--sv-border-aaa); }
 
+        /* The simpler pages: the team's Notes as a chat. Their own messages stand right in colour, everyone else's left. */
+        @media (min-width: 861px) {
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-comments-head { border-bottom: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-comments-head button { border-color: transparent; background: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-comments-head button:hover { background: var(--sv-bg-f4f4f2); }
+            html.sv-plain:not(.boot-client) .cal-notes-shell :is(.cal-notes-nav-btn, .fv-open-link) { border-color: transparent; background: none; }
+            html.sv-plain:not(.boot-client) .cal-notes-shell .fv-open-link { width: 32px; padding: 0; justify-content: center; }
+            html.sv-plain:not(.boot-client) .cal-notes-shell .fv-open-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row { align-items: flex-end; padding-right: 32px; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row:hover { background: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row > .cal-cm-avatar { width: 26px; height: 26px; border-radius: 8px; font-size: 0.68rem; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-body-col { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row-body { margin-top: 3px; padding: 9px 13px; border-radius: 12px 12px 12px 4px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); font-size: 0.87rem; line-height: 1.42; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine { padding-right: 0; padding-left: 40px; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine > .cal-cm-avatar, html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-author { display: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-body-col { align-items: flex-end; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-head-line { justify-content: flex-end; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-row-body { border-radius: 12px 12px 4px 12px; background: var(--sv-plain-bubble); color: var(--sv-fg-fff); }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-row-body a { color: inherit; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-comp-label.cal-cm-comp-video { display: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-comp-label { margin-left: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer-wrap { border-top: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer { border-color: transparent; border-radius: 10px; background: color-mix(in srgb, var(--text-primary) 7%, transparent); box-shadow: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer[data-cm-staff-root] :is(.cal-cm-send-more, .cal-cm-send-menu) { display: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer[data-cm-staff-root] .cal-cm-send:enabled:enabled { border-color: transparent; border-radius: 8px; background: var(--sv-plain-bubble) !important; color: var(--sv-fg-fff) !important; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-quiet { display: none; }
+            .cal-cm-about { display: flex; align-items: center; gap: 2px; padding: 0 4px 6px; font-size: 0.78rem; color: var(--text-secondary); }
+            .cal-cm-about select { padding: 2px 4px; border: 0; border-radius: 5px; background: transparent; color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; }
+            .cal-cm-about option { background: var(--white); color: var(--text-primary); }
+            .cal-cm-plain-ask { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; padding: 2px 0 10px; font-size: 0.8rem; color: var(--text-secondary); }
+            .cal-cm-plain-ask > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+            .cal-cm-plain-ask button { height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: none; color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; }
+            .cal-cm-plain-ask button:hover { background: var(--sv-bg-f4f4f2); }
+        }
         /* THE SIMPLER PAGES (188 svPlainOn, html.sv-plain), on a computer: no frames in the top bar. What the name's line also
            says (posts in another month, nothing here) comes after Today, so the arrows stay beside the name. */
         @media (min-width: 861px) {
@@ -3957,6 +3991,7 @@
             html.sv-plain .cal-tile-pic > .cal-month-pill-thumb { z-index: 1; }
             html.sv-plain .cal-tile-glow { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); max-width: none; object-fit: cover; filter: blur(10px) brightness(0.72) saturate(1.1); }
             html.sv-plain #calView .cal-month-pill > .cal-tile-side { gap: 5px; padding: 2px 0 0 10px; }
+            @container month (max-width: 1001px) { html.sv-plain #calView .cal-month-pill > .cal-tile-side { padding: 4px 0 0; } }
             html.sv-plain #calView .cal-week-card > .cal-tile-side { padding: 9px 2px 4px; }
             html.sv-plain #calView .cal-month-pill .cal-tile-name { -webkit-line-clamp: 3; font-size: 0.78rem; }
             html.sv-plain.boot-client .cal-tile-foot { margin-top: 0; }
