@@ -243,7 +243,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             box.className = 'svp-slides'; n.className = 'svp-count';
             box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-f="${svpEsc(x)}" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
             let at = 0, wide = 0;
-            card.slid = new Set([0]);
+            // past: swiped to. slid: on the screen with the picture there (on the next look; one passed while still blank was not seen).
+            card.past = new Set([0]); card.slid = new Set(post ? [] : [0]);
             // One that does not open is marked (blind) and says so where it would be, in the next look only. It is asked for
             // again when they swipe back to it or tap it, or the internet returns.
             const lost = document.createElement('p'), mark = () => { lost.hidden = !box.children[at]?.hasAttribute('data-bad'); };
@@ -253,13 +254,13 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             box.addEventListener('error', e => { marked(e, true); if (post) addEventListener('online', () => again(e.target), { once: true }); }, true);
             const had = i => {
                 const m = box.children[i], part = card.el.dataset.part === 'video' ? 'video' : 'graphic';
-                if (!post || S.cur !== card || !card.slid.has(i) || !m?.naturalWidth) return;
-                saw(card.id, part, picKey(card.id, m));
+                if (!post || S.cur !== card || i !== at || !m?.naturalWidth) return;
+                card.slid.add(i); saw(card.id, part, picKey(card.id, m));
                 if ([...box.children].every(x => seenIt(card.id, picKey(card.id, x)))) saw(card.id, part, allKey(card.id));
             };
             box.addEventListener('load', e => { if (e.target.hasAttribute('data-bad')) marked(e, false); had([...box.children].indexOf(e.target)); }, true);
             if (post) box.addEventListener('click', e => again(e.target));
-            const see = () => { if (box.clientWidth !== wide) return; const i = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; if (i !== at) again(m); at = i; card.slid.add(i); had(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); mark(); };
+            const see = () => { if (box.clientWidth !== wide) return; const i = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; if (i !== at) { had(at); again(m); } at = i; card.past.add(i); if (!post) card.slid.add(i); had(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); mark(); };
             box.addEventListener('scroll', see, { passive: true });
             svpOne('.svp-pic', card.el).after(box, n, ...post ? [lost] : []); wide = box.clientWidth; see(); shape(card);
             // The phone is turned: the same picture stays on show.
@@ -403,7 +404,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (!waiting) return;
             const turn = turnAt(card.id, 'graphic') + ' ' + (video && turnAt(card.id, video));
             if (card.picTurn !== undefined && card.picTurn !== turn) {
-                card.folder = card.pics = undefined; card.slid = new Set(); card.seen = false;
+                card.folder = card.pics = undefined; card.slid = new Set(); card.past = new Set(); card.seen = false;
                 if (card.el.classList.contains('is-pics')) slides(card, item(card.id));
             }
             card.picTurn = turn;
@@ -522,8 +523,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const video = parts.includes('video') && !watchedFilm(card.id) ? svpHasVideo(film(card.id)) : '';
             if (video) what.push(video === 'here' ? 'watch the video' : 'open the video and watch it');
             const pics = parts.includes('graphic') || parts.includes('video') && !svpHasVideo(film(card.id)), box = pics && c.classList.contains('is-pics') && svpOne('.svp-slides', c);
-            const next = box ? [...box.children].findIndex((m, i) => !seenIt(card.id, picKey(card.id, m)) && !(card.slid.has(i) && m.naturalWidth)) : -1;
-            if (next >= 0) what.push(card.slid.has(next) && box.children.length === card.slid.size ? 'wait for the pictures' : `swipe through all ${card.pics} pictures`);
+            const on = box ? Math.round(box.scrollLeft / (box.clientWidth || 1)) : 0;      // the one on show now counts as well
+            const next = box ? [...box.children].findIndex((m, i) => !seenIt(card.id, picKey(card.id, m)) && !((card.slid.has(i) || post && i === on) && m.naturalWidth)) : -1;
+            if (next >= 0) what.push(card.past.has(next) && !box.children[next].naturalWidth && box.children.length === card.past.size ? 'wait for the pictures' : `swipe through all ${card.pics} pictures`);
             else if (!box && pics && (folder && card.pics === undefined || svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
             const read_ = (parts.includes('caption') || parts.includes('title')) && !card.capRead && !_svpPlayed.has(readKey(card.id)), cut = read_ && !c.classList.contains('is-cap') && text.scrollHeight > text.clientHeight + 2;
             if (cut) what.push('read the whole caption');
@@ -551,7 +553,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ' If it will not play, tell your team under More.' : '');
                 S.done = '';
                 if (rest.cut) { card.el.classList.add('is-cap'); readDone(card); }
-                if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+                if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: post || svpCalm.matches ? 'instant' : 'smooth' });      // a smooth run there passes pictures that then count
                 if (cov && !rest.door && !unswiped) cover(true, true);
                 else if ((rest.door || unswiped) && S.part === 'video') cover(true, false);
                 else {

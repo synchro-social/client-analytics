@@ -1135,6 +1135,38 @@ async function undolost(browser, origin) {
 }
 MORE.push(undolost);
 
+// Ten pictures swiped fast on a slow line: one that was passed while still blank was not seen, however long it loads after.
+async function swipeblank(browser, origin) {
+  const folder = 'https://drive.google.com/drive/folders/FOLDERTEN_abcdefgh123', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { thumbnail_url: '', asset_url: folder });
+  const ids = Array.from({ length: 10 }, (x, i) => 'DDDDDDDDDDDDDDDD' + i), held = [];
+  let slow = true;
+  await t.page.route(/thumbnail-folder-resolve/, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 10, first_file_id: ids[0], file_ids: ids }) }));
+  await t.page.route(/drive\.google\.com\/thumbnail/, r => { const go = () => r.fulfill({ headers: cors, contentType: 'image/png', body: picture }); return slow && !r.request().url().includes(ids[0]) ? void held.push(go) : go(); });
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  t.page.setDefaultTimeout(10000);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await watch(t, 'rs1'); await sleep(900);
+  const to = async (i, ms) => { await t.page.evaluate(([q, i]) => { const b = document.querySelector(q + '.svp-slides'); b.scrollTo({ left: i * b.clientWidth, behavior: 'instant' }); }, [CARD, i]); await sleep(ms); };
+  for (let i = 1; i < 10; i++) await to(i, 150);
+  slow = false; for (const go of held.splice(0)) await go().catch(() => {});
+  await sleep(1500);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const m = await seen(t), at = await t.page.evaluate(q => document.querySelector(q + '.svp-count')?.innerText || 'no count', CARD);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && /swipe through all 10 pictures/.test(m.say), `not approved: they were passed while blank (${signs(t, 'rs1')} | ${m.say})`);
+  ok(/^2 of 10/.test(at), `and the first one not seen is put on show (${at})`);
+  for (let i = 1; i < 10; i++) await to(i, 500);
+  await sleep(1200); await press(t, '[data-r=yes]');
+  await settles(() => row(t, 'rs1').graphic_status === 'Approved', 12000);
+  ok(row(t, 'rs1').graphic_status === 'Approved', `once each was on the screen it is approved (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(swipeblank);
+
 // end of area 1.
 
 
