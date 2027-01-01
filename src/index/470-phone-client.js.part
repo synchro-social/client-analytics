@@ -22,7 +22,7 @@ import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
 import { svpLinks, svpShort } from './435-phone-notes.js';
-import { svpChanged, svpReview, svpSawOwn, svpTooLong } from './455-phone-review.js';
+import { svpChanged, svpReview, svpSawOwn, svpSawPin, svpTooLong } from './455-phone-review.js';
 import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
@@ -272,12 +272,19 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
     // Named when another post is on show, or in the next look's row of posts, where the next one is about to be.
     const svpCWhich = pid => ((_svpC.one || _svpC.r)?.id ?? pid) === String(pid) && !(svpCNext() && !_svpC.one && _svpC.r) ? '' : ': ' + _svpShort(svpName(svpPost(pid) || {}));
     const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved' + svpCWhich(p.id), 'Undo', () => svpCUndo(p.id, part), 7000);
+    // After an Undo that went through, the server is asked once for the times it left (455). Not answered: 455 goes by the clock.
+    async function svpCPin(pid, parts) {
+        if (!svpCNext() || !parts.length) return;
+        const at = (x, part) => String(x?.[part + '_status_at'] || ''), before = parts.map(part => at(svpPost(pid), part));
+        const row = await _calReadFreshCardStamp(calClientSlug(calState.client), pid, parts.flatMap(part => [part + '_status', part + '_status_at'])).catch(() => null);
+        if (row) svpSawPin(pid, Object.fromEntries(parts.map((part, i) => [part, _calNormStatus(row[part + '_status']) === 'Client Approval' && at(row, part) ? [before[i], at(row, part)] : null]).filter(x => x[1])));
+    }
     async function svpCUndo(pid, part) {
         const fresh = svpCNext() && svpCWasFresh(pid, part), name = svpCName(svpPost(pid) || {}, part), slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), how = await svpUndo(pid, part), K = pid + '|' + part;
         clearTimeout(slow);
         if (!how) return;
         if (how === 'done') {
-            _svpC.acted.delete(K); svpSawOwn(pid, [part], 'undid'); if (fresh) svpCStamp(pid, part, { own: Date.now() });
+            _svpC.acted.delete(K); svpSawOwn(pid, [part], 'undid'); svpCPin(pid, [part]); if (fresh) svpCStamp(pid, part, { own: Date.now() });
             (_svpC.one || _svpC.r)?.undone(pid, [part]);
             svpCPaint();
             svpSay(name + ' is not approved any more', '', null, 4000);
@@ -324,7 +331,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             else if (how === 'late') late = true;
         }
         clearTimeout(slow);
-        svpSawOwn(pid, done, 'undid');
+        svpSawOwn(pid, done, 'undid'); svpCPin(pid, done);
         if (done.length) (_svpC.one || _svpC.r)?.undone(pid, done);
         svpCPaint();
         if (lost.length) svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndoAll(pid, lost, late), 12000);

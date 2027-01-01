@@ -1922,6 +1922,27 @@ async function blankcover(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(blankcover);
+// Their own Undo keeps what they watched, but not for a new file the team sends under the same link a moment later.
+async function owncut(browser, origin) {
+  for (const again of [false, true]) {
+    const t = await client(browser, origin);
+    await watch(t, 'rs1');
+    await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(900);
+    // The server's side of the Undo, as it projects it onto the card: waiting again, each part with a new time.
+    const back = new Date().toISOString(), parts = ['video', 'graphic', 'caption'];
+    Object.assign(row(t, 'rs1'), { status: 'Client Approval', updated_at: back }, Object.fromEntries(parts.flatMap(k => [[k + '_status', 'Client Approval'], [k + '_status_at', back], ['client_' + k + '_approved_at', '']])));
+    await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(3500);
+    await readAgain(t.page, 'client'); await sleep(2000);
+    if (again) { newTurn(t, 'video'); await readAgain(t.page, 'client'); await sleep(2000); }
+    await press(t, '[data-r=yes]'); await sleep(2500);
+    const m = await seen(t);
+    if (again) ok(row(t, 'rs1').video_status === 'Client Approval' && /watch the video/i.test(m.say), `a new cut after their Undo is watched before it is approved (${signs(t, 'rs1')} | ${m.say})`);
+    else ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `their own Undo keeps what they watched (${signs(t, 'rs1')} | ${m.say})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(owncut);
 // end of area 2.
 
 
