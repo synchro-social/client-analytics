@@ -1642,6 +1642,22 @@ async function earlydark(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(earlydark);
+// To take a post off the calendar, in plain words: never the board's "clip", "scrap" or "N/A".
+async function removing(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(900);
+  const rows = await inSheet(t);
+  ok(/Remove this post/.test(rows) && !/clip|scrap/i.test(rows), `More says "Remove this post" (${rows.replace(/\s+/g, ' ')})`);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  const ask = await inSheet(t);
+  ok(/Remove this post\?/.test(ask) && /Yes, remove it/.test(ask) && !/clip|scrap|N\/A/i.test(ask), `and the question too (${ask.replace(/\s+/g, ' ')})`);
+  await t.page.locator('.svp-sheet .svp-main1').tap(); await sleep(2500);
+  const told = await toasts(t);
+  ok(/Post removed/.test(told), `and what is said after (${told})`);
+  await t.ctx.close();
+}
+MORE.push(removing);
 // end of area 2.
 
 

@@ -92,9 +92,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calRenderBody({ preserveScroll: true });
         _calUpdateReviewBadge();
     }
+    // The next phone look says "post" and "remove", never the board's "clip" and "scrap".
+    const _cscNext = () => typeof document !== 'undefined' && document.documentElement.classList.contains('sv-client-next');
     function _cscNotNow(pid) {
         if (_calClientScrapGoing({ id: pid })) return;   // pressed twice: it is already on its way
-        showNotify('This clip cannot be scrapped now', 'It changed a moment ago. Please message your team.');
+        showNotify(_cscNext() ? 'This post cannot be removed now' : 'This clip cannot be scrapped now', 'It changed a moment ago. Please message your team.');
         _cscDraw();
     }
     // `leave`: the review board's own step at the confirm, which puts the next post on stage.
@@ -106,9 +108,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Read while they decide, so a page closed right after the yes can still say which copy of the card it means.
         _cscBase.delete(pid);
         _cscRow(pid).then(row => { if (row && _cscSeen(row) === _cscSeen(post)) _cscKeepBase(row); }).catch(() => {});
-        showConfirm(own ? own.title : 'Scrap this clip?',
+        showConfirm(own ? own.title : _cscNext() ? 'Remove this post?' : 'Scrap this clip?',
             // The new phone interface says it without the board's own words.
-            window.svPhoneNew?.() ? 'It is taken off your calendar, and your team sees that. This cannot be undone.' : (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, visual and caption')
+            window.svPhoneNew?.() ? (_cscNext() && n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of it are taken off your calendar' : 'It is taken off your calendar') + ', and your team sees that. This cannot be undone.' : (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, visual and caption')
                 + ' will be marked N/A and taken off your calendar. Your team will see it. This cannot be undone.',
             () => {
                 // Asked again here: the card may have moved on while the box was open.
@@ -116,7 +118,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 if (!_calClientScrapOffered(cur)) { _cscNotNow(pid); return; }
                 if (typeof leave === 'function') leave();
                 _cscStart(cur, !!own);
-            }, own ? own.yes : 'Yes, scrap it');
+            }, own ? own.yes : _cscNext() ? 'Yes, remove it' : 'Yes, scrap it');
         // From the keyboard the question is answered here, not on the page behind it.
         document.querySelector('#confirmOverlay .brief-action-btn:not(.primary)')?.focus({ preventScroll: true });
     }
@@ -268,7 +270,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _cscPut(key, null);
             _cscStep = 0;
             _cscDraw();
-            if (!_cscSaid.has(key + '|done')) showToast(rec.idea ? 'Removed.' : 'Clip scrapped.');
+            if (!_cscSaid.has(key + '|done')) showToast(rec.idea ? 'Removed.' : _cscNext() ? 'Post removed.' : 'Clip scrapped.');
             _cscForgetSaid(key);
         } catch (e) {
             _cscFailed(key, rec, e);
@@ -284,14 +286,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const tries = rec.tries + (_cscOffline() ? 0 : 1);
         if (rec.landed) {
             // The clip is scrapped; the note and the row save follow quietly, also on a later visit.
-            once('|done', () => showToast(rec.idea ? 'Removed.' : 'Clip scrapped.'));
+            once('|done', () => showToast(rec.idea ? 'Removed.' : _cscNext() ? 'Post removed.' : 'Clip scrapped.'));
             if (tries < CLIENT_SCRAP_TRIES) { _cscPut(key, { tries }); _cscLater(); } else _cscPut(key, null);
             return;
         }
         if (lost && tries < CLIENT_SCRAP_TRIES) {
             _cscPut(key, { tries });
-            const what = rec.idea ? 'remove it' : 'scrap the clip';
-            if (e.code !== 'conflict') once('|held', () => showToast(_cscOffline() ? `No connection. We will ${what} as soon as it is back.` : `We could not reach SyncView. We will keep trying to ${what}.`, { duration: 8000 }));
+            const what = rec.idea || _cscNext() ? 'remove it' : 'scrap the clip';
+            if (e.code !== 'conflict') once('|held', () => showToast(_cscOffline() ? `No connection. We will ${what} as soon as it is back.` : `We could not ${_cscNext() ? 'connect' : 'reach SyncView'}. We will keep trying to ${what}.`, { duration: 8000 }));
             _cscLater();
             return;
         }
@@ -299,7 +301,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _cscForgetSaid(key);
         // Named, because the client is on another post by now.
         const name = String((_cscPost(rec.pid) || {}).name || '').trim() || 'Untitled';
-        showNotify(rec.idea ? 'It was not removed' : 'The clip was not scrapped', '“' + name + '” is still on your calendar. ' + (e.cscNo || (e.code === 'card_scheduled' ? CLIENT_SCRAP_CHANGED
+        showNotify(rec.idea || _cscNext() ? 'It was not removed' : 'The clip was not scrapped', '“' + name + '” is still on your calendar. ' + (e.cscNo || (e.code === 'card_scheduled' ? CLIENT_SCRAP_CHANGED
             : e.code === 'swap_in_progress' ? 'Your team is changing this post right now. Try again in a minute.'
             : e.code === 'credentials_required' ? 'Your link is an old one. Ask your team for a fresh link, then try again.'
             : 'We could not save it. Check your connection and try again.')));
