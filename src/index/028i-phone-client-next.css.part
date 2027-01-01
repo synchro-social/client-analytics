@@ -236,7 +236,7 @@
         #svp .svp-c-mail[hidden] { display: none; }
         #svp .svp-c-lead.has-line { display: grid; grid-template-columns: minmax(0, 1fr); }
         #svp .svp-c-lead.has-line p { grid-area: 2 / 1; visibility: hidden; }
-        #svp .svp-c-lead.has-line .svp-c-mail { grid-area: 2 / 1; align-self: center; margin: -13px 0; padding: 0; background: none; }      /* 44px to press, one line to look at */
+        #svp .svp-c-lead.has-line .svp-c-mail { position: relative; z-index: 1; grid-area: 2 / 1; align-self: center; margin: -13px 0; padding: 0; background: none; }      /* 44px to press, one line to look at */
         #svp .svp-c-lead.has-line .svp-c-mail span { -webkit-line-clamp: 1; padding: 0; }      /* padding would show the top of the line that is cut */
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-lead.has-line .svp-c-mail span { -webkit-line-clamp: 2; }
         #svp .svp-c-over .svp-main1 { padding-block: 8px; line-height: 1.25; }      /* two lines of large letters keep clear of the edges */
