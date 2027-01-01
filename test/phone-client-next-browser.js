@@ -2331,6 +2331,23 @@ async function longcard(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(longcard);
+// An answer that waited for the line and met a newer post: the message says which post and which part, on whatever is open.
+async function lookagain(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true;
+  await t.page.locator(`${CARD} [data-r=yes]`).tap(); await sleep(3000);
+  const name = row(t, 'rs1').name;
+  Object.assign(row(t, 'rs1'), { asset_url: row(t, 'rs1').asset_url + '&v=2', video_status_at: new Date().toISOString(), updated_at: new Date(Date.now() + 2000).toISOString() });
+  t.state.writeOffline = false; await t.ctx.setOffline(false); await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await t.page.waitForSelector('.svp-sheet .svp-ask p', { timeout: 20000 }).catch(() => {}); await sleep(2500);
+  const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet:not([data-gone])')].map(s => s.innerText.replace(/\s+/g, ' ')));
+  ok(said.length === 1 && said[0].includes(`of the video for "${name}"`) && !/This post/.test(said[0]), `one message, naming the post and the part (${JSON.stringify(said)})`);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `and the new video is not approved (${row(t, 'rs1').video_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lookagain);
 
 
 // end of area 4.
