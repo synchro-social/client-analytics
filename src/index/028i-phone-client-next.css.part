@@ -298,7 +298,9 @@
             #svp .svp-c-id { height: 44px; }
             #svp .svp-c-me { top: 0; }
             #svp .svp-c-strip { padding: 8px 18px 0; }
-            #svp .svp-c-card { flex-basis: 280px; }
+            #svp .svp-c-card { flex-basis: 360px; position: relative; justify-content: center; padding-left: 132px; }
+            #svp .svp-c-card > .svp-pic { position: absolute; left: 0; top: 0; bottom: 0; width: 132px; }      /* beside the words: under them there was no height for it */
+            #svp .svp-c-meta b { white-space: normal; overflow-wrap: anywhere; }
         }
 
         /* Sideways, a phone has a notch at one end: the whole page stands between the two sides it says to keep clear of. */
