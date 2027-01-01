@@ -1077,11 +1077,14 @@ window.svpEarly = (function () {
         // Their team's unfinished picture is not for them.
         const boxes = [...one('.svp-c-strip', E.box).children].map(c => c.firstChild), theirs = p => open(norm(p.graphic_status)) && (said(p.thumbnail_url) || open(norm(p.video_status)));
         boxes.forEach((box, i) => { if (theirs(list[i])) draw(box, list[i], !i); });
-        /* On a slow line the first picture is what they wait for: it goes first, and the sliver of the next card stays soft
-           until it is here. */
+        /* On a slow line the first picture is what they wait for, and then their buttons: the picture goes first, and the
+           sliver of the next card stays soft until it and the app's own files are all in (they share the line). */
         const img = boxes[0].querySelector('img');
         if (img) img.fetchPriority = 'high';
-        if (boxes[1] && theirs(list[1])) { if (img) boxes[0].addEventListener('svp-pic', () => draw(boxes[1], list[1], true), { once: true }); else draw(boxes[1], list[1], true); }
+        if (!boxes[1] || !theirs(list[1])) return;
+        const second = () => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', () => draw(boxes[1], list[1], true), { once: true }) : draw(boxes[1], list[1], true);
+        draw(boxes[1], list[1]);
+        if (img) boxes[0].addEventListener('svp-pic', second, { once: true }); else second();
     }
 
     /* ---- a tap before the app is here ---- */
@@ -1089,7 +1092,7 @@ window.svpEarly = (function () {
     function hold(e) {
         const t = e.target, c = t.closest('.svp-strip .svp-card[data-id]'), late = c || t.closest('.svp-rv, .svp-c-strip');
         const b = c ? t.closest('[data-part], .svp-day, .svp-play, .svp-name, .svp-pic') : t.closest('[data-svp-go], [data-svp], [data-tab], [data-c-go], [data-view], [data-c], [data-p], [data-r]');
-        if (on && !b && t.closest('.svp-pair .svp-skel')) return tell('One moment', false, 1800);       // its button is not here yet
+        if (on && !b && t.closest('.svp-pair .svp-skel, .svp-c-peek .svp-skel')) return tell('One moment', false, 1800);       // its button is not here yet; the press is not kept: nothing is approved by a press made before the post is here
         if (!on || !b) return;
         if (app && !late) return let_();       // the app hears that one itself, and the last tap counts
         e.stopImmediatePropagation(); e.preventDefault();
@@ -1109,18 +1112,33 @@ window.svpEarly = (function () {
     function peek(b) {
         const card = b.closest('.svp-c-card'), p = card && E.rows?.get(b.dataset.id);     // the tapped one itself: the app may be here already, with the early cards moved into its own page (470)
         if (!p || peeked) return;
+        /* The very shape of the app's post (455 'post'), from its own classes, so the swap moves nothing: the picture, the sheet
+           under it, and grey shapes exactly where its buttons come. Their words keep each shape its real size. */
         // Words their team has not finished are not for them.
         const name = said(p.name) || 'Untitled', words = !smp(p) && open(norm(p.caption_status)) ? said(p.caption) : '', img = card.querySelector('.svp-pic img');
+        const video = waits(p, 'video'), unseen = video && waits(p, 'graphic'), signs = ['video', 'graphic', 'caption', 'title'].filter(c => waits(p, c)).map(c => c !== 'graphic' ? c : said(p.asset_url) ? 'cover' : 'picture');
+        const yes = signs.length > 3 ? 'the whole post' : signs.length > 1 ? 'the ' + signs.slice(0, -1).join(', ') + ' and ' + signs[signs.length - 1] : signs.length && open(norm(p.video_status)) + open(norm(p.graphic_status)) + open(norm(p.caption_status)) > 1 ? 'the ' + signs[0] : '';
+        const grey = (tag, cls, text, more = '') => `<${tag}${tag === 'button' ? ' type="button"' : ''} class="${cls} svp-skel"${more}><span class="svp-c-hid">${text}</span></${tag}>`;
+        // Their team's message, not read yet: its room is kept, never its words (the app says which ones are theirs).
+        const seen = (kept(localStorage, 'syncview_notes_seen_v1') || {})[p.id] || '', news = ['video', 'graphic', 'caption'].some(c => { if (norm(p[c + '_status']) === 'N/A') return false; let all; try { all = JSON.parse(p[c + '_tweaks'] || '[]'); } catch (e) { return false; } return Array.isArray(all) && all.some(m => m && !m.deleted && !m.hidden && m.role !== 'client' && m.role !== 'kasper' && m.audience === 'client' && String(m.updated_at || m.created_at || '') > seen); });
+        const ids = [...E.rows.keys()], no = ids.length > 1 ? (ids.indexOf(b.dataset.id) + 1) + ' of ' + ids.length : '', date = card.querySelector('.svp-c-meta span').textContent.replace(/^Planned for (?!to)/, '').replace(/^(today|tomorrow)$/, 'Goes out $1');
         peeked = document.createElement('section');
-        peeked.className = 'svp-c-peek'; peeked.setAttribute('aria-label', name);
-        peeked.innerHTML = `<header><button type="button" aria-label="Back">${icon('left', 22)}</button><b>${esc(name)}</b><span>${esc(card.querySelector('.svp-c-meta span').textContent)}</span></header><div class="svp-c-peekpic"></div>${words ? `<p class="svp-c-peekcap">${esc(words)}</p>` : ''}<p class="svp-c-peekwait" role="status">Your buttons are on their way.</p><div class="svp-c-peekbtns">${skel('height:52px;flex:1')}${skel('height:52px;flex:1')}</div>`;
-        const box = peeked.children[1], pic = card.querySelector('.svp-pic');
+        peeked.className = 'svp-c-peek is-post'; peeked.setAttribute('aria-label', name);
+        peeked.innerHTML = `<header class="is-post"><button type="button" class="svp-rb is-l" aria-label="Back">${icon('left', 22)}</button></header><div class="svp-rvc${video ? ' is-vid' : ''}${unseen ? ' is-unseen' : video ? ' is-over' : ''}" data-part="${video ? 'video' : 'graphic'}"><div class="svp-rvs"><span class="svp-pic svp-c-peekpic"></span><div class="svp-rvn"></div>`
+            + (video && !unseen ? grey('button', 'svp-rvp', 'Play') : '') + `</div><div class="svp-rvl"><p class="svp-c-peekwait" role="status">Your buttons are on their way.</p><div class="svp-rvx">${unseen ? grey('button', 'svp-rvp', icon('play', 30) + '<span>Play the video</span>') : ''}</div>`
+            + `<div class="svp-rvh"><h2>${esc(name)}</h2><span class="svp-rvo">${no}</span><p>${esc(date)}</p><div class="svp-rvi"><button type="button" aria-hidden="true" tabindex="-1"></button></div></div>`
+            + (words ? `<div class="svp-rvcap"><div class="svp-rvct svp-c-peekcap">${esc(words)}</div>${out(p) ? '' : grey('button', 'svp-c-pen', icon('pen', 20) + 'Change the caption')}</div>` : '')
+            + (news ? `<div class="svp-rvw">${grey('button', 'svp-rvnew', '<b>New message from your team</b><span>.</span>')}</div>` : '')
+            + `<div class="svp-pair svp-c-peekbtns">${grey('button', 'svp-main2', 'Ask for a change')}${grey('button', 'svp-main1', 'Approve' + (yes ? ' ' + yes : ''))}</div></div></div>`;
+        const sheet = peeked.lastChild, stage = sheet.firstChild, box = stage.firstChild, pic = card.querySelector('.svp-pic');
         // Until the picture is here, the card's soft copy of it stands in its place, not an empty grey box.
-        const soft = () => { const fog = pic._svpTiny?.fog; if (fog) box.style.background = `${fog} center / cover`; };
-        if (!img?.classList.contains('ok')) { soft(); pic.addEventListener('svp-shape', soft, { once: true }); }
-        if (img) { const big = new Image(); big.alt = ''; big.src = img.currentSrc || img.src; box.append(big); } else box.innerHTML = skel('height:100%');
+        const soft = () => { const fog = pic._svpTiny?.fog; if (fog) { box.style.background = `${fog} center / contain no-repeat`; stage.style.setProperty('--svp-fog', fog); } };
+        soft();
+        if (!img?.classList.contains('ok')) pic.addEventListener('svp-shape', soft, { once: true });
+        if (img) { const big = new Image(); big.alt = ''; big.className = 'ok'; big.src = img.currentSrc || img.src; box.append(big); } else box.innerHTML = skel('position:absolute;inset:0');
         peeked.firstChild.firstChild.onclick = () => { unpeek(); let_(); tell(''); look(); };
         root().append(peeked);
+        sheet.style.setProperty('--rv-low', sheet.lastChild.offsetHeight + 'px'); sheet.style.setProperty('--rv-btns', sheet.lastChild.lastChild.offsetHeight + 'px');
     }
     // A swipe to the next post, which only the app has.
     let from = null;
@@ -1141,7 +1159,7 @@ window.svpEarly = (function () {
         if (note._was !== html) { note._was = html; note.innerHTML = html; }
         const pair = E.box && (one('.svp-pair', E.box) || one('.svp-c-card .svp-main1', E.box));      // above the buttons, as the app says things there
         // On their post (peek) it lies on the foot of the picture, clear of the words and of where the buttons come.
-        note.style.bottom = peeked ? Math.round(innerHeight - one('.svp-c-peekpic', peeked).getBoundingClientRect().bottom + 12) + 'px' : pair ? Math.round(innerHeight - pair.getBoundingClientRect().top + 14) + 'px' : '';
+        note.style.bottom = peeked ? Math.round(innerHeight - one('.svp-rvl', peeked).getBoundingClientRect().top + 12) + 'px' : pair ? Math.round(innerHeight - pair.getBoundingClientRect().top + 14) + 'px' : '';
         note.classList.add('show');
         if (ms) noteT = setTimeout(() => { tell(''); look(); }, ms);
     }

@@ -1766,12 +1766,47 @@ async function firstcover(browser, origin) {
   ok(/data:image/.test(ground), `tapped before it is here, their post shows its soft copy (${ground})`);
   come();
   await t.page.waitForTimeout(1500);
-  ok(asked.includes(2), `and the next card's picture follows (${asked})`);
-  go(); await sleep(1500);
+  ok(!asked.includes(2), `the next card's picture does not share the line with the app's own files (${asked})`);
+  go();
+  const followed = await settles(() => asked.includes(2), 20000);
+  ok(followed && asked[0] === 1, `and it follows once those are in (${asked})`);
+  await sleep(1500);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
 MORE.push(firstcover);
+// What is shown of a tapped post before the app is here has the shape of the post that takes its place: nothing jumps at the swap.
+async function peekshape(browser, origin, width = 390, height = 664, picture = false) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width, height, context: { isMobile: true, hasTouch: true } });
+  if (picture) Object.assign(row(t, 'rs1'), { asset_url: '', video_status: 'N/A' });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 });
+  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap();
+  await sleep(700);
+  const shape = root => t.page.evaluate(root => ['.svp-rb', 'h2', '.svp-rvh p', '.svp-rvct', '.svp-pair', '.svp-pair .svp-main1', '.svp-pair .svp-main2', '.svp-rvs', '.svp-rvo'].map(q => { const e = [...document.querySelectorAll(root + ' ' + q)].find(x => x.getBoundingClientRect().height); if (!e) return q + ' none'; const r = e.getBoundingClientRect(); return q + ' ' + [r.left, r.top, r.width, r.height].map(Math.round).join(','); }), root);
+  const before = await shape('#svp .svp-c-peek'), sent = JSON.stringify([t.state.upserts, t.state.gateway]), ground = await t.page.evaluate(() => { const p = document.querySelector('#svp .svp-c-peek'); return p ? getComputedStyle(p).backgroundColor : 'no post'; });
+  // A press on where a button comes is answered at once, and is not kept: nothing is approved by it later.
+  const yes = t.page.locator('#svp .svp-c-peek .svp-pair .svp-main1');
+  let answered = '';
+  if (await yes.count()) { await yes.tap({ force: true }); await sleep(250); answered = await toasts(t); }
+  ok(/One moment/.test(answered), `a press where Approve comes is answered at once (${answered || 'nothing said'})`);
+  go();
+  await t.page.waitForSelector(CARD + '.svp-pair button', { timeout: 30000 }); await sleep(2000);
+  const after = await shape('#svp .svp-rv.is-post'), real = await t.page.evaluate(q => getComputedStyle(document.querySelector(q)).backgroundColor, CARD);
+  const off = before.filter((x, i) => { const a = x.split(' ').pop().split(','), b = after[i].split(' ').pop().split(','); return a.length !== b.length || a.some((n, j) => Math.abs(n - b[j]) > 2); }).map(x => `${x} -> ${after[before.indexOf(x)]}`);
+  ok(ground === real && !off.length, `the ${picture ? 'picture' : 'video'} post at ${width} looks the same before the app is here: same ground, same places (${ground} -> ${real}; ${off.join('; ') || 'nothing moved'})`);
+  ok(sent === JSON.stringify([t.state.upserts, t.state.gateway]) && row(t, 'rs1').caption_status === 'Client Approval', 'and that press approved nothing');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+async function peekshapes(browser, origin) {
+  await peekshape(browser, origin);
+  await peekshape(browser, origin, 320, 568);
+  await peekshape(browser, origin, 390, 664, true);
+}
+MORE.push(peekshapes);
 // The app comes, but not the posts: while they are on their way a tap still shows the post, and when they fail it goes away.
 async function peekwaits(browser, origin, posts) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
