@@ -3155,6 +3155,10 @@
         .prod-comment-body a { color: var(--prod-link); text-decoration: none; }
         .prod-comment-body a:hover { text-decoration: underline; }
         .prod-comment.is-deleted .prod-comment-body { color: var(--prod-faint); font-style: italic; }
+        /* Lists and headings in a comment keep their own lines: without this a list ran together on one line. */
+        :is(.prod-comment-body, .prod-archive-comment) .prod-md-bullet { display: flex; align-items: flex-start; gap: 8px; }
+        :is(.prod-comment-body, .prod-archive-comment) .prod-md-bullet-mark { flex: none; color: var(--prod-faint); }
+        :is(.prod-comment-body, .prod-archive-comment) .prod-md-heading { display: block; font-weight: 650; }
         .prod-comment-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
         .prod-comment-attachment { display: inline-flex; align-items: center; min-height: 25px; max-width: 100%; padding: 0 8px; border: 1px solid var(--prod-border-soft); border-radius: 7px; color: var(--prod-link); font-size: 11.5px; text-decoration: none; }
         .prod-comment-attachment:hover { background: var(--prod-hover); }

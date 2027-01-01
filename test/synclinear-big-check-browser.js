@@ -211,6 +211,18 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     await paste('a\nb\nc');
     ok((await lines()).join('|') === 'p:a|p:b|p:c', 'pasting into an emptied box keeps every line (' + (await lines()).join('|') + ')');
     await t.close();
+    console.log('10. A list in a comment');
+    t = await open('/?prod=1'); page = t.page;
+    await page.waitForSelector('#prodRoot', { timeout: 15000 });
+    const tops = await page.evaluate(() => {
+      const box = document.createElement('div'); box.className = 'prod-comment-body';
+      box.innerHTML = _prodLinkify('- one\n- two\n# Three');
+      document.getElementById('prodRoot').appendChild(box);
+      const out = [...box.querySelectorAll('.prod-md-bullet, .prod-md-heading')].map(el => Math.round(el.getBoundingClientRect().top));
+      box.remove(); return out;
+    });
+    ok(tops.length === 3 && tops[0] < tops[1] && tops[1] < tops[2], 'each item of a list has its own line (' + tops.join(',') + ')');
+    await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
   if (failures) { console.error('\n' + failures + ' failed'); process.exit(1); }

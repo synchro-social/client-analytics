@@ -12,4 +12,7 @@ Also (`230-production-create-comments.js.part`): the red "Write a comment first.
 Also: pasting over selected text, or into an emptied box, kept only the first pasted line. The selection is now
 deleted the way typing does it and the caret is put inside a line before pasting.
 
-Guards: section 9 of `test/synclinear-big-check-browser.js`, `test/prod-comment-empty-note-clears.js`.
+Also (`010-styles-foundation.css.part`): a list or heading inside a comment had no line of its own, so a list of tweaks
+ran together on one line.
+
+Guards: sections 9 and 10 of `test/synclinear-big-check-browser.js`, `test/prod-comment-empty-note-clears.js`.
