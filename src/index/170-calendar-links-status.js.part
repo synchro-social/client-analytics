@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
 import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked, svPlanSync } from './242-create-post-plan.js';
@@ -49,7 +50,7 @@ import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill, _calCrqTaken } from './185-client-review-queue.js';
+import { _calCrqArchivedStop, _calCrqQueued, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill, _calCrqTaken } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
 import { _calAskChange,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
@@ -183,6 +184,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 </button>${beside}
             </div>`;
     }
+    /* The tip on that button read "HTTP 401" (1 Jan 2027). The stored words stay as they are: the resend rules read them. */
+    function _calSaveErrorWords(error) {
+        const said = typeof error === 'string' && error ? error : 'Save failed';
+        const http = /^HTTP (\d{3})$/.exec(said);
+        if (!http) return said;
+        return http[1] === '401' || http[1] === '403'
+            ? (_isClientLink ? 'This link could not save' : 'Your sign-in was not accepted. Sign in again')
+            : 'The server did not answer properly';
+    }
     // The way back from a save that did not finish, beside the card's notes and in the video window (198).
     function _calSaveChipHtml(p) {
         const pid = _calEscAttr(p.id);
@@ -191,7 +201,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             : p._saveError && _calClientUnsent(p.id)?.network
             ? `<button type="button" class="cal-card-saving is-syncing" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="Your ${_calClientOwnNew.has(p.id) ? 'post' : 'caption'} is kept in this browser and saves by itself as soon as it can. Click to try now.">Waiting to save</button>`
             : p._saveError
-            ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
+            ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(_calSaveErrorWords(p._saveError))}. Click to retry">Save failed · Retry</button>`
             : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`;
     }
     function _calRenderInlineCard(p, isBlank, isCurrent, mountedCard, separateSelection) {
@@ -2375,6 +2385,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const isBlank = _calIsBlankId(pid);
         const hasContent = Object.values(edits).some(v => String(v).trim() !== '');
         if (isBlank && !hasContent) return;
+        // A client's answer on a post the team archived meanwhile would put it back on the calendar.
+        if (_isClientLink && !isBlank && !_calPageGoing && _calCrqQueued(pid) && await _calCrqArchivedStop(pid)) return;
 
         if (isBlank) {
             realId = _isClientLink ? _calNewPostId(pid) : _calMintId();
@@ -3149,6 +3161,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             // Show the chosen value again while it saves, as the original pick did.
             CAL_COMPONENTS.forEach(c => { const k = c + '_status'; if (k in intent.edits && !took.includes(k)) post[k] = intent.edits[k]; });
             if ('status' in intent.edits && !took.includes('status')) post.status = intent.edits.status;
+            // The day too: the card went back to its old day when the save failed, and stayed showing it after this one got through.
+            if ('scheduled_date' in intent.edits && !took.includes('scheduled_date')) post.scheduled_date = intent.edits.scheduled_date;
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
             _calSetCardStatus(pid, 'saving');
             _calFlushCardSave(pid);
@@ -5470,9 +5484,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
      * Rebuild just the matching options, leaving the search field in place.
      */
     function _calNativeBatchMatches(batch, query) {
-        const q = String(query || '').trim().toLowerCase();
+        const q = _svFold(query).trim();
         if (!q) return true;
-        const name = _calNativeBatchDisplayName(batch).toLowerCase();
+        const name = _svFold(_calNativeBatchDisplayName(batch));
         // Every whitespace-separated term must appear somewhere in the name, so
         // "ep 09" and "09 episode" both find "Episode 09".
         return q.split(/\s+/).filter(Boolean).every(term => name.includes(term));

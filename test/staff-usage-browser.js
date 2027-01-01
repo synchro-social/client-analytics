@@ -77,6 +77,17 @@ async function until(fn, what, ms = 15000) {
     await sleep(900);
     ok('a file link still being checked does not count as the page loading');
 
+    // SyncLinear's row says whether one task was open or the list.
+    const prodRow = async withTask => {
+      const n = opens().length;
+      await page.evaluate(t => { svUsageOpen('templates', ''); if (t) { const d = document.createElement('div'); d.className = 'prod-detail-main'; d.id = 'fixtureTask'; document.body.appendChild(d); } svUsageOpen('production', ''); }, withTask);
+      await until(() => opens().slice(n).some(r => r.page === 'production'), 'a SyncLinear row', 8000);
+      await page.evaluate(() => document.getElementById('fixtureTask')?.remove());
+      return opens().slice(n).find(r => r.page === 'production').tab;
+    };
+    assert.deepEqual([await prodRow(true), await prodRow(false)], ['task', 'list']);
+    ok('SyncLinear rows say task or list');
+
     const press = async (view, action, want, what) => {
       const n = rows.filter(r => r.kind === 'decision').length;
       await page.evaluate(([v, a]) => {

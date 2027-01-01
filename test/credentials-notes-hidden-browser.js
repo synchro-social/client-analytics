@@ -10,6 +10,7 @@
  *   5  On the Client Credentials page, on a computer, every button of an opened client's logins stays inside its card
  *      (three narrow cards side by side used to cut Copy password, Edit and Archive off, 31 Dec 2026).
  *   6  Escape closes the Add, History and Import boxes, the keyboard starts inside them, and a changed box asks first.
+ *   7  The client list in the Add box is worked from the keyboard: Enter opens it, the arrows walk it, Enter picks.
  *
  * Every backend answer is local. Made-up words only.
  */
@@ -134,6 +135,18 @@ function ok(value, message) { if (value) console.log('  ok  ' + message); else {
     await page.getByRole('button', { name: 'Import from onboarding' }).click();
     await page.keyboard.press('Escape');
     ok(await boxes() === 0, '6: and Import from onboarding');
+    await page.getByRole('button', { name: 'Add credential' }).first().click();
+    await page.focus('#ccEditClientBtn');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement.classList.contains('cc-select-option'), null, { timeout: 3000 }).catch(() => {});
+    const first = await page.evaluate(() => document.activeElement.textContent.trim());
+    await page.keyboard.press('ArrowDown');
+    const second = await page.evaluate(() => document.activeElement.textContent.trim());
+    await page.keyboard.press('Enter');
+    ok(first && second && first !== second && await page.locator('#ccEditClientLabel').innerText() === second, '7: Enter, down arrow, Enter picks the second client (' + first + ' then ' + second + ')');
+    ok(await focused() === 'ccEditClientBtn', '7: and the keyboard is back on the box');
+    await page.keyboard.press('Escape');
+    if (await page.locator('#confirmOverlay.active').count()) await page.click('#confirmYes');
     ok(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } catch (e) { ok(false, 'stopped: ' + String(e.message || e).slice(0, 400)); }
   finally { await browser.close(); server.close(); }

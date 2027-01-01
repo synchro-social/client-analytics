@@ -113,7 +113,7 @@ const ratio = (a, b) => { const x = luminance(a), y = luminance(b); return (Math
     expect(m.find(y => y.kind === 'carried').tip.startsWith('Carried over'), 'carried: tooltip says carried over');
     expect(/^Planned automatically/.test(m.find(y => y.kind === 'auto').tip), 'auto: tooltip says planned automatically');
     // The two states the board is only in for a moment (plans still loading, plans never answered).
-    for (const [state, kind, start] of [[{ planHasSnapshot: false, planLoading: true }, 'loading', 'Loading saved plans'], [{ planHasSnapshot: false, planLoading: false }, 'fallback', 'No plan day saved']]) {
+    for (const [state, kind, start] of [[{ planHasSnapshot: false, planLoading: true }, 'loading', 'Your saved plans are not in yet'], [{ planHasSnapshot: false, planLoading: false }, 'fallback', 'No plan day saved']]) {
       await p.evaluate(s => { Object.assign(wlState, s); renderWorkloadAll(); }, state);
       m = await marks();
       const x = m.find(y => y && y.kind === kind);

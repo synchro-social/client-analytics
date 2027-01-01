@@ -28,12 +28,13 @@ const asked = () => ({ ok: true, can_tick: true, versions: 2,
 
 // The mocked function: what it was asked, and what it answers.
 async function notes(t, data) {
-  const f = { calls: [], data, postFail: 0, postRefuse: false };
-  await t.ctx.route('**/functions/v1/frame-notes', route => {
+  const f = { calls: [], data, postFail: 0, postRefuse: false, hold: null };
+  await t.ctx.route('**/functions/v1/frame-notes', async route => {
     const r = route.request(), head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: head });
     const b = JSON.parse(r.postData() || '{}'); f.calls.push(b);
     const json = (body, status) => route.fulfill({ status: status || 200, headers: head, contentType: 'application/json', body: JSON.stringify(body) });
+    if (b.action === 'asked' && f.hold) await f.hold;
     if (b.action === 'asked') return json(f.data || { ok: true, can_tick: true, versions: 1, current: { version: 1, file_id: 'f1', comments: [] }, previous: null, ticks: {} });
     if (f.postRefuse) return json({ ok: false, error: 'wrong_file' }, 409);
     if (f.postFail > 0) { f.postFail--; return json({ ok: false, error: 'frame_unavailable' }, 502); }
@@ -71,13 +72,15 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
     {
       let letGo; const held = new Promise(r => { letGo = r; });
       const w = await open(browser, origin, { stage: 'kasper', flags: 'on', staff: STAFF, linkedParts: true, mergeComments: true, nativeReceipts: true, layout2: true, width: 1500 });
-      await notes(w, asked());
+      w.fn = await notes(w, asked());
       await w.ctx.route('**/functions/v1/frame-notes', async route => { await held; await route.fallback(); });
       w.state.cards.forEach(c => { c.video_tweaks = '[]'; c.graphic_tweaks = '[]'; c.caption_tweaks = '[]'; });
+      w.state.cards[1].asset_url = 'https://f.io/FixtureClip2';
       await kasper(w, origin);
       expect(!/No messages on this post/.test(await text(w, '#tscroll')) && await inS(w.page, '#tscroll .sk-bub').count() === 1, 'a grey shape stands where the last notes are still being read: ' + (await text(w, '#tscroll')).slice(0, 80));
       letGo();
       expect(await until(async () => await inS(w.page, '#tscroll .fv-ask').count() > 0) && !await inS(w.page, '#tscroll .sk-bub').count(), 'and the list takes its place');
+      expect(await until(async () => w.fn.calls.some(b => b.action === 'asked' && /FixtureClip2$/.test(b.link))), 'the next post\u2019s notes are read before it is opened');
       await w.ctx.close();
     }
 
@@ -234,14 +237,14 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
 
     // ---- the SMM reads the list; a client link never asks for it
     t = await open(browser, origin, { stage: 'smm', flags: 'on', staff: STAFF, width: 1500 });
-    t.fn = await notes(t, Object.assign(asked(), { previous: Object.assign(asked().previous, { comments: [C('c1', 'Shorter.', 1, 'Other Reviewer')] }) }));
+    t.fn = await notes(t, Object.assign(asked(), { previous: Object.assign(asked().previous, { comments: [C('c1', 'OTHER: Shorter.', 1, 'Other Reviewer')] }) }));
     await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
     await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
     await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
     await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
     await t.page.evaluate(() => onCalViewChange('smmreview'));
     const smm = await until(async () => await inS(t.page, '#tscroll .fv-ask').count() > 0, 12000);
-    expect(smm && /What was asked last time/.test(await text(t, '#tscroll .fv-ask')) && /Other Reviewer Shorter/.test(await text(t, '#tscroll .fv-ask')), 'the account manager sees what was asked, and who asked');
+    expect(smm && /What was asked last time/.test(await text(t, '#tscroll .fv-ask')) && /Other Reviewer Shorter/.test(await text(t, '#tscroll .fv-ask')), 'the account manager sees what was asked, and who asked, once (a note that starts with its writer\u2019s name does not say it twice)');
     await t.ctx.close();
 
     t = await openClient(browser, origin, { flags: 'on', tab: 'review' });

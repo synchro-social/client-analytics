@@ -1,6 +1,12 @@
 import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     function _calEsc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    /* A message on a client link, with its web addresses pressable. Everything is escaped; only http(s) becomes a link, and
+       it sends no referrer, because a client link carries its key in the address. */
+    function _calEscLinks(s) {
+        return String(s == null ? '' : s).split(/(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]])/)
+            .map((part, i) => i % 2 ? '<a class="msg-link" href="' + _calEsc(part) + '" target="_blank" rel="noopener noreferrer">' + _calEsc(part) + '</a>' : _calEsc(part)).join('');
+    }
     /* NOTE: _calEscAttr is for plain attribute VALUES (data-*, title, value).
        It is NOT enough for a string argument inside an inline handler —
        onclick="fn('${_calEscAttr(v)}')" still breaks on apostrophes. Use
@@ -187,4 +193,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         _calEscAttr
     });
-export { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave, _svTabFormDone, _svTabFormForget, _svTabFormRead, _svTabFormSave, _svTabFormSent, svAssigneeWords };
+export { _calEsc, _calEscAttr, _calEscLinks, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave, _svTabFormDone, _svTabFormForget, _svTabFormRead, _svTabFormSave, _svTabFormSent, svAssigneeWords };

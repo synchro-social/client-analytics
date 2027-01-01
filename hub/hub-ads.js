@@ -51,7 +51,7 @@
         AH.today = function () { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
         var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         AH.short = function (s) { var p = s.split('-'); return MON[+p[1] - 1] + ' ' + (+p[2]); };
-        AH.monthLabel = function (s) { var p = s.split('-'); return MON[+p[1] - 1] + ' ' + p[0].slice(2); };
+        AH.monthLabel = function (s) { var p = s.split('-'); return MON[+p[1] - 1] + ' \u2019' + p[0].slice(2); };
         AH.daysBetween = function (a, b) { return Math.round((AH.toDate(b) - AH.toDate(a)) / 864e5); };
 
         /* ---------- formatting ---------- */
@@ -150,16 +150,17 @@
           if (k === 'last_week') { from = AH.lastCompleteWeek(); to = AH.addDays(from, 6); prev = [AH.addDays(from, -7), AH.addDays(from, -1)]; }
           else if (k === 'this_week') { from = AH.weekStart(t); to = y < from ? from : y; prev = [AH.addDays(from, -7), AH.addDays(from, -7 + AH.daysBetween(from, to))]; }
           else if (n) { to = y; from = AH.addDays(y, -(n - 1)); }
-          else if (k === 'this_month') { from = AH.monthStart(t); to = y < from ? from : y; var pm = AH.toDate(from); pm.setUTCMonth(pm.getUTCMonth() - 1); var pf = AH.iso(pm); prev = [pf, AH.addDays(pf, AH.daysBetween(from, to))]; }
+          else if (k === 'this_month') { from = AH.monthStart(t); to = y < from ? from : y; var pm = AH.toDate(from); pm.setUTCMonth(pm.getUTCMonth() - 1); var pf = AH.iso(pm), pt = AH.addDays(pf, AH.daysBetween(from, to)); prev = [pf, pt < from ? pt : AH.addDays(from, -1)]; }   // after February: never into this month
           else if (k === 'last_month') { var e = AH.addDays(AH.monthStart(t), -1); from = AH.monthStart(e); to = e; var q = AH.toDate(from); q.setUTCMonth(q.getUTCMonth() - 1); var qf = AH.iso(q); prev = [qf, AH.addDays(from, -1)]; }
           else if (k === 'all') { from = D.firstDate; to = D.lastDate > y ? D.lastDate : y; }
           else { from = P.from || AH.addDays(y, -27); to = P.to || y; k = 'custom'; if (from > to) { var x = from; from = to; to = x; } }
           var days = AH.daysBetween(from, to) + 1;
           if (!prev && k !== 'all') prev = [AH.addDays(from, -days), AH.addDays(from, -1)];
+          if ((k === 'this_week' || k === 'this_month') && y < from) prev = null;   // its first day: nothing is full yet
           var thin = !!prev && prev[1] < D.firstDate || !!prev && prev[0] < D.firstDate && AH.daysBetween(D.firstDate, prev[1]) < 0.7 * days;
           if (thin) prev = null;
           var preset = AH.PRESETS.filter(function (p) { return p[0] === k; })[0];
-          label = k === 'custom' || k === 'all' ? AH.short(from) + ' to ' + AH.short(to) + (k === 'all' ? ' (all time)' : '') : preset[1] + ', ' + AH.short(from) + ' to ' + (to.slice(5, 7) === from.slice(5, 7) ? +to.slice(8) : AH.short(to));
+          label = k === 'custom' || k === 'all' ? AH.short(from) + ' to ' + AH.short(to) + (k === 'all' ? ' (all time)' : '') : preset[1] + ', ' + AH.short(from) + (to === from ? '' : ' to ' + (to.slice(5, 7) === from.slice(5, 7) ? +to.slice(8) : AH.short(to)));
           return { k: k, from: from, to: to, days: days, prev: prev, thin: thin, label: label };
         };
         AH.periodBar = function (page) {
@@ -371,7 +372,7 @@
             if (k === 'results') note = AH.esc(label) + (cid === 'all' ? ' (biggest spend)' : '');
             if (k === 'cpr' && !AH.ok(v)) note = cur.results === 0 && cur.days > 0 ? 'No results yet' : '';
             if (m.weekOnly) {
-              if (cur.reach == null) note = R.days < 7 ? 'Measured per full week, so not available for ' + R.days + ' days' : 'No full week with reach data in this period';
+              if (cur.reach == null) note = R.days < 7 ? 'Measured per full week, so not available for ' + R.days + (R.days === 1 ? ' day' : ' days') : 'No full week with reach data in this period';
               else if (cur.reachWeeks > 1) { note = 'Average over ' + cur.reachWeeks + ' full weeks'; if (k === 'reach') name = 'Reach per week'; }
             }
             var d = prev && (!m.weekOnly || (cur.reach != null && prev.reach != null)) ? AH.delta(m, cur, prev) : null;
@@ -526,7 +527,7 @@
           });
           if (sorts[S.sort]) {
             var f = sorts[S.sort], lowBest = S.sort === 'cpr';
-            ads = ads.filter(function (a) { return AH.ok(f(a)) || !lowBest; }).sort(function (a, b) { var x = f(a), y = f(b); if (!AH.ok(x)) return 1; if (!AH.ok(y)) return -1; return lowBest ? x - y : y - x; });
+            ads.sort(function (a, b) { var x = f(a), y = f(b); if (!AH.ok(x) || !AH.ok(y)) return !AH.ok(x) - !AH.ok(y); return lowBest ? x - y : y - x; });
           }
           if (!ads.length) return h + '<div class="empty">' + (S.status === 'active' && S.adset === 'all' ? 'No ads are running right now.' : 'No ads match this filter.') + '</div>';
           h += '<div class="grid">';

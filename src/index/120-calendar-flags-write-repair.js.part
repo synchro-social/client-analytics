@@ -2788,6 +2788,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         const specific = own(WRITE_UI_FAILURE_CODE_TEXT, key);
         if (specific) return specific;
         const klass = own(WRITE_UI_FAILURE_CLASS_TEXT, String(WRITE_UI_FAILURE_CODE_CLASS[key] || ''));
+        // A client reads these too, and "item", "write" and "the current state" are the team's words.
+        const stale = String(WRITE_UI_FAILURE_CODE_CLASS[key] || '');
+        if (typeof _isClientLink !== 'undefined' && _isClientLink && (stale === 'reload' || stale === 'conflict')) {
+            return { title: 'Not saved', text: 'This post changed since you opened it. Copy anything you typed, reload the page, then try again.' };
+        }
         if (klass) return klass;
         /* AN UNRECOGNISED CODE CANNOT PROMISE THAT NOTHING WAS COMMITTED.
            This text used to end ", and nothing was committed. Try once more" for
@@ -3841,7 +3846,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             const rows = await resp.json();
             const row = Array.isArray(rows) ? rows[0] : null;
             const members = row ? _calRuntimeFlagRawMembers(row.value) : null;
-            if (!members || !members.every(member => _calRuntimeFlagSlug(member) !== null)) throw _calWriteHeldError('calendar_flag_malformed', 'Saving is on hold while its switch is checked. Your change is kept; retry in a moment.');
+            if (!members || !members.every(member => _calRuntimeFlagSlug(member) !== null)) throw _calWriteHeldError('calendar_flag_malformed', 'Checking whether saving is on failed. Your change is kept; retry in a moment.');
             return new Set(members.map(x => _calRuntimeFlagSlug(x)).filter(Boolean));
         })();
         return Promise.race([read, timeout]).then(

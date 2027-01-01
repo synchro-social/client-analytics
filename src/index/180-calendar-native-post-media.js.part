@@ -1577,6 +1577,10 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             try { _calCacheWrite(useSlug, calState.posts); } catch {}
         }
     }
+    // "Failed to fetch" is the browser's own wording for no connection. Say that instead.
+    function _calNetWords(e, offline, fallback) {
+        return /failed to fetch|networkerror|load failed/i.test(e && e.message) ? 'No internet connection. ' + offline : (e && e.message) || fallback;
+    }
     /*
      * Park an archived post's sub-issues in Backlog.
      *
@@ -1836,7 +1840,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                     _calRenderBody({ preserveScroll: true });
                     try { _calCacheWrite(slug, calState.posts); } catch {}
                 }
-                showNotify('Archive failed', e.message || 'Could not archive this post. It is back on the calendar.');
+                showNotify('Archive failed', _calNetWords(e, 'The card was not archived and is back on the calendar.', 'Could not archive this post. It is back on the calendar.'));
                 if (calClientSlug(calState.client) === slug) loadCalendarPosts();
             }
         }, 'Archive', null, 'cal-archive');
@@ -2124,7 +2128,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const post = calState.posts.find(p => p.id === target.pid);
         if (!post) return { ok: false, error: 'Post not found' };
         if (_calCapJobActive(_calCaptionJobs.get(pid))) {
-            if (!opts.silent) _calSetCaptionBusy(pid, null, 'Already generating — use the ✕ to cancel first.');
+            if (!opts.silent) _calSetCaptionBusy(pid, null, 'Already generating. Use the ✕ to cancel first.');
             return { ok: false, error: 'Already generating' };
         }
         if (_calIsBlankId(target.pid)) {
@@ -2145,7 +2149,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             (ta ? ta.value :
                 (_calPendingEdits[pid] && _calPendingEdits[pid].caption != null ? _calPendingEdits[pid].caption : post.caption)) || ''
         ).trim();
-        const hasWord = target.letter ? 'Version ' + target.letter + ' already has a caption. Clear it first to write a new one.' : 'This card already has a caption — clear it first to regenerate.';
+        const hasWord = target.letter ? 'Version ' + target.letter + ' already has a caption. Clear it first to write a new one.' : 'This card already has a caption. Clear it first to make a new one.';
         if (!hasVideo && !transcript) {
             // On the function path a post with no video is written from a
             // pasted transcript: open the box instead of refusing.
@@ -2341,7 +2345,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         if (status === 'done' && !job.caption) {
             status = 'error';
             job.status = 'error';
-            job.error = job.error || 'The generator returned an empty caption — try again.';
+            job.error = job.error || 'The caption came back empty. Try again.';
         }
         // Failed-saves log: a generation that ended in error, by fixed wording only.
         if (status === 'error') _writeUiRecordFailure('calendar', 'caption_generate', { message: 'caption job failed' }, { client_slug: String(job.client || ''), id: String(_calCapCardOf(job)) });
@@ -2468,19 +2472,19 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                 // Watchdogs — every job ends, one way or another.
                 if (!job.confirmed && job.postFailed) {
                     if (now - job.startedAt > CAL_CAPJOB_CONFIRM_MS) {
-                        _calCapJobSettle(job, 'error', { error: 'Could not reach the caption service — check your connection and try again.' });
+                        _calCapJobSettle(job, 'error', { error: 'Could not reach the caption service. Check your connection and try again.' });
                     }
                     continue;
                 }
                 if (!job.confirmed && now - job.startedAt > 3 * 60 * 1000) {
-                    _calCapJobSettle(job, 'error', { error: 'The caption service did not pick up the job — try again.' });
+                    _calCapJobSettle(job, 'error', { error: 'The caption service did not start. Try again.' });
                     continue;
                 }
                 if (now - (job.lastMovementAt || job.startedAt) > CAL_CAPJOB_STALE_MS) {
                     // Stand the backend down too, so a zombie run can't write a
                     // caption to the sheet long after the UI gave up.
                     try { fetch(CAPTION_JOB_UPDATE_URL, { method: 'POST', headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CAPTION_JOB_UPDATE_URL), body: JSON.stringify({ jobId: job.jobId, cancel_requested: true }) }); } catch {}
-                    _calCapJobSettle(job, 'error', { error: 'Timed out — the caption generator stopped responding. Try again.' });
+                    _calCapJobSettle(job, 'error', { error: 'The caption maker stopped answering. Try again.' });
                 }
             }
             _calCapJobsPersist();
@@ -2515,7 +2519,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             job.cancelRequested = false;
             _calCapJobsPersist();
             _calCapGenBtnRefresh(pid);
-            _calSetCaptionBusy(pid, null, 'Could not reach the server to cancel — still generating.');
+            _calSetCaptionBusy(pid, null, 'Could not reach the server to cancel. The caption is still being made.');
           });
     }
     document.addEventListener('visibilitychange', () => {
@@ -2805,7 +2809,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         } catch (e) {
             btn.disabled = false;
             btn.textContent = 'Save';
-            showNotify('Save failed', (e && e.message) || 'Could not save the caption prompt. Try again.');
+            showNotify('Save failed', _calNetWords(e, 'Try saving the caption prompt again.', 'Could not save the caption prompt. Try again.'));
         }
     }
     /* Thumbnail title prompt editor -- the twin of the caption prompt above,
@@ -2925,7 +2929,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         } catch (e) {
             btn.disabled = false;
             btn.textContent = 'Save';
-            showNotify('Save failed', (e && e.message) || 'Could not save the thumbnail title prompt. Try again.');
+            showNotify('Save failed', _calNetWords(e, 'Try saving the thumbnail title prompt again.', 'Could not save the thumbnail title prompt. Try again.'));
         }
     }
 
@@ -3458,7 +3462,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const vs = st.versions;
         if (!vs) body = '<div class="caph-wait">' + _svWait('Loading the history', ['34%', '92%', '96%', '71%']) + '</div>';
         else if (st.error && !vs.length) body = '<div class="caph-empty"><b>' + _calEsc(st.error) + '</b><button type="button" class="cal-prompt-btn" onclick="_calCapHistFetch()">Try again</button></div>';
-        else if (vs.length < 2) body = '<div class="caph-empty"><span class="caph-empty-ic">' + CAL_CAPH_ICONS.history + '</span><b>No earlier versions yet</b><p>Every change to this caption is kept here from now on.</p></div>';
+        else if (vs.length < 2) body = '<div class="caph-empty"><span class="caph-empty-ic">' + CAL_CAPH_ICONS.history + '</span><b>No earlier versions yet</b><p>A first caption, or a change put back within a few minutes, leaves nothing earlier to show.</p></div>';
         else {
             const sel = Math.max(0, Math.min(st.sel, vs.length - 1)), v = vs[sel], prev = vs[sel - 1], last = vs.length - 1;
             const kind = CAL_CAPH_KINDS[v.kind] || CAL_CAPH_KINDS.saved;
@@ -4987,7 +4991,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         }
         _calRenderBody({ dateStep: true });
         if (at >= 0) document.querySelectorAll(header)[at]?.focus({ preventScroll: true });
-        if (_isClientLink) _calSaveClientFilters();
+        _calSaveClientFilters();
     }
     function calMonthShift(n, fromButton = true) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calDrawPeriod(fromButton); }
     function calMonthToday() {
@@ -5041,7 +5045,9 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
     function _calWeekDatesHtml(start) {
         const end = _calParseIso(_calAddDaysISO(start, 6));
         const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-        return `${_calEsc(`${dayMonth(_calParseIso(start))} – ${dayMonth(end)}`)}<span class="cal-week-year"> ${end.getFullYear()}</span>`;
+        const from = _calParseIso(start), year = d => `<span class="cal-week-year"> ${d.getFullYear()}</span>`;
+        // A week across New Year says both years, or its first day reads as a year later than it is.
+        return `${_calEsc(dayMonth(from))}${from.getFullYear() === end.getFullYear() ? '' : year(from)} – ${_calEsc(dayMonth(end))}${year(end)}`;
     }
     function renderCalWeek() {
         const start = calState.weekCursor;
@@ -5655,7 +5661,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         } catch (e) {
             btn.disabled = false;
             btn.textContent = 'Save';
-            showNotify('Save failed', (e && e.message) || 'Could not save the YouTube title prompt. Try again.');
+            showNotify('Save failed', _calNetWords(e, 'Try saving the YouTube title prompt again.', 'Could not save the YouTube title prompt. Try again.'));
         }
     }
 

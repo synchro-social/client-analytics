@@ -1104,6 +1104,11 @@ import {
             body = String(body || '');
             if (draft.body !== body) draft.requestId = '';
             draft.body = body;
+            /* Typing answers "Write a comment first.", so take the red words off the screen too. */
+            if (draft.error === 'Write a comment first.' && body.trim()) {
+                const nag = document.querySelector('[data-prod-comment-form="' + CSS.escape(String(id || '')) + '"] .prod-write-state.is-error');
+                if (nag) nag.outerHTML = '<span class="prod-write-state" data-prod-keyboard-hint>Ctrl/Cmd Enter</span>';
+            }
             draft.error = '';
             _prodCommentDraftKeep(id, draft);
         }

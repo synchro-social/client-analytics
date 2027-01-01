@@ -2,7 +2,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { setClientViewTab, svArea, svAreaApi } from './040-shared-briefs.js';
 import { _templatesSetSelected, selectClient } from './050-market-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient, wlRosterIsReady, wlRosterReady, wlShortName } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlRosterIsReady, wlRosterReady, wlShortName, _svFold } from './070-core-client-names.js';
 import { _navFitSchedule, _navPillSync, navTo } from './092-core-submit-form-navigation.js';
 import { svClientRunBy, svCoverLabel, tdyMyClientNames, tdyRosterChanged } from './097-today.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
@@ -237,10 +237,10 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
     }
     function _svClientMatches(q) {
         const all = [...new Set(WL_CLIENT_NAMES.map(_svCanon).filter(Boolean))];
-        const needle = String(q || '').trim().toLowerCase();
+        const needle = _svFold(q).trim();
         if (!needle) return [];
-        const starts = all.filter(n => n.toLowerCase().startsWith(needle));
-        const has = all.filter(n => !starts.includes(n) && n.toLowerCase().includes(needle));
+        const starts = all.filter(n => _svFold(n).startsWith(needle));
+        const has = all.filter(n => !starts.includes(n) && _svFold(n).includes(needle));
         return starts.sort((a, b) => a.localeCompare(b)).concat(has.sort((a, b) => a.localeCompare(b))).slice(0, 8);
     }
     /* MY CLIENTS (owner request 2026-09-27). The signed-in SMM's own clients
