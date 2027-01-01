@@ -17,3 +17,4 @@
 - 2027-01-01: every small note without its own time left after 3 seconds, so long ones could not be read. Long ones now stay up to 9 seconds.
 - 2027-01-01: the client templates page read "Hook-colour" and showed pill tags. Plain words and square corners now.
 - 2027-01-01: the usage log could not tell SyncLinear's list from one task opened from a link. Its rows now say which.
+- 2027-01-01: Time Off still had two pill shaped tags (request type, team status). Square corners now.
