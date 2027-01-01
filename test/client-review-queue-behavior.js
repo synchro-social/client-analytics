@@ -50,7 +50,6 @@ function sandbox(opts) {
         _calSaveFailure: saveFailure,
         _calClientCaptionToTeam: (pid, text) => log.toTeam.push(text),
         _calRenderBody: () => {},
-        loadCalendarPosts: () => {},
         _svDraftRead: () => o.draft || null,
         _calCurrentAuthor: () => 'Client',
         _calCommentsFor: (p, c) => p[c + '_comments'] || [],
@@ -67,6 +66,7 @@ function sandbox(opts) {
         _calNextTweakRound: (p, c) => (p && p[c + '_comments'] || []).length + 1,
         _calLinearUrlFor: () => '',
         _calClearStaleApprovals: (p, fields) => { fields.cleared = true; },
+        loadCalendarPosts: () => {},
         computeOverallStatus: () => 'overall',
         _writeUiNativeId: (p, c) => p[c + '_deliverable_id'] || '',
         _writeUiRecentAuthority: () => log.reads ? {} : null,
@@ -373,9 +373,14 @@ const DAY = 24 * 60 * 60 * 1000;
         t(!gone.api._crqMine().length && /no longer on your calendar.*please change/.test(gone.log.notes.join()), 'the post is gone: the client is told and gets the words back');
         const off2 = await held({ noPost: true, serverRow: { status: 'Archived', caption_status: 'Client Approval' } });
         t(!off2.api._crqMine().length && !off2.log.patches.length && /no longer on your calendar/.test(off2.log.notes.join()), 'the post was archived: nothing is written on it, the client is told');
-        // Archived while it waited, with the post still on this page: sending it would put the post back (31 Dec 2026).
+    }
+    // Archived while it waited, with the post still on this page: sending it would put the post back (31 Dec 2026).
+    {
         const archived = { status: 'Archived', caption_status: 'Client Approval' };
-        const change = await held({ serverRow: archived });
+        const change = sandbox({ tweakStarts: true, serverRow: archived });
+        change.api._calCrqBegin('request', 'p1', 'caption', { body: ' please change ', actionId: 'a1' });
+        change.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await change.api._calCrqResend();
         t(!change.api._crqMine().length && !change.log.tweaks && !change.log.patches.length && !change.log.flushes && /no longer on your calendar.*please change/.test(change.log.notes.join()),
             'archived while a change request waited: nothing is written, the client keeps the words');
         const ok = sandbox({ serverRow: archived });

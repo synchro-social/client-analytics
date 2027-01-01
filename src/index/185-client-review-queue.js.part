@@ -14,13 +14,13 @@ import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calClientCaptionToTeam, _calDropUnsent, _calFlushCardSave, _calNoteEditBase, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
-import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svRsClientPolishOn, svRsFlagsReady, svRsOneOn, svRsStageOn, svTrialReelsOn } from './188-review-stage-switch.js';
 import {
   _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
   _noteOutboxGet, _noteOutboxSend
 } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* Client review send queue: a client's Approve or Request changes is
        never lost.
 
