@@ -41,10 +41,11 @@ const seen = t => t.page.evaluate(q => {
 async function until(t, wanted, ms = 6000) { for (const end = Date.now() + ms; ;) { const m = await seen(t); if (wanted(m) || Date.now() > end) return m; await sleep(60); } }
 const press = (t, sel) => t.page.locator(CARD + sel).tap();
 // What a client does with a post before answering: plays the video for a moment and reads the whole caption.
+const toEnd = async t => { await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); n.scrollTop = n.scrollHeight; }, CARD); await sleep(300); };
 async function watched(t) {
   const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
   if (await play.isVisible()) { await play.tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
-  if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); }
+  if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); await toEnd(t); }
 }
 const opened = async (t, id) => { await t.page.locator(`#svp .svp-c-card[data-id="${id}"] .svp-main1`).tap(); await until(t, x => x.id === id); await sleep(1400); };
 const watch = async (t, id) => { await opened(t, id); await watched(t); };
@@ -1779,47 +1780,6 @@ async function earlydark(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(earlydark);
-// One word for each thing, a button that says what it covers, and nothing of the board's own words.
-async function wording(browser, origin) {
-  let t = await small(browser, origin);
-  await opened(t, 'rs1');
-  const at = await t.page.evaluate(q => {
-    const b = document.querySelector(q + '[data-r=yes]'), cap = document.querySelector(q + '.svp-rvct'), r = b.getBoundingClientRect(), x = document.createRange(); x.selectNodeContents(b);
-    const words = x.getBoundingClientRect();
-    return { text: b.textContent, inside: words.top >= r.top && words.bottom <= r.bottom && words.left >= r.left && words.right <= r.right && r.bottom <= innerHeight, caption: Math.round(cap.getBoundingClientRect().height) };
-  }, CARD);
-  ok(at.text === 'Approve the video, cover and caption', `the button says what it approves (${at.text})`);
-  ok(at.inside && at.caption > 30, `and whole on the smallest phone with large letters, the caption still there (${JSON.stringify(at)})`);
-  await press(t, '[data-r=no]'); await sleep(900);
-  await t.page.locator('.svp-askc textarea').fill('Start faster.'); await t.page.locator('.svp-askc .svp-cancel').tap(); await sleep(900);
-  await watched(t); await press(t, '[data-r=yes]'); await sleep(900);
-  const asked = await inSheet(t);
-  ok(/Your change is not sent yet/.test(asked) && /See my words/.test(asked), `words not sent are asked about in plain words (${asked.replace(/\s+/g, ' ')})`);
-  await t.ctx.close();
-
-  t = await client(browser, origin, null, '');
-  await t.page.locator('#svp .svp-rvc:not([inert]) [data-r=more]').tap(); await sleep(900);
-  const old = await inSheet(t), parts = await t.page.evaluate(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-tabs').textContent);
-  ok(/Scrap this clip/.test(old) && /Visual/.test(parts), `today's page keeps its own words (${parts} | ${old.replace(/\s+/g, ' ')})`);
-  await t.ctx.close();
-}
-MORE.push(wording);
-// To take a post off the calendar, in plain words: never the board's "clip", "scrap" or "N/A".
-async function removing(browser, origin) {
-  const t = await client(browser, origin);
-  await opened(t, 'rs1');
-  await press(t, '[data-r=more]'); await sleep(900);
-  const rows = await inSheet(t);
-  ok(/Remove this post/.test(rows) && !/clip|scrap/i.test(rows), `More says "Remove this post" (${rows.replace(/\s+/g, ' ')})`);
-  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
-  const ask = await inSheet(t);
-  ok(/Remove this post\?/.test(ask) && /Yes, remove it/.test(ask) && !/clip|scrap|N\/A/i.test(ask), `and the question too (${ask.replace(/\s+/g, ' ')})`);
-  await t.page.locator('.svp-sheet .svp-main1').tap(); await sleep(2500);
-  const told = await toasts(t);
-  ok(/Post removed/.test(told), `and what is said after (${told})`);
-  await t.ctx.close();
-}
-MORE.push(removing);
 // An address the team wrote in a message is pressed, not copied by hand, and a pasted picture is not shown as code.
 async function teamlinks(browser, origin) {
   const at = new Date().toISOString(), note = (id, role, body) => ({ id, parent_id: '', author: 'Team', role, audience: 'client', is_tweak: false, body, created_at: at, updated_at: at, done: false });
@@ -1883,6 +1843,48 @@ async function onescroll(browser, origin) {
   }
 }
 MORE.push(onescroll);
+
+// One word for each thing, a button that says what it covers, and nothing of the board's own words.
+async function wording(browser, origin) {
+  let t = await small(browser, origin);
+  await opened(t, 'rs1');
+  const at = await t.page.evaluate(q => {
+    const b = document.querySelector(q + '[data-r=yes]'), cap = document.querySelector(q + '.svp-rvct'), r = b.getBoundingClientRect(), x = document.createRange(); x.selectNodeContents(b);
+    const words = x.getBoundingClientRect();
+    return { text: b.textContent, inside: words.top >= r.top && words.bottom <= r.bottom && words.left >= r.left && words.right <= r.right && r.bottom <= innerHeight, caption: Math.round(cap.getBoundingClientRect().height) };
+  }, CARD);
+  ok(at.text === 'Approve the video, cover and caption', `the button says what it approves (${at.text})`);
+  ok(at.inside && at.caption > 30, `and whole on the smallest phone with large letters, the caption still there (${JSON.stringify(at)})`);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Start faster.'); await t.page.locator('.svp-askc .svp-cancel').tap(); await sleep(900);
+  await watched(t); await press(t, '[data-r=yes]'); await sleep(900);
+  const asked = await inSheet(t);
+  ok(/Your change is not sent yet/.test(asked) && /See my words/.test(asked), `words not sent are asked about in plain words (${asked.replace(/\s+/g, ' ')})`);
+  await t.ctx.close();
+
+  t = await client(browser, origin, null, '');
+  await t.page.locator('#svp .svp-rvc:not([inert]) [data-r=more]').tap(); await sleep(900);
+  const old = await inSheet(t), parts = await t.page.evaluate(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-tabs').textContent);
+  ok(/Scrap this clip/.test(old) && /Visual/.test(parts), `today's page keeps its own words (${parts} | ${old.replace(/\s+/g, ' ')})`);
+  await t.ctx.close();
+}
+MORE.push(wording);
+// To take a post off the calendar, in plain words: never the board's "clip", "scrap" or "N/A".
+async function removing(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(900);
+  const rows = await inSheet(t);
+  ok(/Remove this post/.test(rows) && !/clip|scrap/i.test(rows), `More says "Remove this post" (${rows.replace(/\s+/g, ' ')})`);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  const ask = await inSheet(t);
+  ok(/Remove this post\?/.test(ask) && /Yes, remove it/.test(ask) && !/clip|scrap|N\/A/i.test(ask), `and the question too (${ask.replace(/\s+/g, ' ')})`);
+  await t.page.locator('.svp-sheet .svp-main1').tap(); await sleep(2500);
+  const told = await toasts(t);
+  ok(/Post removed/.test(told), `and what is said after (${told})`);
+  await t.ctx.close();
+}
+MORE.push(removing);
 // A part they had approved already, changed by the team while the post is open, is news like any other: said, and a press
 // that was already on its way signs nothing.
 async function resent(browser, origin) {
@@ -3061,10 +3063,8 @@ async function threeparts(browser, origin) {
   await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
   await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
   await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
-  const say = await t.page.evaluate(() => document.querySelector('#svp .is-post .svp-rvc:not([inert]) .svp-rvw:not([hidden])')?.textContent || '');
-  ok(/the video, cover and caption\./.test(say) && !t.errors.length, `a post being changed names its three parts as a list (${say})`);
   const card = await t.page.evaluate(() => { const c = document.querySelector('#svp .is-post .svp-rvc:not([inert])'); return ['.svp-rvs', '.svp-rvl'].map(q => c.querySelector(q).innerText).join(' ').replace(/\s+/g, ' '); });
-  ok(/the video, cover picture and caption\./.test(card) && !t.errors.length, `a post being changed names its three parts as a list (${card})`);
+  ok(/the video, cover and caption\./.test(card) && !t.errors.length, `a post being changed names its three parts as a list (${card})`);
   ok((card.match(/your team is|team is on it/gi) || []).length === 1, `and says once that the team is on it (${card})`);
   await t.ctx.close();
 }
@@ -3173,6 +3173,89 @@ async function noblackcut(browser, origin) {
 }
 MORE.push(noblackcut);
 
+// A message that arrives after the posts takes the place of the sentence under the heading: nothing under it moves.
+async function latemail(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; }));
+  const at = () => t.page.evaluate(() => ['.svp-pic', '.svp-main1'].map(q => Math.round(document.querySelector('#svp .svp-c-card ' + q).getBoundingClientRect().top)).join());
+  const before = await at();
+  teamNote(t.state.cards, 'rs3', 'We moved this one a day later.');
+  await readAgain(t.page, 'client'); await sleep(1500);
+  const line = t.page.locator('#svp .svp-c-mail'), box = await line.boundingBox();
+  ok(await line.isVisible() && box.height >= 44 && await at() === before && !t.errors.length, `the message line arrives without moving the picture or the button (${before} -> ${await at()}, ${box && Math.round(box.height)}px to press)`);
+  await t.ctx.setOffline(true); await sleep(900);
+  ok(await at() === before && !await line.isVisible(), `nor does losing the internet move them (${await at()})`);
+  await t.ctx.setOffline(false); await sleep(900);
+  ok(await at() === before && await line.isVisible(), `and the message is there again with it (${await at()})`);
+  await t.ctx.close();
+}
+MORE.push(latemail);
+
+// "more" opens the caption in one movement, not in a jump; the two buttons under it do not move at all.
+async function capglide(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].caption = 'Most mornings start the same way and that is the point of this one. '.repeat(7); });
+  await watch(t, 'rs1');
+  const run = async () => {
+    await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const c = document.querySelector(q.trim()); at.push([Math.round(c.querySelector('.svp-rvh').getBoundingClientRect().top), Math.round(c.querySelector('.svp-pair').getBoundingClientRect().top)]); requestAnimationFrame(tick); }; tick(); }, CARD);
+    await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(700);
+    const at = await t.page.evaluate(() => window.__at.splice(0));
+    return { way: new Set(at.map(x => x[0])).size, from: at[0][0], to: at.at(-1)[0], still: new Set(at.map(x => x[1])).size === 1 };
+  };
+  const opened_ = () => t.page.evaluate(q => document.querySelector(q.trim()).classList.contains('is-cap'), CARD);
+  if (await opened_()) { await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(700); }      // watching may have opened it, to be read
+  const open_ = await run(), shut_ = await run();
+  ok(open_.way > 4 && open_.to < open_.from - 40 && open_.still && !t.errors.length, `the caption slides open (${open_.way} places from ${open_.from} to ${open_.to}, buttons still: ${open_.still})`);
+  ok(shut_.way > 4 && Math.abs(shut_.to - open_.from) <= 1 && shut_.still, `and slides shut (${shut_.way} places back to ${shut_.to})`);
+  await t.ctx.close();
+}
+MORE.push(capglide);
+
+// A post that waits grows out of its calendar row, as the others do.
+async function watchgrows(browser, origin) {
+  const t = await client(browser, origin, shared);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+  await t.page.evaluate(() => { window.__flew = false; new MutationObserver(() => { if (document.querySelector('#svp .svp-rvfly')) window.__flew = true; }).observe(document.getElementById('svp'), { childList: true, subtree: true }); });
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').first().tap(); await sleep(1500);
+  ok(await t.page.evaluate(() => window.__flew && !document.querySelector('#svp .svp-rvfly')) && (await seen(t)).part === 'video' && !t.errors.length, 'a waiting post grows out of its row');
+  await t.ctx.close();
+}
+MORE.push(watchgrows);
+
+// A short narrow phone (320x568): Approve stays on two lines, and the calendar shows the first post that waits whole.
+async function narrow(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(900);
+  const lines = await t.page.evaluate(q => [...document.querySelectorAll(q + '.svp-pair button')].map(b => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }), CARD);
+  ok(lines.length === 2 && Math.max(...lines) <= 2, `the two buttons under a carousel stay on two lines at most (${lines})`);
+  await home(t);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  const m = await t.page.evaluate(() => { const row = document.querySelector('#svp .svp-c-rows .svp-c-row'), bar = document.querySelector('#svp .svp-c-bar'); return { row: Math.round(row.getBoundingClientRect().bottom), bar: Math.round(bar.getBoundingClientRect().top), day: Math.round(document.querySelector('#svp .svp-c-days button').getBoundingClientRect().height) }; });
+  ok(m.row <= m.bar && m.day >= 44 && !t.errors.length, `the first waiting post of the calendar is whole above the bar (${m.row} vs ${m.bar}, days ${m.day}px)`);
+  await t.ctx.close();
+}
+MORE.push(narrow);
+
+// The buttons stacked under a post have the same corners, as everywhere else in the app.
+async function corners(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  const r = await t.page.evaluate(q => ['.svp-rvx > .svp-rvp', '.svp-rvnew', '.svp-pair .svp-main1'].map(s => { const e = document.querySelector(q + s); return e && e.getClientRects().length ? getComputedStyle(e).borderTopLeftRadius : null; }), CARD);
+  ok(r[0] && r[2] && r.filter(Boolean).every(x => x === r[2]) && !t.errors.length, `"Play the video", the message and the two buttons have one corner (${r})`);
+  await t.ctx.close();
+}
+MORE.push(corners);
+
+// Large letters on a small phone: the message line shows whole lines only, and a long button keeps its words off its edges.
+async function bigfit(browser, origin) {
+  const t = await small(browser, origin, cards => { cards.forEach(c => { c.video_tweaks = '[]'; }); teamNote(cards, 'rs3', 'We moved this one a day later.'); });
+  const m = await t.page.evaluate(() => { const s = document.querySelector('#svp .svp-c-mail span'), q = getComputedStyle(s); return { cut: s.scrollHeight > s.clientHeight + 1, under: parseFloat(q.paddingBottom), bottom: Math.round(s.getBoundingClientRect().bottom), pic: Math.round(document.querySelector('#svp .svp-c-card .svp-pic').getBoundingClientRect().top) }; });
+  ok(!(m.cut && m.under) && m.bottom <= m.pic, `the message line shows whole lines and stays off the picture (${JSON.stringify(m)})`);
+  const air = await t.page.evaluate(() => { const o = document.querySelector('#svp .svp-c-over'), b = document.createElement('button'); b.type = 'button'; b.className = 'svp-main1'; b.textContent = "Read your team's new message"; o.hidden = false; o.append(b); const r = document.createRange(); r.selectNodeContents(b); const w = r.getBoundingClientRect(), k = b.getBoundingClientRect(); b.remove(); o.hidden = true; return { lines: Math.round(w.height), above: Math.round(w.top - k.top), below: Math.round(k.bottom - w.bottom) }; });
+  ok(air.above >= 6 && air.below >= 6 && !t.errors.length, `a button of two lines has room above and below them (${JSON.stringify(air)})`);
+  await t.ctx.close();
+}
+MORE.push(bigfit);
+
 
 MORE.push(todaysame);
 
@@ -3217,8 +3300,85 @@ async function playingline(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(playingline);
+// A video that will not play: what it says names a button that is on the screen (there is none called More here).
+async function deadwhere(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.route(/media\.fixture\.test\/clip/, r => r.abort());
+  await opened(t, 'rs1');
+  for (let i = 0; i < 3; i++) { await t.page.locator(CARD + '[data-r=yes]').tap({ timeout: 5000 }).catch(() => {}); await sleep(1700); }
+  const m = await seen(t);
+  ok(!/under More/.test(m.say) && /tell your team: tap Ask for a change/.test(m.say), `it says which button to tap (${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(deadwhere);
+
+// No cover was ever sent: it says there is none, not that one failed to open.
+async function nocoveryet(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  const m = await seen(t);
+  ok(/There is no cover here yet/.test(m.say) && !/did not open/.test(m.say), `it says there is none (${m.say})`);
+  ok(!await t.page.locator(CARD + '[data-r=cover]').isVisible(), 'and no button offers to show it');
+  await t.ctx.close();
+}
+MORE.push(nocoveryet);
+
+// A caption nobody wrote is not offered for approval: the video and cover are.
+async function nocaptionyet(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].caption = ''; cards[0].caption_alt = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  const m = await seen(t);
+  ok(/There is no caption here yet/.test(m.say) && /\/Approve the video and cover$/.test(m.buttons), `it says so and offers the rest only (${m.say} | ${m.buttons})`);
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  if (row(t, 'rs1').video_status !== 'Approved') await press(t, '[data-r=yes]');        // the cover is shown first
+  await settles(() => row(t, 'rs1').video_status === 'Approved');
+  ok(row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').caption_status === 'Client Approval', `the empty caption stays unanswered (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(nocaptionyet);
+
 // end of fresh eyes.
 
+/* ---- area 7: a fresh pair of eyes ---- */
+// A caption longer than its box is not read by opening it: its end has to have been on the screen.
+async function capend(browser, origin) {
+  const t = await small(browser, origin, cards => { cards[0].caption = Array.from({ length: 30 }, (_, i) => `Step ${i + 1}: pour slowly and wait.`).join('\n'); });
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400);
+  const box = () => t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'), s = getComputedStyle(n); return { top: n.scrollTop, below: n.scrollHeight - n.scrollTop - n.clientHeight, fade: /gradient/.test(s.maskImage || s.webkitMaskImage || '') }; }, CARD);
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  let m = await box();
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && m.below > 40 && m.fade, `the first press opens the caption, which fades where more follows (${signs(t, 'rs1')} ${JSON.stringify(m)})`);
+  await press(t, '[data-r=yes]'); await sleep(1800);
+  let say = (await seen(t)).say;
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && /to the end/.test(say), `a second press without reading on approves nothing (${signs(t, 'rs1')} | ${say})`);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(600);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(600);
+  await press(t, '[data-r=yes]'); await sleep(1800);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `nor after it is closed and opened again (${signs(t, 'rs1')})`);
+  await toEnd(t); await sleep(400);
+  m = await box(); say = (await seen(t)).say;
+  ok(!m.fade && !/to the end/.test(say), `at the end the fade and the line that asked are gone (${JSON.stringify(m)} | ${say})`);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').caption_status === 'Approved');
+  ok(row(t, 'rs1').caption_status === 'Approved' && !t.errors.length, `read to the end, one press approves (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(capend);
+
+// While a video plays, what stays on it is readable: a save that did not go through is not bare red words on the picture.
+async function playingsaid(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(900);
+  t.state.writeFail = true;
+  await t.page.route(/calendar-upsert|calendar-card-write|production-write/, r => r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"refused"}' }));
+  await press(t, '[data-r=yes]'); await until(t, x => /not saved/.test(x.say), 15000); await sleep(3000);
+  const m = await t.page.evaluate(q => { const c = document.querySelector(q.trim()), bg = x => getComputedStyle(c.querySelector(x)).backgroundColor, on = v => !/rgba\(0, 0, 0, 0\)|transparent/.test(v); return { playing: c.classList.contains('is-clear') && c.classList.contains('is-over'), line: on(bg('.svp-rvw')), more: getComputedStyle(c.querySelector('[data-r=more]').closest('.svp-rvh > *')).opacity === '0' || on(bg('[data-r=more]')), say: c.querySelector('.svp-rvw').textContent }; }, CARD);
+  ok(m.playing && /not saved/.test(m.say), `the refused save is said while the video plays (${JSON.stringify(m)})`);
+  ok(m.line && m.more, `on a dark ground, and the More button is not bare on the picture either (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(playingsaid);
 
 
 (async () => {

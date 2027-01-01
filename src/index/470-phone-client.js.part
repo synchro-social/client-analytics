@@ -945,7 +945,8 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         hideToast(); _calNotesWarm(pid);
         // The screen stays until the last answer is in: a refused one comes back to its post, with the reason.
         const shut = () => { const r = _svpC.r; if (!r?.el.classList.contains('is-end')) return; if (_svpC.now.size || svpOne('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])', svpRoot())) return void setTimeout(shut, 150); r.close(); };
-        const mine = _svpC.r = svpCCard({ at: String(pid), passing: true, list: () => svpCQueue().map(svpCItem), end: () => { setTimeout(shut); return _svpC.now.size ? '<span class="svp-c-done svp-spin"></span><b>One moment</b>Your answer is on its way to your team.' : ''; }, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); },
+        const mine = _svpC.r = svpCCard({ at: String(pid), passing: true, from: id => svpAll('.svp-c-row', _svpC.root).find(r => r.dataset.id === id)?.firstElementChild,     // opened from a row of the calendar, it grows out of it like the others
+            list: () => svpCQueue().map(svpCItem), end: () => { setTimeout(shut); return _svpC.now.size ? '<span class="svp-c-done svp-spin"></span><b>One moment</b>Your answer is on its way to your team.' : ''; }, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); },
             // "Show" on a refused post: this screen is on top already, only what lies over it goes. Closed by now: opened again.
             front: (then, id) => { if (_svpC.r !== mine) return svpCOpen(id); if (svpOne('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])', svpRoot())) svpBack(); then(); },
             // 'leave': the page itself moves on (also while it loads again), which is not them closing the post.
@@ -1013,13 +1014,17 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
     // "I sent you a message": one tap from the link, also when it is on a post that is not the card in front.
     function svpCMail(lead, list) {
         const others = svpCSeen().filter(p => String(p.id) !== String(list[0]?.id)).sort(svpCByDay), news = others.filter(p => _calHasUnreadNotes(p));
-        const kept = news.length ? null : svpCLeftOn(others), p = news[0] || kept?.p;
+        const kept = news.length ? null : svpCLeftOn(others), p = navigator.onLine === false ? null : news[0] || kept?.p;      // without internet that one sentence is the news
         let b = svpOne('.svp-c-mail', lead);
+        /* A message arrives a moment after the posts do. It takes the place of the sentence under the heading, so nothing under
+           it moves; where that sentence says something they must not miss, the line goes below it instead. */
+        const inPlace = on => lead.classList.toggle('has-line', on && !svpCKept() && navigator.onLine !== false);
         if (!b) { if (!p) return; lead.insertAdjacentHTML('beforeend', '<button type="button" class="svp-c-mail"></button>'); b = lead.lastElementChild; }
         b.hidden = !p;
-        if (!p) return;
+        if (!p) return inPlace(false);
         b.dataset.c = kept && kept.part !== 'note' ? 'words' : 'msg'; b.dataset.id = p.id; b.dataset.part = kept?.part || '';
         b.classList.toggle('is-left', !!kept);
+        inPlace(true);
         const html = `<span>${kept ? 'Not sent yet: your words on ' + svpEsc(svpName(p)) : news.length > 1 ? `New messages on ${news.length} posts` : 'New message: ' + svpEsc(svpName(p))}</span>${svpIcon('right', 20)}`;
         if (b._was !== html) { b._was = html; b.innerHTML = html; }
     }
