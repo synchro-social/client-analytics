@@ -5145,6 +5145,17 @@ async function backearlier(browser, origin) {
 }
 MORE.push(backearlier);
 
+// The smallest phone with large letters: today's number is in the middle of its blue circle, not hanging out of it.
+async function bigtoday(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await large(t);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-cal [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(900);
+  const m = await t.page.evaluate(() => { const i = document.querySelector('#svp .svp-c-days button.is-now > i'); if (!i) return null; const r = document.createRange(); r.selectNodeContents(i); const a = i.getBoundingClientRect(), b = r.getBoundingClientRect(); return { off: Math.round((b.top + b.bottom - a.top - a.bottom) / 2 * 10) / 10 }; });
+  ok(m && Math.abs(m.off) <= 1.5 && !t.errors.length, `today's number is in the middle of its circle with large letters (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(bigtoday);
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
