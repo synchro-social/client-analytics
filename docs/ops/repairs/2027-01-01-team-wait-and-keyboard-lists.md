@@ -17,3 +17,5 @@ Hiring: picking an application, a role or a filter from the keyboard drew the bu
 2027-01-01: Leads, the Due heading menu opened past the right edge of a narrow screen. It now opens leftwards from its heading. Test in crm-leads-browser.
 
 2027-01-01: Hub, Ads, "This month so far" on 30 or 31 March compared with a stretch that ran into March itself (February is shorter). The earlier period now stops at the end of February. Test in ads-hub-page-browser.
+
+2027-01-01: Leads, the numbers in a heading menu counted everyone, also with Cold or Warm or another heading chosen, so a choice could read 3 and give 1 row. They count what picking it gives now (a choice may read 0). Test in crm-leads-browser.

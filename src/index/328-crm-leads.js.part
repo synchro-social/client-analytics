@@ -1082,8 +1082,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         return (v && v !== 'none:') ? v : 'None';
     }
     function _crmColChoices(key) {
-        const seen = new Map();
-        _crmShown().forEach(p => { const v = _crmColValue(p, key); seen.set(v, (seen.get(v) || 0) + 1); });
+        /* The number beside a choice is how many rows picking it gives: Cold or Warm and the other headings still apply. */
+        const seen = new Map(), col = _crmState.col, show = _crmState.show || 'all';
+        _crmShown().forEach(p => { const v = _crmColValue(p, key), on = (show === 'all' || _crmTemp(p) === show) && Object.keys(col).every(k => k === key || !col[k] || _crmColValue(p, k) === col[k]); seen.set(v, (seen.get(v) || 0) + (on ? 1 : 0)); });
         let vals = Array.from(seen.keys());
         if (key === 'stage') vals.sort((a, b) => CRM_STAGES.findIndex(x => x[0] === a) - CRM_STAGES.findIndex(x => x[0] === b));
         else if (key === 'showed') vals.sort((a, b) => ['yes', 'no', 'unknown'].indexOf(a) - ['yes', 'no', 'unknown'].indexOf(b));

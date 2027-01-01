@@ -257,6 +257,12 @@ async function run(browser, origin, viewport) {
   await page.click('#crmTempSeg [data-crm-show="cold"]');
   await page.waitForSelector('[data-crm-temp="cold"] .crm-stage-body');
   expect(await page.locator('[data-crm-card]').count() === 1 && !(await page.locator('[data-crm-temp="warm"]').count()), label + ': Cold shows only the cold lead (Dream 100)');
+  if (viewport.width >= 500) {
+    await page.click('[data-crm-col="stage"]'); await page.waitForSelector('#crmColMenu .crm-col-n');
+    const counts = await page.locator('#crmColMenu .crm-col-n').allInnerTexts();
+    expect(counts.reduce((a, n) => a + Number(n), 0) === 1, label + ': with Cold chosen, a heading menu counts only the cold rows (' + counts.join(',') + ')');
+    await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('crmColMenu'));
+  }
   await page.click('#crmTempSeg [data-crm-show="warm"]');
   await page.waitForFunction(() => !document.querySelector('[data-crm-temp="cold"]') && document.querySelectorAll('[data-crm-temp="warm"] [data-crm-card]').length === 3);
   expect(true, label + ': Warm shows only the three warm leads');
