@@ -949,6 +949,17 @@ jobs:
           TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
           Production list scrolls inside its frame|node docs/syncview-design/tests/prod-list-scroll-containment.js
           Calendar and Samples link boxes, Escape and Enter|node test/calendar-link-box-keys-browser.js
+          A filtered Sheet starts at its first card|node test/calendar-filter-starts-at-first-browser.js
+          Organize search: cursor and clear|node test/calendar-name-find-quick-browser.js
+          Month name stays on screen in a small window|node test/calendar-month-head-small-window-browser.js
+          A day's plus makes a post on that day|node test/calendar-day-create-post-browser.js
+          Create Post cursor waits in the name|node test/calendar-create-post-cursor-browser.js
+          Calendar phone link rows, not a link|node test/calendar-phone-link-not-a-link-browser.js
+          Calendar month, today outside the shown month keeps a readable number|node test/calendar-today-outside-month-browser.js
+          Calendar, the arrow keys step through posts in the window|node test/calendar-window-arrow-keys-browser.js
+          Calendar, a failed archive brings back its own card only|node test/calendar-archive-failed-one-card-browser.js
+          Calendar, the mouse wheel slides the posts without a date|node test/calendar-undated-wheel-browser.js
+          Calendar link boxes, typed words are not shown as a working link|node test/calendar-link-not-a-link-browser.js
           TikTok queue, a failed first read is not an empty queue|node test/tiktok-queue-first-read-browser.js
           Staff gate stub refuses invented keys beside the fake gateway|node test/staff-gate-stub-refusal-local.js
           Production rows keep long ids inside the row|node test/prod-row-cell-overflow.js

@@ -47,7 +47,7 @@ import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCale
 import {
   _calClientScrapped, _calDayWords,
   _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calCardStatusLive, _calIsBlankId, _calClientSees, _calMiniLinkBadgeHtml,
-  _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calStatusLabel, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
+  _calMonthRevealToday, _calMovePostToDate, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calStatusLabel, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
 import {
   CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN,
@@ -515,7 +515,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         modal.innerHTML = `
             <div class="cal-import-head">
                 <button class="cal-import-x" type="button" onclick="_calCloseNativePost()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
-                <h3 id="calNativePostTitle">${state.surface === 'sxr' || state.sample ? 'Create Sample' : 'Create Post'}</h3>
+                <h3 id="calNativePostTitle">${state.surface === 'sxr' || state.sample ? 'Create Sample' : 'Create Post' + (state.day ? ' for ' + _calEsc(_calDayWords(state.day)) : '')}</h3>
             </div>
             <div class="cal-import-body">
                 <div id="calNativeSavedSlot">${_calNativeSavedBoxHtml()}</div>
@@ -575,6 +575,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             const desc = document.getElementById('calNativeDesc');
             if (desc && keptDescScroll) desc.scrollTop = keptDescScroll;
         } catch (e) {}
+        if (typeof _calNativeCursorInName === 'function') _calNativeCursorInName(state, modal);
         svPlanSync();
         /*
          * The ends, on the FIRST paint.
@@ -593,6 +594,16 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
          * out is how a caller silently gets a stepper with both ends live.
          */
         if (typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
+    }
+    /* On a computer the cursor waits in the post's name, so it can be typed at once. Once only, and only
+       while the window itself holds the focus, so it never takes it from a choice already made. A touch
+       screen is left alone: a keyboard sliding up unasked would cover the choices. */
+    function _calNativeCursorInName(state, modal) {
+        if (state.cursorPlaced || document.activeElement !== modal || !globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
+        const box = modal.querySelector('.cal-native-name-input');
+        if (!box) return;
+        state.cursorPlaced = true;
+        box.focus({ preventScroll: true });
     }
 
     /* ---------- The saved-post box in Create Post (owner rule 2026-09-28) ----------
@@ -887,7 +898,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
        picks which client view is authoritative, which batches the picker
        offers, and which table the finished card lands in. A second copy of
        this dialog would drift from this one within a week. */
-    async function _calOpenNativePost(initiatingClientName, initiatingClientSlug, initiatingSurface, asSample) {
+    async function _calOpenNativePost(initiatingClientName, initiatingClientSlug, initiatingSurface, asSample, day) {
         const surface = initiatingSurface === 'sxr' ? 'sxr' : 'calendar';
         const viewClient = surface === 'sxr'
             ? (typeof sxrState !== 'undefined' && sxrState ? sxrState.client : '')
@@ -921,7 +932,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         });
         _calSetNativePostState({
             clientName, clientSlug, surface, batchesPending: true, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
-            batchName: '', postNames: [], sample: surface === 'calendar' && asSample === true && svCalSamplesOn(),
+            batchName: '', postNames: [], sample: surface === 'calendar' && asSample === true && svCalSamplesOn(), day: surface === 'calendar' ? String(day || '') : '',
             videoEditors: [], graphicDesignerId: '', videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
         });
         if (surface === 'calendar') svPlanStart(_calNativePostState);
@@ -1307,6 +1318,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
                 ...(planned ? { posts_from: 'plan' } : {}), ...asked,
                 ...(state.sample ? { sample: true } : {}),   // the card is marked from this (200)
+                ...(state.day && !state.sample ? { day: state.day } : {}),
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
             }, seed, lastTry));
         let pending;
@@ -1360,6 +1372,10 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             if (_calNativePostState !== state) return;
             _calCloseNativePost(true);
             let returnTo;
+            // Opened from a day's +: the new posts go on that day, saved as a drag to it would be.
+            if (state.day && !state.sample && _nativePostViewSlug(surface) === state.clientSlug) {
+                for (const id of new Set((result && result.items || []).map(item => item && item.card_id).filter(Boolean))) _calMovePostToDate(String(id), state.day, true);
+            }
             if (first && first.card_id && _nativePostViewSlug(surface) === state.clientSlug) {
                 // Calendar retains its native focus handoff. The phone Samples
                 // collection must push its new card before the caret handoff;
@@ -1451,7 +1467,8 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         }
     }
 
-    async function addCalBlankCard() {
+    // `day` (from a day's + in Month and Week): the post made is put on it.
+    async function addCalBlankCard(day) {
         // Client suggestions remain calendar-only behind Collaborative mode.
         // Staff Create Post commits native IDs before materializing a card.
         if (_isClientLink) {
@@ -1469,7 +1486,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             _calInsertLocalBlankCard();
             return;
         }
-        _calOpenNativePost(clientName, clientSlug);
+        _calOpenNativePost(clientName, clientSlug, undefined, false, day);
     }
 
     /* Archive one post via the upsert webhook — it reliably updates the row
@@ -1794,7 +1811,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
             if (globalThis.svpTell?.('archive', target)) return;   // the new phone interface keeps it on screen until it is archived (413)
-            const snapshot = calState.posts.slice();
+            const at = calState.posts.indexOf(target);
             const refs = _calRefsForPost(target);
             // Pre-populate ledger so a poll racing the archive write
             // can't resurrect this row. Rolled back on failure below.
@@ -1813,8 +1830,11 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                 console.warn('[Calendar] archive failed', e);
                 _calArchivedRemove(slug, refs);
                 if (calClientSlug(calState.client) === slug) {
-                    calState.posts = snapshot;
+                    // Only this card comes back. Putting the whole old list back undid whatever happened meanwhile,
+                    // such as a second card archived while this one was still being tried.
+                    if (!calState.posts.some(p => p.id === id)) calState.posts.splice(Math.min(at, calState.posts.length), 0, target);
                     _calRenderBody({ preserveScroll: true });
+                    try { _calCacheWrite(slug, calState.posts); } catch {}
                 }
                 showNotify('Archive failed', e.message || 'Could not archive this post. It is back on the calendar.');
                 if (calClientSlug(calState.client) === slug) loadCalendarPosts();
@@ -4496,7 +4516,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         </div>`;
     }
     function _calPhAddBtnHtml(iso) {
-        return _calPhCanEdit() ? `<button type="button" class="cal-ph-add" data-cal-ph-add="${iso}" data-tip="Add a placeholder to this day" aria-label="Add a placeholder to this day">+</button>` : '';
+        return _calPhCanEdit() ? `<button type="button" class="cal-ph-add" data-cal-ph-add="${iso}" data-tip="Add to this day" aria-label="Add to this day">+</button>` : '';
     }
     let _calPhPop = null;
     function _calPhClosePop() { if (_calPhPop) { _calPhPop.remove(); _calPhPop = null; } }
@@ -4515,13 +4535,14 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
                 <span class="cal-ph-sp"></span>
                 <button type="button" class="cal-ph-cancel">Cancel</button>
                 <button type="button" class="cal-ph-save">${opts.row ? 'Save' : 'Add'}</button>
-            </div>`;
+            </div>${opts.onPost ? '<button type="button" class="cal-ph-post">Create a post for this day</button>' : ''}`;
         document.body.appendChild(pop);
         _calPhPop = pop;
         const r = anchor.getBoundingClientRect();
         const w = 300;
         pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
-        pop.style.top = Math.max(8, Math.min(window.innerHeight - 220, r.bottom + 6)) + 'px';
+        // Under the button, or above it when there is no room under.
+        pop.style.top = Math.max(8, r.bottom + 6 + pop.offsetHeight > window.innerHeight - 8 ? r.top - 6 - pop.offsetHeight : r.bottom + 6) + 'px';
         const input = pop.querySelector('.cal-ph-input');
         pop.addEventListener('click', ev => {
             const kb = ev.target.closest('.cal-ph-kindbtn');
@@ -4529,6 +4550,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             if (ev.target.closest('.cal-ph-cancel')) _calPhClosePop();
             else if (ev.target.closest('.cal-ph-save')) { const title = input.value.trim(); _calPhClosePop(); opts.onSave(kind, title); }
             else if (ev.target.closest('.cal-ph-del')) { _calPhClosePop(); opts.onDelete(); }
+            else if (ev.target.closest('.cal-ph-post')) { _calPhClosePop(); opts.onPost(); }
         });
         input.addEventListener('keydown', ev => {
             if (ev.key === 'Enter') { ev.preventDefault(); const title = input.value.trim(); _calPhClosePop(); opts.onSave(kind, title); }
@@ -4592,7 +4614,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             if (add && _calPhCanEdit()) {
                 ev.stopPropagation();
                 const iso = add.getAttribute('data-cal-ph-add');
-                _calPhOpenPop(add, { onSave: (k, title) => _calPhCreate(iso, k, title) });
+                _calPhOpenPop(add, { onSave: (k, title) => _calPhCreate(iso, k, title), onPost: () => addCalBlankCard(iso) });
                 return;
             }
             const ed = t.closest('[data-cal-ph-edit]');
@@ -4885,6 +4907,15 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const head = btn.closest('.cal-month-header'), over = head ? sec.getBoundingClientRect().top - head.getBoundingClientRect().bottom : 0;
         if (over < 0) window.scrollBy({ top: over, behavior: 'instant' });
     }
+    // A plain mouse wheel slides the row, as it does the Sheet. At either end the page scrolls as usual.
+    function _calTrayWheel(e, list) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        const max = list.scrollWidth - list.clientWidth, step = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? list.clientWidth : 1);
+        if (max <= 0 || !step || (step < 0 ? list.scrollLeft <= 0 : list.scrollLeft >= max - 1)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        list.scrollLeft += step;
+    }
     function _calTrayToggle(btn) {
         const row = document.querySelector('#calBody .cal-unscheduled.is-in-head.is-open'), head = btn.closest('.cal-month-header');
         // Open, but most of it is out of sight: bring it back instead of closing it unseen.
@@ -4909,7 +4940,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const open = _calTrayIsOpen(), inHead = _calTrayInHead();
         return `<section class="cal-unscheduled cal-unscheduled-top${inHead ? ' is-in-head' : ''}${open ? ' is-open' : ''}" aria-label="Posts without a date">
             ${inHead ? '<p class="cal-tray-hint">Drag a card onto a day</p>' : `<button type="button" class="cal-notyet-tog" aria-expanded="${open}" aria-controls="calTrayList" onclick="_calTrayToggle(this)"><span>Without a date <span class="cal-notyet-n">${unsched.length}</span> <span class="cal-tray-hint">Drag a card onto a day</span></span>${_CAL_FOLD_CHEV}</button>`}
-            <div class="cal-unscheduled-list" id="calTrayList">
+            <div class="cal-unscheduled-list" id="calTrayList" onwheel="_calTrayWheel(event,this)">
                 ${unsched.map(p => p && p.__reserve ? _calReservePillHtml(p) : _calMonthPillHtml(p)).join('')}
             </div>
         </section>`;
@@ -5638,8 +5669,9 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         _calRedoKey, _calResetCaptionPromptToDefault, _calResetThumbTitlePromptToDefault,
         _calResetYtTitlePromptToDefault, _calSaveCaptionPrompt, _calSaveThumbTitlePrompt,
         _calSaveYtTitlePrompt, _calSubmitCaptionTranscript, _calSubmitNativePost, _calSubmitRedo,
-        _calToggleSelectMode, _calTrayToggle, _calYtGenerate, _calYtPick, _calYtPicksClose, addCalBlankCard,
-        archiveCalPost, calGoWaiting, calMonthShift, calMonthToday, calWeekShift, calWeekToday
+        _calToggleSelectMode, _calTrayToggle, _calTrayWheel, _calYtGenerate, _calYtPick, _calYtPicksClose,
+        addCalBlankCard, archiveCalPost, calGoWaiting, calMonthShift, calMonthToday, calWeekShift,
+        calWeekToday
     });
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
