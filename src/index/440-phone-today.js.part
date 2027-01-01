@@ -426,7 +426,7 @@ import { svpFace } from './450-phone-menu.js';
                 else if (at('[data-job]')) _svpTdyJob(at('[data-job]'));
                 else if (at('[data-done]')) { S.done = !S.done; _svpTdyShow(); }
                 else if (at('[data-client]')) { const n = at('[data-client]').dataset.client; svpGo('calendar', () => svSharedClientNote(n)); }
-                else if (act?.dataset.act === 'letgo') { svpSay('Saving your answer'); _tdyGoAct(e, 'letgo', row.slug, row.id); }      // the row goes when it is in
+                else if (row && /^(letgo|missskip)$/.test(act?.dataset.act)) { svpSay('Saving your answer'); _tdyGoAct(e, act.dataset.act, row.slug, row.act_id || row.id); }      // the row goes when it is in
                 else if (act && row) act.dataset.act === 'skip' ? _svpTdySkipped(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.act_id || row.id);
                 else if (row && at('[data-open]')) { if (row.talk) { window.svpTell('talk', row.talk); svpGo('messages'); Promise.resolve().then(() => { if (svpHere() === 'messages') window.svpStep.whole({ talk: row.talk }, () => window.svpTell('talk', '')); }); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else if (row.act_id) _tdyGoAct(null, 'missadd', row.slug, row.act_id); else svpWorkOpen(row.sync); }
             });

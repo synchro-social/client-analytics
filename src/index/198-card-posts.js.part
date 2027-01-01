@@ -193,6 +193,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // `todo`: a client's request leaves a Scheduled card as it is, so nobody has the change yet: said with the good news.
     async function _cpCancel(slug, rows, todo) {
+        if (globalThis.svPhoneNew?.()) showToast('Cancelling the post');   // a phone shows nothing else until the server answers
         const left = [];
         let gone = null;
         for (const n of rows) {

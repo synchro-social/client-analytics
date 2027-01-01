@@ -268,6 +268,34 @@ async function todaySkip(browser, origin) {
   await t.ctx.close();
 }
 
+// Today, "Skip" of a missed network and "Cancel the post": nothing at all showed until the server answered, so on a slow
+// line it was tapped again.
+async function todayAnswers(browser, origin) {
+  const due = new Date(Date.now() + 864e5).toISOString(), was = new Date(Date.now() - 36e5).toISOString(), zone = 'America/Guatemala';
+  const post = { client: 'maplelanecoffee', at: was };
+  const missed = Object.assign({ card: 'made-up-1', name: 'Made-up clip', key: { side: 'instagram', id: 'm1' }, missing: ['linkedin'], nets: [{ name: 'instagram', side: 'instagram', status: 'posted', due: was, posted: was, tz: zone }] }, post);
+  const still = Object.assign({ id: 'made-up-2', name: 'Made-up reel', still: true, by: 'client', text: 'Made-up change', nets: [{ id: 's1', name: 'instagram', side: 'instagram', status: 'scheduled', due, tz: zone }] }, post);
+  const sent = [];
+  const t = await open(browser, origin, '/today', { first: page => page.route('**/functions/v1/instagram-upload', async route => {
+    const r = route.request(); if (r.method() === 'OPTIONS') return route.fallback();
+    const b = JSON.parse(r.postData() || '{}');
+    if (b.action === 'skip_networks' || b.action === 'cancel') { sent.push(b.action); await sleep(5000); }
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ok: true, cards: [still], missed: [missed], loose: [] }) }).catch(() => {});
+  }) });
+  const said = () => t.page.evaluate(() => [...document.querySelectorAll('.sv-toast, #svp [role=status]')].map(n => n.textContent.trim()).filter(Boolean).join(' | '));
+  await t.page.locator('#svp [data-act="missskip"]').tap(); await sleep(700);
+  const skip = await said();
+  ok(sent[0] === 'skip_networks' && /Saving your answer/.test(skip), `Today, Skip of a missed platform answers the tap (${skip})`);
+  await sleep(5200);
+  await t.page.locator('#svp [data-act="stop"]').tap();
+  await sleep(900);   // the question ignores a press that comes with the tap that opened it
+  await t.page.locator('.confirm-overlay.active button', { hasText: 'Cancel the post' }).tap(); await sleep(700);
+  const stop = await said();
+  ok(sent[1] === 'cancel' && /Cancelling the post/.test(stop), `Today, Cancel the post says it is on its way (${stop})`);
+  ok(!t.errors.length, `Today, answers: no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 // Publish a post: nothing is dragged on a phone, so a copy from Frame that fails does not say "drop it here".
 async function frameWords(browser, origin) {
   const t = await publish(browser, origin);
@@ -283,7 +311,7 @@ async function frameWords(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip])) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip, todayAnswers }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip, todayAnswers])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
