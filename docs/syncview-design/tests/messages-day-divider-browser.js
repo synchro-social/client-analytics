@@ -54,8 +54,7 @@ async function run(width) {
     // On a desktop page every signed-in staff member has the round-5 Messages (327, no switch since 2026-10-29), whose
     // day lines are short ("Sat 17 Oct"); a phone keeps the full date.
     // The short form adds the year only when it is not this year (327 _svuDayLabel), so the fixture dates stay valid later.
-    // The year on the reader's clock, as the page has it: on New Year's night this machine's own clock is already a year ahead.
-    const thisYear = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Guatemala', year: 'numeric' }).format(new Date()) === '2026';
+    const thisYear = await page.evaluate(() => new Date().getFullYear()) === 2026;   // the page's clock is pinned; this machine's is not
     const want = width < 500 ? ['#Sat, 17 Oct 2026', '#Sun, 18 Oct 2026'] : (thisYear ? ['#Sat 17 Oct', '#Sun 18 Oct'] : ['#Sat 17 Oct 2026', '#Sun 18 Oct 2026']);
     // Browsers differ on the comma after the weekday ("Sat 17 Oct" or "Sat, 17 Oct"): either reads as the date.
     const norm = d => d.replace(/^#(\w{3}),? /, '#$1 ');
