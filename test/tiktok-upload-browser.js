@@ -207,7 +207,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     await other.click('.tk-q-tab:has-text("Done")');
     await other.locator('#tkQueueCol .tk-queue-item', { hasText: 'Cancel me' }).locator('button:has-text("Post again")').click();
     await other.waitForSelector('#confirmOverlay.active', { timeout: 10000 });
-    assert.match(await other.locator('#confirmOverlay').innerText(), /Pick the video again[\s\S]*"Cancel me"[\s\S]*day and time are filled in/, 'it says what is left to do'); checks++;
+    assert.match(await other.locator('#confirmOverlay').innerText(), /Pick the video again[\s\S]*"Cancel me"[\s\S]*Filled in: the day and time/, 'it says what is left to do'); checks++;
     await other.click('#confirmYes');
     await other.waitForFunction(() => /Schedule on TikTok/.test(document.getElementById('tkSubmit').innerText), null, { timeout: 10000 });
     assert.ok(true, 'and the form is set to that time, nothing is sent'); checks++;
