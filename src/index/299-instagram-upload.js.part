@@ -9,7 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostPeopleOn, svPostNetworksAny, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svPostAgain, svPostCancelNote, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svPostAgain, svPostCancelNote, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -840,6 +840,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                     name: String(p.name || '').replace(/\s+/g, ' ').trim() || 'Untitled card',
                     posted: all ? computeOverallStatus(p) === 'Posted' : false,
                     scheduled: computeOverallStatus(p) === 'Scheduled',
+                    asked: svCardOpenAsk(p),
                     caption: String(p.caption || '').trim(),
                     ytTitle: String(p.youtube_title || '').replace(/\s+/g, ' ').trim(),
                     captionAlt: String(p.caption_alt || '').trim(),
@@ -852,14 +853,17 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             .filter(c => all || !c.date || c.date >= today || c.id === wanted);   // "Try again" on a card whose day is over
         const dated = cards.filter(c => c.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byManual(a, b));
         const undated = cards.filter(c => !c.date).sort(byManual);
-        return (all ? dated.reverse().concat(undated) : dated.concat(undated).slice(0, 80)).map(c => Object.assign(c, { label: c.name }));
+        // Two cards with the same name on the same day read the same in the list, so their first words are added.
+        const seen = cards.reduce((m, c) => m.set(c.name + '|' + c.date, (m.get(c.name + '|' + c.date) || 0) + 1), new Map());
+        const words = c => (seen.get(c.name + '|' + c.date) > 1 && c.caption ? ' ("' + c.caption.split(/\s+/).slice(0, 4).join(' ') + '…")' : '');
+        return (all ? dated.reverse().concat(undated) : dated.concat(undated).slice(0, 80)).map(c => Object.assign(c, { label: c.name + words(c) }));
     }
     const _igCardById = (client, id) => (id ? _igCalendarCards(client, true).find(c => c.id === id) : undefined);
     // One card as a row of the list: its name and day, and Posted when it already is.
     function _igCardItem(client, x) {
         const phone = globalThis.svPhoneNew?.();
         const day = !x.date ? '' : phone ? ', ' + new Date(x.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') : ' · ' + x.date;
-        return { value: x.id, label: x.label + day, tag: x.posted ? 'Posted' : (_igTrialWord(client, x.id) || (x.scheduled ? 'Scheduled' : '')), tagQuiet: x.posted || x.scheduled };
+        return { value: x.id, label: x.label + day + (x.asked ? ' · a change is still open' : ''), tag: x.posted ? 'Posted' : (_igTrialWord(client, x.id) || (x.scheduled ? 'Scheduled' : '')), tagQuiet: x.posted || x.scheduled };
     }
     // The search box of a card list: every word typed has to be in the card's name.
     function _igCardSearch(client) {

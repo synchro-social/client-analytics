@@ -207,6 +207,19 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }
+    // Two cards that would read the same, and a card with a change nobody has done yet.
+    {
+      const card = POSTS[0];
+      const { context, page } = await newPage(browser);
+      await openTikTok(page, base, { posts: [Object.assign({}, card, { id: 'twin_a', name: 'Twin', caption: 'First of the two' }), Object.assign({}, card, { id: 'twin_b', name: 'Twin', caption: 'Second of the two' }),
+        Object.assign({}, card, { id: 'asked', name: 'Asked', caption_tweaks: JSON.stringify([{ id: 'n', body: 'change the end', is_tweak: true, done: false, created_at: '2026-01-01T00:00:00Z' }]) })] });
+      await page.waitForSelector('#tkSrcCardBtn');
+      await page.click('#tkSrcCardBtn');
+      const said = await textOf(page, '#tkSrcCardMenu');
+      ok(said.includes('Twin ("First of the two…")') && said.includes('Twin ("Second of the two…")'), 'two cards with one name and day are told apart');
+      ok(/Asked[^|]*a change is still open/.test(said), 'a card with a change still open says so (' + said + ')');
+      await context.close();
+    }
 
     // ---- the keyboard shows on the file box
     {

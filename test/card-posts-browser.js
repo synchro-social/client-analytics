@@ -129,6 +129,14 @@ async function open(browser, origin, o) {
       await page.waitForTimeout(600);
       await page.screenshot({ path: '/tmp/shots/moved-still-goes.png' });
 
+      // Nor does a new caption: the post keeps the words it was scheduled with.
+      const cap = page.locator('#calStrip .cal-card[data-pid="c2"] textarea[data-fld="caption"]').first();
+      await cap.click(); await cap.fill('New words for this one'); await cap.blur();
+      await page.waitForFunction(() => /with the old caption/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
+      expect(await page.evaluate(() => /still goes out[\s\S]*with the old caption/.test(document.body.innerText)), 'a changed caption says the post keeps the old one');
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: '/tmp/shots/caption-still-old.png' });
+
 
       expect(!errors.length, 'no page errors (' + errors.join(' | ') + ')');
       await ctx.close();
