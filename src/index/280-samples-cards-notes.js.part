@@ -87,7 +87,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         const liveSnap = preserveScroll ? _calCaptureLiveUi(body) : null;
         if (!sxrState.client) { body.innerHTML = document.body.classList.contains('sv-shared-client') ? window.svIsStaffPhone?.() ? `<div class="cal-empty">Choose a client to start.<button type="button" class="sv-phone-choose-client" onclick="svPhoneOpenClientPicker()">Choose client</button></div>` : `<div class="cal-empty">Pick a client in the top bar to start.</div>` : `<div class="cal-empty">No clients added yet. Click <strong>+ Add client</strong> in the toolbar to start.</div>`; return; }
         if (sxrState.loading) { body.innerHTML = _sxrLoaderHtml(); return; }
-        if (sxrState.error) { body.innerHTML = `<div class="cal-empty cal-error">Couldn't load sample reviews — <button class="cal-link" onclick="loadSxrCards({skipCache:true})">try again</button>.</div>`; return; }
+        if (sxrState.error) { body.innerHTML = `<div class="cal-empty cal-error">Couldn't load sample reviews. <button class="cal-link" onclick="loadSxrCards({skipCache:true})">Try again</button>.</div>`; return; }
         if (sxrState.view === 'review' || sxrState.view === 'smmreview') {
             /* The box someone is typing in keeps its focus and caret here too (28 Dec 2026): another sample's answer that met a
                dropped line redrew the page, and the next letters went nowhere. The text is not put back from the old box, as

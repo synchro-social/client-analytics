@@ -602,6 +602,10 @@ jobs:
           The client list loads without the hidden Analytics numbers, and typed client changes survive a refresh (mocked)|node test/hidden-numbers-and-kept-edits-browser.js
           Clients: a profile's own address, the list under its button, one count|node test/clients-address-and-counts-browser.js
           Admin pages at bad moments: Sales Intake sends once, Time Off and Client Credentials keep typed work (mocked)|node test/admin-pages-bad-moments-browser.js
+          Templates asks for its own rows and never stays grey (mocked)|node test/templates-asks-for-itself-browser.js
+          Client Credentials page on a computer: one centred row of buttons (mocked)|node test/credentials-page-look-browser.js
+          Onboarding form shows where the keyboard is (mocked)|node test/onboarding-keyboard-focus-browser.js
+          First page after signing in has nothing lying over it (mocked)|node test/sign-in-first-page-browser.js
           Undo of several posts on a bad line leaves them as they were (mocked)|node test/pick-several-undo-bad-line-browser.js
           LANES
       - name: Entry link and client browser checks, three side by side (part 4 of 6)
@@ -815,6 +819,7 @@ jobs:
           Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js
           Staff can reply to a change request in Notes (threaded, post status unchanged); the client link never gets Reply there (OPEN_REPAIRS 744)|node test/staff-reply-on-change-request-browser.js
           Kasper hiring renders on open and reload|node test/kasper-hiring-reload-browser.js
+          A failed load is asked once and can be retried|node test/failed-loads-stop-browser.js
           Hiring, another application opened while a save is on its way stays open|node test/hiring-switch-while-saving-browser.js
           A client sees a post with an N/A part, never a scrapped clip|node test/client-na-posts-browser.js
           A client deleting their own change request on a Production-linked part also deletes the Production copy (OPEN_REPAIRS 690)|node test/client-delete-front-door-browser.js
