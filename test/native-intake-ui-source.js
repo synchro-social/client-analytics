@@ -679,7 +679,7 @@ const result = {
     && addPost.indexOf("const clientName = String(calState.client || '').trim()") < addPost.indexOf('await _writeUiRerouteUseGatewayWhenReady(clientSlug)')
     && addPost.includes('calClientSlug(calState.client) !== clientSlug')
     && addPost.includes('_calInsertLocalBlankCard()')
-    && addPost.includes('_calOpenNativePost(clientName, clientSlug)'),
+    && addPost.includes('_calOpenNativePost(clientName, clientSlug, undefined, false, day)'),
   'staff Create Post stays legacy for non-enrolled clients and cannot upsert before an enrolled native response');
 
   ok(submit.indexOf("const clientName = input?.value?.trim() || ''") < submit.indexOf('await _writeUiRerouteUseGatewayWhenReady(selectedClientSlug || clientName)')
