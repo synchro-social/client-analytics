@@ -957,19 +957,20 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     function _ccSelectOutside(e) { if (!e.target.closest('[data-cc-select]')) _ccCloseSelect(); }
     function _ccSelectKeydown(e) {
         // The arrows walk an open list; Enter on a line picks it (it is a button) and focus goes back to the box.
-        if (_ccOpenSelectId && /^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) {
-            const list = [...document.querySelectorAll('#' + _ccOpenSelectId + 'Menu [data-cc-select-option]')];
-            if (!list.length) return;
-            e.preventDefault();
-            const at = list.indexOf(document.activeElement), to = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : at + (e.key === 'ArrowDown' ? 1 : -1);
-            list[(to + list.length) % list.length].focus();
-            return;
-        }
-        if (e.key !== 'Escape' || !_ccOpenSelectId) return;
+        if (e.key !== 'Escape') { _ccSelectArrows(e); return; }
+        if (!_ccOpenSelectId) return;
         e.preventDefault();
         const id = _ccOpenSelectId;
         _ccCloseSelect(id);
         document.getElementById(id + 'Btn')?.focus();
+    }
+    function _ccSelectArrows(e) {
+        if (!_ccOpenSelectId || !/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) return;
+        const list = [...document.querySelectorAll('#' + _ccOpenSelectId + 'Menu [data-cc-select-option]')];
+        if (!list.length) return;
+        e.preventDefault();
+        const at = list.indexOf(document.activeElement), to = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : at + (e.key === 'ArrowDown' ? 1 : -1);
+        list[(to + list.length) % list.length].focus();
     }
     function _ccToggleSelect(e, id) {
         if (e) e.stopPropagation();

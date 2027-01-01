@@ -26,4 +26,12 @@ assert.deepStrictEqual(_svClientMatches('renee'), ['Renée Lark']);
 assert.deepStrictEqual(_svClientMatches('rene'), ['Rene Plain', 'Renée Lark']);
 assert.strictEqual(highlightMatch('Zoë Vale', 'zoe'), '<span class="s-match">Zoë</span> Vale');
 
+assert.deepStrictEqual(clientSearchMatches('zoe   VALE', ['Zoë Vale']), ['Zoë Vale']);
+assert.strictEqual(highlightMatch('Zoë Vale', 'zoe  va'), '<span class="s-match">Zoë Va</span>le');
+
+const jumpSrc = src('096-quick-jump.js.part');
+const jumpBody = jumpSrc.slice(jumpSrc.indexOf('function _svJumpClients('));
+const jump = new Function('WL_CLIENT_NAMES', [line(names, '_svFold'), jumpBody.slice(0, jumpBody.indexOf('\n    }') + 6), 'return _svJumpClients;'].join('\n'))(['Zoë Vale', 'Rene Plain']);
+assert.deepStrictEqual(jump('zoe  VALE'), ['Zoë Vale']);
+
 console.log('PASS search-accents');

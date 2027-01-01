@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
 import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked, svPlanSync } from './242-create-post-plan.js';
@@ -5481,9 +5482,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
      * Rebuild just the matching options, leaving the search field in place.
      */
     function _calNativeBatchMatches(batch, query) {
-        const q = String(query || '').trim().toLowerCase();
+        const q = _svFold(query).trim();
         if (!q) return true;
-        const name = _calNativeBatchDisplayName(batch).toLowerCase();
+        const name = _svFold(_calNativeBatchDisplayName(batch));
         // Every whitespace-separated term must appear somewhere in the name, so
         // "ep 09" and "09 episode" both find "Episode 09".
         return q.split(/\s+/).filter(Boolean).every(term => name.includes(term));

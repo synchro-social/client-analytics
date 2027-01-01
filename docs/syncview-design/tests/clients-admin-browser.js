@@ -118,6 +118,7 @@ async function open(browser, origin, role, viewport) {
       if (ctl.edit === 'fbwrong') return json({ ok: false, error: 'postforme_wrong_platform', field: 'postforme_facebook_account_id' }, 400);
       if (ctl.edit === 'taken') return json({ ok: false, error: 'postforme_account_taken', field: 'postforme_youtube_account_id' }, 409);
       if (ctl.edit === 'ttwrong') return json({ ok: false, error: 'postforme_wrong_platform', field: 'postforme_account_id' }, 400);
+      if (ctl.edit === 'held') return ctl.held.then(() => json({ ok: false, error: 'server_down' }, 500));
       const row = ROWS.find(x => x.slug === b.slug);
       // The Post for Me accounts and made-for-kids are kept in extra (OPEN_REPAIRS 620, 666), as the server does:
       // made-for-kids is stored as true and removed when off.
@@ -399,6 +400,25 @@ const measure = page => page.evaluate(() => {
       s.ctl.edit = 'ok';
       p.once('dialog', d => d.accept());
       await p.click('.ca-editbar .cc-btn:not(.primary)');
+
+      // Opening another client while a save is on its way asks nothing, and a save that then fails is still said.
+      let release, asked = 0;
+      s.ctl.held = new Promise(r => { release = r; });
+      s.ctl.edit = 'held';
+      const count = d => { asked++; d.accept(); };
+      p.on('dialog', count);
+      await p.click('.ca-edit-btn');
+      await p.fill('#caIn_email', 'held@example.invalid');
+      await p.click('.ca-save');
+      await p.evaluate(() => _caSelect('fixture2'));
+      release();
+      await p.waitForFunction(() => /Maybe not saved/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => failures.push(`${label}: a save that failed after moving to another client said nothing`));
+      if (asked) failures.push(`${label}: moving on while saving asked to discard the changes`);
+      p.off('dialog', count);
+      s.ctl.edit = 'ok';
+      await p.evaluate(() => _caSelect('fixture1'));
+      await p.waitForSelector('.ca-edit-btn', { timeout: 5000 }).catch(() => {});
+      if (await p.$('.ca-editbar')) { p.once('dialog', d => d.accept()); await p.click('.ca-editbar .cc-btn:not(.primary)'); }
 
       // The Facebook Page (OPEN_REPAIRS 620): beside the Instagram account, saved through the same
       // call; an id Post For Me says is not a Facebook Page is refused with a plain reason and the field flagged.

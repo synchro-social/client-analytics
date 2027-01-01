@@ -1,5 +1,5 @@
      /* What every search box compares with: typed with or without accents, capitals or not, a name is found. */
-    function _svFold(v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+    function _svFold(v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' '); }
 
    // Active clients as listed in SYNCVIEW's "Clients Info" sheet. Anything
     // else (former clients, mismatched Linear project names, internal/test

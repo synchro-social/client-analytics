@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calMsgAudience } from './130-calendar-model-cache.js';
@@ -42,7 +43,7 @@ import { svpPostFrom } from './440-phone-today.js';
         else if (!S.loaded && S.error) rows = S.failStatus === 401 || S.failStatus === 403 ? say('Sign in again', 'Your sign-in ended, so your messages did not open.') : say('Your messages did not open', _svpMgNet(), 'Try again');
         else if (!S.loaded) rows = [{ k: 'skel', html: _svpMgSkel() }];
         else {
-            const list = (M.tab === 'new' ? fresh : all).filter(c => !find || [_msgClientName(c), c.title, c.last_body].join(' ').toLowerCase().includes(find));
+            const list = (M.tab === 'new' ? fresh : all).filter(c => !find || _svFold([_msgClientName(c), c.title, c.last_body].join(' ')).includes(_svFold(find)));
             const at = new Map(list.map(c => [c, _svpMgMine(c)?.at])), when = c => at.get(c) || Date.parse(c.last_at) || 0;
             if ([...at.values()].some(Boolean)) list.sort((a, b) => when(b) - when(a));
             rows = list.slice(0, M.many).map(_svpMgRow);

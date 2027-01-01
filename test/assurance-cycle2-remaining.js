@@ -148,7 +148,9 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
 
   // --- 7. Clients search: a handle typed the way it is shown --------------------------
   try {
+    const foldSrc = require('fs').readFileSync(require('path').join(__dirname, '../src/index/070-core-client-names.js.part'), 'utf8').split('\n').find(l => l.trim().startsWith('function _svFold('));
     const found = q => new Function('q', `
+      ${foldSrc}
       const _caState = { search: '', showArchived: false, rows: [
         { slug: 'one', display_name: 'One', instagram_handle: 'fixturehandle', tiktok_handle: 'tikfixture' },
         { slug: 'two', display_name: 'Two', email: 'person@example.invalid', youtube_channel_id: '@tubefixture' } ] };
