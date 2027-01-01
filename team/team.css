@@ -110,4 +110,10 @@ h1{font-size:clamp(40px,6vw,68px);line-height:1;letter-spacing:-.045em;margin:40
 
 .gate button{font:inherit;font-weight:500;margin-top:8px;padding:12px;border:0;border-radius:8px;background:var(--vi);color:#fff;cursor:pointer}
 .gate button:disabled{opacity:.6;cursor:default}
-.gate .err{color:#b42318;font-size:15px;margin:0 0 4px}.gate .wait{color:var(--mut)}
+.gate .err{color:#b42318;font-size:15px;margin:0 0 4px}
+/* While the key is checked: grey bars, never a word. */
+.wait{display:grid;gap:14px;width:min(420px,80vw)}
+.wait i{display:block;height:18px;border-radius:6px;background:var(--rule);animation:wait 1.2s ease-in-out infinite alternate}
+.wait i:nth-child(1){width:55%}.wait i:nth-child(3){width:78%}
+@keyframes wait{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.wait i{animation:none}}
