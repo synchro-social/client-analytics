@@ -4843,6 +4843,23 @@ async function lostlisttrial(browser, origin) {
   await C.close();
 }
 MORE.push(lostlisttrial);
+// A screen reader hears who wrote each message, and hears a reply that arrives while the conversation is open.
+async function talknames(browser, origin) {
+  const note = (id, role, body) => { const at = new Date().toISOString(); return { id, parent_id: '', author: role === 'client' ? 'Client' : 'Team', role, audience: 'client', is_tweak: false, body, created_at: at, updated_at: at }; };
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_tweaks = JSON.stringify([note('t1', 'client', 'Is this the last one?'), note('t2', 'smm', 'Yes it is.')]); });
+  await watch(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvnew').tap(); await sleep(1200);
+  const says = (await t.page.locator('.svp-c-talk .svp-c-say').allTextContents()).map(x => x.replace(/\s+/g, ' '));
+  ok(/You: Is this the last one\?. Tap to delete/.test(says[0]) && /Your team: Yes it is\./.test(says[1]), `each message says who wrote it (${says.join(' | ')})`);
+  row(t, 'rs1').video_tweaks = JSON.stringify(JSON.parse(row(t, 'rs1').video_tweaks).concat(note('t3', 'smm', 'One more thing.')));
+  row(t, 'rs1').updated_at = new Date().toISOString();
+  await readAgain(t.page, 'client'); await sleep(2000);
+  const heard = await t.page.locator('.svp-c-talk [role=status]').allTextContents();
+  ok(heard.some(x => /New message from your team: One more thing/.test(x)), `a reply is said aloud (${heard.join('|')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(talknames);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
