@@ -21,3 +21,6 @@ yet" for 2 to 3 seconds before "What was asked last time" arrived, with the vide
 be approved without seeing the earlier requests. The panel now shows a skeleton until the answer is in, says so when
 it could not be checked, and the next post's notes are read ahead. The client's page never asks for these notes.
 Guard: test/review-stage-frame-notes-browser.js.
+
+Also: a refused save on a card with no work item said "Reloading will not change that" and then "Reload the card and
+decide again". The second sentence is no longer added for that one refusal. Guard: test/kasper-never-lose-decision.js.
