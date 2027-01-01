@@ -2205,6 +2205,23 @@ async function gonewaiting(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(gonewaiting);
+// Approved while the film on show was still coming down (a slow line): the next one is asked for at the press, not a moment after it is on screen.
+async function nextearly(browser, origin) {
+  const t = await client(browser, origin), asks = [];
+  t.page.on('request', r => { if (/frameio-view/.test(r.url())) asks.push(JSON.parse(r.postData() || '{}').card_id); });
+  await t.page.evaluate(() => {
+    const P = HTMLMediaElement.prototype, add = P.addEventListener, ready = Object.getOwnPropertyDescriptor(P, 'readyState').get;
+    P.addEventListener = function (n, ...r) { if (n !== 'canplaythrough') return add.call(this, n, ...r); };
+    Object.defineProperty(P, 'readyState', { get() { return Math.min(ready.call(this), 3); }, configurable: true });
+  });
+  await watch(t, 'rs1'); await sleep(1500);
+  const before = asks.includes('rs2');
+  await t.page.locator(`${CARD} [data-r=yes]`).tap(); await sleep(250);
+  ok(!before && asks.includes('rs2'), `the next video is asked for with the press (before it: ${before}; after: ${asks})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(nextearly);
 
 
 // end of area 4.

@@ -613,6 +613,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             setTimeout(() => { if (S.open && S.nxt === n) ready(n); }, 450);
         }
         function draw() { if (!S.cur) return; drawCard(S.cur); peek(); if (S.nxt) drawCard(S.nxt); toast(); }
+        const has = id => id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here';
         // The videos beside this one get their address and first bytes (187): after a swipe the film starts at once. A client's phone fetches the next one only.
         function warm() {
             clearTimeout(S.warm);
@@ -620,7 +621,6 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             S.warm = setTimeout(() => {
                 const at = S.cur && S.open && !document.hidden && el.clientHeight ? S.cur.id : '';
                 if (!at) return;
-                const has = id => id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here';
                 const others = () => { if (S.open && S.cur?.id === at) [nextId(at), full && S.ids[S.ids.indexOf(at) - 1]].forEach(id => { if (has(id)) svFrameWarm(film(id), true); }); };
                 // A post on a screen of its own: its video first, so Play answers at once, and the others once it is all here.
                 if (o.look === 'post' && has(at) && svFrameWarm(film(at), true, others)) return;
@@ -722,6 +722,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             S.done = at;
             draw();
             S.quiet = performance.now() + 300;
+            // Approved and nothing else waits here: they are leaving this film, so the next one starts coming down now (warm waits until this one is all here).
+            if (o.look === 'post' && as === 'ok' && S.cur?.id === id && !toSign(id).length && !navigator.connection?.saveData) { const n = nextId(id); if (n && has(n)) svFrameWarm(film(n), true); }
             later(svpCalm.matches ? 200 : as === 'ok' ? 420 : SVP_RV_SOFT, () => { if (S.done === at) S.done = ''; if (S.open && S.cur?.id === id && (post || S.part === k)) next(false, true); });
             Promise.resolve(run()).then(why => why || '', e => (e && e.message) || 'Not saved').then(why => {
                 if (S.did.get(at) !== d) return;
