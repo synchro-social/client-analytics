@@ -2658,6 +2658,19 @@ async function samplewords(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(samplewords);
+// A suggestion of theirs is not a post that goes out, so the week's line does not count it.
+async function weekidea(browser, origin) {
+  const d = n => { const x = new Date(Date.now() + n * 864e5); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const t = await making(browser, origin);
+  for (const c of t.state.cards) if (c.scheduled_date) c.scheduled_date = d(40);
+  await suggest(t, 'Bread at four', '', d(0));
+  await sleep(1500);
+  const line = (await t.page.locator('#svp .svp-c-week').innerText()).replace(/\s+/g, ' ');
+  ok(/Nothing goes out in the next 7 days\./.test(line) && /Bread at four/.test(await t.page.locator('#svp .svp-c-rows').innerText()), `their suggestion for today is on the calendar and not counted as going out (${line})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(weekidea);
 
 // Someone who comes back the next day sees at once what is new, new first, and what they approved is one tap away.
 async function comeback(browser, origin) {

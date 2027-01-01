@@ -1270,7 +1270,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const week = svpOne('.svp-c-week', _svpC.root);
         if (week) {
             const until = svpAt(today); until.setDate(until.getDate() + 6);
-            const n = feed.filter(p => !_calIsSample(p) && svpDay(p) >= today && svpDay(p) <= svpIso(until) && !svpOut(p)).length, w = waiting.length;
+            const n = feed.filter(p => !_calIsSample(p) && svpDay(p) >= today && svpDay(p) <= svpIso(until) && !svpOut(p) && !svpCIdea(p) && !_calNewPostUnmade(String(p.id))).length, w = waiting.length;   // a suggestion of theirs is not yet a post that goes out
             const goes = n ? `${n} ${n > 1 ? 'posts go' : 'post goes'} out in the next 7 days.` : 'Nothing goes out in the next 7 days.';
             const you = w ? `${w} ${w > 1 ? 'posts wait' : 'post waits'} for you.` : 'Nothing for you to do.';
             week.hidden = !all.length;
