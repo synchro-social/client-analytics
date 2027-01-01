@@ -93,6 +93,18 @@ async function open(browser, origin, o) {
       expect(new Set(Object.values(L).map(x => x.height)).size === 1 && new Set(Object.values(L).map(x => x.card)).size === 1, 'no line and no card got taller (' + [...new Set(Object.values(L).map(x => x.height + '/' + x.card))] + ')');
       expect(!Object.values(L).some(x => x.cut), 'no line is cut off (' + Object.entries(L).filter(([, x]) => x.cut).map(([k]) => k) + ')');
 
+      // Archiving a card whose post is still to go out says so; a posted one does not.
+      for (const [id, said] of [['c2', true], ['c1', false]]) {
+        await page.evaluate(i => archiveCalPost(i), id);
+        await page.locator('#confirmOverlay.active').waitFor();
+        const msg = await page.locator('#confirmMsg').innerText();
+        expect(/archiving does not cancel that/.test(msg) === said, 'the archive question ' + (said ? 'says the post still goes out' : 'says nothing of a post') + ' (' + msg + ')');
+        if (said) await page.screenshot({ path: '/tmp/shots/archive-scheduled.png' });
+        await page.keyboard.press('Escape');
+        await page.locator('#confirmOverlay.active').waitFor({ state: 'detached' }).catch(() => {});
+        await page.waitForTimeout(400);
+      }
+
       // The line still opens the day picker, by mouse, and Try again does not.
       await page.click('#calStrip .cal-card[data-pid="c2"] .cal-date-chip');
       expect(await page.locator('.dp-popup').isVisible(), 'the line still opens the day picker');

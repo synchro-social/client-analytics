@@ -157,6 +157,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         nets.forEach(n => { const w = _cpWhen(n.due, n.tz), t = w.words + ', ' + w.time; at.set(t, (at.get(t) || []).concat(_cpName(n))); });
         return [...at].map(([t, names]) => 'on ' + _cpList(names) + ' ' + t).join(', and ');
     };
+    // Archiving a card does not cancel its scheduled post: the question says so (180).
+    function svCardStillGoing(p) {
+        const going = (p && p.id ? _cpNets(p) : []).filter(n => n.status === 'scheduled' && Date.parse(n.due) > Date.now());
+        return going.length ? _cpGoing(going) : '';
+    }
     // `who` asked for the changes: "You", "The client" or "Someone". `then`: after either answer.
     function _cpAskBox(f, who, then) {
         const { client: slug, id, name, nets } = f, rows = [...new Map(nets.map(n => [n.side + '|' + n.id, n])).values()], done = then || (() => {});
@@ -433,5 +438,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
-  svCardPostSent, svCardPostState, svCardStatsHtml, svCardResultHtml, svPhoneLiveHtml, svTileStatsHtml, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
+  svCardPostSent, svCardPostState, svCardStillGoing, svCardStatsHtml, svCardResultHtml, svPhoneLiveHtml, svTileStatsHtml, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
 };
