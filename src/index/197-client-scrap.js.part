@@ -6,7 +6,7 @@ import {
 } from './130-calendar-model-cache.js';
 import { _calEscAttr } from './131-core-html.js';
 import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
-import { _calCacheWrite, _calMarkLocalStatus } from './150-calendar-hydration-import.js';
+import { _calCacheWrite, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calIsBlankId, _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calClientOwnNew, _calFlushCardSave, _calForgetUnsent } from './170-calendar-links-status.js';
 import { _calNewPostDrop, _calNewPostUnmade } from './175-client-new-posts.js';
@@ -174,7 +174,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _cscOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
     // The post as the server holds it now, never this page's copy: scheduled since, the client's page may not know yet.
     async function _cscRow(pid) {
-        const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=id,video_status,graphic_status,caption_status,asset_url,caption,updated_at,video_tweaks,graphic_tweaks&client=eq.'
+        const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=id,status,video_status,graphic_status,caption_status,asset_url,caption,updated_at,video_tweaks,graphic_tweaks&client=eq.'
             + encodeURIComponent(calClientSlug(calState.client)) + '&id=eq.' + encodeURIComponent(pid) + '&limit=2',
             { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
         if (!resp.ok) {
@@ -245,6 +245,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const row = await _cscRow(pid);
             // Scrapped on an earlier try, and the team brought the card back since: that is theirs to say.
             if (rec.landed && !(row && _cscIn(row))) return _cscForget(key);
+            // The next look: the team removed it itself meanwhile. Writing the scrap would put it back.
+            if (document.documentElement.classList.contains('sv-client-next') && row && _calNormStatus(row.status) === 'Archived') { _cscForget(key); loadCalendarPosts({ background: true, quiet: true }); showToast('Post removed.'); return; }
             if (!rec.landed) {
                 if (!row || _cscOut(row) || (Date.now() - rec.at > CLIENT_SCRAP_FRESH_MS && !_cscIn(row) && _cscSeen(row) !== rec.seen)
                     || (rec.left && !_cscIn(row) && String(row.updated_at) !== rec.left)) throw _cscNo(CLIENT_SCRAP_CHANGED);

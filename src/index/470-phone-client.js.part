@@ -560,7 +560,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                         const leave = () => { _svpC.seen.delete(String(pid)); if (_svpC.one) _svpC.one.close(); _svpC.r?.drop(pid); }, words = idea ? { title: 'Remove your suggestion?', yes: 'Yes, remove it' } : undefined;
                         // One the team does not have yet has nothing to scrap there: it is taken off here, and never sent.
                         if (svpCNext() && _calNewPostUnmade(String(pid))) _calClientIdeaRemove(pid, leave, Object.assign({ text: 'Your team does not have it yet. It is removed from here, and this cannot be undone.' }, words));
-                        else _calClientScrapAsk(pid, leave, words);
+                        else svpCShut(pid).then(how => how ? svpSay(how === 'gone' ? 'Your team already took this post off your calendar' : `This post is already ${how}, so it was not removed`, '', null, 5000) : _calClientScrapAsk(pid, leave, words));
                     }
                 };
             } });
