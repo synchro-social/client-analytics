@@ -8,3 +8,4 @@
 - Post tab: coming back to it showed grey lines over the TikTok list for about a second each time. The list already read in this visit now stays up while it is read again.
 - Signing in with the Enter key left the staff menu's black label over the first page. Nothing is focused there now.
 - 2027-01-01: on the Time Off team calendar on a computer, day numbers floated to the middle of boxes with few or no names (a day box is a button, which centres its content). They sit at the top now.
+- 2027-01-01: a one day time off request read "Jan 7 – Jan 7" on a computer. The day is written once, as on the phone.

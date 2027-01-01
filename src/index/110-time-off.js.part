@@ -258,10 +258,10 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!date) return window.svPhoneNew?.() ? 'Not set' : '—';
         return globalThis.svPhoneDay?.(date, options) || new Intl.DateTimeFormat('en-US', options || { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
     }
-    // The first and last day of a request. In the new phone interface one day is written once.
+    // The first and last day of a request. One day is written once.
     function _ptoSpan(row) {
         const from = _ptoEsc(_ptoFmtDate(row.start_date, { month: 'short', day: 'numeric' })), to = _ptoEsc(_ptoFmtDate(row.end_date, { month: 'short', day: 'numeric', year: 'numeric' }));
-        return globalThis.svPhoneNew?.() && row.start_date === row.end_date ? to : from + _ptoTo() + to;
+        return row.start_date === row.end_date ? to : from + _ptoTo() + to;
     }
     // Days in words: "1 day" and "3 days" in the new phone interface, "1.0 days" as always on a computer.
     const _ptoDays = n => globalThis.svPhoneNew?.() ? _ptoFmtDays(n) + (_ptoNumber(n) === 1 ? ' day' : ' days') : _ptoFmtDays(n) + ' days';
