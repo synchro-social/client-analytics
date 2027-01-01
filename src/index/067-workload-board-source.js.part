@@ -2398,6 +2398,31 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
         return _wlTestClientsLoading;
     }
 
+    /* Who is still on the team, so work left with someone switched off can be shown as needing a person (080). Until
+       the list is read, or if it comes back empty, nothing moves. */
+    let _wlActiveMembersAsked = false;
+    function wlLoadActiveMembers() {
+        if (_wlActiveMembersAsked || !wlStaffMayView()) return;
+        _wlActiveMembersAsked = true;
+        (async () => {
+            try {
+                const url = CAL_SUPABASE_URL + '/rest/v1/team_members?active=eq.true&select=id';
+                const resp = await fetch(url, { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const ids = (await resp.json()).map(m => String((m && m.id) || '')).filter(Boolean);
+                if (!ids.length) return;
+                wlState.activeMemberIds = new Set(ids);
+                if (wlState.issueSnapshot.length && wlStaffMayView()) {
+                    wlApplyData(wlState.issueSnapshot, wlState.fetchedAt);
+                    if (document.querySelector('.workload-view')) renderWorkloadAll({ deferWhilePopoverOpen: true });
+                }
+            } catch (e) {
+                _wlActiveMembersAsked = false;   // asked again at the next opening
+                console.warn('[workload] team list unavailable', e && e.message);
+            }
+        })();
+    }
+
     // True only for a verified staff identity. Workload shows nothing to anyone
     // else: not the live board, not the in-memory copy, not the browser copy.
     function wlStaffMayView() {
@@ -2702,5 +2727,5 @@ export {
   wlFetchPlanRows, wlFollowDay, wlIssueClientAllowed, wlIssueEditorAllowed, wlLinearEditingEnabled,
   wlLoadSnapshot, wlMarkLinearMetadataFailure, wlMetadataTeamBucket, wlNativeDueDate,
   wlPlanEditingEnabled, wlPurgeBoardData, wlPurgePlanSensitiveState, wlReadCache, wlSnapshotIdentity,
-  wlIsTestClientIssue, wlLoadTestClients, wlStaffMayView, wlStaffSignedOut, wlTestClientsMode
+  wlIsTestClientIssue, wlLoadActiveMembers, wlLoadTestClients, wlStaffMayView, wlStaffSignedOut, wlTestClientsMode
 };
