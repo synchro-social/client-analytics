@@ -1620,6 +1620,20 @@ import { svArxMissing } from './186-archived-restore.js';
     }
     const CAL_LOAD_TIMEOUT_MS = 20000;
     const CAL_AUTHORITY_PAINT_WAIT_MS = 400;
+    /* A client's link that could not read its posts at all tries again by itself: when the connection comes back, and after
+       5, 15, 30 and 60 seconds. The "try again" link stays. Computers only; the phone pages have their own. */
+    let _calClientRetryTimer = 0, _calClientRetries = 0;
+    function _calRetryClientLoad() {
+        if (!_isClientLink || !window.matchMedia('(min-width: 861px)').matches) return;
+        const wait = [5, 15, 30, 60][_calClientRetries++];
+        clearTimeout(_calClientRetryTimer);
+        if (wait) _calClientRetryTimer = setTimeout(_calRetryClientNow, wait * 1000);
+    }
+    function _calRetryClientNow() {
+        clearTimeout(_calClientRetryTimer);
+        if (_isClientLink && calState.error && !calState.loading) loadCalendarPosts();
+    }
+    try { window.addEventListener('online', _calRetryClientNow); } catch (e) {}
     async function loadCalendarPosts(opts) {
         opts = opts || {};
         if (!calState.client) { _calInvalidateActiveLoad(); _calRenderBody(); return; }
@@ -2068,6 +2082,7 @@ import { svArxMissing } from './186-archived-restore.js';
             const liveIds = new Set(calState.posts.map(p => p.id));
             calState.selected = new Set(Array.from(calState.selected).filter(id => liveIds.has(id)));
             ok = true;
+            _calClientRetries = 0;
             // Edits typed on this client while the view was elsewhere, held by
             // _calParkEditsForClient. calState describes this client now, so
             // the normal engine can have them.
@@ -2091,6 +2106,7 @@ import { svArxMissing } from './186-archived-restore.js';
                     ? "The calendar is taking longer than usual — the server might be busy. Try again in a moment."
                     : (e.message || String(e));
                 calState.posts = [];
+                _calRetryClientLoad();
             }
             /* OPEN_REPAIRS item 176. _calApplyFocusRequest only ever runs on
              * the SUCCESS path below (`if (... && ok)`), so a card link whose
