@@ -1145,6 +1145,18 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     if (_isClientLink) {
         // Made bigger with two fingers (028i): one finger then moves about, and does not turn the month or the picture.
         if (svpCNext()) window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('sv-zoomed', window.visualViewport.scale > 1.01));
+        // The phone turned, or the keyboard took room, while they write: the line they are on comes back into sight.
+        let caret = 0;
+        if (svpCNext()) window.visualViewport?.addEventListener('resize', () => { clearTimeout(caret); caret = setTimeout(() => {
+            const ta = document.activeElement;
+            if (ta?.tagName !== 'TEXTAREA' || !ta.closest('#svp') || ta.selectionEnd < ta.value.length) return;
+            ta.scrollTop = ta.scrollHeight;
+            for (let n = ta.parentElement; n && n.id !== 'svp'; n = n.parentElement) {
+                if (!/(auto|scroll)/.test(getComputedStyle(n).overflowY)) continue;
+                const a = ta.getBoundingClientRect(), b = n.getBoundingClientRect(), by = a.bottom - b.bottom + 8;
+                if (by > 0 || a.bottom < b.top + 44) n.scrollTop += by;
+            }
+        }, 150); });
         // After a reload on the calendar: Back leads to Review as before, and an opened post opens again. Read here, before 410 lets those steps go.
         if (history.state?.svp) _svpC.back = { post: history.state.at?.post };
         svpView('calendar', {
