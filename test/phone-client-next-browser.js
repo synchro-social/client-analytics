@@ -1883,7 +1883,7 @@ async function removing(browser, origin) {
   await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
   const ask = await inSheet(t);
   ok(/Remove this post\?/.test(ask) && /Yes, remove it/.test(ask) && !/clip|scrap|N\/A/i.test(ask), `and the question too (${ask.replace(/\s+/g, ' ')})`);
-  await t.page.locator('.svp-sheet .svp-main1').tap(); await sleep(2500);
+  await t.page.locator('.svp-sheet .svp-main2').tap(); await sleep(2500);
   const told = await toasts(t);
   ok(/Post removed/.test(told), `and what is said after (${told})`);
   await t.ctx.close();
@@ -2119,11 +2119,11 @@ async function ownidea(browser, origin) {
   await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
   const ask = (await t.page.locator('.svp-sheet').last().innerText()).replace(/\s+/g, ' ');
   ok(/Remove your suggestion\?/.test(ask) && /Yes, remove it/.test(ask), `removing asks first (${ask})`);
-  await t.page.locator('.svp-sheet .svp-main2').last().tap(); await sleep(900);
-  ok(made().status !== 'N/A', '"Not now" leaves it');
+  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(900);
+  ok(made().status !== 'N/A', '"Keep it" leaves it');
   await press(t, '[data-r=more]'); await sleep(700);
   await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
-  await t.page.locator('.svp-sheet .svp-main1').last().tap();
+  await t.page.locator('.svp-sheet .svp-main2').last().tap();
   await settles(() => made().caption_status === 'N/A', 12000);
   ok(made().caption_status === 'N/A', `the second yes removes it (${made().caption_status})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
@@ -2175,7 +2175,7 @@ const openRow = async (t, name) => { await t.page.locator('#svp .svp-c-rows [dat
 const removeIt = async t => {
   await press(t, '[data-r=more]'); await sleep(700);
   await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
-  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(700);
+  await t.page.locator('.svp-sheet .svp-main2').last().tap(); await sleep(700);
 };
 const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(4000); };
 const allText = t => t.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
@@ -3313,6 +3313,23 @@ async function covershown(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(covershown);
+// Removing a post cannot be undone: the button under the thumb keeps it, removing is the quieter one.
+async function keepit(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  const m = await t.page.evaluate(() => { const e = [...document.querySelectorAll('#svp .svp-sheet:not([data-gone])')].pop(), of = q => { const b = e.querySelector(q); return { text: b?.textContent, solid: b && getComputedStyle(b).backgroundColor }; }; return { main: of('.svp-main1'), other: of('.svp-main2') }; });
+  ok(m.main.text === 'Keep it' && m.other.text === 'Yes, remove it' && m.main.solid !== m.other.solid, `the solid button keeps the post (${JSON.stringify(m)})`);
+  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(2500);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `and it does keep it (${signs(t, 'rs1')})`);
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await t.page.locator('.svp-sheet .svp-main2').last().tap(); await settles(() => row(t, 'rs1').caption_status === 'N/A', 12000);
+  ok(signs(t, 'rs1') === 'N/A/N/A/N/A' && !t.errors.length, `the other one removes it (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(keepit);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
