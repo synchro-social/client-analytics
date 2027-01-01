@@ -1445,7 +1445,9 @@ async function halfsent(browser, origin) {
   await t.page.locator(banner).tap(); await sleep(900);
   ok(await t.page.locator('.svp-c-talk textarea').inputValue() === 'Can this go out a day later?', 'a tap opens the box with the words');
   await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(2000);
-  ok(/day later\? Sent$/.test(await flat(t, '.svp-c-says')), `sent, it says Sent (${await flat(t, '.svp-c-says')})`);
+  // What is on the screen: the words for a screen reader (who wrote it, how to delete) are read out, not shown.
+  const shown = await t.page.evaluate(() => { const n = document.querySelector('.svp-c-says').cloneNode(true); n.querySelectorAll('.sr-only').forEach(x => x.remove()); return n.textContent.replace(/\s+/g, ' ').trim(); });
+  ok(/day later\? ?Sent$/.test(shown), `sent, it says Sent (${shown})`);
   await t.page.evaluate(() => history.back()); await sleep(1100);
   ok(!await t.page.locator(banner).count(), 'and the post stops asking them to finish');
   ok(!t.errors.length, `no page errors (${t.errors})`);
@@ -2089,7 +2091,8 @@ MORE.push(coverdoor);
 const eyesLib = require('./helpers/phone-eyes-lib.js');
 async function eyesWalk(t, each) {
   const p = t.page, back = async () => { await p.evaluate(() => history.back()); await sleep(1100); }, sheet = async () => { if (await p.locator(sheetGone).count()) await back(); };
-  const yes = async () => { await press(t, '[data-r=yes]'); await sleep(2500); if (await p.locator(sheetGone + ' .svp-main2').count()) { await p.locator(sheetGone + ' .svp-main2').tap(); await sleep(1200); } };
+  // Approve, and answer each question that comes first (watched too little, words not sent yet) with "approve anyway".
+  const yes = async () => { await press(t, '[data-r=yes]'); await sleep(2500); for (let n = 0; n < 3 && await p.locator(sheetGone + ' .svp-main2').count(); n++) { await p.locator(sheetGone + ' .svp-main2').tap(); await sleep(1500); } };
   await each('first screen');
   await p.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap(); await until(t, x => x.id === 'rs1'); await sleep(1400);
   await each('a post, not played');
