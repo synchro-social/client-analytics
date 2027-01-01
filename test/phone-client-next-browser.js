@@ -2462,10 +2462,12 @@ async function firsttime(browser, origin) {
   const over = t => t.page.evaluate(() => document.querySelector('#svp .svp-c-over:not([hidden])')?.innerText.replace(/\s+/g, ' ') || '');
   const t = await client(browser, origin);
   const sub = () => t.page.evaluate(() => document.querySelector('#svp .svp-c-lead p')?.textContent || '');
-  ok(await sub() === 'Your team made these. What you approve, they post.', `the first time, one line says what this is (${await sub()})`);
+  const after = () => t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-card .svp-c-after')].filter(n => n.getClientRects().length).map(n => n.textContent)[0] || '');
+  ok(await sub() === 'Your team made these. Approve, or ask for a change.', `the first time, one line says what this is (${await sub()})`);
+  ok(await after() === 'After you approve, your team posts it.', `and by the button, what comes after Approve (${await after()})`);
   await t.page.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1')) || {}; for (const k in all) if (k.endsWith('|visit')) all[k].t = JSON.stringify({ at: Date.now() - 72e6, since: 0 }); localStorage.setItem('sv-phone-client-words-v1', JSON.stringify(all)); });
   await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
-  ok(await sub() === 'Look at each one. Approve it, or ask for a change.' && !t.errors.length, `on a later visit the usual line (${await sub()})`);
+  ok(await sub() === 'Look at each one. Approve it, or ask for a change.' && !await after() && !t.errors.length, `on a later visit the usual line, and nothing on the card (${await sub()})`);
   await t.ctx.close();
   const u = await client(browser, origin, cards => cards.splice(0, cards.length, ...cards.filter(c => c.name === '__cal_settings__')), 'next', '#svp .svp-c-over:not([hidden])');
   const empty = await over(u);
