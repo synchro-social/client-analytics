@@ -2699,12 +2699,13 @@ MORE.push(noflash);
 
 // A post opened from the calendar grows out of its row while the calendar fades under it: never a cut to a black screen.
 async function noblackcut(browser, origin) {
-  const t = await client(browser, origin);
+  // An approved post opens straight from its row (one that waits slides up from below instead).
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved' }); shared(cards); });
   await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(600);
   const day = t.page.locator('#svp [data-day="2026-10-23"]');
   if (await day.count()) { await day.tap(); await sleep(600); }
   await t.page.evaluate(() => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const p = document.querySelector('#svp .svp-rv.is-page'), f = p && p.querySelector('.svp-rvfloor'); if (p) at.push([getComputedStyle(p).backgroundColor !== 'rgba(0, 0, 0, 0)', f ? +getComputedStyle(f).opacity : 1]); requestAnimationFrame(tick); }; tick(); });
-  await t.page.locator('#svp .svp-c-row').first().tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(900);
   const at = await t.page.evaluate(() => window.__at.splice(0)), flew = at.some(x => x[1] < 1);
   ok(flew && !at[0][0] && at[0][1] < .6 && at.at(-1)[0] && !t.errors.length, `the calendar is still there when the post starts to grow (${at.slice(0, 4).join(' ')} ... ${at.at(-1)})`);
   await t.ctx.close();
