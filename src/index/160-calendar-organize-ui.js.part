@@ -4937,7 +4937,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         // Trial only cards live in the Trials tab; one opened from there (focusPid) still shows here.
         const sheetPosts = calState.posts.filter(p => p.id === calState.focusPid || !svTrialOffCalendar(p));
         const find = _calNameFind();
-        const posts = find ? sheetPosts.filter(p => _calNameKey(p.name).includes(find)) : sheetPosts.slice()
+        const posts = find ? sheetPosts.filter(p => [p.name, p.caption].some(t => _calNameKey(t).includes(find))) : sheetPosts.slice()
             // A card opened from the review queue (focusPid) is forced through
             // every filter so the jump-to-Sheet always lands on it.
             // The reserve pile is month-agnostic: an undated card has no month, so the
@@ -4983,7 +4983,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         const canAddCard = !_isClientLink || _calIsCollabOn();
         const filterEmptyTitle = (() => {
             const m = monthFilter !== 'all', sc = statusFilter === 'scheduled', un = statusFilter === 'unscheduled';
-            if (find) return 'No card is called “' + calState.nameFind.trim() + '”';
+            if (find) return 'No card has “' + calState.nameFind.trim() + '” in its name or caption';
             if (_calCardStatusLive()) return 'No posts match the status filter';
             if (m && sc) return `No posts with a date in ${_calMonthLabel(monthFilter)}`;
             if (m && un) return 'Every post has a date'; // undated posts have no month
@@ -5129,7 +5129,15 @@ import { svDatesFollow } from './199-dates-follow.js';
         // — without this it stays disabled until the debounced save + rerender.
         if (input.dataset.fld === 'asset_url') _calCapGenBtnRefresh(input.dataset.pid);
     }
+    // A stray bracket or quote copied along in front of a pasted address ("}https://...") made the card say
+    // "not a link". It is taken off, with its partner at the end, only from text the person has just put in.
+    function _calCleanPastedLink(v) {
+        const t = String(v || '').trim(), m = /^[\s"'<>()\[\]{}]+(?=https?:\/\/)/i.exec(t);
+        return m ? t.slice(m[0].length).replace(/[\s"'<>()\[\]{}]+$/, '') : t;
+    }
     function _calOnLinkBlur(input) {
+        const clean = input.value === input.defaultValue ? input.value : _calCleanPastedLink(input.value);
+        if (clean !== input.value.trim() && input.value !== input.defaultValue) { input.value = clean; _calOnLinkInput(input); }
         _calOnFieldBlur(input);
         // Still the focused box: the person went to another window, often to copy the link, so it stays open for them.
         // (Redrawing it now took the focus away, which fired this a second time.)

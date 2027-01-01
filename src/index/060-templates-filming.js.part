@@ -1918,6 +1918,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (!root) return;
         const hadFilmingPlans = !!filmingPlansData;
         tplEnsure();
+        // Opened by its address too: the top chip and "Back to calendar" follow the client on screen.
+        if (_templatesSelected) svSharedClientNote(_templatesSelected);
         if (_templatesSelected && !hadFilmingPlans) {
             _fpEnsureLoaded(false).then(() => {
                 if (currentNav === 'templates' && _templatesSelected) _maybeRerenderTemplates();
