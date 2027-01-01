@@ -36,13 +36,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } catch (e) { _calNewPostsHere = rows; }
     }
     function _calNewPostId(pid) { return _calNewPostIds[pid] || (_calNewPostIds[pid] = _calMintId()); }
-    function _calNewPostUnmade(id) { return _calNewPostsRead().some(r => r.id === id && !r.made); }
+    function _calNewPostUnmade(id) { return _calNewPostsRead().some(r => r.id === id && !r.made && !r.gone); }
+    // Removed by the client before the team had it (197, asked from the new phone interface only): nothing kept of it is sent,
+    // now or later. Its id stays, so one that did arrive after all (only the answer was lost) is known as removed (470).
+    function _calNewPostDrop(id) {
+        const rows = _calNewPostsRead().filter(r => r.id !== id);
+        _calNewPostsWrite(rows.concat({ id, slug: calClientSlug(calState.client), at: Date.now(), made: false, gone: true, v: {}, sent: {} }));
+    }
+    function _calNewPostGone(id) { return _calNewPostsRead().some(r => r.id === id && r.gone); }
     // Typed on a suggested post. One the client emptied again before it was ever saved is no post.
     function _calNewPostKeep(pid, field, value) {
         const blank = _calIsBlankId(pid);
         if (!_isClientLink || !CAL_NEW_POST_FIELDS.includes(field) || !(blank || _calClientOwnNew.has(pid))) return;
         const id = blank ? _calNewPostId(pid) : pid, rows = _calNewPostsRead();
         let row = rows.find(r => r.id === id);
+        if (row?.gone) return;
         if (!row) rows.push(row = { id, slug: calClientSlug(calState.client), made: !blank, v: {}, sent: {} });
         row.at = Date.now();
         row.v[field] = value;
@@ -51,7 +59,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // A save of it leaves now (`landed` false), or the server has these words (true).
     function _calNewPostSaved(id, edits, landed) {
         const rows = _calNewPostsRead(), row = rows.find(r => r.id === id);
-        if (!row) return;
+        if (!row || row.gone) return;
         if (landed) row.made = true;
         for (const f of CAL_NEW_POST_FIELDS) {
             if (!(f in edits)) continue;
@@ -67,7 +75,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         for (const row of _calNewPostsRead()) {
             const { id } = row, mine = _calClientOwnNew.has(id), failed = _calClientUnsent(id);
             // Still being written on this page, already on its way, or refused by the server: then only the client asks again.
-            if (row.slug !== slug || open.includes(id) || _calNewPostsAsked.has(id) || _calSaveInFlight[id] || _calPendingEdits[id]
+            if (row.gone || row.slug !== slug || open.includes(id) || _calNewPostsAsked.has(id) || _calSaveInFlight[id] || _calPendingEdits[id]
                 || (pid ? pid !== id : failed && !failed.network)) continue;
             // Another tab of this browser may still be writing it.
             if (!mine && Date.now() - row.at < CAL_CLIENT_DRAFT_REST_MS) _calClientResendLater();
@@ -81,7 +89,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const read = await _calFreshRow(slug, id, '*');
         _calNewPostsAsked.delete(id);
         const row = _calNewPostsRead().find(r => r.id === id);
-        if (!row || calClientSlug(calState.client) !== slug || _calSaveInFlight[id] || _calPendingEdits[id]) return;
+        if (!row || row.gone || calClientSlug(calState.client) !== slug || _calSaveInFlight[id] || _calPendingEdits[id]) return;
         if (!read) { _calClientResendLater(); return; }
         const stored = read.row, at = calState.posts.findIndex(p => p.id === id), edits = {};
         if (stored && _calNormStatus(stored.status) === 'Archived') {
@@ -114,4 +122,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         _calRepaintWhenFree();
     }
-export { _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume };
+export { _calNewPostDrop, _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume };
