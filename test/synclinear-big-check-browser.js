@@ -240,6 +240,11 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     await page.waitForFunction(() => /view=my/.test(location.search), null, { timeout: 15000 }).catch(() => {});
     ok(/view=my/.test(page.url()), 'the address of an editor\'s first view names My issues');
     await t.close();
+    console.log('13. Two links in one box');
+    t = await open('/?prod=1'); page = t.page;
+    const trouble = await page.evaluate(() => { const issue = _prodIssue('vid-2'); return [_prodLinkTrouble(issue, 'attachment', 'https://f.io/x https://f.io/y'), _prodLinkTrouble(issue, 'attachment', 'https://f.io/x')]; });
+    ok(/two links/.test(trouble[0]) && !trouble[1], 'two links pasted together are refused, one is taken (' + JSON.stringify(trouble) + ')');
+    await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
   if (failures) { console.error('\n' + failures + ' failed'); process.exit(1); }
