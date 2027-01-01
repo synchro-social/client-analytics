@@ -3594,7 +3594,7 @@ ${RS_CORNERS}
         if (R.mode === 'kasper') {
             // One row (owner feedback 2026-10-17 23:20, session Curtain Seven): "Client · Title", no initials badge; the
             // round ("Back after tweaks, round 3") and an urgent ping sit beside the date at the stage's top left.
-            _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 title="' + _re(m.title) + '">' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
+            _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 data-tip="' + _re(m.title) + '">' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
             const checking = R.kparts?.fresh === false && !m.sample && window.matchMedia('(min-width: 1024px)').matches;
             const extra = checking ? '<span class="sdn" data-k-checking role="status"><i class="sk-b" aria-hidden="true"></i><span class="rs-say">Checking latest version</span></span>'
                 : (m.flag ? '<span class="sdn flag">' + RI.bell + _re(m.flag) + '</span>' : '') + (m.note ? '<span class="sdn">' + _re(m.note) + '</span>' : '');
@@ -3603,7 +3603,7 @@ ${RS_CORNERS}
             return;
         }
         const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
-        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 title="' + _re(m.title) + '">' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
+        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 data-tip="' + _re(m.title) + '">' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
         // What a trial card is, said quietly beside the date, as its tag says it on the Sheet and Month (189). Not where the
         // versions show: the video carries its own Trial marker there.
         const trial = R.mode === 'client' && !m.sample && !m.trial ? TRL_HOVER[svTrialKind(m.post)] : null;
