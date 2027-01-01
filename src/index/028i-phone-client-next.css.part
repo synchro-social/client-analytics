@@ -434,4 +434,4 @@
         /* Keyboard up on a short screen (a small phone turned sideways): the message box never pushes Send under the keys,
            and a suggestion keeps more than a line of what they write. */
         html.sv-phone-new.sv-client-next.svp-typing #svp .svp-c-talk .svp-c-box textarea { max-height: min(132px, max(46px, var(--svp-h, 100dvh) - 90px)); }
-        @media (max-height: 500px) { html.sv-phone-new.sv-client-next.svp-typing #svp .svp-c-new .svp-c-send { padding-block: 6px; } }
+        @media (max-height: 500px) { html.sv-phone-new.sv-client-next.svp-typing #svp .svp-c-new .svp-c-send { padding-block: 6px max(6px, env(safe-area-inset-bottom, 0px)); }      /* the box has focus, but the keys may not be up: never under the home bar */ }
