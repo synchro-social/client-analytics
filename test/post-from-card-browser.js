@@ -815,6 +815,25 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await context.close();
     }
 
+    // ---- A failed Instagram post has a Try again that fills the form; one that reached a network does not
+    {
+      const base_ = { client: TEST_CLIENT, scheduled_for: new Date(Date.now() - 3600000).toISOString(), created_at: new Date().toISOString(), upload_post_id: 'sp_f' };
+      const rows = [Object.assign({ id: 'row_f', title: 'Failed one', status: 'failed', error: 'x' }, base_),
+        Object.assign({ id: 'row_p', title: 'Half one', status: 'posted', facebook: { status: 'failed', error: 'y' } }, base_)];
+      const { context, page, log, errors } = await newPage(browser, { rows });
+      await openTikTok(page, base);
+      await page.click('#tkPlatInstagram');
+      await page.click('[data-ig-tab="failed"]');
+      await page.waitForSelector('[data-ig-retry="row_f"]');
+      ok(await page.locator('[data-ig-retry="row_p"]').count() === 0, 'a post one network took is not offered again whole');
+      await page.click('[data-ig-retry="row_f"]');
+      await page.waitForSelector('#confirmOverlay.active, .cal-import-overlay.open, #notifyOverlay.active', { timeout: 10000 }).catch(() => {});
+      await page.waitForTimeout(600);
+      ok(/Failed one/.test(await page.evaluate(() => document.body.innerText)) && log.creates.length === 0, 'Try again says what to do and sends nothing by itself');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
     // ---- 14. The card's own day fills the schedule (Sidney, 24 Dec 2026)
     {
       const dayPosts = [

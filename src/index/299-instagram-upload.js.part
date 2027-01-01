@@ -2387,6 +2387,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
             if (status === 'cancelled') actions.push(`<button type="button" class="tk-q-btn" data-ig-again="${id}">Post again</button>`);
             const nets = _igRowNets(r);
             const many = nets.length > 1;
+            // Only when it went nowhere: filling it all in again after one network took it would post there twice.
+            if (nets.every(n => n.status === 'failed')) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" data-ig-retry="${id}">Try again</button>`);
             nets.forEach(n => { if (n.url) actions.push(`<a class="tk-q-btn" href="${_igEsc(n.url)}" target="_blank" rel="noopener"${many ? ` aria-label="Open on ${n.name}"` : ''}>${many ? n.name : 'Open'}</a>`); });
             const kindLabel = r.kind === 'carousel' ? 'Carousel (' + _igEsc(r.items || '') + ')' : r.trial ? 'Trial reel' : 'Reel';
             return `
@@ -2421,6 +2423,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
         col.querySelectorAll('[data-ig-tab]').forEach(b => b.addEventListener('click', () => { igState.queueTab = b.getAttribute('data-ig-tab'); igState.queueLimit = IG_QUEUE_PAGE; _igRenderQueue(); }));
         col.querySelector('[data-ig-more]')?.addEventListener('click', () => { igState.queueLimit += IG_QUEUE_PAGE; _igRenderQueue(); });
         col.querySelectorAll('[data-ig-again]').forEach(b => b.addEventListener('click', () => { const row = igState.uploads.find(x => x.id === b.dataset.igAgain); if (row) svPostAgain(row, 'instagram', (_igRowNets(row)[0].name || 'Instagram').toLowerCase()); }));
+        // The form comes back filled in; nothing goes out until Post is pressed. The card it came from is noted first, as on Cancel.
+        col.querySelectorAll('[data-ig-retry]').forEach(b => b.addEventListener('click', async () => {
+            const row = igState.uploads.find(x => x.id === b.dataset.igRetry);
+            if (!row || b.disabled) return;
+            b.disabled = true;
+            await svPostCancelNote(row.client, row.id).catch(() => {});
+            svPostAgain(row, 'instagram', (_igRowNets(row)[0].name || 'Instagram').toLowerCase());
+        }));
         col.querySelectorAll('[data-ig-cancel]').forEach(b => b.addEventListener('click', () => _igCancelRow(b.getAttribute('data-ig-cancel'))));
     }
 
