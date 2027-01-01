@@ -244,7 +244,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: svpCRefused(pid) ? 'Your suggestion was not sent. It is kept on this phone. Tap the three dots to send it again.' : svpCChanged(pid) ? svpCChanged(pid) : _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) && !svpCAnswered(p) ? svpCNewest(p) : '', unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
+        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) && !svpCAnswered(p) ? svpCNewest(p) : '', lone: svpCNext() && !svpCRefused(String(pid)) && !svpCMoreRows(p, pid), unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -724,12 +724,20 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     const svpCNewest = p => svpCMinds(p).flatMap(c => _calCommentsForView(p, c)).filter(n => n && !n.deleted && n.role !== 'client').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1)?.body || '';
     // They have written since the team's latest words: those are not shown again on the post (the dot and the calendar still say).
     const svpCAnswered = p => { const all = svpCMinds(p).flatMap(c => _calCommentsForView(p, c)).filter(n => n && !n.deleted), last = mine => all.filter(n => (n.role === 'client') === mine).map(n => String(n.created_at)).sort().at(-1) || ''; return last(true) > last(false); };
-    function svpCMore(pid, part, apart = [], approve = null) {
+    const svpCPick = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
+    // What the three dots hold besides a message. One the team does not have yet is theirs, whichever screen it was begun on:
+    // nothing of it is there to scrap.
+    function svpCMoreRows(p, pid) {
+        const unmade = svpCNext() && _calNewPostUnmade(String(pid)), idea = svpCIdea(p) || unmade;
+        return `${svpCIdeaOpen(p) ? svpCPick('idea', 'pen', 'Change it') : svpCMayWrite(p) ? svpCPick('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) || unmade ? svpCPick('scrap', 'trash', idea ? 'Remove it' : svpCNext() ? 'Remove this post' : 'Scrap this clip') : ''}`;
+    }
+    function svpCMore(pid, part, apart = [], approve = null, said = false) {
         const p = svpPost(pid);
         if (!p) return;
-        // One the team does not have yet is theirs, whichever screen it was begun on: nothing of it is there to scrap.
-        const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`, unmade = svpCNext() && _calNewPostUnmade(String(pid)), idea = svpCIdea(p) || unmade;
-        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${svpCNext() && svpCRefused(String(pid)) ? row('again', 'again', 'Send it again') : ''}${apart.map(([k, words]) => row('only-' + k, 'check', `Approve only the ${words}`)).join('')}${row('msg', 'msg', svpCNote_(pid) ? 'Finish your message' : 'Message your team')}${svpCIdeaOpen(p) ? row('idea', 'pen', 'Change it') : svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) || unmade ? row('scrap', 'trash', idea ? 'Remove it' : svpCNext() ? 'Remove this post' : 'Scrap this clip') : ''}</div>`,
+        // The button under the post says "Message your team": the sheet does not say it a second time.
+        const rows = svpCMoreRows(p, pid), unmade = svpCNext() && _calNewPostUnmade(String(pid)), idea = svpCIdea(p) || unmade;
+        const msg = said && rows ? '' : svpCPick('msg', 'msg', svpCNote_(pid) ? 'Finish your message' : 'Message your team');
+        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${svpCNext() && svpCRefused(String(pid)) ? svpCPick('again', 'again', 'Send it again') : ''}${apart.map(([k, words]) => svpCPick('only-' + k, 'check', `Approve only the ${words}`)).join('')}${msg}${rows}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const a = e.target.closest('[data-a]')?.dataset.a;
