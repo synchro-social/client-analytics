@@ -308,10 +308,35 @@ async function frameWords(browser, origin) {
   await t.ctx.close();
 }
 
+// Workload: when a new due date was refused, the phone spoke of a "native" date and an "authority".
+async function workloadDateWords() {
+  const F = require('../docs/syncview-design/tests/workload-calm-fixture.js');
+  const engine = { launch: async o => {
+    const b = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch(o), nc = b.newContext.bind(b);
+    b.newContext = async () => { const c = await nc({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true }); await c.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} }); return c; };
+    return b;
+  } };
+  for (const [what, answer] of [
+    ['someone else changed it', id => ({ ok: false, error: 'write_conflict', row: { id, client_slug: '', team: 'video', due_date: '2026-09-19', updated_at: '2026-09-14T16:00:00.000Z' } })],
+    ['the server could not tell who saves it', () => ({ ok: false, error: 'authority_unavailable' })],
+  ]) {
+    const h = await F.launchCalmBoard({ calm: true, engine }), p = h.page;
+    await h.context.route('**/functions/v1/production-write*', route => route.fulfill({ status: 409, headers: CORS, contentType: 'application/json', body: JSON.stringify(answer(JSON.parse(route.request().postData() || '{}').id)) }));
+    await p.locator('[data-thumb-wl-person]').first().tap(); await sleep(600);
+    await p.locator('.thumb-wl-item').first().tap(); await sleep(800);
+    await p.locator('#wlPopover [data-wl-due-issue] button').first().tap(); await sleep(800);
+    await p.locator('.dp-popup').getByText('23', { exact: true }).first().tap(); await sleep(1500);
+    const said = await p.evaluate(() => [...document.querySelectorAll('.confirm-overlay.active, dialog[open], [role=alertdialog]')].map(e => e.innerText.replace(/\s+/g, ' ')).join(' '));
+    ok(/date/i.test(said) && !/native|authority|reload/i.test(said), `Workload, ${what}: it is said in plain words (${said.slice(0, 140)})`);
+    ok(!h.state.pageErrors.length, `Workload, ${what}: no page errors (${h.state.pageErrors})`);
+    await h.close();
+  }
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip, todayAnswers }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip, todayAnswers])) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip, todayAnswers, workloadDateWords }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip, todayAnswers, workloadDateWords])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

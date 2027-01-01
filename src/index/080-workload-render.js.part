@@ -1219,7 +1219,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (!issue || wlIsTweaksNeeded(issue)) return false;
         if (!wlLinearEditingEnabled(issue)) {
             if (typeof showNotify === 'function') {
-                showNotify('Due-date editing unavailable', 'Workload labels are not current. Refresh and try again.');
+                if (globalThis.svPhoneNew?.()) showNotify('Date not changed', 'This page is old. Refresh it, then pick the date again.');
+                else showNotify('Due-date editing unavailable', 'Workload labels are not current. Refresh and try again.');
             }
             renderWorkloadAll();
             return false;
@@ -1238,7 +1239,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         const route = wlDueWriteRoute(issue);
         if (!route) {
             if (typeof showNotify === 'function') {
-                showNotify('Due-date editing unavailable', 'The current write authority could not be verified. Refresh and try again.');
+                if (globalThis.svPhoneNew?.()) showNotify('Date not changed', 'This page is old. Refresh it, then pick the date again.');
+                else showNotify('Due-date editing unavailable', 'The current write authority could not be verified. Refresh and try again.');
             }
             renderWorkloadAll();
             return false;
@@ -1286,7 +1288,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                     if (typeof _prodApplyGatewayRow === 'function') _prodApplyGatewayRow(row);
                     if (globalThis.svPhoneNew?.() && row.due_date === dueDate) { landed = true; return true; }   // the day is in already: this person's own first try
                     if (typeof showNotify === 'function') {
-                        showNotify('Due date changed elsewhere', 'The current native due date was reloaded. Review it and try again.');
+                        if (globalThis.svPhoneNew?.()) showNotify('Someone else changed this date', 'You now see their date. Pick yours again if it is still right.');
+                        else showNotify('Due date changed elsewhere', 'The current native due date was reloaded. Review it and try again.');
                     }
                     return false;
                 }
@@ -1346,7 +1349,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             if (Number(error && error.status) === 401) _syncviewStaffIdentityClear();
             if (Number(error && error.status) === 403) wlPurgePlanSensitiveState();
             if (!authorityStale && globalThis.svPhoneNew?.() && _wlNoAnswer(error, sessionGeneration)) return false;
-            if (typeof showNotify === 'function') {
+            if (typeof showNotify === 'function' && authorityStale && globalThis.svPhoneNew?.()) showNotify('Date not changed', 'It is back to how it was. Wait a moment, then try again.');
+            else if (typeof showNotify === 'function') {
                 showNotify(authorityStale
                     ? 'Due-date authority changed'
                     : route.authority === 'linear' ? "Couldn't update the Linear due date" : "Couldn't update the due date",
