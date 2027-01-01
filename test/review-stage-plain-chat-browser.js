@@ -11,7 +11,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { CLIENT, STAFF, SLUG, open, openClient, inS, waitNew, sleep, openReviewMenu, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
+const { CLIENT, FRAME, STAFF, SLUG, open, openClient, inS, waitNew, sleep, openReviewMenu, pickReviewPart } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
@@ -37,6 +37,7 @@ async function client(browser, origin, opt) {
 }
 async function kasper(browser, origin, opt) {
   const t = await open(browser, origin, Object.assign({ stage: 'kasper', flags: 'on', staff: STAFF, expectNew: true, plain: true, layout2: true, linkedParts: true, mergeComments: true, nativeReceipts: true }, opt));
+  if (opt && opt.routes) await opt.routes(t.page, t);
   await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
   await kasperTab(t);
   return t;
@@ -231,6 +232,34 @@ const runs = {
     await say(t, 'Love this video'); await sleep(400);
     expect(await asks(t) === 0, 'nothing is asked about an approved part');
     expect(await until(() => said(t, 'video', 'rs1', 'Love this video').some(n => !n.is_tweak)) && !/Tweaks/.test(card(t).graphic_status + card(t).video_status), 'it is a comment there, and no other part is changed');
+    return t;
+  },
+  async 'kasper: closes the card with a question open'(b, o) {
+    const t = await kasper(b, o);
+    await say(t, 'Close words'); await sleep(200);
+    await inS(t.page, '#closeBtn').click();
+    expect(await change(t, 'video', 'rs1', 'Close words'), 'Close card: the words went first, as a change');
+    expect(await until(async () => !await inS(t.page, '#qlList [data-id="rs1"], .ql [data-id="rs1"]').count()), 'and the card closed');
+    return t;
+  },
+  async 'kasper: a sample, message then approve'(b, o) {
+    const row = { id: 'sx1', client: SLUG, name: 'Fixture sample one', status: 'Kasper Approval', order_index: 1, updated_at: '2026-10-10T12:00:00.000Z',
+      video_status: 'Kasper Approval', graphic_status: 'N/A', asset_url: FRAME, thumbnail_url: '', video_deliverable_id: 'del_sx1', video_tweaks: '[]', graphic_tweaks: '[]', comments: [], graphic_comments: [] };
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const t = await kasper(b, o, { samples: true, routes: async (p, x) => {
+      if (x.state.nativeRows) x.state.nativeRows.del_sx1 = { id: 'del_sx1', card_id: 'sx1', client_slug: SLUG, team: 'video', status: 'kasper_approval', updated_at: row.updated_at, status_at: row.updated_at };
+      await p.route('**/rest/v1/sample_reviews**', r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify([row]) }));
+      await p.route('**/functions/v1/sample-review-upsert', async r => {
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors, body: '' });
+        Object.assign(row, JSON.parse(r.request().postData() || '{}').sample || {}, { updated_at: new Date().toISOString() });
+        await sleep(600);
+        return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, sample: row }) });
+      });
+    } });
+    await inS(t.page, '[data-id="sx1"]').first().click(); await sleep(800);
+    await say(t, 'Sample words'); await sleep(200);
+    await inS(t.page, '[data-ok="video"]:visible').first().click();
+    expect(await until(() => /Approv/.test(row.video_status) && row.video_status !== 'Kasper Approval' && /Sample words/.test(row.video_tweaks), 15000), 'the sample is approved and the message is saved with it (' + row.video_status + ')');
     return t;
   },
   async 'kasper: switch off'(b, o) {

@@ -4853,6 +4853,7 @@ ${RS_CORNERS}
             if (!_rsScrapOffered(cur) || sb.disabled || _rsBurst(R.S)) return;
             if (_rsScrapArmed(cur)) {
                 if (Date.now() - R.S.scrapArm.at < RS_SCRAP_READ_MS) return;   // a double click has not read "Scrap it?"
+                if (_rsWantFirst(cur, false, '#scrapBtn', () => { R.S.scrapArm = { id: cur.id, at: 0, until: Date.now() + RS_SCRAP_ARM_MS }; })) return;
                 _rsCountPress('scrap');
                 const S = R.S, list = _rsQueue(), at = list.findIndex(x => x.id === cur.id);
                 S.scrapArm = null;
@@ -4885,6 +4886,7 @@ ${RS_CORNERS}
         root.querySelectorAll('[data-trv-all]').forEach(b => b.addEventListener('click', () => _rsTrialAll(m)));
         const cb = root.querySelector('#closeBtn'); if (cb) cb.addEventListener('click', () => {
             if (_rsHeldForFreshList(m) || _rsBurst(R.S)) return;   // closed only on the fresh list: the card may have come back with a new ask
+            if (_rsWantFirst(m, true, '#closeBtn')) return;
             _rsCountPress('close');
             // An explicit close leaves the card; the kept-card rule is only for a background list change.
             const S = R.S;
@@ -6327,8 +6329,9 @@ ${RS_CORNERS}
         // Approved: an unanswered "Should we change it?" was a comment. The client's goes first and the approval waits for
         // it; Kasper's follows, as one save of a part at a time.
         const said = asked.map(k => m.id + '|' + k).filter(k => R.S.wants[k]);
-        if (said.length && R.mode === 'client') said.forEach(k => _rsWantEnd(k, false));
-        else _rsWantSaid(m, asked);
+        const ver = m.trial ? svTrialReviewLetter(m, R.mode) : '';
+        if (said.length && R.mode === 'client') said.forEach(k => _rsWantEnd(k, false, '', ver));
+        else if (!svTrialReviewIsPartByPart(m)) _rsWantSaid(m, asked, ver);   // else _rsTrialPressed says it
         if (comp === 'video' && !trialDone && svTrialReviewIsPartByPart(m)) { svTrialReviewApprove(m, R.mode, null, false, null, null, svTrialReviewVideoAlone(m, R.mode) ? 'video' : '', how === 'pastAlfred'); return; }
         if (_rsHeldForFreshList(m)) return;
         if (R.mode === 'client' && !now && _rsOkAfterNote(m, comp)) { _rsApproveAfterNote(m, comp, how); return; }
@@ -6688,12 +6691,13 @@ ${RS_CORNERS}
         _rsWantSave(q);
         _rsWantTick();
     }
+    const _rsWantNamed = text => /\bcaptions?\b/i.test(text) ? 'caption' : /\b(thumbnail|thumb|cover|title)\b/i.test(text) ? 'graphic' : /\b(video|clip|cut|intro|music|audio|subtitles?)\b/i.test(text) ? 'video' : '';
     /* Kasper sees every part at once, so his question names them: the one the words speak of first, which is also where
-       they go when he does not answer. */
+       they go when he does not answer, else the part he is on, else the first one still open. */
     function _rsWantPart(m, k, text) {
         if (R.mode !== 'kasper' || !R.l2) return k;
         const open = m.parts.map(p => p.key).filter(x => _rsWantOpen(m, x));
-        const named = /\bcaptions?\b/i.test(text) ? 'caption' : /\b(thumbnail|thumb|cover|title)\b/i.test(text) ? 'graphic' : /\b(video|clip|cut|intro|music|audio|subtitles?)\b/i.test(text) ? 'video' : '';
+        const named = _rsWantNamed(text);
         if (named && _rsL2Model(m).parts.some(p => p.key === named)) return named;   // approved already: a comment there, nothing is asked
         return open.includes(k) ? k : open[0] || k;
     }
@@ -6705,34 +6709,55 @@ ${RS_CORNERS}
         return '<div class="pm-q" role="group" aria-label="' + says + '"><span>' + says + '</span><div>' + (many.length ? [k].concat(many).map(x => yes(x, RS_PART[x])).join('') + no : no + yes(k, 'Yes, change it')) + '</div></div>';
     }
     // The answer: yes (or none) sends the words as a change, no as a comment.
-    function _rsWantEnd(key, yes, to) {
-        const S = R.S, q = S.wants[key];
-        if (!q) return false;
+    // `letter`: only what was said on that version of a trial card.
+    function _rsWantEnd(key, yes, to, letter) {
+        const S = R.S, all = S.wants[key];
+        if (!all) return false;
+        if (all.kept && !_rsWantRead()[all.id]) { delete S.wants[key]; return true; }   // another tab of this browser sent it
+        const rest = letter ? all.items.filter(n => n.letter && n.letter !== letter) : [];
+        if (rest.length === all.items.length) return false;
+        const q = Object.assign({}, all, { items: all.items.filter(n => !rest.includes(n)) });
+        const close = () => { if (rest.length) { all.items = rest; _rsWantSave(all); } else { delete S.wants[key]; _rsWantSave(q, true); } };
         const m = _rsModelById(q.pid), k = to || q.k;
         // The card is not on this page: a client's words go by themselves. Kasper's wait for the fresh list, and when the
         // card is not on that either he is told, with his words.
         if (!m && R.mode !== 'client') {
             if (!R.kparts?.fresh) return false;
-            delete S.wants[key];
-            _rsWantSave(q, true);
+            close();
             showNotify('Your message was not sent', 'The card is no longer on your list. You wrote: "' + q.items.map(n => n.body).join('\n\n') + '"');
             return true;
         }
-        delete S.wants[key];
-        if (q.kept && !_rsWantRead()[q.id]) return true;   // another tab of this browser sent it
         if (!m) _calCrqWords(q.pid, q.k, q.items.map(n => ({ id: n.id, body: (n.letter ? 'Version ' + n.letter + ': ' : '') + n.body, created_at: n.at })));
         else q.items.forEach(n => {
             if (!yes || !_rsWantOpen(m, k, n.letter) || _kasperScrapping.has(q.pid)) _rsSendNoteTo(m, q.k, n.body, 'team');
             else if (_rsTrialOwn(m, k)) _rsTrialChange(m, k, n.body, { trialLetter: n.letter });
             else _rsCpPush(m, k, n.body, n.letter, '', false);
         });
-        _rsWantSave(q, true);
+        close();
+        return true;
+    }
+    // The card is about to leave his list: what is still asked on it goes first, then the button is pressed again.
+    function _rsWantFirst(m, yes, sel, ready) {
+        const S = R.S, open = Object.keys(S.wants).filter(k => S.wants[k].pid === m.id), until = Date.now() + 20000;
+        if (!open.length) return false;
+        open.forEach(k => _rsWantEnd(k, yes));
+        const go = () => {
+            if (R.S !== S || S.curId !== m.id) return;
+            const cur = _rsModelById(m.id) || m;
+            if (Object.keys(RS_PART).some(k => _rsSaving(cur, k) || (S.chgQ[m.id + '|' + k] || []).length || (S.noteQ[m.id + '|' + k] || []).length)) { if (Date.now() < until) setTimeout(go, 60); return; }
+            if (ready) ready();
+            _rsRender({ force: true });
+            const b = R.root.querySelector(sel);
+            if (b) b.click();
+        };
+        setTimeout(go, 60);
+        _rsRender({ force: true });
         return true;
     }
     // Kasper or a client approved these parts (of this version, when one is named): what was said there was a comment.
     function _rsWantSaid(m, comps, letter) {
-        const S = R.S, keys = comps.map(k => m.id + '|' + k).filter(k => S.wants[k] && (!letter || S.wants[k].items.some(n => !n.letter || n.letter === letter)));
-        if (keys.length) setTimeout(() => { if (R.S !== S) return; keys.forEach(k => _rsWantEnd(k, false)); _rsRender(); }, 0);
+        const S = R.S, keys = comps.map(k => m.id + '|' + k).filter(k => S.wants[k]);
+        if (keys.length) setTimeout(() => { if (R.S !== S) return; keys.forEach(k => _rsWantEnd(k, false, '', letter)); _rsRender(); }, 0);
     }
     function _rsWantTick() { const S = R.S; clearTimeout(S.wantT); S.wantT = setTimeout(() => { if (R.S === S) _rsWantSweep(); }, 1000); }
     // Once a second while a question is open. `all`: the page is going away.
@@ -6869,6 +6894,8 @@ ${RS_CORNERS}
         delete R.S.pressed[m.id + '|' + comp];   // a stale "Approved" must not label this note's save
         _rsActed(m, comp, 'comment');
         if (R.mode === 'kasper') {
+            // An approved sample leaves his list at once; a message that waited for that save still goes, with its sample.
+            if (m.sample && m.item && !_sxrKasperState.items.some(x => x.post.id === m.id)) _sxrKasperState.items.push(m.item);
             if (m.sample) { _sxrKasperState.drafts[m.id + '|' + comp] = text; window._sxrKasperAddCommentComp(m.id, comp); return; }
             const it = _rsItem(m);
             if (!it._drafts) it._drafts = { video: '', graphic: '', caption: '' };
