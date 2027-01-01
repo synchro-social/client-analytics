@@ -2659,6 +2659,20 @@ async function notwitch(browser, origin) {
 }
 MORE.push(notwitch);
 
+// Sending the video back does not flash a dark "your team has it" screen before the cover that still waits comes.
+async function noflash(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('Start later');
+  await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const c = document.querySelector(q.trim()), n = c?.querySelector('.svp-rvn > b'), w = n ? n.textContent : ''; if (at.at(-1) !== w) at.push(w); requestAnimationFrame(tick); }; tick(); }, CARD);
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2200);
+  const at = await t.page.evaluate(() => window.__at.splice(0));
+  ok(at.every(w => !w) && row(t, 'rs1').video_status === 'Tweaks Needed' && (await seen(t)).part === 'graphic' && !t.errors.length, `the cover that waits stands there at once (${JSON.stringify(at)})`);
+  await t.ctx.close();
+}
+MORE.push(noflash);
+
 
 // end of area 5.
 

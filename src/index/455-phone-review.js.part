@@ -414,7 +414,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
             if (card.cover && !it.parts.some(p => p.key === 'graphic' && !p.hold)) card.cover = false;
-            if (on && S.part && m !== S.part && !card.cover && !S.did.has(key(id, S.part))) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
+            // A part they have just sent back gives its place at once to one that still waits: not a dark screen saying the team has
+            // it, and then the picture a moment later.
+            if (on && S.part && m !== S.part && !card.cover && (!S.did.has(key(id, S.part)) || S.did.get(key(id, S.part)).st === 'chg' && partOf(id, S.part)?.hold && toSign(id).length)) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
             if (on) arrived(card);
             turnedPics(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
