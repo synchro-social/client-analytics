@@ -2,7 +2,8 @@
 require('./helpers/closed-browser');
 /*
  * The client's onboarding form, on a computer (1 Jan 2027): the ring round a field (focus, or red for "fill this") was
- * cut off on both sides by the folding box round each section. Fully offline.
+ * cut off on both sides by the folding box round each section. Also: an address pasted with its brackets or with a
+ * full stop after it is asked for again, not sent. Fully offline.
  */
 const assert = require('assert/strict');
 const { chromium } = require('playwright');
@@ -24,6 +25,11 @@ const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.j
     const seen = await page.locator('.ob-sec-inner .ob-input:visible').count();
     assert.ok(seen > 3, 'the form drew its fields');
     assert.equal(tight, 0, 'every field has room for its 3px ring on both sides');
+    for (const [typed, refused] of [['<made.up@example.com>', true], ['made.up@example.com.', true], ['made.up@example.com,', true], ['made.up+a@example.co.uk', false]]) {
+      await page.locator('#obForm [data-ob="email"]').fill(typed);
+      await page.locator('#obSubmit').dispatchEvent('click');
+      assert.equal(await page.locator('[data-ob-q="email"].ob-missing').count() === 1, refused, typed + (refused ? ' is asked for again' : ' is accepted'));
+    }
     console.log('onboarding-field-ring-browser: ok (' + seen + ' fields)');
   } finally {
     await browser.close();

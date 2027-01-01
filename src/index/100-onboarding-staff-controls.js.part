@@ -723,7 +723,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       const miss=[];
       ['first_name','last_name','email','phone','ideal_customer','pain_points','desired_outcomes','process','success'].forEach(k=>{ if(!d[k]) miss.push(k); });
       if(!d.subtitle_style) miss.push('subtitle_style');
-      if(d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) miss.push('email');
+      if(d.email && !/^[^@\s<>,;:]+@[^@\s<>,;:]+\.[^@\s<>,;:.]+$/.test(d.email)) miss.push('email');
       if(OB_VARIANT==='ai' || d.ai_avatar==='yes'){
         ['ai_personality','ai_setting','ai_voice_link'].forEach(k=>{ if(!d[k]) miss.push(k); });
         if(!d.ai_content_style||!d.ai_content_style.length) miss.push('ai_content_style');

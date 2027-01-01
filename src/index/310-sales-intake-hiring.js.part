@@ -157,7 +157,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _siValidate(d) {
         const miss = [];
         ['client_name', 'closed_by', 'instagram', 'client_email', 'client_phone', 'contract_start_date', 'deliverables', 'billing_type', 'payment_processor', 'termination_clause_type'].forEach(k => { if (!String(d[k] || '').trim()) miss.push(k); });
-        if (d.client_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(d.client_email).trim())) if (!miss.includes('client_email')) miss.push('client_email');
+        if (d.client_email && !/^[^@\s<>,;:]+@[^@\s<>,;:]+\.[^@\s<>,;:.]+$/.test(String(d.client_email).trim())) if (!miss.includes('client_email')) miss.push('client_email');
         const amt = _siParseUsd(d.invoice_amount);
         if (!(amt > 0)) miss.push('invoice_amount');
         const expectedLinkChoice = _siLinkChoiceForBilling(d.billing_type);
