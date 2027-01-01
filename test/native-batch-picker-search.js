@@ -62,8 +62,9 @@ const matcherSrc = html.slice(
 );
 ok(!!matcherSrc, 'the matcher is findable');
 const displayName = batch => String((batch && batch.name) || '');
+const foldSrc = html.split('\n').find(l => l.trim().startsWith('function _svFold('));
 const matches = new Function('_calNativeBatchDisplayName',
-  'return (' + matcherSrc.replace('function _calNativeBatchMatches(', 'function (') + ')')(displayName);
+  foldSrc + '\nreturn (' + matcherSrc.replace('function _calNativeBatchMatches(', 'function (') + ')')(displayName);
 
 const EP09 = { name: 'JENNA PB | Episode 09' };
 const EP05 = { name: 'JENNA PB | Episode 05' };

@@ -61,6 +61,20 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       expect(!t.errors.length, 'no page errors: ' + t.errors.join(' | '));
       await t.ctx.close();
     }
+    // A title with no spaces (a file name) wraps instead of running under the team column.
+    {
+      const seed = await open(browser, origin, { stage: 'client' });
+      const state = seed.state;
+      await seed.ctx.close();
+      state.cards.find(c => c.id === 'rs1').name = 'Howtostopscrollingatnightwhenyouhaveanearlymorningandfiveotherthingstodobeforebed';
+      const t = await openClient(browser, origin, { flags: 'on', width: 1280, state });
+      await waitNew(t);
+      const head = t.page.locator('#svReviewStage .sd-t h2');
+      await head.waitFor();
+      const over = await head.evaluate(h => { const words = document.createRange(); words.selectNodeContents(h); const team = h.getRootNode().querySelector('.sd-head, .sd-t').closest('.stage').querySelector('textarea').getBoundingClientRect(); return Math.round(words.getBoundingClientRect().right - team.left); });
+      expect(over <= 0, 'a long unbroken title stops before the team column (' + over + ' px over)');
+      await t.ctx.close();
+    }
     // A first read that fails is tried again by itself once the connection is back.
     {
       let down = true;
@@ -72,6 +86,39 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
       const back = await t.page.locator('#svReviewStage [data-ok]').first().waitFor({ timeout: 15000 }).then(() => true, () => false);
       expect(back, 'the page loads by itself when the connection returns');
+      await t.ctx.close();
+    }
+    // A web address in a message can be pressed, sends no referrer (the client link carries its key in the address),
+    // and anything else in the words stays words.
+    {
+      const t = await openClient(browser, origin, { flags: 'on', width: 1280, height: 720, polish: true, collab: true, mergeComments: true });
+      await waitNew(t);
+      const card = t.state.cards.find(c => c.id === 'rs1');
+      card.updated_at = new Date().toISOString();
+      card.video_tweaks = JSON.stringify([{ id: 'l1', role: 'smm', author: 'Synchro team', audience: 'client', created_at: '2026-10-12T10:00:00.000Z',
+        body: 'Like <b>this</b>: https://example.invalid/a?x=1&y=2.' }]);
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await waitNew(t);
+      const link = t.page.locator('#svReviewStage a.msg-link');
+      await link.first().waitFor({ state: 'attached', timeout: 15000 });
+      const got = await link.first().evaluate(a => [a.getAttribute('href'), a.rel, a.target, a.closest('.cpm-x').textContent, a.closest('.cpm-x').querySelectorAll('b').length]);
+      expect(got[0] === 'https://example.invalid/a?x=1&y=2', 'the address is the link, without the full stop: ' + got[0]);
+      expect(/noreferrer/.test(got[1]) && got[2] === '_blank', 'it opens in a new tab and sends no referrer');
+      expect(got[3] === 'Like <b>this</b>: https://example.invalid/a?x=1&y=2.' && got[4] === 0, 'the words are unchanged and nothing else became markup');
+      await t.ctx.close();
+    }
+    // A post with no video (a carousel, its video marked N/A) is not told a video is coming.
+    {
+      const t = await openClient(browser, origin, { flags: 'on', width: 1280, height: 720, polish: true, collab: true });
+      await waitNew(t);
+      Object.assign(t.state.cards.find(c => c.id === 'rs1'), { asset_url: '', video_status: 'N/A', updated_at: new Date().toISOString() });
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await waitNew(t);
+      await t.page.locator('[data-tab="organizer"]:visible').click();
+      const card = t.page.locator('.cal-card[data-pid="rs1"]').first();
+      await card.waitFor({ timeout: 15000 }).catch(async () => console.log(await t.page.evaluate(() => [calState.view, [...document.querySelectorAll('.cal-card')].map(e => e.dataset.pid).join(), (calState.posts || []).length])));
+      const text = await card.innerText();
+      expect(!/coming soon/i.test(text), 'a photo post is not told a video is coming: ' + text.replace(/\s+/g, ' ').slice(0, 120));
       await t.ctx.close();
     }
   } finally {

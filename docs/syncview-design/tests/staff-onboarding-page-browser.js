@@ -50,6 +50,8 @@ const settled = page => page.waitForFunction(() => {
       check(await settled(page), 'the page leaves its loading state once the list arrives');
       const text = await page.evaluate(() => document.querySelector('[data-sv-staff-page="staff-onboarding"]').innerText);
       check(/Fixture Person/.test(text), 'the onboarding list shows the submission');
+      await page.fill('#obvSearchInput', 'fixtúre');   // either side may carry the accent
+      check(await page.locator('.obv-card:visible').count() === 1, 'the search ignores accents');
       check(!errors.length, 'no page errors: ' + errors.join(' | '));
       await context.close();
     }

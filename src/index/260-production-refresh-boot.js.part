@@ -17,10 +17,7 @@ import {
   loadTemplates, render
 } from './050-market-briefs.js';
 import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, _syncviewSetCurrentNav, currentNav } from './065-core-nav-intake-state.js';
-import {
-  WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlLearnClientIds,
-  wlNormalizeClient
-} from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlLearnClientIds, wlNormalizeClient, _svFold } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { tdySetClientsInfoReady } from './097-today.js';
 import {
@@ -60,11 +57,11 @@ import {
   _prodClient, _prodClientFilterLabel, _prodCopyIssueIds, _prodCreateTopbarButton,
   _prodDisplayClient, _prodEnsureOverlays, _prodFmtDate, _prodFmtDateFull, _prodIcon,
   _prodIssue, _prodIssueDisplayLabel, _prodIssueIdHTML, _prodIssues, _prodKnownName, _prodListsFollow,
-  _prodMember, _prodParentNameHTML, _prodSafeName,
+  _prodCurIssuesUnfiltered, _prodMatchFilters, _prodMember, _prodParentNameHTML, _prodSafeName,
   _prodOpenRowId, _prodPickerEmptyState, _prodPillsHTML, _prodProjectGlyph, _prodReadonlyGuard,
   _prodRowOverdue, _prodRowOverdueText, _prodStatusAge, _prodStatusBreakdown, _prodStatusIcon,
   _prodStatusLabel, _prodStatusSVG, _prodSubProgress, _prodSyncTip, _prodTeamLabel, _prodToast,
-  _prodWriteGateAttrs,
+  _prodUniqueRows, _prodWriteGateAttrs,
 } from './220-production-attribution-views.js';
 import { _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodLabelsButtonHTML } from './230-production-create-comments.js';
 import { _prodSavesSending, _prodSavesText } from './235-production-save-line.js';
@@ -1058,7 +1055,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         }
         function _prodBody() {
             if (_prodState.loading) return _svLoadingSkeletonHtml('production');
-            if (_prodState.error) return '<div class="prod-error"><strong>Production preview could not load.</strong><br>' + _calEsc(_prodState.error) + '<br><button class="prod-tab" type="button" onclick="_prodRefresh()">Retry</button></div>';
+            if (_prodState.error) return '<div class="prod-error"><strong>SyncLinear could not load.</strong><br>' + (/fetch|HTTP \d|NetworkError|Load failed/i.test(_prodState.error) ? 'Check your internet, then try again.' : _calEsc(_prodState.error)) + '<br><button class="prod-tab" type="button" onclick="_prodRefresh()">Try again</button></div>';
             if (!_prodState.loaded) return _svLoadingSkeletonHtml('production');
             if (_prodState.view === 'board') return _prodBoard();
             if (_prodState.view === 'detail') return _prodDetail();
@@ -1140,10 +1137,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const inp = pop.querySelector('[data-prod-search]');
             if (inp) {
                 inp.addEventListener('input', () => {
-                    const q = inp.value.trim().toLowerCase();
+                    const q = _svFold(inp.value).trim();
                     let shown = 0;
                     rows.forEach(el => {
-                        const label = (el.getAttribute('data-prod-bulk-label') || el.textContent || '').toLowerCase();
+                        const label = _svFold(el.getAttribute('data-prod-bulk-label') || el.textContent);
                         const match = !q || label.includes(q);
                         el.style.display = match ? '' : 'none';
                         if (match) shown++;
@@ -1356,7 +1353,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         // PORT-DELTA: a list of clients with their work in numbers, not the reference's six columns (OPEN_REPAIRS 921).
         function _prodBoard() {
             const byClient = new Map();
-            _prodIssueRows().forEach(d => { if (!byClient.has(d.project)) byClient.set(d.project, []); byClient.get(d.project).push(d); });
+            /* Every item is counted, whatever "Show sub-issues" says: that choice is
+               about the lists, and with it off this table read empty (31 Dec 2026). */
+            _prodUniqueRows(_prodCurIssuesUnfiltered().filter(_prodMatchFilters)).forEach(d => { if (!byClient.has(d.project)) byClient.set(d.project, []); byClient.get(d.project).push(d); });
             const clients = _prodBoardClients();
             if (!clients.length) {
                 const filtered = !!((_prodState.filters || []).length);
@@ -2773,6 +2772,11 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             <div style="font-size:0.9rem;color:var(--sv-fg-777);max-width:380px;line-height:1.45;">${copy}</div>
             ${retry}
         </div>`;
+        // The client's next page: the line back, it tries by itself, as the posts do. Still this card, or nothing.
+        if (opts.retryable && content && document.documentElement.classList.contains('sv-client-next')) {
+            const card = content.querySelector('[data-client-entry-state="retry"]');
+            addEventListener('online', () => { if (card?.isConnected) _syncviewStartClientEntry(true); }, { once: true });
+        }
     }
     /* FIRST PAINT ON A SWITCHED-ON CLIENT LINK (session Lantern, 2026-10-18). The head script (005) paints a link
        this browser last saw with the new review page switched on in the saved theme and in that page's shape, before

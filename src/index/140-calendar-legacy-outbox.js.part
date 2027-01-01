@@ -38,6 +38,7 @@ import {
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _calAutoResolveDestStatus, _calAwaitCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
+import { _calCrqGuardRequest } from './185-client-review-queue.js';
 import { svTrialKasperPing, svTrialPingCheck, svTrialPingMark, svTrialVersionsSay } from './189-trial-reels-card.js';
 import {
   _calApplyAutoStatus, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calOpenCommentsPid,
@@ -130,7 +131,7 @@ import {
         const key = 'syncview-legacy-tweak-target:' + [surface, slug, pid, comp]
             .map(value => encodeURIComponent(String(value || '')))
             .join('|');
-        return navigator.locks.request(key, { mode: 'exclusive' }, callback);
+        return navigator.locks.request(key, { mode: 'exclusive' }, () => _calCrqGuardRequest(surface, pid, comp, callback));
     }
     function _writeUiLegacyGateTargetIdentity(gate, surface, slug, pid, comp) {
         return !!gate

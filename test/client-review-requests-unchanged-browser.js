@@ -130,6 +130,10 @@
  * a status that names what it expects to replace sends that along, so the server refuses an Undo that comes after a newer
  * answer. Only Kasper's Undo and the sample saves of the new phone interface name it (off by a switch), never a client's
  * answer. The requests above were compared with main's recording before the pin moved: unchanged.
+ *
+ * 2027-01-01: only the _calReview* and _sxrReview* Approve and RequestTweak hashes were re-pinned. One message in
+ * each lost its long dash ("Nothing was changed. The change requests...", "Change request sent. The team has been
+ * told."); no code changed and the recorded client requests are unchanged.
  */
 require('./helpers/single-file-index.js'); // split switch on: reads of index.html get the single-file page
 const fs = require('fs');

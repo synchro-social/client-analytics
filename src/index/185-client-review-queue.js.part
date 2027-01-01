@@ -17,7 +17,7 @@ import { _calReviewState } from './180-calendar-native-post-media.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { svRsClientPolishOn, svRsFlagsReady, svRsOneOn, svRsStageOn, svTrialReelsOn } from './188-review-stage-switch.js';
 import {
-  _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
+  _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calNotesWarm, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
   _noteOutboxGet, _noteOutboxSend
 } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -93,6 +93,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     function _crqWrite(all) {
         try { localStorage.setItem(CLIENT_REVIEW_QUEUE_KEY, JSON.stringify(all)); _crqRun.memory = null; } catch (e) { _crqRun.memory = all; }
     }
+    // A phone that keeps nothing (storage blocked): the waiting answers are in this page only.
+    const _crqInMemory = () => !!_crqRun.memory && Object.keys(_crqRun.memory).length > 0;
     function _crqKey(pid, comp) { return _crqSlug() + '|' + pid + '|' + comp; }
     function _crqGet(pid, comp) { return _crqRead()[_crqKey(pid, comp)] || null; }
     function _crqPut(entry) {
@@ -627,11 +629,17 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 
     /* A comment whose send was cut off (a closed page, no connection, a server down for a moment) goes again on its own,
        under its own id. One the server refused keeps its "Tap to retry" (190). */
+    // The new client page: words sent while the post's thread could not be read (a page opened on a dead line) wait for
+    // the line like any other, and the thread is read again before they go.
+    const _crqNextPage = () => !!globalThis.document?.documentElement.classList.contains('sv-client-next');
     const _crqHeldNotes = pid => _noteOutboxFor(pid, e => Date.now() - Number(e.at || 0) < CLIENT_REVIEW_QUEUE_MAX_AGE_MS)
-        .filter(e => e.state === 'failed' && (_crqIsConnectionFailure(e.error) || (_noteOutboxGet(e.id) || {}).state === 'sending'));
+        .filter(e => e.state === 'failed' && (_crqIsConnectionFailure(e.error) || (_crqNextPage() && /notes could not be read/i.test(e.error || '')) || (_noteOutboxGet(e.id) || {}).state === 'sending'));
     function _crqResendNotes() {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => { _noteOutboxSend(e.id); }));
+        (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => {
+            if (_crqNextPage()) Promise.resolve(_calNotesWarm(p.id)).finally(() => _noteOutboxSend(e.id));
+            else _noteOutboxSend(e.id);
+        }));
     }
 
     /* The same link open in two pages shares one list of waiting answers. When the other page took an answer out of it,
@@ -746,6 +754,25 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqTellGone(entry);
         loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
         return 'gone';
+    }
+    /* The same for an answer pressed on a page that has not heard of the archive yet (170, just before the save).
+       A server that cannot be asked lets the save go on: it fails too, and the resend above asks again. */
+    // Asked first and without waiting: a save with no answer queued must start in the same breath as before.
+    function _calCrqQueued(pid) { return _crqMine().some(e => e.pid === pid); }
+    async function _calCrqArchivedStop(pid) {
+        const mine = _crqMine().filter(e => e.pid === pid);
+        if (!mine.length) return false;
+        let row;
+        try { row = await _crqReadServerRow(mine[0]); } catch (e) { return false; }
+        if (!row || _crqNorm(row.status) !== 'archived') return false;
+        mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
+        return true;
+    }
+    // A change request asks first too, before it posts anything: 'parked' is the request path's "nothing left to do".
+    async function _calCrqGuardRequest(surface, pid, comp, send) {
+        if (surface !== 'calendar' || !_isClientLink || !await _calCrqArchivedStop(pid)) return send();
+        delete _calReviewState.sendingNotes[pid + '|' + comp];
+        return { state: 'parked' };
     }
     async function _crqResendApprove(entry, post) {
         const key = entry.pid + '|' + entry.comp;
@@ -1017,7 +1044,6 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion,
-  _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _crqInMemory,
   calCrqSetTrial
 };
