@@ -345,6 +345,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         // Someone else with their link approved another one while this page showed the old: never "Approved" as if they had seen it.
         const other = svpCNext() && row.status !== 'Archived' && SVP_C_SHOWS[part] in row && String(row[SVP_C_SHOWS[part]] || '').trim() !== had && svpCState(p, part) === 'ok';
         if (other) return { why: `The ${svpCNoun(p, part)} had been changed and approved already. This is the new one.`, tell: () => {} };      // the post stays, with it on show
+        if (svpCNext() && _calClientScrapped(p)) return 'This post was taken off your calendar.';
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
     /* Their way back (465): on the message after an approval, and for ten minutes beside the word "Approved" on the part itself. */
@@ -446,10 +447,18 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         else if (late) { loadCalendarPosts({ background: true, skipCache: true }); svpSay(done.length ? 'Only part of it could be undone. Ask for a change for the rest' : 'Too late to undo. Ask for a change instead', '', null, 6000); }
         else if (done.length) svpSay('Not approved any more', '', null, 4000);
     }
+    // The server's word on a post before something of theirs about it is sent (null: no internet, or no answer in three seconds),
+    // and whether it was taken off the calendar meanwhile, here or by someone else with the link.
+    const svpCThere = pid => navigator.onLine === false ? null : Promise.race([_calReadFreshCardStamp(calClientSlug(calState.client), pid, ['status', 'video_status', 'graphic_status', 'caption_status']).catch(() => null), svpCWait(3000).then(() => null)]);
+    const svpCOffRow = row => !!row && (_calNormStatus(row.status) === 'Archived' || ['video', 'graphic', 'caption'].every(k => _calNormStatus(row[k + '_status']) === 'N/A'));
     async function svpCChange(pid, part, text) {
         const was = svpPost(pid), after = !!was && svpCAfter(was, part), key = svpCKey(pid, part);      // the version they wrote about
-        // Next look: someone else on their link, or another tab, may have approved this since. Asked as the change goes (read before it lands).
-        const there = svpCNext() && !after && navigator.onLine !== false ? _calReadFreshCardStamp(calClientSlug(calState.client), pid, [part + '_status']).catch(() => null) : null;
+        // Next look: someone else on their link, or another tab, may have approved or removed this since. Asked before the change goes.
+        const there = svpCNext() ? await svpCThere(pid) : null;
+        if (svpCOffRow(there)) {      // sent, it would bring the removed post back in part: their words are handed back instead
+            svpCWords(key, text); loadCalendarPosts({ background: true, skipCache: true });
+            return { why: 'This post was taken off your calendar, so this was not sent.', tell: () => svpCHandBack('Your change was not sent', 'This post was taken off your calendar.', text, () => svpCWords(key, '')) };
+        }
         const why = await svpCAnswer(pid, part, (p, K, S) => {
             const api = svpCTrial();
             api?.takeBack(p, part);
@@ -468,7 +477,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         // The box is kept letter by letter and the words are sent trimmed: a space the keyboard left behind is the same words.
         // In the next look the same words left under another choice go too, of the version they wrote about.
         const version = key.slice((pid + '|' + part).length);
-        const row = !why && there && await Promise.race([there, svpCWait(3000)]), over = !!row && ['Approved', 'Scheduled', 'Posted'].includes(_calNormStatus(row[part + '_status']));
+        const row = !why && !after && there, over = !!row && ['Approved', 'Scheduled', 'Posted'].includes(_calNormStatus(row[part + '_status']));
         if (!why) { for (const k of svpCNext() ? ['video', 'graphic', 'caption', 'title'] : [part]) { const at = pid + '|' + k + version, left = svpCWords(at); if ((svpCNext() ? left.trim() : left) === text) svpCWords(at, ''); } }
         else if (!svpCWords(key)) svpCWords(key, text);
         // Only kept on this phone so far: nothing was sent, and the approval stands.
@@ -805,9 +814,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                         if (!svpCIdeaOpen(svpPost(edit))) { say.textContent = 'Your team has started on this, so it was not saved. Your words are kept as a message to them.'; say.hidden = false; return; }
                         done = true; draw();
                         // Someone else on their link may have removed it while they wrote: asked before "Saved" can be said.
-                        const row = svpCNext() && navigator.onLine !== false && await Promise.race([_calReadFreshCardStamp(calClientSlug(calState.client), edit, ['status', 'video_status', 'graphic_status', 'caption_status']).catch(() => null), svpCWait(3000)]);
+                        const row = svpCNext() && await svpCThere(edit);
                         // Removed: the page goes, and their words are handed back to them once the calendar says so (svpCGoneWords).
-                        if (row && (_calNormStatus(row.status) === 'Archived' || ['video', 'graphic', 'caption'].every(k => _calNormStatus(row[k + '_status']) === 'N/A'))) { layer.close(); return void loadCalendarPosts({ background: true, skipCache: true }); }
+                        if (svpCOffRow(row)) { layer.close(); return void loadCalendarPosts({ background: true, skipCache: true }); }
                         const fields = changed();
                         fields.forEach(fld => _calOnFieldInput({ dataset: { pid: edit, fld }, value: v[fld] || '' }));
                         svpCWords(key, '');                              // from here on the app keeps it (175)

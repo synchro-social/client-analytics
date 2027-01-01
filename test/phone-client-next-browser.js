@@ -4166,6 +4166,36 @@ async function tworemove(browser, origin) {
   await a.ctx.close(); await b.ctx.close();
 }
 MORE.push(tworemove);
+// One removes the post while the other has it open: a change asked then is not sent (it would bring the post back), and
+// their words are given back; Approve says it was taken off.
+const removeOn = async t => { await press(t, '[data-r=more]'); await sleep(900); await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900); await t.page.locator('.svp-sheet .svp-main2').last().tap(); };
+async function tworemoved(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await press(a, '[data-r=no]'); await sleep(900);
+  await a.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  await removeOn(b); await settles(() => row(a, 'rs1').video_status === 'N/A'); await sleep(2500);
+  await a.page.locator('.svp-askc .svp-main1').tap();
+  await a.page.waitForSelector(sheetGone + ' .svp-c-theirs', { timeout: 20000 }).catch(() => {});
+  const said = await inSheet(a);
+  ok(signs(a, 'rs1') === 'N/A/N/A/N/A' && !/Louder music/.test(row(a, 'rs1').video_tweaks), `the removed post stays removed (${signs(a, 'rs1')})`);
+  ok(/change was not sent/.test(said) && /taken off your calendar/.test(said) && /Louder music/.test(said), `told, with the words to take along (${said})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(tworemoved);
+
+async function tworemovedyes(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await removeOn(b); await settles(() => row(a, 'rs1').video_status === 'N/A'); await sleep(2500);
+  await press(a, '[data-r=yes]'); await sleep(5000);
+  const m = await seen(a);
+  ok(signs(a, 'rs1') === 'N/A/N/A/N/A' && /taken off your calendar/.test(m.say) && !/team changed/.test(m.say), `nothing is approved, and it says the post was taken off (${signs(a, 'rs1')} | ${m.say})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(tworemovedyes);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
