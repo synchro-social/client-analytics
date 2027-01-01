@@ -157,7 +157,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _siValidate(d) {
         const miss = [];
         ['client_name', 'closed_by', 'instagram', 'client_email', 'client_phone', 'contract_start_date', 'deliverables', 'billing_type', 'payment_processor', 'termination_clause_type'].forEach(k => { if (!String(d[k] || '').trim()) miss.push(k); });
-        if (d.client_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(d.client_email).trim())) if (!miss.includes('client_email')) miss.push('client_email');
+        if (d.client_email && !/^[^@\s<>,;:]+@[^@\s<>,;:]+\.[^@\s<>,;:.]+$/.test(String(d.client_email).trim())) if (!miss.includes('client_email')) miss.push('client_email');
         const amt = _siParseUsd(d.invoice_amount);
         if (!(amt > 0)) miss.push('invoice_amount');
         const expectedLinkChoice = _siLinkChoiceForBilling(d.billing_type);
@@ -690,7 +690,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ${statusNote ? `<div class="hp-action-status">${_hpEsc(statusNote)}</div>` : ''}
         </div>`;
     }
-    function _hpPaint() { _hpRenderRoles(); _hpRenderFilters(); _hpRenderList(); _hpRenderDetail(); }
+    // Picking an application, a role or a filter draws the buttons again; the keyboard stays on the one pressed.
+    function _hpPaint() {
+        const was = document.activeElement && document.activeElement.closest && document.activeElement.closest('button');
+        const key = b => b.className.replace(/\s*\bactive\b/, '') + '|' + (b.dataset.hpId || b.textContent.replace(/\d+/g, ''));
+        const held = was ? key(was) : '';
+        _hpRenderRoles(); _hpRenderFilters(); _hpRenderList(); _hpRenderDetail();
+        if (held && !was.isConnected) Array.from(document.querySelectorAll('button')).find(b => key(b) === held)?.focus({ preventScroll: true });
+    }
     async function _hpLoadList(force) {
         if (_hpState.loadingList && !force) return;
         _hpAbort('listController');

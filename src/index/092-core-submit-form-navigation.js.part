@@ -9,7 +9,7 @@ import {
   _linearLinkQueryShort, _linearLinkSearch, fetchLinearProjects, linearProjectsLoading
 } from './065-core-nav-intake-state.js';
 import { _wlV2Enabled } from './066-core-workload-state.js';
-import { wlCanonicalClient } from './070-core-client-names.js';
+import { wlCanonicalClient, _svFold } from './070-core-client-names.js';
 import { svClientBarSync, svSharedClientApply } from './095-shared-client.js';
 import { _tdyTeardown, mountTodayView, renderTodayView } from './097-today.js';
 import { OB_VARIANT, mountOnboardingView, renderOnboardingView } from './100-onboarding-staff-controls.js';
@@ -70,8 +70,8 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         const q = document.getElementById('linearClientSearch')?.value.trim();
         if (!q) return;
         const names = linearProjects;
-        const starts = names.filter(n => n.toLowerCase().startsWith(q.toLowerCase()));
-        const contains = names.filter(n => !n.toLowerCase().startsWith(q.toLowerCase()) && n.toLowerCase().includes(q.toLowerCase()));
+        const starts = names.filter(n => _svFold(n).startsWith(_svFold(q)));
+        const contains = names.filter(n => !_svFold(n).startsWith(_svFold(q)) && _svFold(n).includes(_svFold(q)));
         const first = [...starts, ...contains][0];
         if (first) selectLinearProject(first);
     }
@@ -90,16 +90,16 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     function updateLinearSearchGhost(q) {
         const ghost = document.getElementById('linearSearchGhost');
         if (!ghost) return;
-        const q2 = q.trim().toLowerCase();
+        const q2 = _svFold(q).trim();
         if (!q2) { ghost.innerHTML = ''; return; }
         const names = linearProjects;
-        const starts = names.filter(n => n.toLowerCase().startsWith(q2));
-        const contains = names.filter(n => !n.toLowerCase().startsWith(q2) && n.toLowerCase().includes(q2));
+        const starts = names.filter(n => _svFold(n).startsWith(q2));
+        const contains = names.filter(n => !_svFold(n).startsWith(q2) && _svFold(n).includes(q2));
         const first = [...starts, ...contains][0];
         if (!first) { ghost.innerHTML = ''; return; }
-        if (first.toLowerCase().startsWith(q2)) {
-            const typed = first.slice(0, q.length);
-            const rest = first.slice(q.length);
+        if (_svFold(first).startsWith(q2)) {
+            const typed = first.slice(0, _svFold(q).length);
+            const rest = first.slice(_svFold(q).length);
             ghost.innerHTML = `<span style="color:transparent;white-space:pre">${typed}</span><span style="color:var(--text-muted);opacity:0.55;white-space:pre">${rest}</span><span style="margin-left:8px;font-size:0.65rem;color:var(--text-muted);opacity:0.4;background:var(--border);border-radius:3px;padding:1px 5px;flex-shrink:0;">↵</span>`;
         } else {
             ghost.innerHTML = `<span style="color:transparent;white-space:pre">${q}</span><span style="margin-left:8px;font-size:0.65rem;color:var(--text-muted);opacity:0.4;background:var(--border);border-radius:3px;padding:1px 5px;flex-shrink:0;">↵ ${first}</span>`;
@@ -113,15 +113,15 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         if (linearProjectsLoading) { el.innerHTML = _svLoadingSkeletonHtml('linear-search'); return; }
         if (_isIntake && !linearProjects.length) { el.innerHTML = '<div class="linear-search-empty">No client with that name. Check the spelling.</div>'; return; }
         if (!linearProjects.length) { el.innerHTML = '<div class="linear-search-empty">No projects loaded</div>'; return; }
-        const q2 = q.trim().toLowerCase();
+        const q2 = _svFold(q).trim();
         if (!q2) {
             el.innerHTML = linearProjects.slice(0, 8).map(name =>
                 `<div class="linear-search-suggestion" onclick="selectLinearProject(${_jsAttrArg(name)},${_jsAttrArg((_linearResolveClientRow(name) || {}).slug || '')})"><span>${_calEscAttr(name)}</span></div>`
             ).join('');
             return;
         }
-        const starts = linearProjects.filter(n => n.toLowerCase().startsWith(q2));
-        const contains = linearProjects.filter(n => !n.toLowerCase().startsWith(q2) && n.toLowerCase().includes(q2));
+        const starts = linearProjects.filter(n => _svFold(n).startsWith(q2));
+        const contains = linearProjects.filter(n => !_svFold(n).startsWith(q2) && _svFold(n).includes(q2));
         const matches = [...starts, ...contains];
         if (!matches.length) { el.innerHTML = '<div class="linear-search-empty">No projects found</div>'; return; }
         el.innerHTML = matches.slice(0, 6).map(name =>

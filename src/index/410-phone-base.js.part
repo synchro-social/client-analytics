@@ -366,7 +366,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (went && e.type === 'pointerup' && svpGoes(H.x, v, Math.min(140, el.offsetHeight / 3))) shut(v); else H.to(0, v).then(H.off);
         };
         // on from the start: caught while it moves. went: and moved, so it is no tap.
-        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
+        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]') || document.documentElement.classList.contains('sv-zoomed')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
         el.addEventListener('pointermove', e => {
             if (closed()) return;
             const dy = e.clientY - y0, up = dy < 0;
@@ -385,7 +385,7 @@ import { svpRimSet } from './450-phone-menu.js';
         // touchend too: caught lower than it was seen, the finger is beside it and the pointer's end goes to what lies there.
         for (const k of ['pointerup', 'pointercancel', 'touchend']) el.addEventListener(k, end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
-        el.addEventListener('touchmove', e => { if (e.touches.length > 1 && document.documentElement.classList.contains('sv-client-next')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });      // two fingers on the client's next page: they are making the words bigger
+        el.addEventListener('touchmove', e => { if (e.touches.length > 1 && document.documentElement.classList.contains('sv-client-next') || document.documentElement.classList.contains('sv-zoomed')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });      // two fingers on the client's next page: they are making the words bigger
     }
     /* A question with one clear button. act(): what the button does, after the sheet is gone. or(): the same for the other one. */
     function svpAsk({ title, text, yes, no = 'Not now', post, act, or }) {

@@ -280,7 +280,7 @@
         }
         doc.addEventListener('touchstart', function (e) { var t = e.touches[0]; from = on() && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { capture: true, passive: true });
         doc.addEventListener('touchmove', function (e) {
-            if (!from || e.touches.length !== 1 || !e.cancelable) return;
+            if (!from || e.touches.length !== 1 || !e.cancelable || doc.documentElement.classList.contains('sv-zoomed')) return;     // pinched in: the finger moves about the page
             var t = e.touches[0];
             if (from.room === undefined) from.room = room(e) || !getSelection().isCollapsed;
             if (!from.room && Math.abs(t.clientY - from.y) >= Math.abs(t.clientX - from.x)) e.preventDefault();

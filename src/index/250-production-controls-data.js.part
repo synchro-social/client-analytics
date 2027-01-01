@@ -1,3 +1,4 @@
+import { _svFold } from './070-core-client-names.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRocioApprovalOn } from './188-review-stage-switch.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
@@ -395,8 +396,10 @@ import {
                     if (blocked) _prodEnsureAssets(blocked.issue.id, true);
                     return;
                 }
+                // Enter on a search that matches nothing: the list stays, nothing is said.
+                if (!item) return;
                 _prodClearLayer();
-                if (!item || kind === 'proj') return _prodReadonlyGuard();
+                if (kind === 'proj') return _prodReadonlyGuard();
                 _prodRunPickerWrite(kind, item.ids || ids, item.v);
             };
             pop.querySelectorAll('[data-prod-pick]').forEach(el => el.addEventListener('click', e => {
@@ -424,11 +427,11 @@ import {
             const inp = pop.querySelector('[data-prod-search]');
             if (inp) {
                 inp.addEventListener('input', () => {
-                    const q = inp.value.toLowerCase();
+                    const q = _svFold(inp.value);
                     let shown = 0;
                     pop.querySelectorAll('[data-prod-pick]').forEach(el => {
                         const it = d.items[+el.getAttribute('data-prod-pick')];
-                        const match = it.label.toLowerCase().includes(q);
+                        const match = _svFold(it.label).includes(q);
                         el.style.display = match ? '' : 'none';
                         if (match) shown++;
                     });
@@ -1114,6 +1117,9 @@ import {
             if (_prodState.hoverRow && !visible.has(_prodState.hoverRow)) _prodState.hoverRow = '';
             if (_prodState.focusCard && !_prodBoardFlat().includes(_prodState.focusCard)) _prodState.focusCard = '';
         }
+        // Back or Forward leaves the issue an open menu belongs to: close it, or a pick changes the item left behind.
+        // The phone has its own sheets and its own Back.
+        window.addEventListener('popstate', () => { if (!globalThis.svPhoneNew?.()) _prodClearLayer(); });
         function renderProductionView() {
             return '<div class="prod-view" id="prodRoot">' + _svLoadingSkeletonHtml('production') + '</div>';
         }
@@ -1220,8 +1226,8 @@ import {
                 let view = q.get('view');
                 if (!view && !_prodCreativeDefaultDone && !q.get('d') && !q.get('batch') && !q.get('client')) {
                     if (_syncviewCreativeMe()) view = 'my';
-                    // The new phone interface: the address says it too, so Back from an issue finds My issues again.
-                    if (view && globalThis.svPhoneNew?.()) { q.set('prod', '1'); q.set('view', view); history.replaceState(history.state, '', '/?' + q + '#production'); }
+                    // The address says it too, so the browser's Back from an issue finds My issues again.
+                    if (view) { q.set('prod', '1'); q.set('view', view); history.replaceState(history.state, '', '/?' + q + '#production'); }
                 }
                 _prodCreativeDefaultDone = true;
                 if (view === 'my' || view === 'board' || view === 'list' || view === 'project') _prodState.view = view === 'board' ? 'board' : view === 'my' ? 'my' : view === 'project' ? 'project' : 'list';

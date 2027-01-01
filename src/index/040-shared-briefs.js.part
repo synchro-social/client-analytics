@@ -534,7 +534,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         document.body.appendChild(el);
         _toastEl = el;
         requestAnimationFrame(() => { if (el === _toastEl) el.classList.add('show'); });
-        _toastTimer = setTimeout(hideToast, opts.duration || (opts.actionLabel ? 6000 : 3200));
+        // A long line stays long enough to read (1 Jan 2027): "You are offline..." (88 letters) left after 3 seconds.
+        _toastTimer = setTimeout(hideToast, opts.duration || Math.max(opts.actionLabel ? 6000 : 3200, Math.min(9000, String(msg || '').length * 70)));
     }
 
     /* ── Focus guard — a background update must never steal the caret ──────

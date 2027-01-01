@@ -379,7 +379,8 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   const legacyReconcile = extract('_writeUiLegacyReconcileCommittedTweak');
   const legacyOutboxLock = extract('_writeUiLegacyOutboxWithLock');
   const legacyDrainLock = extract('_writeUiLegacyDrainWithLock');
-  const legacyTargetLock = extract('_writeUiLegacyTargetWithLock');
+  // The client link's archived check (185) is not what these cases are about: it just sends.
+  const legacyTargetLock = extract('_writeUiLegacyTargetWithLock') + '\nfunction _calCrqGuardRequest(surface, pid, comp, send) { return send(); }';
   const legacyGateTargetIdentity = extract('_writeUiLegacyGateTargetIdentity');
   const legacyGateTargets = extract('_writeUiLegacyGateTargets');
   const legacySourceCommentReflected = extract('_writeUiLegacySourceCommentReflected');
@@ -421,7 +422,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     assert(handler.includes('deferredLegacySourceOnly = staged.source_only === true')
       && handler.includes("'Change request saved — confirmation is still pending'")
       && handler.includes("'Change request sent'")
-      && handler.includes("'Change request sent — the team has been notified'"),
+      && handler.includes("'Change request sent. The team has been told.'"),
     surface + ' carries source-only ownership through success without claiming a nonexistent team delivery');
     const postFlushSupersededAt = handler.indexOf('let deliveryOutcome = null');
     const explicitSupersededAt = handler.indexOf(
@@ -437,7 +438,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       supersededApplyAt
     );
     const teamNotifiedAt = handler.indexOf(
-      "'Change request sent — the team has been notified'",
+      "'Change request sent. The team has been told.'",
       supersededApplyAt
     );
     const saveFailed = surface === 'Samples' ? 'if (current._saveError)' : "const failed = _calSaveFailure(current, keepStatus ? [comp + '_tweaks'] : [comp + '_status', comp + '_tweaks']);";

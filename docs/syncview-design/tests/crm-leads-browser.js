@@ -257,6 +257,12 @@ async function run(browser, origin, viewport) {
   await page.click('#crmTempSeg [data-crm-show="cold"]');
   await page.waitForSelector('[data-crm-temp="cold"] .crm-stage-body');
   expect(await page.locator('[data-crm-card]').count() === 1 && !(await page.locator('[data-crm-temp="warm"]').count()), label + ': Cold shows only the cold lead (Dream 100)');
+  if (viewport.width >= 500) {
+    await page.click('[data-crm-col="stage"]'); await page.waitForSelector('#crmColMenu .crm-col-n');
+    const counts = await page.locator('#crmColMenu .crm-col-n').allInnerTexts();
+    expect(counts.reduce((a, n) => a + Number(n), 0) === 1, label + ': with Cold chosen, a heading menu counts only the cold rows (' + counts.join(',') + ')');
+    await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('crmColMenu'));
+  }
   await page.click('#crmTempSeg [data-crm-show="warm"]');
   await page.waitForFunction(() => !document.querySelector('[data-crm-temp="cold"]') && document.querySelectorAll('[data-crm-temp="warm"] [data-crm-card]').length === 3);
   expect(true, label + ': Warm shows only the three warm leads');
@@ -269,6 +275,14 @@ async function run(browser, origin, viewport) {
   expect(/Made-up Studio/.test(text) && /To contact/.test(text) && /First DM/.test(text) && (viewport.width < 500 || /Fitness/.test(text)), label + ': a lead line shows name, stage, niche and next step');
   expect(/Dream 100/.test(text) && /Made-up batch/.test(text), label + ': a lead line says where they came from (' + text.replace(/\s+/g, ' ') + ')');
   expect(!(await page.locator('.crm-type, .crm-badge, .crm-chip').count()), label + ': no badges or chips on Leads');
+  await page.focus('[data-crm-card="00000000-0000-4000-8000-000000000002"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#crmPanel .crm-timeline');
+  expect(await page.evaluate(() => document.getElementById('crmPanel').contains(document.activeElement)), label + ': a lead opened from the keyboard keeps the keyboard on the panel once their history lands');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#crmPanel', { state: 'hidden' });
+  const gone = (await page.locator('[data-crm-card="00000000-0000-4000-8000-000000000003"] .crm-lead-stage').innerText()).trim();   // a first call booked with no time left: cancelled
+  expect(gone === 'Call cancelled', label + ': a lead whose call was cancelled does not read as booked (' + gone + ')');
   expect(await page.evaluate(() => document.querySelector('.crm-board').scrollWidth <= document.querySelector('.crm-board').clientWidth + 1), label + ': Leads never scrolls sideways');
   if (viewport.width >= 500) {
     // Click a column title to filter by it.
@@ -280,6 +294,10 @@ async function run(browser, origin, viewport) {
     expect(/Contacted/i.test(await page.locator('[data-crm-col="stage"]').innerText()) && /Show everyone/.test(await page.locator('#crmSummary').innerText()), label + ': picking a stage under its column filters the list and says so');
     await page.locator('#crmSummary .crm-link').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-crm-card]').length === 4);
+    await page.click('[data-crm-col="due"]');
+    await page.waitForSelector('#crmColMenu .crm-col-opt');
+    expect(await page.evaluate(() => { const r = document.getElementById('crmColMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }), label + ': the Due menu stays on the screen');
+    await page.keyboard.press('Escape');
     await page.click('[data-crm-col="niche"]');
     await page.waitForSelector('#crmColMenu');
     await page.keyboard.press('Escape');
@@ -607,6 +625,8 @@ async function runClients(browser, origin, viewport) {
   expect(await page.locator('#crmClHits .crm-cl-hit').count() === 2, label + ': an unlinked client offers the won leads with no client');
   await page.fill('#crmClLinkQ', 'another');
   expect((await page.locator('#crmClHits .crm-cl-hit').allInnerTexts()).join() === 'Another Winner', label + ': the pick list searches by name');
+  await page.fill('#crmClLinkQ', 'anóther');
+  expect(await page.locator('#crmClHits .crm-cl-hit').count() === 1, label + ': the pick list ignores accents');
   if (SHOTS) await shoot(page, 'leads-clients-' + label, true);
   await page.locator('#crmClHits .crm-cl-hit').first().click();
   await page.waitForFunction(() => !document.getElementById('crmClLinkQ'));

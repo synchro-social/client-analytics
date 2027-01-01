@@ -160,7 +160,7 @@
         .tpl-brief-body { padding: 12px 20px 16px; }
         .tpl-brief-group { display: grid; grid-template-columns: 104px 1fr; gap: 0 16px; padding: 6px 0; }
         .tpl-brief-group + .tpl-brief-group { border-top: 1px dashed var(--border-light); margin-top: 6px; padding-top: 12px; }
-        .tpl-brief-label { align-self: start; justify-self: start; margin-top: 4px; padding: 3px 10px; border-radius: 999px; background: var(--kbg); color: var(--kink); font-size: 0.76rem; font-weight: 700; }
+        .tpl-brief-label { align-self: start; justify-self: start; margin-top: 4px; padding: 3px 10px; border-radius: 7px; background: var(--kbg); color: var(--kink); font-size: 0.76rem; font-weight: 700; }
         @media (max-width: 560px) { .tpl-brief-group { grid-template-columns: 1fr; gap: 6px; } }
         .tpl-brief-list { list-style: none; margin: 0; padding: 0; }
         .tpl-brief-li { position: relative; padding: 5px 0 5px 22px; }
@@ -4225,6 +4225,7 @@
         .cal-cm-time { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; }
         .cal-cm-done-tag { font-size: 0.62rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sv-fg-166534); background: var(--sv-bg-dcfce7); padding: 1px 7px; border-radius: 99px; }
         .cal-cm-row-body { font-size: 0.9rem; color: var(--text-primary); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+        .cal-cm-row-body a.msg-link { color: inherit; text-decoration: underline; }
         .cal-cm-row.is-reply .cal-cm-row-body { font-size: 0.86rem; }
         /* Note outbox: a note on its way, or not sent (190, _noteOutboxStatusHtml). */
         .is-outbox-sending .cal-cm-row-body, .is-outbox-sending .cal-review-comment-body, .is-outbox-sending .msg-b-text, .is-outbox-sending .prod-comment-body { opacity: 0.72; }
@@ -5428,7 +5429,7 @@
         .sv-stepper .sv-stepper-input { width: 100%; min-width: 0; height: 42px; min-height: 42px; margin: 0; border: 0; border-left: 1px solid var(--border-light); border-right: 1px solid var(--border-light); border-radius: 0; padding: 0 8px; background: transparent; color: var(--text-primary); font: inherit; font-size: 0.84rem; font-weight: 800; text-align: center; outline: 0; box-shadow: none; -moz-appearance: textfield; }
         .sv-stepper .sv-stepper-input:focus { border-color: var(--border-light); box-shadow: none; }
         .sv-stepper-input::-webkit-outer-spin-button, .sv-stepper-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-        .pto-type-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 8px; background: var(--sv-bg-f5f3ff); color: var(--sv-fg-5b21b6); font-size: 0.59rem; font-weight: 800; }
+        .pto-type-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 7px; padding: 4px 8px; background: var(--sv-bg-f5f3ff); color: var(--sv-fg-5b21b6); font-size: 0.59rem; font-weight: 800; }
         .pto-type-pill.sick { background: var(--dn-bg); color: var(--pto-negative); }
         .pto-type-pill.floating { background: var(--sv-bg-fef9c3); color: var(--sv-fg-854d0e); }
         .pto-type-pill.unpaid { background: var(--bg); color: var(--text-secondary); }
@@ -5442,7 +5443,7 @@
         .pto-submit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
         .pto-submit:disabled { opacity: 0.48; cursor: not-allowed; }
         .pto-form-error { grid-column: 1 / -1; color: var(--pto-negative); font-size: 0.68rem; font-weight: 650; line-height: 1.4; }
-        .pto-status { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 8px; font-size: 0.59rem; font-weight: 800; text-transform: capitalize; white-space: nowrap; }
+        .pto-status { display: inline-flex; align-items: center; border-radius: 7px; padding: 4px 8px; font-size: 0.59rem; font-weight: 800; text-transform: capitalize; white-space: nowrap; }
         .pto-status.pending { background: var(--sv-bg-fff7ed); color: var(--sv-fg-9a3412); }
         .pto-status.approved { background: var(--up-bg); color: var(--pto-positive); }
         .pto-status.denied, .pto-status.cancelled { background: var(--dn-bg); color: var(--pto-negative); }
@@ -5452,6 +5453,8 @@
         .pto-table td { border-bottom: 1px solid var(--border-light); padding: 10px 9px; color: var(--text-secondary); font-size: 0.69rem; vertical-align: middle; }
         .pto-table-note { max-width: 320px; margin-top: 5px; color: var(--text-muted); font-size: 0.6rem; line-height: 1.4; white-space: normal; }
         .pto-table-note strong { color: var(--text-secondary); }
+        /* A pasted link or a long unbroken word in a note wraps instead of widening the page (1 Jan 2027). */
+        :is(.pto-request-note, .pto-table-note, .pto-history-note, .pto-request-name) { overflow-wrap: anywhere; }
         .pto-table tr:last-child td { border-bottom: 0; }
         .pto-table strong { color: var(--text-primary); }
         .pto-request-history-cards { display: none; }
@@ -11100,6 +11103,8 @@ html.sv-unread2 .cal-cm-type-tag.is-tweak { background: transparent !important; 
 html.sv-unread2 #msgPage .msg-chat-head .msg-thumb.is-empty { display: none; }
 html.sv-unread2 #msgPage .msg-act { border: 0; background: transparent; box-shadow: none; padding: 0 2px; color: var(--text-muted); font-size: .76rem; font-weight: 600; }
 html.sv-unread2 #msgPage .msg-act:hover { background: transparent; color: var(--text-primary); text-decoration: none; }
+/* The one button under a line saying something went wrong stays a button: as a grey link it read as switched off. */
+html.sv-unread2 #msgPage .msg-chat-empty .msg-act { border: 1px solid var(--border); background: var(--white); color: var(--text-primary); padding: 6px 10px; }
 html.sv-unread2 #msgPage .msg-chat-actions { gap: 14px; }
 html.sv-unread2 #msgPage .thumb-msg-new { display: flex; align-items: center; gap: 8px; margin: 8px 24px 2px; padding: 0; background: transparent; border: 0; color: var(--svu-unread-line); font-size: .7rem; font-weight: 700; }
 html.sv-unread2 #msgPage .thumb-msg-new::before { content: ''; flex: 1; border-top: 1px solid currentColor; }
@@ -11570,6 +11575,9 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="client-credential
     outline: none; }
 #calView .cal-organizer-wrap[data-picking] .cal-card-select-overlay:focus-visible .cal-card-select-check {
     outline: 2px solid var(--text-primary); outline-offset: 2px; }
+
+/* Samples' Review and Sheet switch has the Calendar's corners, not the old fully round ones. */
+@media (min-width: 768px) { #sxrView :is(.cal-view-toggle, .cal-view-btn, .cal-view-badge) { border-radius: 7px; } }
 
 /* Sheet controls use the same corners as the card status bars. Keep the
    card rows, large surfaces and member portraits at their existing size. */

@@ -40,6 +40,13 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
     letGo();
     await page.waitForFunction(() => document.querySelector('#calStrip .cal-card[data-pid="c2"]'), null, { timeout: 10000 });
     assert.deepEqual(await ids(), ['c1', 'c2', 'c3', 'c5'], 'the failed one is back in its place, the archived one stays away');
+    // With no connection the message says so, not the browser's "Failed to fetch".
+    await page.locator('#confirmOverlay button:visible').last().click();
+    await page.route('**/functions/v1/calendar-upsert', r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.abort('internetdisconnected'));
+    await archive('c5');
+    await page.waitForFunction(() => /Archive failed/.test(document.body.innerText), null, { timeout: 15000 });
+    const said = await page.locator('#confirmMsg').innerText();
+    assert.match(said, /No internet connection\. The card was not archived/);
     assert.deepEqual(errors, []);
     console.log('PASS: a failed archive brings back its own card only');
   } finally { await browser.close(); server.close(); }

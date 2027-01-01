@@ -7,7 +7,8 @@
  *   4. words left unsaved in a description say so on the page;
  *   5. "too many threads" is said in one line, what is on screen stays, and the thread comes by itself;
  *   6. a double click on Delete under a comment only asks;
- *   7. on a phone, status, person and date stand under the title and work, and the labels are in the menu.
+ *   7. on a phone, status, person and date stand under the title and work, and the labels are in the menu;
+ *   8. J and K step through the sub-issues of a post (31 Dec 2026).
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -36,16 +37,18 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
   const server = await serveStatic(), base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   const errors = [];
-  async function open(address, phone) {
+  async function open(address, phone, editor) {
     const data = fresh(), t = { writes: [], commentCalls: [], busy: 0, deletes: 0, comments: [{ id: 'c1', deliverable_id: 'vid-2', component: 'video', body: 'A note to delete', author_name: 'Browser Admin', author_id: 'admin', audience: 'internal', feedback_origin: 'native', native_comment_id: 'n_c1',
       created_at: NOW, updated_at: NOW, row_updated_at: NOW, source_created_at: NOW, source_updated_at: NOW, version: 1, can_edit: true, can_delete: true, can_resolve: true }] };
     const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 } });
     const page = t.page = await ctx.newPage();
     page.on('pageerror', e => errors.push(e.message));
     await seedStaffGate(page);
+    // An editor's own browser: their sign-in is already there when the page opens.
+    if (editor) await page.addInitScript(identity => localStorage.setItem('syncview_staff_identity_v1', JSON.stringify(identity)), { key: 'browser-role-key', role: 'creative', member: members[1], verified_at: new Date().toISOString() });
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
     await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
-    await page.route('**/functions/v1/key-verify', route => json(route, { ok: true, role: 'admin', member: MEMBER }));
+    await page.route('**/functions/v1/key-verify', route => json(route, editor ? { ok: true, role: 'creative', member: members[1] } : { ok: true, role: 'admin', member: MEMBER }));
     await page.route('**/rest/v1/**', route => {
       const url = new URL(route.request().url()), table = url.pathname.split('/').pop(), from = Number(url.searchParams.get('offset')) || 0;
       if (table === 'team_members') return json(route, members);
@@ -74,7 +77,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     });
     await page.goto(base + address, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof _prodRender === 'function' && document.querySelector('#prodRoot'), null, { timeout: 20000 });
-    await page.evaluate(member => { _syncviewStaffIdentitySave({ key: 'browser-role-key', role: 'admin', member }); _syncviewStaffIdentityVerified = true; _prodRender(); }, MEMBER);
+    if (!editor) await page.evaluate(member => { _syncviewStaffIdentitySave({ key: 'browser-role-key', role: 'admin', member }); _syncviewStaffIdentityVerified = true; _prodRender(); }, MEMBER);
     t.close = () => ctx.close();
     return t;
   }
@@ -176,6 +179,99 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     ok(t.writes.some(w => w.operation === 'status' && w.status === 'in_progress'), 'the status can be set there');
     await page.evaluate(() => _prodOpenContextMenu(new MouseEvent('contextmenu', { clientX: 200, clientY: 200 }), 'issue', 'vid-2'));
     ok(await page.locator('#prodLayer .prod-mi', { hasText: 'Labels' }).count() === 1, 'the labels are in the menu');
+    await t.close();
+    console.log('8. J and K inside a sub-issue');
+    t = await open('/?prod=1'); page = t.page;
+    await page.evaluate(() => _prodOpenDeliverable('vid-2'));
+    await page.waitForSelector('[data-prod-sibling-nav]', { timeout: 10000 });
+    const shown = () => page.evaluate(() => _prodState.openId);
+    const way = await page.locator('[data-prod-sibling-nav="next"]').isEnabled() ? ['j', 'k'] : ['k', 'j'];
+    await page.keyboard.press(way[0]); await sleep(400);
+    const moved = await shown();
+    ok(moved !== 'vid-2', 'one key steps to the neighbour (' + moved + ')');
+    await page.keyboard.press(way[1]); await sleep(400);
+    ok(await shown() === 'vid-2', 'the other comes back');
+    await t.close();
+    console.log('9. Enter around a heading in a description');
+    t = await open('/?prod=1'); page = t.page;
+    const box = '[data-prod-description-control="rich"]';
+    await page.evaluate(() => _prodOpenDeliverable('vid-2'));
+    await page.waitForSelector('[data-prod-description="vid-2"]', { timeout: 15000 });
+    await sleep(600);
+    await page.evaluate(() => _prodBeginDescriptionEdit('vid-2'));
+    await page.click(box);
+    await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
+    await page.keyboard.type('# Title'); await page.keyboard.press('Enter'); await page.keyboard.type('under');
+    const lines = () => page.$eval(box, el => [...el.children].map(b => b.getAttribute('data-md') + ':' + b.textContent));
+    ok((await lines()).join('|') === 'h:Title|p:under', 'the next line goes under the heading (' + (await lines()).join('|') + ')');
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Home'); await page.keyboard.press('Enter'); await page.keyboard.type('above');
+    ok((await lines()).join('|') === 'p:above|h:Title|p:under', 'Enter before the heading opens a line above it (' + (await lines()).join('|') + ')');
+    const paste = text => page.evaluate(value => { const data = new DataTransfer(); data.setData('text/plain', value); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+    await page.keyboard.press('Control+a'); await paste('one\ntwo');
+    ok((await lines()).join('|') === 'p:one|p:two', 'pasting over everything keeps every line (' + (await lines()).join('|') + ')');
+    await page.keyboard.press('Control+a'); await page.keyboard.press('Delete'); await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
+    await paste('a\nb\nc');
+    ok((await lines()).join('|') === 'p:a|p:b|p:c', 'pasting into an emptied box keeps every line (' + (await lines()).join('|') + ')');
+    await t.close();
+    console.log('10. A list in a comment');
+    t = await open('/?prod=1'); page = t.page;
+    await page.waitForSelector('#prodRoot', { timeout: 15000 });
+    const tops = await page.evaluate(() => {
+      const box = document.createElement('div'); box.className = 'prod-comment-body';
+      box.innerHTML = _prodLinkify('- one\n- two\n# Three');
+      document.getElementById('prodRoot').appendChild(box);
+      const out = [...box.querySelectorAll('.prod-md-bullet, .prod-md-heading')].map(el => Math.round(el.getBoundingClientRect().top));
+      box.remove(); return out;
+    });
+    ok(tops.length === 3 && tops[0] < tops[1] && tops[1] < tops[2], 'each item of a list has its own line (' + tops.join(',') + ')');
+    await t.close();
+    console.log('11. Back closes an open menu');
+    t = await open('/?prod=1'); page = t.page;
+    await page.locator('.prod-row').first().click();
+    await page.waitForSelector('[data-prod-prop]', { timeout: 15000 });
+    await page.keyboard.press('s');
+    await page.waitForSelector('#prodLayer .prod-pop', { timeout: 5000 });
+    await page.goBack();
+    await page.waitForSelector('.prod-row', { timeout: 15000 });
+    ok(!(await page.locator('#prodLayer .prod-pop').count()), 'the menu of the issue left behind is gone after Back');
+    await t.close();
+    console.log('12. An editor goes Back to My issues');
+    t = await open('/?prod=1', false, true); page = t.page;
+    await page.waitForFunction(() => /view=my/.test(location.search), null, { timeout: 15000 }).catch(() => {});
+    ok(/view=my/.test(page.url()), 'the address of an editor\'s first view names My issues');
+    await t.close();
+    console.log('13. Two links in one box');
+    t = await open('/?prod=1'); page = t.page;
+    const trouble = await page.evaluate(() => { const issue = _prodIssue('vid-2'); return [_prodLinkTrouble(issue, 'attachment', 'https://f.io/x https://f.io/y'), _prodLinkTrouble(issue, 'attachment', 'https://f.io/x')]; });
+    ok(/two links/.test(trouble[0]) && !trouble[1], 'two links pasted together are refused, one is taken (' + JSON.stringify(trouble) + ')');
+    await t.close();
+    console.log('14. Search by a few words, in any order');
+    t = await open('/?prod=1'); page = t.page;
+    const ranks = await page.evaluate(() => [
+      _prodSearchRank('video 3 acme', 'Video 3', 'VID-1', '', () => 'Video 3 Acme Test Co'),
+      _prodSearchRank('video 4 acme', 'Video 3', 'VID-1', '', () => 'Video 3 Acme Test Co'),
+      _prodSearchRank('video 3', 'Video 3', 'VID-1', '', () => 'Video 3 Acme Test Co')]);
+    ok(ranks[0] >= 0 && ranks[1] < 0 && ranks[2] === 0, 'words from the name and the client find it, a wrong word does not (' + ranks.join(',') + ')');
+    await t.close();
+    console.log('15. Enter on a search with no match in a menu');
+    t = await open('/?prod=1'); page = t.page;
+    await page.locator('.prod-row').first().hover();
+    await page.keyboard.press('s');
+    await page.waitForSelector('#prodLayer .prod-pop input', { timeout: 5000 });
+    await page.keyboard.type('zzzq'); await page.keyboard.press('Enter');
+    const said = await page.evaluate(() => { const el = document.getElementById('prodToast'); return el && el.classList.contains('show') ? el.textContent : ''; });
+    ok(await page.locator('#prodLayer .prod-pop').count() === 1 && !said, 'the menu stays and nothing is claimed (' + said + ')');
+    await t.close();
+    console.log('16. Select all leaves a folded group alone');
+    t = await open('/?prod=1'); page = t.page;
+    await page.waitForSelector('.prod-group', { timeout: 15000 });
+    await page.locator('.prod-group').first().click();
+    await page.keyboard.press('Control+a');
+    const [picked, onScreen, hidden] = await page.evaluate(() => {
+      const on = new Set([...document.querySelectorAll('.prod-row')].map(r => r.dataset.prodRow || r.dataset.prodId || r.dataset.id));
+      return [_prodState.selected.size, on.size, [..._prodState.selected].filter(id => !on.has(id)).length];
+    });
+    ok(hidden === 0 && picked === onScreen, 'only the rows on screen are selected (' + [picked, onScreen, hidden].join(',') + ')');
     await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
