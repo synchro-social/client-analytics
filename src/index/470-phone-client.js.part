@@ -35,14 +35,15 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
 
     /* ---- words typed and not sent yet: kept on this phone for two weeks ---- */
     const SVP_C_WORDS = 'sv-phone-client-words-v1';
-    let _svpCKept = null;
+    let _svpCKept = {}, _svpCFull = false;
     function svpCWords(key, text) {
-        if (!_svpCKept) { try { _svpCKept = JSON.parse(localStorage.getItem(SVP_C_WORDS)) || {}; } catch (e) { _svpCKept = {}; } }
+        // Read again each time: the same link may be open in another tab, and its words must not be written over.
+        if (!_svpCFull) { try { _svpCKept = JSON.parse(localStorage.getItem(SVP_C_WORDS)) || {}; } catch (e) {} }
         const all = _svpCKept, at = calClientSlug(calState.client) + '|' + key;
         if (text === undefined) return all[at] ? all[at].t : '';
         if (text) all[at] = { t: text, at: Date.now() }; else delete all[at];
         for (const k in all) if (Date.now() - all[k].at > 12096e5) delete all[k];
-        try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(all)); } catch (e) {}
+        try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(all)); _svpCFull = false; } catch (e) { _svpCFull = true; }
         return text;
     }
 

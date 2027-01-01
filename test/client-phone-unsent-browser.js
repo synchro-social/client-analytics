@@ -6,6 +6,7 @@
  *   - the finish does not count an answer that was not saved;
  *   - a deleted message is not shown as sent;
  *   - a caption rewrite that expired is not lost;
+ *   - words typed in another tab of the same link survive.
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/client-phone-unsent-browser.js
  */
@@ -127,11 +128,20 @@ async function oldCaption(browser, origin) {
   ok(kept && kept[1].t === 'My own better words.', `an expired caption rewrite keeps their words (${JSON.stringify(await wordsNow(t))})`);
   await t.ctx.close();
 }
+// Words typed in another tab of the same link survive an answer given in this one.
+async function twoTabs(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t);
+  await t.page.evaluate(() => { const k = 'sv-phone-client-words-v1', all = JSON.parse(localStorage.getItem(k) || '{}'); all['other|tab|draft'] = { t: 'typed in the other tab', at: Date.now() }; localStorage.setItem(k, JSON.stringify(all)); });
+  await approve(t); await sleep(4000);
+  ok((await wordsNow(t))['other|tab|draft']?.t === 'typed in the other tab', `the other tab's words are still there (${JSON.stringify(await wordsNow(t))})`);
+  await t.ctx.close();
+}
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium'].launch();
-  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce, refused, deleted, oldCaption].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
+  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce, refused, deleted, oldCaption, twoTabs].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
   finally { await browser.close(); server.close(); }
   console.log(`\n${checks - failures.length}/${checks} checks pass`);
   process.exit(failures.length ? 1 : 0);
