@@ -2648,6 +2648,33 @@ async function zoomswipe(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(zoomswipe);
+// Pinched in, a finger moves the view: on the front page and on a sheet. The sheet stays; before, nothing moved and a drag down threw it away.
+async function zoompan(browser, origin) {
+  for (const what of ['front page', 'sheet']) {
+    const t = await client(browser, origin);
+    if (!chromium(t)) { ok(true, 'zoomed pan: fingers are sent in Chromium only'); return t.ctx.close(); }
+    if (what === 'sheet') {
+      await t.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+      await t.page.locator(CARD + '[data-r=no]').tap(); await sleep(900);
+      await t.page.locator('.svp-askc textarea').fill('Words I typed'); await t.page.evaluate(() => document.activeElement.blur()); await sleep(500);
+    }
+    const f = await finger(t), view = () => t.page.evaluate(() => [visualViewport.scale, visualViewport.offsetLeft, visualViewport.offsetTop, visualViewport.width, visualViewport.height]);
+    await f.pinch(195, 420, 30, 100); await sleep(700);
+    let [scale, x, y, w, h] = await view();
+    await f.drag(x + w / 2, y + h / 2, x + w / 2 - 40, y + h / 2, 300); await sleep(900);
+    const [, x2] = await view();
+    await f.drag(x2 + w / 2, y + h / 2, x2 + w / 2, y + h / 2 + (y > 100 ? 60 : -60), 300); await sleep(900);     // towards where there is more to see
+    const [, , y2] = await view();
+    ok(scale > 1.5 && Math.abs(x2 - x) > 5 && Math.abs(y2 - y) > 5, `${what}: pinched in, a drag moves the view (${Math.round(x2 - x)}, ${Math.round(y2 - y)})`);
+    if (what === 'sheet') {
+      await f.drag(x2 + w / 2, y2 + 20, x2 + w / 2, y2 + 220, 200); await sleep(900);
+      ok(await t.page.locator('.svp-sheet:not([data-gone]) textarea').count() === 1, 'a drag down while pinched in does not close the sheet');
+    }
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(zoompan);
 
 
 // end of area 4.
