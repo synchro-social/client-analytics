@@ -435,10 +435,13 @@ const DID = 'del_vid_1';
     ok(pr.some(x => x.today && x.label === 'Deliverable file') && !pr.some(x => x.trial), '1 switch off: Production\'s Assets are today\'s single Deliverable file row');
     await page.close();
     // (Shown to the client as if it waited for the client, so the review page has the card to show.)
+    // With a video link: a client is offered no Approve for a video that is not there.
+    card.asset_url = 'https://f.io/fixture-journey-baseline';
     let t = await openReview('client', 'Client Approval');
     let b = await bar(t);
     ok(!b.text && /Approve the video/.test(b.ok), '1 switch off: the client link is today\'s page (no version bar)');
     await t.ctx.close();
+    card.asset_url = '';
     ok(!W.calls.length && !W.writes.length && !W.ledger.length, `1 switch off: the function is never asked and nothing is written (${W.calls.length} calls)`);
 
     // ============ 2. switch on; links pasted on the card and in Production ============

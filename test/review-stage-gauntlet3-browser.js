@@ -307,6 +307,11 @@ async function exercise(t, role, action, condition) {
     await sleep(700);
     if (!await inS(t.page, '[data-step="' + part + '"]').count()) { assert.equal(t.state.upserts.length, 0); return; }
   }
+  // A client is not offered Approve for a video whose link has gone (31 Dec 2026): nothing is pressed, nothing written.
+  if (condition === 'no-video' && role === 'client' && kind === 'approve' && part === 'video') {
+    assert.equal(await inS(t.page, '[data-ok="video"]').count(), 0);
+    assert.equal(t.state.upserts.length, 0); return;
+  }
   let button;
   // Frame tweaks asks first and forgets the question after four seconds; opening a second tab in between can take longer.
   const ask = async () => { await button.click(); await inS(t.page, '[data-frame="video"].armed').waitFor(); };
