@@ -379,7 +379,8 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   const legacyReconcile = extract('_writeUiLegacyReconcileCommittedTweak');
   const legacyOutboxLock = extract('_writeUiLegacyOutboxWithLock');
   const legacyDrainLock = extract('_writeUiLegacyDrainWithLock');
-  const legacyTargetLock = extract('_writeUiLegacyTargetWithLock');
+  // The client link's archived check (185) is not what these cases are about: it just sends.
+  const legacyTargetLock = extract('_writeUiLegacyTargetWithLock') + '\nfunction _calCrqGuardRequest(surface, pid, comp, send) { return send(); }';
   const legacyGateTargetIdentity = extract('_writeUiLegacyGateTargetIdentity');
   const legacyGateTargets = extract('_writeUiLegacyGateTargets');
   const legacySourceCommentReflected = extract('_writeUiLegacySourceCommentReflected');

@@ -49,7 +49,7 @@ import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill, _calCrqTaken } from './185-client-review-queue.js';
+import { _calCrqArchivedStop, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill, _calCrqTaken } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
 import { _calAskChange,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
@@ -2375,6 +2375,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const isBlank = _calIsBlankId(pid);
         const hasContent = Object.values(edits).some(v => String(v).trim() !== '');
         if (isBlank && !hasContent) return;
+        // A client's answer on a post the team archived meanwhile would put it back on the calendar.
+        if (_isClientLink && !isBlank && !_calPageGoing && await _calCrqArchivedStop(pid)) return;
 
         if (isBlank) {
             realId = _isClientLink ? _calNewPostId(pid) : _calMintId();
