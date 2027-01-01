@@ -2695,6 +2695,23 @@ async function keepopen(browser, origin) {
 MORE.push(keepopen);
 
 
+// A link opened with the line down opens by itself when the line returns: nobody has to find "Try again".
+async function opensback(browser, origin) {
+  const t = await client(browser, origin);
+  let down = true;
+  await t.page.route(/client-token-verify/, r => down && r.request().method() !== 'OPTIONS' ? r.abort('internetdisconnected') : r.fallback());
+  await t.page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await sleep(6000);
+  ok(/did not open/.test(await allText(t)) && await t.page.locator('[data-client-entry-state=retry]').count() === 1, 'the line down: it says it did not open');
+  down = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 20000 }).catch(() => {});
+  ok(!await t.page.locator('[data-client-entry-state=retry]').count() && await t.page.locator('#svp .svp-c-card, #svp .svp-rv.is-post').count() > 0, `the line back: the posts are there, nothing pressed (${(await allText(t)).replace(/\s+/g, ' ').slice(0, 120)})`);
+  await t.ctx.close();
+}
+MORE.push(opensback);
+
+
 // end of area 4.
 
 

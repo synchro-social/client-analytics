@@ -2773,6 +2773,11 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             <div style="font-size:0.9rem;color:var(--sv-fg-777);max-width:380px;line-height:1.45;">${copy}</div>
             ${retry}
         </div>`;
+        // The client's next page: the line back, it tries by itself, as the posts do. Still this card, or nothing.
+        if (opts.retryable && content && document.documentElement.classList.contains('sv-client-next')) {
+            const card = content.querySelector('[data-client-entry-state="retry"]');
+            addEventListener('online', () => { if (card?.isConnected) _syncviewStartClientEntry(true); }, { once: true });
+        }
     }
     /* FIRST PAINT ON A SWITCHED-ON CLIENT LINK (session Lantern, 2026-10-18). The head script (005) paints a link
        this browser last saw with the new review page switched on in the saved theme and in that page's shape, before
