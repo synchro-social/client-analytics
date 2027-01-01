@@ -115,6 +115,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
             get playing() { return want; }, get live() { return live; },
             async toggle(p) {
                 if (!p) return;
+                addEventListener('svp-cover', cover);        // only while there is a video to rest: stop() lets go
                 const kind = svpHasVideo(p);
                 if (!kind) return;
                 if (kind === 'away') { away(p); return; }
@@ -143,13 +144,13 @@ import { svpIcon, svpSay } from './410-phone-base.js';
                 if (said && said === _toastEl) hideToast(); said = null;
                 if (post && svFrameStageHost() === host) svFrameStageUnmount();
                 post = null; host.replaceChildren(); if (scrub) scrub.hidden = true; off?.();
+                removeEventListener('svp-cover', cover);
             },
             // The video behind the same link is another one now: asked for again, and played from its start.
             forget() { me.stop(); at = 0; },
         };
         // A page came over the screen this one is on (410): nobody sees it now, so it rests. Out of the page itself: forgotten.
         const cover = () => { if (!host.isConnected) removeEventListener('svp-cover', cover); else if (want && !_svpOnTop(host)) me.toggle(post); };
-        addEventListener('svp-cover', cover);
         return me;
     }
     const _svpOnTop = host => { const page = [...document.querySelectorAll('.svp-page')].pop(); return !!page?.contains(host); };

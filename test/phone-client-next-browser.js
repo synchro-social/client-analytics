@@ -5563,6 +5563,79 @@ async function onecalm(browser, origin) {
 }
 MORE.push(onecalm);
 
+// The smallest phone with large letters: today's number is in the middle of its blue circle, not hanging out of it.
+async function bigtoday(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await large(t);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-cal [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(900);
+  const m = await t.page.evaluate(() => { const i = document.querySelector('#svp .svp-c-days button.is-now > i'); if (!i) return null; const r = document.createRange(); r.selectNodeContents(i); const a = i.getBoundingClientRect(), b = r.getBoundingClientRect(); return { off: Math.round((b.top + b.bottom - a.top - a.bottom) / 2 * 10) / 10 }; });
+  ok(m && Math.abs(m.off) <= 1.5 && !t.errors.length, `today's number is in the middle of its circle with large letters (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(bigtoday);
+// A very long client name at 320 with large letters is shown whole, and a name that begins with an emoji keeps it whole.
+async function longclient(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(600);
+  const put = name => t.page.evaluate(name => { const was = calState.client, head = document.querySelector('#svp .svp-c-id'); calState.client = name; svpCHeadName(head); calState.client = was;
+    const n = head.querySelector(':scope > span'), a = n.getBoundingClientRect(), m = head.querySelector('.svp-c-me b').getBoundingClientRect(), watch = document.querySelector('#svp .svp-c-card .svp-main1').getBoundingClientRect(), bar = document.querySelector('.svp-c-bar').getBoundingClientRect();
+    return { whole: n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1, clear: a.left >= m.right - 1 && a.right <= innerWidth + 1, head: Math.round(head.getBoundingClientRect().height), reach: watch.bottom <= bar.top + 1, letter: head.querySelector('.svp-c-me b').textContent }; }, name);
+  const long = await put('Wilhelmina Featherstonehaugh Wellness Collective Of Here');
+  ok(long.whole && long.clear && long.reach && !t.errors.length, `a very long client name is whole, beside the letter, and the button is still in reach (${JSON.stringify(long)})`);
+  const cake = await put('\u{1F382} Cakes');
+  ok(cake.letter === '\u{1F382}' && cake.whole && cake.head <= 60, `a name that begins with an emoji has the whole emoji as its letter (${JSON.stringify(cake)})`);
+  await t.ctx.close();
+}
+MORE.push(longclient);
+// A month has just turned and one waiting post is left from the last one: the calendar opens on this month.
+async function newmonth(browser, origin) {
+  const now = new Date(), day = (m, d) => new Date(Date.UTC(now.getFullYear(), now.getMonth() + m, d)).toISOString().slice(0, 10);
+  const name = m => new Date(now.getFullYear(), now.getMonth() + m, 1).toLocaleDateString('en-GB', { month: 'long' });
+  const look = async days => {
+    const t = await client(browser, origin, cards => cards.forEach((c, i) => { c.scheduled_date = days(i); }));
+    await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+    const h1 = await t.page.locator('#svp .svp-c-cal h1').innerText();
+    await t.ctx.close();
+    return h1;
+  };
+  const mixed = await look(i => i ? day(1, 2 + i) : day(-1, 28));
+  ok(mixed.startsWith(name(1).slice(0, 3)), `with a post left over from last month and more ahead, the calendar opens on the month ahead (${mixed}, wanted ${name(1)})`);
+  const old = await look(i => day(-1, 3 + i));
+  ok(old.startsWith(name(-1).slice(0, 3)), `with only old ones waiting, it still opens where they are (${old}, wanted ${name(-1)})`);
+}
+MORE.push(newmonth);
+// Words from weeks ago on a finished post are not news: the first screen and the calendar speak of the last month only.
+async function oldmail(browser, origin) {
+  const ago = days => new Date(Date.now() - days * 864e5).toISOString();
+  const t = await client(browser, origin, cards => [['rs2', 45], ['rs3', 3]].forEach(([id, days]) => {
+    const c = cards.find(x => x.id === id);
+    for (const k of ['video', 'graphic', 'caption']) c[k + '_status'] = 'Posted';
+    c.status = 'Posted';
+    c.video_tweaks = JSON.stringify([{ id: 'old_' + id, parent_id: '', author: 'Team Member', role: 'smm', audience: 'client', is_tweak: false, body: 'Words on this one.', created_at: ago(days), updated_at: ago(days) }]);
+  }));
+  const line = await t.page.locator('#svp .svp-c-mail').innerText().catch(() => '');
+  ok(/New message: The question nobody asks/.test(line) && !t.errors.length, `the first screen names only the recent one (${line})`);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  const rows = await t.page.evaluate(() => ['rs2', 'rs3'].map(id => document.querySelector(`#svp .svp-c-rows [data-id=${id}]`)?.innerText.replace(/\s+/g, ' ') || 'no row'));
+  ok(!/New message|no row/.test(rows[0]) && /New message/.test(rows[1]), `and so does the calendar (${rows.join(' | ')})`);
+  await t.ctx.close();
+}
+MORE.push(oldmail);
+// A post opened and closed leaves nothing behind: its listeners and pictures are let go (counted through Chrome's own port).
+async function closedfree(browser, origin) {
+  if (process.env.PHONE_NEW_ENGINE === 'webkit') return;
+  const t = await client(browser, origin);
+  const cdp = await t.ctx.newCDPSession(t.page); await cdp.send('Performance.enable');
+  const count = async () => { await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); return { nodes: m.Nodes, listeners: m.JSEventListeners }; };
+  const turns = async n => { for (let i = 0; i < n; i++) { await opened(t, i % 2 ? 'rs2' : 'rs1'); await t.page.locator(CARD.replace('.svp-rvc:not([inert]) ', '') + '[data-svp=back]').first().tap(); await sleep(900); } };
+  await turns(2); await sleep(10000);        // what is loaded once, later, is in by now
+  const a = await count(); await turns(6); const b = await count();
+  ok(b.listeners - a.listeners <= 6 && b.nodes - a.nodes <= 150 && !t.errors.length, `six more posts opened and closed leave nothing behind (listeners ${a.listeners} to ${b.listeners}, elements ${a.nodes} to ${b.nodes})`);
+  await t.ctx.close();
+}
+MORE.push(closedfree);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
