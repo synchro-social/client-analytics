@@ -10,7 +10,7 @@ import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientP
 import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqMine, _calCrqVersion } from './185-client-review-queue.js';
-import { svRsHelpUrl } from './188-review-stage-switch.js';
+import { svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
@@ -216,7 +216,8 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
     const SVP_C_MOVED = 'This post changed a moment ago. Please look at it again.';
     async function svpCAnswer(pid, part, run, off, words) {
         const K = pid + '|' + part, S = _calReviewState;
-        await svArea('reviewstage').catch(() => {});
+        // Only a trial's versions need the review code before an answer can be saved (473 kB otherwise in front of it).
+        if (!svpCNext() || svTrialReelsOn(calState.client)) await svArea('reviewstage').catch(() => {});
         const p = svpPost(pid);
         if (!p) return 'This post is no longer on your calendar.';
         const full = svpRoom(words ? svpRoomFor(words, _calCommentsFor(p, part)) : SVP_ROOM_YES);
@@ -843,8 +844,28 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
         _svpC.busy = 1;
         try { svpCDraw(_svpC.root, calState); } finally { const more = _svpC.busy === 2; _svpC.busy = 0; if (more) requestAnimationFrame(svpCPaint); }
     }
+    /* The review code, which only trial reels use here. Where they are off it is 130 kB that stood in front of the first
+       video on a slow line: in the next look it is asked for when no video is still coming in, half a minute at most. */
+    async function svpCStage(waited = 0) {
+        const go = () => svArea('reviewstage').then(() => svAreaApi('trialclient')?.resume(), () => {});
+        if (!svpCNext()) return go();
+        if (!waited) await svRsFlagsReady().catch(() => {});
+        if (svTrialReelsOn(calState.client)) return go();
+        const v = document.querySelector('.svp-rv video');
+        if (waited >= 30 || waited >= 8 && !(v && v.readyState < 4)) return go();
+        setTimeout(svpCStage, 2000, waited + 2);
+    }
+    /* The cards' pictures are fetched when their card is in sight or next to it: the ones further along the row came down
+       a slow line all at once, in front of the video of the post being opened. */
+    function svpCNearPics(strip, pics) {
+        const cards = [...strip.children];
+        cards.forEach((c, i) => { c._pic = pics[i]; if (c._near) svpPicIn(c.firstChild, c._pic, 390); });
+        if (!window.IntersectionObserver) return cards.forEach(c => svpPicIn(c.firstChild, c._pic, 390));
+        strip._seen ||= new IntersectionObserver(all => all.forEach(e => { const c = e.target; if (e.isIntersecting && c.isConnected) { c._near = true; strip._seen.unobserve(c); svpPicIn(c.firstChild, c._pic, 390); } }), { root: strip, rootMargin: '0px 60% 0px 60%' });
+        cards.forEach(c => { if (!c._near) strip._seen.observe(c); });
+    }
     function svpCDraw(root, C) {
-        if (_svpC.client !== C.client) { _svpC.client = C.client; if (C.client) { svArea('reviewstage').then(() => svAreaApi('trialclient')?.resume(), () => {}); _calPhLoad(false)?.then(svpCPaint, () => {}); } }
+        if (_svpC.client !== C.client) { _svpC.client = C.client; if (C.client) { svpCStage(); _calPhLoad(false)?.then(svpCPaint, () => {}); } }
         // A post opened by the link itself, before these screens were there.
         if (C.previewId) { const id = C.previewId; closeCalPreview(); setTimeout(() => svpCOpen(id), 0); }
         const review = svpCOnReview(), B = _svpC.back;
@@ -853,7 +874,9 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
         svpOne('.svp-c-rev', root).hidden = !review; svpOne('.svp-c-cal', root).hidden = review;
         const n = svpCMine().filter(svpCWaits).length, b = svpOne('.svp-c-bar b');
         if (b && (n || !window.svpEarly.live())) { b.hidden = !n; b.textContent = n; }        // before the posts are here: the number the first drawing gave (030)
-        svpAll('.svp-c-bar button').forEach(x => { if (x.dataset.cGo === 'calendar') x.classList.toggle('has-news', svpCTold().length > 0); if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+        // The number and the dot on the bar are said in words.
+        const waiting = b && !b.hidden ? +b.textContent : 0;
+        svpAll('.svp-c-bar button').forEach(x => { if (x.dataset.cGo === 'calendar') x.classList.toggle('has-news', svpCTold().length > 0); if (svpCNext()) x.setAttribute('aria-label', x.dataset.cGo === 'calendar' ? 'Calendar' + (x.classList.contains('has-news') ? ', something new' : '') : 'Review' + (waiting ? `, ${waiting} ${waiting > 1 ? 'posts wait' : 'post waits'} for you` : '')); if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
         if (review) svpCReview(); else { window.svpEarly.stop(); if (!_svpC.one) svpToastAt(84); svpCCalendar(); }
         if (svpCNext()) svpCReopen();
         if (svpCMine().length) svpCGiveBack();
@@ -935,10 +958,13 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
         svpOne('h1', lead).textContent = n === 1 ? '1 post is waiting for you' : n + ' posts are waiting for you';
         const kept = svpCKept();
         svpOne('p', lead).textContent = kept ? svpCKeptWords(kept) : (n === 1 ? 'Look at it.' : 'Look at each one.') + ' Approve it, or ask for a change.';
+        const pics = [];
         svpCRows(strip, list.map(p => {
             const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold), id = svpEsc(p.id), name = svpEsc(svpName(p));
-            return [String(p.id), `<article class="svp-c-card" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? '<em class="is-bad">Your answer was not saved</em>' : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : svpCNext() && it.parts.some(x => _calCrqEntry(String(p.id), x.key)) ? `${_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : ''}<em class="is-mine">${it.parts.some(x => _calCrqHeld(String(p.id), x.key)) ? 'Your answer is not sent yet. It goes by itself.' : 'Your answer is on its way. Keep this page open.'}</em>` : (_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : '') + (svpCUnfinished(p) || svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCUnfinished(p) || svpCAsked(p))}</em>` : '')}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button></article>`, it.pic];
-        }), 390);
+            pics.push(it.pic);
+            return [String(p.id), `<article class="svp-c-card" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? '<em class="is-bad">Your answer was not saved</em>' : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : svpCNext() && it.parts.some(x => _calCrqEntry(String(p.id), x.key)) ? `${_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : ''}<em class="is-mine">${it.parts.some(x => _calCrqHeld(String(p.id), x.key)) ? 'Your answer is not sent yet. It goes by itself.' : 'Your answer is on its way. Keep this page open.'}</em>` : (_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : '') + (svpCUnfinished(p) || svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCUnfinished(p) || svpCAsked(p))}</em>` : '')}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button></article>`];
+        }));
+        svpCNearPics(strip, pics);
         svpCMail(lead, list);
         if (window.svpEarly.left) { strip.scrollLeft = window.svpEarly.left; window.svpEarly.left = 0; }
         window.svpEarly.done();         // from here a tap is the app's: what 030 holds back is for its own early screen, and is replayed on these cards
@@ -980,7 +1006,7 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
     }
     const svpCRowN = p => { const waits = svpCWaits(p), id = svpEsc(p.id); return `<button type="button" class="svp-c-row is-n" data-c="${waits ? 'watch' : 'open'}" data-id="${id}"><span class="svp-pic">${svpIcon('graphic', 20)}</span><span><b>${svpEsc(svpName(p))}</b><small>${svpEsc(svpCDay(p))}</small>${waits ? '' : `<span class="svp-tagline">${svpCTag(p)}${svCardStatsHtml(p, 'svp-rownums')}</span>`}${svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message</em>' : svpCNote_(p.id) ? '<em class="is-mine">Finish your message</em>' : waits && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCAsked(p))}</em>` : ''}</span>${svpIcon('right', 20)}</button>`; };
     // A post that still waits, with a change of theirs on one of its parts: without this it looks as if nothing was asked.
-    const svpCAsked = p => { const k = svpCItem(p).parts.filter(x => x.st === 'chg' && (x.said || x.hold === 'You asked for a change')).map(x => svpCNoun(p, x.key)); return k.length ? `You asked for a change to the ${k.join(' and ')}` : ''; };
+    const svpCAsked = p => { const k = svpCItem(p).parts.filter(x => x.st === 'chg' && (x.said || x.hold === 'You asked for a change')).map(x => svpCNoun(p, x.key)); return k.length ? `You asked for a change to the ${k.join(' and ').replace(/ and (?=.* and )/g, ', ')}` : ''; };
     // Under the month: the day they tapped, then everything that waits for them, whatever its month.
     function svpCNextRows({ all, feed, month, today, d, on, here, days, say, rows }) {
         const has = svpCDays([...svpOne('.svp-c-mons', _svpC.root).children].find(x => !x.classList.contains('is-side')), month);
@@ -1036,6 +1062,8 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
     }
 
     if (_isClientLink) {
+        // Made bigger with two fingers (028i): one finger then moves about, and does not turn the month or the picture.
+        if (svpCNext()) window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('sv-zoomed', window.visualViewport.scale > 1.01));
         // After a reload on the calendar: Back leads to Review as before, and an opened post opens again. Read here, before 410 lets those steps go.
         if (history.state?.svp) _svpC.back = { post: history.state.at?.post };
         svpView('calendar', {

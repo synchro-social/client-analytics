@@ -1801,6 +1801,18 @@ import { svWhoPaint } from './199-who-has-it.js';
         const box = document.getElementById('calPreview');
         (box.querySelector(`[data-step="${n}"]:enabled`) || box.querySelector('[data-step]:enabled'))?.focus({ preventScroll: true });
     }
+    // Left and Right go to the post before and after, as the two arrows do. Never while the arrows mean something else:
+    // typing, a menu or row of tabs, or the video that is playing.
+    document.addEventListener('keydown', e => {
+        if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !calState.previewId || _isClientLink
+            || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        const box = document.getElementById('calPreview'), at = e.target;
+        if (!box || (at !== document.body && !box.contains(at))) return;
+        if (at.isContentEditable || at.closest?.('input, textarea, select, video, iframe, [role="menu"], [role="listbox"], [role="tablist"], [role="slider"], dialog')) return;
+        if (box.querySelector('.cal-preview-stage:not([hidden])')) return;
+        e.preventDefault();
+        _calPreviewStep(e.key === 'ArrowRight' ? 1 : -1);
+    });
     function openCalPreview(id) {
         if (!calState.posts.some(p => p.id === id)) return;
         if (window.svpTell?.('open', { pid: id })) return;   // the new phone interface (470) opens it itself
@@ -3908,7 +3920,8 @@ import { svWhoPaint } from './199-who-has-it.js';
                 : `<span class="cal-cm-to-tag is-client" data-tip="The client can see this thread.">To client</span>`;
             // Only change-requests get a tag — sits right after the name.
             const typeTag = (!isReply && _calMsgIsTweak(c))
-                ? `<span class="cal-cm-type-tag is-tweak" data-tip="Tweaks. Moves the card to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>`
+                // A client reads the review page's words, never the team's "Tweak".
+                ? (_isClientLink ? '<span class="cal-cm-type-tag is-tweak">Change asked</span>' : `<span class="cal-cm-type-tag is-tweak" data-tip="Tweaks. Moves the card to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>`)
                 : '';
             const editedTag = c.edited ? '<span class="prod-comment-edited">(edited)</span>' : '';
             const attachments = Array.isArray(c.attachments) && c.attachments.length

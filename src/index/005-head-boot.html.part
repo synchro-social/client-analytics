@@ -287,7 +287,9 @@
                             var rsE = JSON.parse(localStorage.getItem('syncview_rs_empty_v1') || '[]');
                             if (Array.isArray(rsE) && rsE.indexOf(rsC) >= 0 && de.classList.contains('sv-rs-paint-stage')) de.classList.add('sv-rs-paint-empty');
                         } catch (e) {}
-                        if (!rsGuess && localStorage.getItem('syncview_theme') === 'dark') de.setAttribute('data-theme', 'dark');
+                        // The new phone page's next look draws its list before the app is here: dark at once for who chose dark.
+                        var nextPhone = de.classList.contains('sv-client-next') && window.svPhoneNew && window.svPhoneNew();
+                        if ((!rsGuess || nextPhone) && localStorage.getItem('syncview_theme') === 'dark') de.setAttribute('data-theme', 'dark');
                     }
                 } catch (e) {}
                 return;

@@ -39,6 +39,9 @@ import { svpIcon, svpSay } from './410-phone-base.js';
             const at = svpClock(held ? bar.value / 1000 * d : v.currentTime), end = svpClock(d);
             if (now.textContent !== at) now.textContent = at;
             if (all.textContent !== end) all.textContent = end;
+            // A screen reader says where in the film it is, not a number out of a thousand. (The client's next page.)
+            const said = document.documentElement.classList.contains('sv-client-next') ? `${at} of ${end}` : '';
+            if (said && bar._said !== said) bar.setAttribute('aria-valuetext', bar._said = said);
         };
         // What this player says goes when it stops: its buttons are about this video, on this screen.
         const say = (...a) => { svpSay(...a); said = _toastEl; };

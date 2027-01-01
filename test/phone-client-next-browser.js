@@ -1574,6 +1574,73 @@ async function asked(browser, origin) {
   await c.ctx.close();
 }
 MORE.push(asked);
+// On a slow line, what is not looked at yet is not fetched in front of what is.
+async function lightopen(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  const review = [];
+  t.page.on('request', r => { if (/\/js\/sv-\d+-reviewstage-/.test(r.url())) review.push(Date.now()); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof svpReview === 'function' && document.querySelector('#svp .svp-c-card[data-id]'), null, { timeout: 30000 });
+  const here = Date.now();
+  await sleep(2500);
+  ok(!review.length, `the review code of trial reels is not fetched as the app arrives (${review.length} asked)`);
+  const pics = () => t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-strip > .svp-c-card')].map(c => c.querySelector('.svp-pic img') ? 1 : 0).join(''));
+  const first = await pics();
+  ok(/^11/.test(first) && /^1{2,3}0+$/.test(first), `only the pictures of the cards in sight and next to them are fetched (${first})`);
+  await t.page.evaluate(() => { const s = document.querySelector('#svp .svp-c-strip'); s.scrollTo({ left: s.scrollWidth, behavior: 'instant' }); });
+  const came = await t.page.waitForFunction(() => document.querySelector('#svp .svp-c-strip > .svp-c-card:last-child .svp-pic img'), null, { timeout: 8000 }).then(() => true, () => false);
+  ok(came, `and a card's picture is fetched once it is reached (${await pics()})`);
+  ok(await settles(() => review.length > 0, 20000), `and the review code comes when the line is quiet (${review.length ? Math.round((review[0] - here) / 1000) + ' s' : 'never'})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lightopen);
+// A tap before the app is here: on a slow line that is half a minute, so their post is on the screen at once.
+async function peekearly(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 });
+  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap();
+  const look = () => t.page.evaluate(() => { const p = document.querySelector('#svp .svp-c-peek'); if (!p) return null; const r = p.getBoundingClientRect(), img = p.querySelector('img'); return { words: p.innerText.replace(/\s+/g, ' '), full: r.width >= innerWidth && r.height >= innerHeight - 1, picture: !!img && img.getBoundingClientRect().height > 150 }; });
+  await sleep(600);
+  const seenPeek = await look(), name = row(t, 'rs1').name, said = String(row(t, 'rs1').caption || '').slice(0, 20).replace(/\s+/g, ' ');
+  ok(!!seenPeek && seenPeek.full && seenPeek.words.includes(name) && seenPeek.words.includes(said) && seenPeek.picture, `their post is on the screen at once, picture and words (${seenPeek ? seenPeek.words.slice(0, 90) : 'nothing'})`);
+  ok(!!seenPeek && !/Loading|Approval|Tweaks|In Progress|Kasper|SMM|Approve/.test(seenPeek.words), 'with no button that cannot answer yet, and plain words');
+  await sleep(10000);
+  const onPicture = await t.page.evaluate(() => { const a = document.querySelector('.sv-toast.show')?.getBoundingClientRect(), b = document.querySelector('#svp .svp-c-peekpic')?.getBoundingClientRect(); return !!a && !!b && a.top >= b.top && a.bottom <= b.bottom; });
+  ok(onPicture, `and what is said meanwhile lies on the picture, not on the words or where the buttons come (${await toasts(t)})`);
+  if (seenPeek) {
+    await t.page.locator('#svp .svp-c-peek header button').tap();
+    ok(!await look(), 'Back takes them to their posts');
+    await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-pic').tap();
+    ok(!!await look(), 'and the picture opens it again');
+  }
+  go();
+  const m = await until(t, x => x.id === 'rs1', 20000);
+  await sleep(1200);
+  ok(m.id === 'rs1' && !await look(), `and the app's own screen of that post takes its place (${m.id || 'no post'})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(peekearly);
+// Dark chosen on this phone: the first screen is dark before the app is here, not white for half a minute.
+async function earlydark(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  await t.page.addInitScript(() => { try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {} });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 });
+  const shade = await t.page.evaluate(() => document.documentElement.getAttribute('data-theme') || 'light');
+  ok(shade === 'dark', `the list drawn before the app is dark for who chose dark (${shade})`);
+  go();
+  await t.page.waitForFunction(() => typeof svpReview === 'function', null, { timeout: 30000 });
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(earlydark);
 // end of area 2.
 
 
@@ -1949,6 +2016,98 @@ async function ideaonly(browser, origin) {
 }
 MORE.push(ideaonly);
 
+// Accessibility: two fingers make small words bigger, everywhere words are small.
+async function pinch(browser, origin) {
+  const t = await client(browser, origin);
+  const cdp = browser.browserType().name() === 'chromium' ? await t.ctx.newCDPSession(t.page) : null;
+  const refuses = q => t.page.evaluate(q => { if (!document.querySelector(q)) return 'not on the screen'; for (let n = document.querySelector(q); n; n = n.parentElement) { const a = getComputedStyle(n).touchAction; if (a !== 'auto' && a !== 'manipulation' && !a.includes('pinch-zoom')) return (n.className || n.tagName) + ': ' + a; } return ''; }, q);
+  const fingers = async points => { for (let i = 0; i < points.length; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: points[i].map(([x, y], id) => ({ x, y, id: id + 1 })) }); await sleep(20); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(600); };
+  const scale = () => t.page.evaluate(() => visualViewport.scale);
+  const bigger = async (q, where) => {
+    const no = await refuses(q);
+    ok(!no, `nothing refuses two fingers ${where} (${no})`);
+    if (!cdp) return;
+    const b = await t.page.locator(q).first().boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 80);
+    await fingers([20, 40, 60, 80, 100, 120].map(d => [[x - d, y], [x + d, y]]));
+    const s = await scale();
+    ok(s > 1.2, `two fingers make it bigger ${where} (${s.toFixed(2)})`);
+  };
+  await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
+  await bigger(CARD + '.svp-rvct', 'on the caption');
+  await reload(t); if (await t.page.locator('#svp .svp-rv [data-svp=back]').count()) { await t.page.locator('#svp .svp-rv [data-svp=back]').first().tap(); await sleep(900); }
+  await clientCalendar(t);
+  await bigger('#svp .svp-c-rows [data-id]', 'on the calendar');
+  if (cdp) {
+    const b = await t.page.locator('#svp .svp-c-days').boundingBox(), y = b.y + 90, month = () => t.page.locator('#svp .svp-c-top h1').innerText();
+    const was = await month(), x = b.x + b.width / 2;
+    await fingers([20, 60, 100].map(d => [[x - d, y], [x + d, y]]));
+    await fingers([300, 250, 200, 140, 80, 30].map(at => [[at, y]]));
+    ok(await scale() > 1.2 && await month() === was, `made bigger, one finger moves about and does not turn the month (${await month()})`);
+  }
+  await reload(t);      // back to the usual size
+  await t.page.locator('#svp .svp-c-me:visible').first().tap(); await sleep(900);
+  await bigger('#svp .svp-sheet', 'on a sheet');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(pinch);
+
+// Accessibility: with a keyboard or a screen reader, an approval leaves them on the next post, and is said in a sentence.
+async function heard(browser, origin) {
+  const at = new Date().toISOString();
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]); });
+  await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
+  const name = () => t.page.locator(CARD + '.svp-rvh h2').innerText();
+  await watched(t);
+  const was = await name();
+  await t.page.evaluate(() => { window.__said = []; new MutationObserver(all => all.forEach(m => { const n = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('#svp .svp-rv [role=status], #svp .svp-rv [role=alert]'); if (n && n.textContent.trim()) window.__said.push(n.textContent.trim()); })).observe(document.getElementById('svp'), { subtree: true, childList: true, characterData: true }); });
+  await t.page.locator(CARD + '.svp-pair .svp-main1').focus(); await t.page.keyboard.press('Enter'); await sleep(3000);
+  const on = await t.page.evaluate(() => { const f = document.activeElement; return { tag: f.tagName, text: f.textContent.trim(), under: !!f.closest('[inert]') }; });
+  ok(await name() !== was && on.tag === 'H2' && on.text === await name() && !on.under, `after approving with the keyboard, it is on the next post's name (${on.tag} ${on.text.slice(0, 40)})`);
+  const said = await t.page.evaluate(() => window.__said);
+  ok(said.length && !said.some(x => /New message|Undo|intro is two/.test(x)), `only the sentence is read out, not the buttons and messages beside it (${said.join(' / ').slice(0, 120)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(heard);
+
+// Accessibility: what a screen reader calls things.
+async function named(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').caption = 'A long caption, said more than once. '.repeat(20); });
+  const label = q => t.page.locator(q).first().getAttribute('aria-label');
+  const bar = await label('.svp-c-bar [data-c-go=review]:visible');
+  ok(/^Review, \d+ posts? waits? for you$/.test(bar || ''), `the bar says how many wait (${bar})`);
+  await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  const bars = await t.page.locator(CARD + '.svp-scrub input').evaluate(el => [el.getAttribute('aria-valuetext'), el.parentElement.textContent]);
+  ok(/^\d+:\d\d of \d+:\d\d$/.test(bars[0] || ''), `the time bar is said as a time, not a number out of a thousand (${bars[0]})`);
+  const more = t.page.locator(CARD + '.svp-rvmore');
+  ok(await more.isVisible() && await more.getAttribute('aria-label') === 'Read more of the caption', `the caption's more says what it is more of (${await more.getAttribute('aria-label')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(named);
+
+// Accessibility: the one line of blue words on the first screen can be read, and is big enough to press.
+async function readable(browser, origin) {
+  const at = new Date().toISOString();
+  for (const theme of ['light', 'dark']) {
+    const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]); });
+    if (theme === 'dark') { await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await sleep(400); }
+    const m = await t.page.locator('#svp .svp-c-msg').first().evaluate(el => {
+      const rgb = c => { const m = c.match(/[\d.]+/g).map(Number); return c.startsWith('color(') ? m.slice(0, 3).map(v => v * 255) : m.slice(0, 3); };
+      const lum = c => c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+      let back = el; while (back && /rgba\(.*, 0\)|transparent/.test(getComputedStyle(back).backgroundColor)) back = back.parentElement;
+      const a = lum(rgb(getComputedStyle(el).color)), b = lum(rgb(getComputedStyle(back || document.body).backgroundColor));
+      const r = el.getBoundingClientRect(), x = r.left + 12, hit = y => document.elementFromPoint(x, y) === el; let up = r.top + r.height / 2, down = up; while (hit(up - 1)) up--; while (hit(down + 1)) down++;
+      return { ratio: (Math.max(a, b) + .05) / (Math.min(a, b) + .05), high: down - up + 1, colour: getComputedStyle(el).color, back: getComputedStyle(back).backgroundColor };
+    });
+    ok(m.ratio >= 4.5, `${theme}: "New message from your team" can be read (${m.ratio.toFixed(2)}, ${m.colour} on ${m.back})`);
+    ok(m.high >= 43, `${theme}: and is big enough to press (${Math.round(m.high)}px)`);
+    await t.ctx.close();
+  }
+}
+MORE.push(readable);
 // A change to a suggestion the server already has, made with the line down: never "your team has it", never turned into a
 // message about a caption that "moved on", and it goes when the line is back, also after the page is opened again.
 async function ideachange(browser, origin) {
@@ -2046,6 +2205,8 @@ async function notdone(browser, origin) {
     ['an answer still kept', 'sv-client-review-queue-v1', { [slug + '|rs1|video']: { kind: 'approve', pid: 'rs1', comp: 'video', trial: true, at: Date.now(), seen: {} } }]]) {
     const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
     only(t.state.cards);
+    // The made-up answer belongs to a trial version: the part that would look at it (and drop it) is kept from loading, so it stays unsent.
+    await t.page.route(/\/js\/sv-\d+-reviewstage/, r => r.abort());
     await t.page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, [key, JSON.stringify(value)]);
     await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'domcontentloaded' });
     await t.page.waitForSelector('#svp .svp-c-over b', { timeout: 30000 }); await sleep(2500);
@@ -2244,6 +2405,44 @@ async function typedsideways(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(typedsideways);
+// A post the team takes off the calendar while it is open is called that, and cannot be approved.
+async function removedopen(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  Object.assign(row(t, 'rs1'), { status: 'Archived', updated_at: new Date(Date.now() + 2000).toISOString() });
+  await t.page.evaluate(() => loadCalendarPosts({ background: true, skipCache: true })); await sleep(2500);
+  const words = (await seen(t)).say, buttons = (await seen(t)).buttons;
+  ok(/took this post off your calendar/.test(words) && !/Approve/.test(buttons), `it says the post was taken off (${words} | ${buttons})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(removedopen);
+// On a narrow phone a long name gets the card's whole line, not what the day leaves over.
+async function longcard(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').name = 'How we make our sourdough from a starter older than the shop'; });
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(900);
+  const m = await t.page.evaluate(() => { const meta = document.querySelector('#svp .svp-c-card[data-id=rs1] .svp-c-meta'), b = meta.querySelector('b').getBoundingClientRect(), d = meta.querySelector('span').getBoundingClientRect(); return { name: Math.round(b.width), line: meta.clientWidth - 32, under: d.top >= b.bottom - 2 }; });
+  ok(m.name >= m.line - 2 && m.under, `the name has the whole line, the day is under it (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(longcard);
+// An answer that waited for the line and met a newer post: the message says which post and which part, on whatever is open.
+async function lookagain(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true;
+  await t.page.locator(`${CARD} [data-r=yes]`).tap(); await sleep(3000);
+  const name = row(t, 'rs1').name;
+  Object.assign(row(t, 'rs1'), { asset_url: row(t, 'rs1').asset_url + '&v=2', video_status_at: new Date().toISOString(), updated_at: new Date(Date.now() + 2000).toISOString() });
+  t.state.writeOffline = false; await t.ctx.setOffline(false); await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await t.page.waitForSelector('.svp-sheet .svp-ask p', { timeout: 20000 }).catch(() => {}); await sleep(2500);
+  const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet:not([data-gone])')].map(s => s.innerText.replace(/\s+/g, ' ')));
+  ok(said.length === 1 && said[0].includes(`of the video for "${name}"`) && !/This post/.test(said[0]), `one message, naming the post and the part (${JSON.stringify(said)})`);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `and the new video is not approved (${row(t, 'rs1').video_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lookagain);
 
 
 // end of area 4.
@@ -2360,6 +2559,7 @@ async function wholecover(browser, origin) {
     if (getComputedStyle(c.querySelector('.svp-rvs'), '::after').content !== 'none') found.push('a shade');
     if (getComputedStyle(img).objectFit !== 'contain') found.push('cut');
     if (x < -1 || y < -1 || x + w > innerWidth + 1 || y + h > innerHeight + 1 || h < 150) found.push('not whole on screen');
+    if (h < innerHeight * .38) found.push('small');
     return { found, w: Math.round(w), h: Math.round(h) };
   }, CARD);
   const film = t => t.page.evaluate(q => { const n = document.querySelector(q + '.svp-vid'), v = n.querySelector('video'), r = n.getBoundingClientRect(); return v?.videoWidth ? Math.round(Math.min(r.width, r.height * v.videoWidth / v.videoHeight)) : 0; }, CARD);
@@ -2416,6 +2616,67 @@ async function newcover(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(newcover);
+
+// The team shares the calendar with them, so a post being made or changed is theirs to open too.
+const shared = cards => cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) });
+// Three parts read as a list in plain words, not "video and cover picture and caption".
+async function threeparts(browser, origin) {
+  const t = await client(browser, origin, cards => { ['video_status', 'graphic_status', 'caption_status', 'status'].forEach(k => { cards[0][k] = 'Tweaks Needed'; }); shared(cards); });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
+  const say = await t.page.evaluate(() => document.querySelector('#svp .is-post .svp-rvc:not([inert]) .svp-rvw:not([hidden])')?.textContent || '');
+  ok(/the video, cover picture and caption\./.test(say) && !t.errors.length, `a post being changed names its three parts as a list (${say})`);
+  await t.ctx.close();
+}
+MORE.push(threeparts);
+
+// A post that is only words and has none yet says so in the middle of the screen.
+async function nowords(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { video_status: 'N/A', graphic_status: 'N/A', caption_status: 'Approved', status: 'Approved', caption: '', asset_url: '', thumbnail_url: '' }); shared(cards); });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
+  const m = await t.page.evaluate(() => { const c = document.querySelector('#svp .is-post .svp-rvc:not([inert])'), n = c.querySelector('.svp-rvt .is-none').getBoundingClientRect(), s = c.querySelector('.svp-rvs').getBoundingClientRect(); return { at: (n.top + n.height / 2 - s.top) / s.height, off: Math.abs(n.left + n.width / 2 - innerWidth / 2) }; });
+  ok(m.at > .35 && m.at < .75 && m.off < 4 && !t.errors.length, `"No caption yet" stands in the middle (${m.at.toFixed(2)} down, ${Math.round(m.off)} off the middle; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(nowords);
+
+// On a tall phone the first screen's card reaches down to the thumb, its cover no taller than a video is.
+async function tallhome(browser, origin) {
+  for (const [width, height] of [[430, 932], [390, 844]]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width, height }); await sleep(900);
+    const m = await t.page.evaluate(() => { const c = document.querySelector('#svp .svp-c-card'), b = c.querySelector('.svp-main1').getBoundingClientRect(), p = c.querySelector('.svp-pic').getBoundingClientRect(); return { low: b.bottom / innerHeight, shape: p.height / p.width, gap: document.querySelector('#svp .svp-c-bar').getBoundingClientRect().top - c.getBoundingClientRect().bottom }; });
+    ok(m.low > .8 && m.gap < 45 && m.shape <= 1.85 && !t.errors.length, `${width}x${height}: the button is low (${m.low.toFixed(2)} down, ${Math.round(m.gap)} above the bar, cover 1:${m.shape.toFixed(2)}; ${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(tallhome);
+
+// An opened caption with large letters on a small phone: it scrolls in its box, the two buttons stay on the screen.
+async function capfits(browser, origin) {
+  const t = await small(browser, origin, cards => { cards[0].name = 'Why the first second matters more than anything after it'; cards[0].caption = 'Most people decide in the first second. '.repeat(30); });
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(800);
+  const measure = () => t.page.evaluate(q => { const c = document.querySelector(q.trim()), n = c.querySelector('.svp-rvct'), b = c.querySelector('.svp-pair').getBoundingClientRect(); const y = x => c.querySelector(x).getBoundingClientRect(); return { open: c.classList.contains('is-cap'), over: Math.round(Math.max(y('.svp-rvh').bottom - y('.svp-rvct').top, y('.svp-rvct').bottom - y('.svp-c-pen').top)), low: Math.round(b.bottom - innerHeight), scrolls: n.scrollHeight > n.clientHeight + 2, box: n.clientHeight }; }, CARD);
+  let m = await measure();
+  ok(m.open && m.low <= 0 && m.over <= 0 && m.scrolls && m.box >= 60, `an opened caption leaves the buttons on the screen (${JSON.stringify(m)})`);
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  m = await measure();
+  ok(m.low <= 0 && m.over <= 0 && signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && !t.errors.length, `also with the line about what is left to do (${JSON.stringify(m)}; ${(await seen(t)).say}; ${t.errors})`);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Please start with the second sentence and cut the pause after the hook, it feels slow.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  m = await measure();
+  ok(m.low <= 0, `and after asking for a change, with their words under the post (${JSON.stringify(m)}; ${(await seen(t)).say})`);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(1200);
+  m = await measure();
+  ok(!m.open && m.low <= 0, `and with the caption closed again (${JSON.stringify(m)}; ${(await seen(t)).say})`);
+  await t.ctx.close();
+}
+MORE.push(capfits);
 
 
 // end of area 5.
