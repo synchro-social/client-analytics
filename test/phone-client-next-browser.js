@@ -2336,6 +2336,28 @@ async function slidecoming(browser, origin) {
 }
 MORE.push(slidecoming);
 
+// A suggestion typed and never sent is not forgotten out of sight: the calendar says there is one to finish.
+async function ideadraft(browser, origin) {
+  const t = await making(browser, origin);
+  await clientCalendar(t);
+  const button = () => t.page.locator('#svp .svp-c-rows [data-c=new]').innerText();
+  ok(await button() === 'Suggest a post', `nothing typed: the button offers one (${await button()})`);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('Half an idea');
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  ok(await button() === 'Finish your suggestion', `typed and left: it says there is one to finish (${await button()})`);
+  await reload(t); await clientCalendar(t); await sleep(900);
+  ok(await button() === 'Finish your suggestion', `also after the page is opened again (${await button()})`);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  const box = t.page.locator('.svp-c-new textarea[data-f=name]');
+  ok(await box.inputValue() === 'Half an idea', `with the words (${await box.inputValue()})`);
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3500);
+  ok(await button() === 'Suggest a post', `sent: the button offers a new one (${await button()})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideadraft);
+
 // The team works together with them on the calendar, so they may suggest a post.
 const collab = cards => { cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) }); };
 // As client(), with a server that takes a new post, and the team working with them on the calendar.
