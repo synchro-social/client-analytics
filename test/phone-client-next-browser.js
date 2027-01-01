@@ -795,7 +795,7 @@ async function carousel(browser, origin, dead, one) {
   const got = { ids: (one ? [1] : [1, 2, 3]).map(i => 'AAAAAAAAAAAAAAAA' + i), held: [] };
   await t.page.route(/thumbnail-folder-resolve/, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: got.ids.length, first_file_id: got.ids[0], file_ids: got.ids }) }));
   const show = r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture });
-  await t.page.route(/drive\.google\.com\/thumbnail/, r => one ? void got.held.push(() => show(r)) : dead && r.request().url().includes(got.ids[2]) ? r.fulfill({ status: 404, headers: cors, body: '' }) : show(r));
+  await t.page.route(/drive\.google\.com\/thumbnail/, r => one ? void got.held.push(() => show(r)) : dead === 'hang' && r.request().url().includes(got.ids[2]) ? (/again=/.test(r.request().url()) ? show(r) : undefined) : dead && r.request().url().includes(got.ids[2]) ? r.fulfill({ status: 404, headers: cors, body: '' }) : show(r));
   await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
   t.page.setDefaultTimeout(10000);
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
@@ -2653,6 +2653,14 @@ async function coverhangs(browser, origin) {
   ok(!/did not open/.test(m.say) && await t.page.locator(CARD + '.svp-pic img.ok').count() === 1, `Try again brings it (${m.say})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
+  // The same for one picture of several whose server never answers: said, and a tap asks afresh.
+  const u = await carousel(browser, origin, 'hang');
+  await u.got.swipe(); await sleep(17000);
+  const gone = u.page.locator(CARD + '.svp-gone:not([hidden])');
+  ok(await gone.count() === 1, `the picture that never comes is said (${(await seen(u)).say})`);
+  await u.page.locator(CARD + '.svp-slides img').nth(2).tap(); await sleep(2500);
+  ok(!await gone.count() && await u.page.locator(CARD + '.svp-slides img').nth(2).evaluate(m => m.naturalWidth > 0), 'a tap brings it');
+  await u.ctx.close();
 }
 MORE.push(coverhangs);
 
