@@ -1716,6 +1716,34 @@ async function peekearly(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(peekearly);
+// On a slow line the first picture is the wait: it goes ahead of the next card's, and a post tapped meanwhile shows its soft copy, not a grey box.
+async function firstcover(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  for (const [id, file] of [['rs1', 'FIXTURECOVERONEabcdef123456'], ['rs2', 'FIXTURECOVERTWOabcdef123456']]) row(t, id).thumbnail_url = 'https://lh3.googleusercontent.com/d/' + file;
+  const cover = require('fs').readFileSync(require('path').join(__dirname, 'fixtures/frameio-viewer-poster-vertical.png')), asked = [];
+  let go, come; const app = new Promise(done => { go = done; }), pictures = new Promise(done => { come = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await app; await r.fallback().catch(() => {}); });
+  await t.page.route(/googleusercontent\.com\/d\/FIXTURE/, async r => {
+    const url = r.request().url(), big = !/=w64\b/.test(url);
+    if (big) { asked.push(/ONE/.test(url) ? 1 : 2); await pictures; }
+    await r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'image/png', body: cover }).catch(() => {});
+  });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-pic img', { state: 'attached', timeout: 20000 });
+  await sleep(1500);
+  const priority = await t.page.evaluate(() => document.querySelector('#svp .svp-c-card[data-id="rs1"] .svp-pic img').fetchPriority);
+  ok(asked.length && asked.every(n => n === 1) && priority === 'high', `the first picture is asked for first and alone (cards ${asked}; ${priority})`);
+  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap(); await sleep(600);
+  const ground = await t.page.evaluate(() => { const b = document.querySelector('#svp .svp-c-peekpic'); return b ? getComputedStyle(b).backgroundImage.slice(0, 30) : 'no post'; });
+  ok(/data:image/.test(ground), `tapped before it is here, their post shows its soft copy (${ground})`);
+  come();
+  await t.page.waitForTimeout(1500);
+  ok(asked.includes(2), `and the next card's picture follows (${asked})`);
+  go(); await sleep(1500);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(firstcover);
 // The app comes, but not the posts: while they are on their way a tap still shows the post, and when they fail it goes away.
 async function peekwaits(browser, origin, posts) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
