@@ -45,7 +45,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calNewPostGone(id) { return _calNewPostsRead().some(r => r.id === id && r.gone); }
     // The client's next phone page only: today's page keeps to what it did.
-    const _calNewNext = () => document.documentElement.classList.contains('sv-client-next');
+    const _calNewNext = () => !!document.documentElement?.classList.contains('sv-client-next');
     // A change of theirs to a suggestion the server already has, still only on this phone.
     function _calNewPostWaiting(id) { return _calNewNext() && _calNewPostsRead().some(r => r.id === id && !r.gone && Object.keys(r.v).length); }
     // Whether such a change was refused (a day leaves no other trace of it, 170).

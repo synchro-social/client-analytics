@@ -230,6 +230,23 @@ import { svpRimSet } from './450-phone-menu.js';
     }
 
     /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */
+    /* An iPhone's screen reader reads a line that was there before its words came, and may pass by a box that arrives filled.
+       So on the client's next page every screen has such a line from the start, and the message is said there. */
+    const svpHears = () => _isClientLink && document.documentElement.classList.contains('sv-client-next');
+    function svpHearIn(host) {
+        let line = host.querySelector(':scope > .svp-heard');
+        if (!line) { line = document.createElement('span'); line.className = 'sr-only svp-heard'; line.setAttribute('role', 'status'); host.append(line); }
+        return line;
+    }
+    let _svpTellT = 0;
+    function svpTellOut(box) {
+        const words = box.querySelector('.sv-toast-msg')?.textContent || '';
+        box.removeAttribute('role'); box.removeAttribute('aria-live');        // said once, not twice
+        const at = () => svpHearIn([..._svpLayers].reverse().find(l => l.open)?.el || document.body);
+        at().textContent = '';
+        clearTimeout(_svpTellT);
+        _svpTellT = setTimeout(() => at().textContent = words, 150);      // a sheet that is closing has gone by then
+    }
     const svpSay = (words, label, fn, ms) => showToast(words, label ? { actionLabel: label, onAction: fn, duration: ms || 6000 } : { duration: ms || 2400 });
     /* How high it stands, in px, or a function that measures it ([how high, where it ends on the right] when it may not stand in the middle). Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
        on its own box: a value on the whole page makes a slow phone work out the whole page again. */
@@ -294,6 +311,7 @@ import { svpRimSet } from './450-phone-menu.js';
         };
         layer.close = () => { if (layer.open) window.svpStep.close(layer.step); };
         _svpLayers.push(layer);
+        if (svpHears()) svpHearIn(el);
         _svpInert(); svpToastPut();
         window.svpStep.open(layer.step, at);
         return layer;
@@ -528,7 +546,7 @@ import { svpRimSet } from './450-phone-menu.js';
         for (const fn of _svpHeard) fn(kind, data);
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
         if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
-        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); svpToastPut(); return false; }      // no message ends with a full stop
+        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); if (data && svpHears()) svpTellOut(data); svpToastPut(); return false; }      // no message ends with a full stop
         if (kind === 'ask' && data.said) return true;   // said on the screen itself already (435)
         if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
         if (kind === 'again') { if (_svpHere) window.svpStep.held(svpAgain()); return false; }
@@ -617,6 +635,7 @@ import { svpRimSet } from './450-phone-menu.js';
         window.visualViewport?.addEventListener('scroll', _svpKeys);
         addEventListener('focusin', () => setTimeout(_svpKeys, 60)); addEventListener('focusout', () => setTimeout(_svpKeys, 60));
         window.svpHear.push(_svpHear);
+        if (svpHears()) svpHearIn(document.body);
         new MutationObserver(_svpRoute).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sv-page'] });
         let wide = root.clientWidth;
         addEventListener('resize', () => { wide = root.clientWidth; if (_svpOn) _svpViews[_svpHere]?.size?.(); });
