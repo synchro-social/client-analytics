@@ -793,6 +793,21 @@ async function deadslide(browser, origin) {
 }
 MORE.push(deadslide);
 
+// A carousel is called a carousel on the first screen too, not a "cover picture".
+async function carouselname(browser, origin) {
+  const t = await carousel(browser, origin);
+  await t.got.swipe(); await sleep(900);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc [data-about=graphic]').tap().catch(() => {});
+  await t.page.locator('.svp-askc textarea').fill('Swap the second one.'); await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').graphic_status === 'Tweaks Needed', 12000); await sleep(1500);
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(3000);
+  const home = (await t.page.locator('#svp .svp-c-card[data-id=rs1]').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  ok(/You asked for a change to the carousel/.test(home), `the first screen names it (${home.slice(0, 120)})`);
+  await t.ctx.close();
+}
+MORE.push(carouselname);
+
 // New pictures in the same folder, after all were swiped: they are fetched again and are to be seen again.
 async function newslides(browser, origin) {
   const t = await carousel(browser, origin);
