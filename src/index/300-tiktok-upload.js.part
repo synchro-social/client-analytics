@@ -1076,9 +1076,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         // doesn't silently round.
         const schedParts = _tkParseAt(tkState.schedule.at);
         // A card's day with no time yet: the day stands, and the hour waits to be picked.
-        // No time chosen yet: Hour stays blank (as on the Instagram side), so a date alone never means midnight.
-        const schedNoTime = !schedParts.hour12;
-        if (!schedParts.date && tkState.schedule.day) schedParts.date = tkState.schedule.day;
+        const schedNoTime = !schedParts.date && !!tkState.schedule.day;
+        if (schedNoTime) schedParts.date = tkState.schedule.day;
         const schedHours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         const schedMinutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
         if (schedParts.minute && !schedMinutes.includes(schedParts.minute)) schedMinutes.push(schedParts.minute);
