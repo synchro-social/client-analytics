@@ -484,8 +484,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         // link without a picture, or behind a video that cannot play here; nor one the team has just replaced.
         function covered(card) {
             const it = item(card.id), pic = it.pic || it.post, g = post && partOf(card.id, 'graphic');
-            // On the post look words lie over a video once it was played: a cover that waits counts only if it stood whole before.
-            if (g && st(card.id, g) === 'wait' && card.el.classList.contains('is-over') && !seenIt(card.id, coverKey(card.id))) return false;
+            // On the post look a cover that waits counts only if it stood whole before (or stands so now): words lie over a video
+            // once it was played, and on a short screen the video's own picture is what is left of it.
+            if (g && st(card.id, g) === 'wait' && !card.el.classList.contains('is-unseen') && !seenIt(card.id, coverKey(card.id))) return false;
             return !!svpPicUrl(pic) && !svCarouselFolderOf(pic) && svpHasVideo(film(card.id)) === 'here' && !card.news.has('graphic');
         }
         function cover(on, asked) {
