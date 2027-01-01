@@ -1978,6 +1978,160 @@ async function blankcover(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(blankcover);
+// Their own Undo keeps what they watched, but not for a new file the team sends under the same link a moment later.
+async function owncut(browser, origin) {
+  for (const again of [false, true]) {
+    const t = await client(browser, origin);
+    await watch(t, 'rs1');
+    await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(900);
+    // The server's side of the Undo, as it projects it onto the card: waiting again, each part with a new time.
+    const back = new Date().toISOString(), parts = ['video', 'graphic', 'caption'];
+    Object.assign(row(t, 'rs1'), { status: 'Client Approval', updated_at: back }, Object.fromEntries(parts.flatMap(k => [[k + '_status', 'Client Approval'], [k + '_status_at', back], ['client_' + k + '_approved_at', '']])));
+    await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(3500);
+    await readAgain(t.page, 'client'); await sleep(2000);
+    if (again) { newTurn(t, 'video'); await readAgain(t.page, 'client'); await sleep(2000); }
+    await press(t, '[data-r=yes]'); await sleep(2500);
+    const m = await seen(t);
+    if (again) ok(row(t, 'rs1').video_status === 'Client Approval' && /watch the video/i.test(m.say), `a new cut after their Undo is watched before it is approved (${signs(t, 'rs1')} | ${m.say})`);
+    else ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `their own Undo keeps what they watched (${signs(t, 'rs1')} | ${m.say})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(owncut);
+// A cover that had not arrived when the video began: the way to it is there at once, not at the next drawing.
+async function coverdoor(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = origin + '/slowcover2.png'; });
+  await t.ctx.route(/slowcover2/, () => {});
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  const swap = t.page.locator(CARD + '.svp-rvsw');
+  ok(await swap.isVisible() && /See the cover/.test(await swap.textContent()), 'the video is running: "See the cover" is on the screen');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(coverdoor);
+// Weak eyes and unsteady hands: every screen and sheet is measured, light on a usual phone, dark on the narrowest with large
+// letters. Posters and video are plain white, the worst that can lie behind white words.
+const eyesLib = require('./helpers/phone-eyes-lib.js');
+async function eyesWalk(t, each) {
+  const p = t.page, back = async () => { await p.evaluate(() => history.back()); await sleep(1100); }, sheet = async () => { if (await p.locator(sheetGone).count()) await back(); };
+  const yes = async () => { await press(t, '[data-r=yes]'); await sleep(2500); if (await p.locator(sheetGone + ' .svp-main2').count()) { await p.locator(sheetGone + ' .svp-main2').tap(); await sleep(1200); } };
+  await each('first screen');
+  await p.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap(); await until(t, x => x.id === 'rs1'); await sleep(1400);
+  await each('a post, not played');
+  await press(t, '[data-r=yes]'); await sleep(1200);
+  await each('asked to watch first');
+  await p.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(500);
+  if (await p.locator(CARD + '.svp-rvmore').isVisible() && await p.locator(CARD + '.svp-rvmore').innerText() === 'more') { await p.locator(CARD + '.svp-rvmore').tap(); await sleep(400); }
+  await each('the caption open');
+  await press(t, '[data-r=more]'); await sleep(900);
+  await each('the More sheet');
+  await p.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  await each('messages');
+  await back(); await sheet();
+  await press(t, '[data-r=no]'); await sleep(900);
+  await each('ask for a change, empty');
+  await p.locator('.svp-askc textarea').fill('Start faster, please.'); await sleep(300);
+  await each('ask for a change, written');
+  await back();
+  await p.evaluate(q => { const x = document.querySelector(q + '.svp-rvct'); if (x) x.scrollTop = x.scrollHeight; }, CARD); await sleep(600);
+  await press(t, '[data-r=yes]'); await sleep(900);
+  await each('the question before approve');
+  await sheet();
+  await p.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  await each('writing a caption');
+  await back();
+  await press(t, '[data-r=more]'); await sleep(900);
+  await p.locator('#svp .svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await each('remove this post');
+  await back(); await sheet();
+  await yes(); await sleep(900);
+  await each('just approved');
+  await back();
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await each('the calendar');
+  await p.locator('#svp .svp-c-cal .svp-c-id [data-c=more], #svp .svp-c-cal .svp-c-top [data-c=more]').first().tap(); await sleep(900);
+  await each('settings');
+  await back();
+  await p.locator('#svp [data-c=new], #svp [data-c=newday]').first().tap(); await sleep(900);
+  await each('suggest a post');
+  await back();
+  await p.locator('#svp .svp-c-bar [data-c-go=review]').tap(); await sleep(1200);
+  await each('the first screen again');
+  await p.locator('#svp .svp-c-card .svp-main1').first().tap(); await sleep(2200);
+  await watched(t); await sleep(600);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await p.locator('.svp-askc textarea').fill('Use the other opening.'); await p.locator('.svp-askc .svp-main1').tap(); await sleep(3500);
+  await each('a change sent');
+  t.state.writeOffline = true; await p.context().setOffline(true); await sleep(900);
+  await watched(t); await press(t, '[data-r=yes]'); await sleep(3000);
+  await each('approved with the line down');
+  await p.context().setOffline(false); t.state.writeOffline = false; await sleep(4000);
+  for (let i = 0; i < 6 && await p.locator(CARD + '[data-r=yes]').count(); i++) { await watched(t); await yes(); }
+  await sleep(1500);
+  await each('everything answered');
+  await back();
+  await p.locator('#svp .svp-c-mail:not([hidden])').first().waitFor({ timeout: 3000 }).catch(() => {});
+  await each('the first screen afterwards');
+}
+async function eyesPage(browser, origin, width, height, motion) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width, height, context: { isMobile: true, hasTouch: true } });
+  const white = eyesLib.whitePng(), at = new Date().toISOString();
+  await t.ctx.route(/media\.fixture\.test\/poster/, r => r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: white }));
+  t.state.cards.splice(3); shared(t.state.cards);
+  t.state.cards[0].video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]);
+  if (motion) await t.page.emulateMedia({ reducedMotion: motion });
+  t.page.setDefaultTimeout(10000);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await t.page.addStyleTag({ content: 'video { filter: brightness(0) invert(1) !important; }' });
+  return t;
+}
+async function eyes(browser, origin) {
+  for (const [theme, width, height] of [['light', 390, 664], ['dark', 320, 568]]) {
+    const t = await eyesPage(browser, origin, width, height);
+    if (theme === 'dark') { await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await large(t); await sleep(600); }
+    await eyesWalk(t, async name => {
+      await t.page.waitForFunction(() => !document.querySelector('#svp .is-calm'), null, { timeout: 5000 }).catch(() => {});
+      const c = await eyesLib.contrast(t.page), g = await eyesLib.targets(t.page), f = theme === 'light' ? await eyesLib.focus(t.page) : [];
+      const bad = [...c.map(x => `hard to read ${x.ratio}:1 ${JSON.stringify(x.what)} on ${x.on}`), ...g.small.map(x => 'small ' + x), ...g.close.map(x => 'close ' + x), ...g.unnamed.map(x => 'no name ' + x), ...f];
+      ok(!bad.length, `${theme}, ${name}: read, pressed and found with ease${bad.length ? ' — ' + bad.slice(0, 4).join('; ') : ''}`);
+    });
+    await t.ctx.close();
+  }
+}
+MORE.push(eyes);
+
+// They asked their phone for stillness: nothing slides, grows or flies.
+async function eyesstill(browser, origin) {
+  const t = await eyesPage(browser, origin, 390, 664, 'reduce'), p = t.page;
+  const still = async (name, act) => {
+    await act();
+    const found = new Set();
+    for (const wait of [20, 60, 120]) { await sleep(wait); for (const m of await eyesLib.moving(p)) found.add(m); }
+    ok(!found.size, `stillness asked for: nothing moves on ${name}${found.size ? ' — ' + [...found].join('; ') : ''}`);
+    await sleep(1300);
+  };
+  const back = () => p.evaluate(() => history.back());
+  await still('opening a post', () => p.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap());
+  await still('play', () => press(t, '.svp-rvp'));
+  await p.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+  await still('the More sheet', () => press(t, '[data-r=more]'));
+  await still('closing it', back);
+  await still('asking for a change', () => press(t, '[data-r=no]'));
+  await still('closing that', back);
+  await watched(t);
+  await still('approve, and the small message', () => press(t, '[data-r=yes]'));
+  await still('back to the first screen', back);
+  await still('the calendar', () => p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap());
+  await still('the next month', () => p.locator('#svp .svp-c-top [data-c=next]').tap());
+  await still('suggesting a post', () => p.locator('#svp [data-c=new], #svp [data-c=newday]').first().tap());
+  await still('closing it again', back);
+  await t.ctx.close();
+}
+MORE.push(eyesstill);
+
 // end of area 2.
 
 
