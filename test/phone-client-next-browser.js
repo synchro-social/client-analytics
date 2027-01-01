@@ -4874,6 +4874,28 @@ async function wholecard(browser, origin) {
 }
 MORE.push(wholecard);
 
+// A cover with big white letters, or all white, where the words lie over it: it does not shine through them.
+async function overwords(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { thumbnail_url: 'https://media.fixture.test/white.svg', graphic_status: 'Approved' }); });
+  await t.page.route('https://media.fixture.test/white.svg', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="540" height="960"><rect width="540" height="960" fill="white"/></svg>' }));
+  await opened(t, 'rs1');
+  const box = await t.page.evaluate(q => {
+    const c = document.querySelector(q.trim()), h = c.querySelector('h2').getBoundingClientRect(), w = c.querySelector('.svp-rvct').getBoundingClientRect();
+    c.querySelector('.svp-rvl').style.visibility = 'hidden';
+    return { over: c.classList.contains('is-over'), x: innerWidth / 2 - 60, y: h.top, width: 120, height: w.bottom - h.top };
+  }, CARD);
+  ok(box.over, 'the words lie over the picture');
+  const shot = (await t.page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } })).toString('base64');
+  const bright = await t.page.evaluate(async b64 => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data; let most = 0; for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i]); return most;
+  }, shot);
+  ok(bright <= 60, `behind the name and the caption a white cover is nearly dark (brightest ${bright} of 255)`);
+  await t.ctx.close();
+}
+MORE.push(overwords);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
