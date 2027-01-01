@@ -3447,6 +3447,77 @@ async function playingsaid(browser, origin) {
 MORE.push(playingsaid);
 
 
+/* ---- dead ends: a part that cannot be shown (review 2) ---- */
+// `rs1` with a cover that never opens. `alone`: nothing else waits for them.
+async function deadpicture(browser, origin, change, alone) {
+  const t = await client(browser, origin, cards => {
+    cards[0].thumbnail_url = 'https://media.fixture.test/gone.jpg';
+    if (change) change(cards[0]);
+    if (alone) cards.slice(1).forEach(c => Object.assign(c, { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved' }));
+  });
+  await t.page.route(/media\.fixture\.test\/gone/, r => r.abort());
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await opened(t, 'rs1'); await sleep(1500);
+  return t;
+}
+const main1 = t => t.page.locator(CARD + '.svp-pair .svp-main1');
+const picturePost = c => Object.assign(c, { asset_url: '', video_status: 'N/A', caption_status: 'Approved' });
+// The big button under a part that cannot be shown moves on, or closes the post when nothing else waits.
+async function deadbutton(browser, origin) {
+  // A picture post, others waiting.
+  let t = await deadpicture(browser, origin, picturePost);
+  let m = await seen(t);
+  ok(/did not open/.test(m.say) && /Next post$/.test(m.buttons), `a picture post that will not open offers the next post (${m.say} | ${m.buttons})`);
+  await main1(t).tap(); m = await until(t, x => x.id !== 'rs1', 5000);
+  ok(m.id && m.id !== 'rs1', `and the press goes to it (${m.id})`);
+  ok(signs(t, 'rs1') === 'N/A/Client Approval/Approved' && !t.errors.length, `the picture is not approved (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+
+  // The same, alone.
+  t = await deadpicture(browser, origin, picturePost, true);
+  m = await seen(t);
+  ok(/Done$/.test(m.buttons), `alone, it says Done (${m.say} | ${m.buttons})`);
+  await main1(t).tap(); await sleep(1500);
+  ok(!await t.page.locator('#svp .svp-rv.is-post').count() && await t.page.locator('#svp .svp-c-card[data-id=rs1]').count() === 1, 'and the press closes the post, which still waits on the first screen');
+  ok(signs(t, 'rs1') === 'N/A/Client Approval/Approved' && !t.errors.length, `the picture is not approved (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+
+  // A video post: they approve what can be shown, and the button that is left works too.
+  for (const alone of [false, true]) {
+    t = await deadpicture(browser, origin, null, alone);
+    await watched(t); await press(t, '[data-r=yes]');
+    await settles(() => row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').caption_status === 'Approved'); await sleep(2000);
+    m = await seen(t);
+    ok(m.id === 'rs1' && (alone ? /Done$/ : /Next post$/).test(m.buttons), `video and caption approved, the post stays for the cover (${m.id} ${m.buttons})`);
+    await main1(t).tap(); await sleep(1500);
+    if (alone) ok(!await t.page.locator('#svp .svp-rv.is-post').count(), 'Done closes the post');
+    else ok((await seen(t)).id !== 'rs1', `Next post goes on (${(await seen(t)).id})`);
+    ok(signs(t, 'rs1') === 'Approved/Client Approval/Approved' && !t.errors.length, `the cover stays unanswered (${signs(t, 'rs1')}; ${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(deadbutton);
+
+// The same on a trial post: the button leaves it, and no version is answered by that press.
+async function deadtrial(browser, origin) {
+  const C = await clientTrials(browser, origin, { view: '', width: 390, height: 664, context: { isMobile: true, hasTouch: true }, trials: { rs1: { letters: 'A' } }, prep: (state, card) => { card('rs1').thumbnail_url = 'https://media.fixture.test/gone.jpg'; } });
+  await C.ctx.route(/media\.fixture\.test\/gone/, r => r.abort());
+  await C.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await C.page.goto(C.url('month'), { waitUntil: 'domcontentloaded' });
+  await C.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2500);
+  const t = { page: C.page };
+  await C.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(3500);
+  await watched(t); await press(t, '[data-r=yes]'); await sleep(4000);
+  const of = () => ['video', 'thumbnail', 'caption'].map(p => C.part('rs1', p, 'A')).join('/');
+  let m = await seen(t);
+  ok(m.id === 'rs1' && /did not open/.test(m.say) && /Next post$/.test(m.buttons), `a trial with a cover that will not open stays for it (${of()} | ${m.say} | ${m.buttons})`);
+  const before = of();
+  await main1(t).tap(); await sleep(1500); m = await seen(t);
+  ok(m.id && m.id !== 'rs1' && of() === before && !C.errors.length, `and Next post goes on, answering nothing (${m.id}; ${of()}; ${C.errors})`);
+  await C.close();
+}
+MORE.push(deadtrial);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
