@@ -116,6 +116,14 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     await tab('Upcoming');
     assert.equal(await row('Cancel me').locator('[aria-label="Dismiss"]').count(), 0, 'a post still waiting to go out cannot be hidden as if it were cancelled'); checks++;
     assert.equal(await row('Cancel me').locator('.tk-q-danger').count(), 1, 'Cancel is there'); checks++;
+    // A browser where the old x was already pressed on a waiting post.
+    const waitingId = await row('Cancel me').locator('.tk-q-danger').evaluate((b) => b.getAttribute('onclick').split("'")[1]);
+    await page.evaluate((id) => localStorage.setItem('syncview_hiddenTiktokUploads_v1', JSON.stringify([id])), waitingId);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#tkQueueCol .tk-q-danger', { timeout: 20000 });
+    await tab('Upcoming');
+    assert.equal(await row('Cancel me').count(), 1, 'a waiting post hidden by an earlier x shows again'); checks++;
+    await page.evaluate(() => localStorage.removeItem('syncview_hiddenTiktokUploads_v1'));
     await row('Cancel me').hover(); await page.waitForTimeout(400); await page.locator('#tkQueueCol').screenshot({ path: '/tmp/shots/queue-no-dismiss.png' });
 
     // 2. Submit a small video: mint -> PUT -> create on the function, never n8n.

@@ -2585,7 +2585,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         if (svPostFailedWanted('tiktok')) tkState.queueTab = 'failed';
 
         const hidden = _tkLoadHidden();
-        const visible = tkState.uploads.filter(r => !hidden.has(r.id));
+        // An x pressed before waiting posts lost it must not keep one out of sight: it still posts.
+        const visible = tkState.uploads.filter(r => !hidden.has(r.id) || TK_UPCOMING.includes(_tkEffectiveStatus(r)));
         const t = (r) => { const d = _tkRowTime(r); return d ? d.getTime() : 0; };
         // Soonest first; an upload with no time yet is happening now, so it leads.
         const groups = {
