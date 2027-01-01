@@ -3147,6 +3147,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             // Show the chosen value again while it saves, as the original pick did.
             CAL_COMPONENTS.forEach(c => { const k = c + '_status'; if (k in intent.edits && !took.includes(k)) post[k] = intent.edits[k]; });
             if ('status' in intent.edits && !took.includes('status')) post.status = intent.edits.status;
+            // The day too: the card went back to its old day when the save failed, and stayed showing it after this one got through.
+            if ('scheduled_date' in intent.edits && !took.includes('scheduled_date')) post.scheduled_date = intent.edits.scheduled_date;
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
             _calSetCardStatus(pid, 'saving');
             _calFlushCardSave(pid);
