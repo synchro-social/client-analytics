@@ -16,7 +16,7 @@ import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor,
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientIdeaRemove, _calClientIdeaStray, _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { SVP_MON, svpAll, svpAsk, svpAt, svpBack, svpCalm, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { SVP_ROOM_YES, _svpShort, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
@@ -661,8 +661,8 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
                     const day = v.scheduled_date || svpIso(new Date());
                     svpCMonth(day.slice(0, 7) + '-01'); _svpC.picked = v.scheduled_date || ''; svpCPaint();
                     const made = svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid);
-                    // Already in sight (above the bar at the bottom): the calendar stays where it was.
-                    if (made && !(svpCNext() && made.getBoundingClientRect().bottom < innerHeight - 96 && made.getBoundingClientRect().top >= made.closest('.svp-scroll').getBoundingClientRect().top)) made.scrollIntoView({ block: 'center' });
+                    // Only as far as it takes to see it: already in sight, the calendar stays where it was (028i keeps it clear of the bar).
+                    made?.scrollIntoView({ block: svpCNext() ? 'nearest' : 'center' });
                     if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
@@ -1170,7 +1170,11 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             if (a === 'prev' || a === 'next') svpCTo(svpCShift(a === 'next' ? 1 : -1));
             else if (a === 'now') svpCTo(svpIso(new Date()).slice(0, 7) + '-01');
             else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(svpCNext() && _svpC.picked >= svpIso(new Date()) ? _svpC.picked : ''); else if (a === 'newday') svpCSuggest(b.dataset.day); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'idea') svpCSuggest('', b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id); else if (a === 'msg') svpCThread(b.dataset.id); else if (a === 'words') svpCWordsGo(b.dataset.id, b.dataset.part);
-            else if (a === 'day') { _svpC.day = _svpC.picked = b.dataset.day; svpCPaint(); }
+            else if (a === 'day') {
+                _svpC.day = _svpC.picked = b.dataset.day; svpCPaint();
+                // What the tapped day holds may begin under the bar, on a small phone or with large letters.
+                if (svpCNext()) svpOne('.svp-c-rows [data-k=hd]', _svpC.root)?.nextElementSibling?.scrollIntoView({ block: 'nearest', behavior: svpCalm.matches ? 'auto' : 'smooth' });
+            }
             else if (a === 'else') {      // to the month where posts wait, on the first of them
                 const at = b.dataset.day;
                 svpCMonth(at.slice(0, 7) + '-01'); _svpC.day = at; svpCTop(); svpCPaint();

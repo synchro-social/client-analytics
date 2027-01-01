@@ -3324,6 +3324,28 @@ async function plannerday(browser, origin) {
 }
 MORE.push(plannerday);
 
+// A small phone with large letters: what a tapped day holds comes up clear of the bar, and no number in the month is
+// printed over the little picture sign.
+async function daybig(browser, origin) {
+  const t = await client(browser, origin, shared);
+  const p = t.page;
+  await p.setViewportSize({ width: 320, height: 568 }); await sleep(500);
+  await large(t);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const day = await p.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day);
+  await p.locator(`#svp .svp-c-days button[data-day="${day}"]`).tap(); await sleep(1200);
+  const m = await p.evaluate(() => { const b = document.querySelector('#svp [data-c=newday]').getBoundingClientRect(), bar = document.querySelector('#svp .svp-c-bar').getBoundingClientRect(); return { bottom: Math.round(b.bottom), bar: Math.round(bar.top) }; });
+  ok(m.bottom <= m.bar && !t.errors.length, `the tapped day's button is clear of the bar (${JSON.stringify(m)})`);
+  const card = t.state.cards.find(c => c.id === 'rs1'); card.scheduled_date = day; card.thumbnail_url = ''; card.asset_url = '';
+  await readAgain(p, 'client'); await sleep(900);
+  const over = await p.evaluate(d => { const b = document.querySelector(`#svp .svp-c-days button[data-day="${d}"]`), n = b.querySelector(':scope > i'), s = b.querySelector('.svp-pic svg'); if (!n) return 'no number'; if (!s || !s.getClientRects().length) return ''; const x = n.getBoundingClientRect(), y = s.getBoundingClientRect(); return x.right > y.left + 1 && x.left < y.right - 1 && x.bottom > y.top + 1 && x.top < y.bottom - 1 ? 'covered' : ''; }, day);
+  ok(!over && !t.errors.length, `no day number is printed over the picture sign (${over})`);
+  await t.ctx.close();
+}
+MORE.push(daybig);
+
 
 MORE.push(todaysame);
 
