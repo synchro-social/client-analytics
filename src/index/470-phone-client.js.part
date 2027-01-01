@@ -363,7 +363,9 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
     const SVP_C_LONG = 19900;
     function svpCAsk(pid, part) {
         const key = svpCKey(pid, part), about = svpCAbout(pid, part), p = svpCEarlier(pid, part) && svpPost(pid);
-        return { was: p ? `You wrote this about the earlier ${svpCNoun(p, part)}. Check it before you send it.` : '', hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(key), keep: t => svpCWords(key, t, about), tells: 'Your team gets this at once.', label: 'Send to your team', max: svpCNext() ? SVP_C_LONG : 0, closed: svpCNext() ? () => setTimeout(svpCPaint) : undefined };
+        // The next look: the example is about what they are changing. (Pictures can be sent where the video goes.)
+        const v = svpCNext() && part !== 'caption' && part !== 'title' && svpPost(pid), eg = v && (part === 'video' && svCarouselFolderOf(v) !== String(v.asset_url || '').trim() ? 'For example: cut the first two seconds' : 'For example: use a brighter picture');
+        return { was: p ? `You wrote this about the earlier ${svpCNoun(p, part)}. Check it before you send it.` : '', hint: eg || (part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence'), words: svpCWords(key), keep: t => svpCWords(key, t, about), tells: 'Your team gets this at once.', label: 'Send to your team', max: svpCNext() ? SVP_C_LONG : 0, closed: svpCNext() ? () => setTimeout(svpCPaint) : undefined };
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
     const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';

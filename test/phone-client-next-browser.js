@@ -3380,6 +3380,21 @@ async function emptymonth(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(emptymonth);
+// The example in the change box is about what they are changing: a video's is not a sentence of a text.
+async function videoexample(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  const box = t.page.locator('.svp-askc textarea'), tab = part => t.page.locator(`.svp-askc [data-about=${part}]`).tap();
+  await tab('video'); await sleep(500);
+  const video = await box.getAttribute('placeholder');
+  await tab('caption'); await sleep(500);
+  const caption = await box.getAttribute('placeholder');
+  ok(/second/.test(video) && /cut/i.test(video) && !/sentence|line/i.test(video), `the video example is about the video (${video})`);
+  ok(/line/.test(caption) && !t.errors.length, `the caption keeps its own (${caption}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(videoexample);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
