@@ -261,12 +261,13 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     }
 
     /* The part as the person saw it when they pressed. The time of its status is left out for a part this page has moved
-       itself: its copy still holds the time from before that. */
-    function _crqSeen(pid, comp, was, prev) {
+       itself: its copy still holds the time from before that. Not for a video or a cover approved on the new client page
+       (`all`): only that time tells a new cut under the same link, and there the copy is given it after their own Undo (465). */
+    function _crqSeen(pid, comp, was, prev, all) {
         const seen = {}, post = Object.assign({}, (calState.posts || []).find(p => p.id === pid), prev);
         _crqComps({ comp }).forEach(c => {
             seen[c + '_status'] = c in was ? was[c] : post[c + '_status'];
-            if (!_crqRun.own.has(pid + '|' + c)) seen[c + '_status_at'] = post[c + '_status_at'];
+            if (all && (c === 'video' || c === 'graphic') || !_crqRun.own.has(pid + '|' + c)) seen[c + '_status_at'] = post[c + '_status_at'];
             CLIENT_REVIEW_QUEUE_SHOWS[c].forEach(k => { seen[k] = post[k]; });
             // A carousel's folder may sit in the video field: then that is the picture they answered.
             if (c === 'graphic' && svCarouselFolderOf(post) && !_crqText(post.thumbnail_url)) seen.asset_url = post.asset_url;
@@ -343,7 +344,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         const ver = _crqRun.ver.has(pid) ? _crqRun.ver.get(pid) : prior && prior.ver;
         if (ver) data.ver = ver;
         const entry = Object.assign({ kind, pid, comp, diag, at: replay && prior && prior.at || Date.now(),
-            seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev) }, data);
+            seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev, kind === 'approve' && _crqNext()) }, data);
         if (_crqNext()) entry.name = ((calState.posts || []).find(p => p.id === pid) || {}).name || '';
         _crqPut(entry);
         _crqRun.inflight.add(key);
@@ -367,6 +368,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* An approval is for what the client saw, on the new phone interface for now: the parts in this save are read against
        the server first (170), as a caption always was. One the team has replaced or taken back since is not approved over;
        its row is kept for the screen (_calCrqMoved). While the server does not say, the answer waits like any other. */
+    const _crqNewCut = (entry, row, c) => _crqNext() && (c === 'video' || c === 'graphic') && c + '_status_at' in (entry.seen || {})
+        && Date.parse(row[c + '_status_at']) > (Date.parse(entry.seen[c + '_status_at']) || 0);
     async function _calCrqStill(pid, edits) {
         for (const entry of _crqMine()) {
             const c = entry.comp, key = pid + '|' + c, shows = CLIENT_REVIEW_QUEUE_SHOWS[c];
@@ -375,7 +378,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             try { row = await _crqReadServerRow(entry); } catch (e) { throw new Error('The server has not answered yet.'); }
             const now = row && _crqNorm(row[c + '_status']);
             if (row && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
-                && (shows.some(k => k in edits) || _crqShowsSame(entry, row))) { _crqRun.moved.delete(key); continue; }
+                && (shows.some(k => k in edits) || _crqShowsSame(entry, row) && (now === 'approved' || !_crqNewCut(entry, row, c)))) { _crqRun.moved.delete(key); continue; }
             _crqRun.moved.set(key, row || { status: 'Archived' });
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
         }

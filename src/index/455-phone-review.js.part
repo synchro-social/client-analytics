@@ -421,6 +421,18 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             }
             card.picTurn = turn;
         }
+        /* A new cut can come under the same link, told only by a new time of the part's status. The player still holds the old
+           file: it is put away, so the next play asks for the video again, from its start, and that play counts as watching it. */
+        function turnedFilm(card) {
+            const p = partOf(card.id, 'video'), turn = turnAt(card.id, 'video');
+            if (!p || st(card.id, p) !== 'wait') return;
+            if (card.filmTurn !== undefined && card.filmTurn !== turn && !watchedFilm(card.id)) {
+                const was = card.player.playing;
+                card.player.forget();
+                if (card === S.cur && S.part === 'video' && stage(card, 'video') && was) card.player.toggle(film(card.id));
+            }
+            card.filmTurn = turn;
+        }
         // The caption opens and closes in one movement: its words slide and the picture gives way with them, instead of both jumping.
         // The two buttons and the time bar stay where they are.
         function glide(card, change) {
@@ -443,6 +455,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (on && S.part && m !== S.part && !card.cover && (!S.did.has(key(id, S.part)) || S.did.get(key(id, S.part)).st === 'chg' && partOf(id, S.part)?.hold && toSign(id).length)) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
             if (on) arrived(card);
             turnedPics(card);
+            turnedFilm(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
             swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim());      // approved or waiting: theirs to look at, when one was sent
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);

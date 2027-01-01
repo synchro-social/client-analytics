@@ -3447,6 +3447,93 @@ async function playingsaid(browser, origin) {
 MORE.push(playingsaid);
 
 
+/* ---- never approved unseen (f1) ---- */
+// The database stamps the time of a part's status whenever the status changes (video_status_at and so on), the gateway's
+// write on the card included. The fixture does not, so it is done here. `team(id, part)`: they take the part back and send
+// a new cut under the same link, while this phone hears nothing of it (its list reads get no answer).
+async function stamped(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { for (const k of ['video', 'graphic', 'caption']) c[k + '_status_at'] = '2026-10-10T12:00:00.000Z'; }));
+  const move = (c, k, to) => { if (c && to && String(c[k + '_status']).toLowerCase() !== to.toLowerCase()) Object.assign(c, { [k + '_status']: to, [k + '_status_at']: new Date().toISOString() }); };
+  await t.page.route(/functions\/v1\/(production-write|calendar-upsert|calendar-card-write)$/, async r => {
+    let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
+    if (r.request().method() === 'POST' && !t.state.writeOffline && !b.reconcile_only) {      // that one only asks
+      if (b.post) for (const k of ['video', 'graphic', 'caption']) move(t.state.cards.find(c => c.id === b.post.id), k, b.post[k + '_status']);
+      else if (b.operation === 'status') for (const [k, word] of [['video', 'video_deliverable_id'], ['graphic', 'graphic_deliverable_id']])
+        move(t.state.cards.find(c => c[word] === b.id), k, { approved: 'Approved', client_approval: 'Client Approval', tweak: 'Tweaks Needed' }[b.status]);
+    }
+    await r.fallback();
+  });
+  t.team = async (id, part) => {
+    await t.page.route(/calendar_posts\?select=\*/, r => r.abort());
+    await sleep(50);
+    Object.assign(row(t, id), { [part + '_status']: 'Client Approval', [part + '_status_at']: new Date(Date.now() + 1000).toISOString(), updated_at: new Date(Date.now() + 1000).toISOString(), status: 'Client Approval' });
+  };
+  return t;
+}
+const sent = (t, word) => t.state.gateway.filter(b => b.includes('"' + word + '"') && !b.includes('"reconcile_only":true')).length;
+const said = async t => (await seen(t)).say + ' | ' + await toasts(t) + ' | ' + await t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet')].map(n => n.innerText).join(' ').replace(/\s+/g, ' '));
+const tookBack = async t => {
+  await watch(t, 'rs1');
+  await press(t, '[data-r=yes]');
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(1500);
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap();
+  await settles(() => signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval'); await sleep(3000);
+  if ((await seen(t)).id !== 'rs1') await opened(t, 'rs1');
+};
+
+async function samecut(browser, origin) {
+  const t = await stamped(browser, origin);
+  await watch(t, 'rs1');
+  await t.team('rs1', 'video');
+  await press(t, '[data-r=yes]'); await sleep(3500);
+  ok(row(t, 'rs1').video_status === 'Client Approval', `a new cut under the same link, not yet on the phone, is not approved (${signs(t, 'rs1')} | ${await said(t)})`);
+  ok(/changed/i.test(await said(t)), `and they are told it changed (${await said(t)})`);
+  await watched(t); await sleep(1200); await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved', 5000);
+  ok(row(t, 'rs1').video_status === 'Approved' && !t.errors.length, `watched, one press approves it (${signs(t, 'rs1')} | ${await said(t)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(samecut);
+
+// After their own Undo the phone's copy still has the time from before it: that alone is no change of the team's.
+async function samecutundo(browser, origin) {
+  const t = await stamped(browser, origin);
+  await t.page.route(/calendar_posts\?select=\*/, r => r.abort());        // no list read tells it the new time
+  await tookBack(t);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved', 5000);
+  ok(row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').graphic_status === 'Approved', `after their own Undo, with nothing new from the team, one press approves (${signs(t, 'rs1')} | ${await said(t)})`);
+  await t.ctx.close();
+
+  const u = await stamped(browser, origin);
+  await tookBack(u);
+  await u.team('rs1', 'video');
+  const before = sent(u, 'approved');
+  await press(u, '[data-r=yes]'); await sleep(3500);
+  ok(row(u, 'rs1').video_status === 'Client Approval' && sent(u, 'approved') === before, `after their own Undo, a new cut under the same link is not approved either (${signs(u, 'rs1')} | ${await said(u)})`);
+  await u.ctx.close();
+}
+MORE.push(samecutundo);
+
+// The same with the answer kept on the phone: pressed with no internet, sent when it is back, also after a reload.
+async function samecutheld(browser, origin) {
+  for (const reload of [false, true]) {
+    const t = await stamped(browser, origin);
+    await tookBack(t);
+    await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+    await press(t, '[data-r=yes]'); await sleep(3000);
+    await t.team('rs1', 'video');
+    const before = sent(t, 'approved');
+    if (reload) await t.page.unroute(/calendar_posts\?select=\*/);
+    await t.ctx.setOffline(false); t.state.writeOffline = false;
+    if (reload) await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' });
+    else await t.page.evaluate(() => dispatchEvent(new Event('online')));
+    await sleep(7000);
+    ok(row(t, 'rs1').video_status === 'Client Approval' && sent(t, 'approved') - before <= 1, `a kept approval is not sent on a new cut under the same link${reload ? ', after a reload' : ''} (${signs(t, 'rs1')} | ${await said(t)})`);
+    ok(row(t, 'rs1').graphic_status === 'Approved', `the cover, which did not change, still goes (${signs(t, 'rs1')})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(samecutheld);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
