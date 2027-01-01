@@ -118,6 +118,18 @@ async function checkSheet(t, label) {
       const t = await openClientAt(browser, origin, { collab: true, width: 1440 });
       await ready(t, 'organizer');
       await checkSheet(t, '1440 collab on');
+      // A post they suggested keeps showing their own words, read only, until the team changes them (1 Jan 2027).
+      await t.page.evaluate(words => localStorage.setItem('sv-client-own-words-v1', JSON.stringify({ lk1: words, lk3: 'Older words of theirs' })), SECRET.lk1);
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await ready(t, 'organizer');
+      const own = await sheetLook(t, 'lk1');
+      expect(own && own.captionLocked.trim() === SECRET.lk1 && own.caption === null, 'their own unchanged words show after a refresh, with nothing to type in: ' + (own && own.captionLocked));
+      expect(own && blurred(own.blur) && own.videoLocked, 'and the other parts stay locked');
+      await t.page.evaluate(() => localStorage.setItem('sv-client-own-words-v1', JSON.stringify({ lk1: 'Words the team has since changed' })));
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await ready(t, 'organizer');
+      const changed = await sheetLook(t, 'lk1');
+      expect(changed && /In production/.test(changed.captionLocked) && !changed.html.includes(SECRET.lk1), 'once the team changed the words they read "In production"');
       await shot(t, 'client-sheet-1440-collab-on');
 
       // The picture does not open full screen; the one at Client Approval still does.

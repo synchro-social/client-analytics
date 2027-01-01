@@ -7,7 +7,7 @@ import { _calMintId } from './132-calendar-dates-ids.js';
 import { _calIsBlankId } from './160-calendar-organize-ui.js';
 import {
   CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientOwnNew, _calClientResendLater, _calClientUnsent, _calFlushCardSave,
-  _calForgetUnsent, _calFreshRow, _calRepaintWhenFree
+  _calForgetUnsent, _calFreshRow, _calOwnWordsKeep, _calRepaintWhenFree
 } from './170-calendar-links-status.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* A POST THE CLIENT SUGGESTS (the Sheet's "Suggest a post"), UNTIL THE SERVER HAS IT.
@@ -52,7 +52,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _calNewPostSaved(id, edits, landed) {
         const rows = _calNewPostsRead(), row = rows.find(r => r.id === id);
         if (!row) return;
-        if (landed) row.made = true;
+        if (landed) { row.made = true; if ('caption' in edits) _calOwnWordsKeep(id, edits.caption); }
         for (const f of CAL_NEW_POST_FIELDS) {
             if (!(f in edits)) continue;
             if (!landed) row.sent[f] = edits[f];
