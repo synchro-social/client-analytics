@@ -24,8 +24,9 @@ const said = t => t.page.evaluate(() => (window.__said || []).join(' | '));
 async function settles(fn, ms = 9000) { for (const end = Date.now() + ms; ;) { if (await fn()) return true; if (Date.now() > end) return false; await sleep(150); } }
 const hears = (t, re, ms) => settles(async () => re.test(await said(t)), ms);
 
-async function client(browser, origin) {
+async function client(browser, origin, change, home) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  if (change) change(t.state.cards);
   t.page.setDefaultTimeout(10000);
   await t.page.addInitScript(() => {
     window.__said = [];
@@ -37,7 +38,9 @@ async function client(browser, origin) {
     }, 100);
   });
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'domcontentloaded' });
-  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap({ timeout: 30000 });
+  await t.page.locator(home ? '#svp .svp-c-bar [data-c-go=calendar]' : '#svp .svp-c-card[data-id="rs1"] .svp-main1').waitFor({ timeout: 30000 });
+  if (home) { await sleep(1200); return t; }
+  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap();
   await t.page.locator(CARD + '[data-r=yes]').waitFor();
   await sleep(1400);
   const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
@@ -120,12 +123,36 @@ async function held(browser, origin, act, want, words) {
 const heldapprove = (b, o) => held(b, o, approve, /already scheduled .*Nothing was changed/);
 const heldask = (b, o) => held(b, o, ask, /already scheduled .*Your words went to your team as a message/, /shorten the start/);
 
+// A caption they changed on a part already approved, from the calendar, held without internet while the team scheduled the post.
+async function heldwords(browser, origin, how, want) {
+  const t = await client(browser, origin, cards => { cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) }); const c = cards.find(x => x.id === 'rs1'); for (const k of PARTS) c[k] = 'Approved'; c.scheduled_date = '2026-10-23'; }, true);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-row[data-id="rs1"]').first().tap(); await sleep(2000);
+  const was = row(t).caption;
+  t.state.writeOffline = true;
+  await t.page.locator('#svp .svp-c-pen:visible').first().tap(); await sleep(700);
+  await t.page.locator('.svp-write textarea').fill('My own new words.');
+  await t.page.locator('.svp-write .svp-main1').tap(); await sleep(3000);
+  team(t, how);
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  const heard = await hears(t, want, 30000);
+  await sleep(3000);
+  ok(row(t).caption === was && row(t).status === how, `held caption, ${how}: the post keeps its words (${row(t).status} / ${row(t).caption.slice(0, 30)})`);
+  ok(heard, `held caption, ${how}: and it says so plainly (${(await said(t)).slice(-300)})`);
+  if (how !== 'Archived') ok(await settles(() => /My own new words/.test(notes(t))), `held caption, ${how}: their words reach the team as a message`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+const heldwordsscheduled = (b, o) => heldwords(b, o, 'Scheduled', /already scheduled\. Your words went to your team as a message/);
+const heldwordsremoved = (b, o) => heldwords(b, o, 'Archived', /Your caption was not sent .*My own new words/);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [approveposted, approvescheduled, approveremoved, askscheduled, askremoved, captionposted, captionremoved, removescheduled, removeremoved, messageremoved, heldapprove, heldask].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [approveposted, approvescheduled, approveremoved, askscheduled, askremoved, captionposted, captionremoved, removescheduled, removeremoved, messageremoved, heldapprove, heldask, heldwordsscheduled, heldwordsremoved].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }

@@ -234,6 +234,13 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (how) loadCalendarPosts({ background: true, skipCache: true });
         return how;
     }
+    // The same for a caption that waited on this phone (170): the words are theirs, so they go as a message or are shown.
+    window.svpCCaptionShut = (pid, how, text) => {
+        svpCWords(pid + '|caption-words', '');
+        if (how === 'gone') return svpCQuestion({ title: 'Your caption was not sent', msg: `Your team took this post off your calendar. You wrote: “${text}”`, yes: 'OK', only: true });
+        svpCNote(pid, 'caption', 'I would write the caption like this:\n\n' + text, true);
+        svpSay(svpCShutSaid(how, true).calm, '', null, 8000);
+    };
     const svpCShutHeard = (entry, how, sent) => { const K = entry.pid + '|' + (entry.on || entry.comp); if (!_svpC.now.has(K)) return false; _svpC.shut.set(K, [how, sent]); return true; };
     async function svpCAnswer(pid, part, run, off, words) {
         const K = pid + '|' + part, S = _calReviewState;
