@@ -2121,6 +2121,34 @@ async function ideachange(browser, origin) {
 }
 MORE.push(ideachange);
 
+// A button that had the keyboard and is drawn away never hands it to Approve: a second Enter would approve unasked.
+async function noapprove(browser, origin) {
+  const at = t => t.page.evaluate(() => { const f = document.activeElement; return { tag: f.tagName, r: f.dataset.r || '', name: !!f.closest('.svp-rvh') && f.tagName === 'H2' }; });
+  const enter = async (t, sel) => { await t.page.locator(CARD + sel).focus(); await t.page.keyboard.press('Enter'); await sleep(3000); };
+  const u = await client(browser, origin);
+  await u.page.route(/media\.fixture\.test\/flaky/, r => r.abort());
+  Object.assign(row(u, 'rs1'), { thumbnail_url: 'https://media.fixture.test/flaky-l.png', updated_at: new Date().toISOString() });
+  await readAgain(u.page, 'client'); await sleep(1500);
+  await watch(u, 'rs1'); await sleep(8000);
+  await enter(u, '.svp-rvw [data-r=retry]');
+  const a = await at(u);
+  ok(a.r === 'retry' || a.name, `Try again pressed with the keyboard leaves it on Try again or the post's name, not on Approve (${a.tag} ${a.r})`);
+  await u.page.keyboard.press('Enter'); await sleep(3000);
+  ok(row(u, 'rs1').video_status !== 'Approved', `a second Enter approves nothing (video ${row(u, 'rs1').video_status})`);
+  await u.ctx.close();
+
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { caption_status: 'Approved', client_caption_approved_at: new Date().toISOString() }));
+  await watch(t, 'rs1');
+  await enter(t, '.svp-rvw [data-r=act]');
+  const b = await at(t);
+  ok(row(t, 'rs1').caption_status !== 'Approved' && b.r !== 'yes' && b.tag !== 'BODY', `after Undo approval by keyboard it is not on Approve (${b.tag} ${b.r}, caption ${row(t, 'rs1').caption_status})`);
+  await t.page.keyboard.press('Enter'); await sleep(3000);
+  ok(row(t, 'rs1').caption_status !== 'Approved', `and a second Enter does not approve again what was just taken back (caption ${row(t, 'rs1').caption_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(noapprove);
+
 // end of area 3.
 
 
