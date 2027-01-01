@@ -1,7 +1,7 @@
 import { hideToast, showNotify, showToast, svArea } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import {
-  _calClearStaleApprovals, _calUpsertFetch, _prodResolveCardCrosswalk, _writeRefusalNewId, _writeRefusalStageAttempt,
+  CAL_COMPONENTS, _calClearStaleApprovals, _calUpsertFetch, _prodResolveCardCrosswalk, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiFailureSentence, _writeUiGatewayPost, _writeUiIntentId, _writeUiNativeId, _writeUiNativeStatus,
   _writeUiRecentAuthority, _writeUiRefreshAuthority, _writeUiTeam, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
@@ -569,9 +569,10 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* The row as the SERVER holds it now (never the local copy). Throws on a
        network failure; resolves null when the row is gone. */
     async function _crqReadServerRow(entry) {
-        const cols = ['status'].concat(..._crqComps(entry).map(c => [c + '_status', c + '_status_at',
+        // The next look also asks for the three parts: all of them N/A is a post removed from the calendar.
+        const cols = [...new Set(['status'].concat(_crqNext() ? CAL_COMPONENTS.map(c => c + '_status') : [], ..._crqComps(entry).map(c => [c + '_status', c + '_status_at',
             // A carousel's folder may sit in the video field, so a picture answer asks for it too (_crqSeen).
-            'client_' + c + '_approved_at', ...CLIENT_REVIEW_QUEUE_SHOWS[c], ...(c === 'graphic' ? ['asset_url'] : [])].concat(entry.kind === 'approve' ? [] : [c + '_tweaks']))).join(',');
+            'client_' + c + '_approved_at', ...CLIENT_REVIEW_QUEUE_SHOWS[c], ...(c === 'graphic' ? ['asset_url'] : [])].concat(entry.kind === 'approve' ? [] : [c + '_tweaks']))))].join(',');
         const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + cols
             + '&client=eq.' + encodeURIComponent(_crqSlug()) + '&id=eq.' + encodeURIComponent(entry.pid) + '&limit=2';
         const response = await fetch(url, { cache: 'no-store', headers: {
@@ -763,12 +764,12 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         return null;
     }
     /* The team archived the post while the answer waited: sending it would put the post back on the calendar. */
-    function _crqEndArchived(entry, post) {
+    function _crqEndArchived(entry, post, how = 'gone') {
         const approval = entry.kind === 'approve';
         _crqDrop(entry.pid, entry.comp);
         if (approval) _crqUnapply(entry, null);
         else _crqSaving(entry, false);
-        if (!(_crqNext() && _crqShut?.(entry, 'gone'))) _crqTellGone(entry);
+        if (!(_crqNext() && _crqShut?.(entry, how))) _crqTellGone(entry);
         loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
         return 'gone';
     }
@@ -782,8 +783,11 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         let row;
         try { row = await _crqReadServerRow(mine[0]); } catch (e) { return false; }
         if (!row && !_crqNext()) return false;      // today's page: a read that finds no card is not a removed post
-        if (row && _crqNorm(row.status) !== 'archived') return _crqStopOut(mine, row);
-        mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
+        // The next look: removed by whoever else has the link (every part N/A). A change sent on it would bring it back in part;
+        // an approval is refused by what it reads itself (_calCrqStill).
+        const removed = !!row && _crqNext() && mine.some(e => e.kind === 'request') && mine.every(e => e.comp !== 'title') && CAL_COMPONENTS.every(c => _crqNorm(row[c + '_status']) === 'n/a');
+        if (row && _crqNorm(row.status) !== 'archived' && !removed) return _crqStopOut(mine, row);
+        mine.forEach(e => _crqEndArchived(e, _crqPost(e), removed ? 'removed' : 'gone'));
         return true;
     }
     // Set by the next look (470): true when the press is on screen and it says the outcome there.

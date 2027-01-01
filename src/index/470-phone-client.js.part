@@ -317,7 +317,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
        not wait any more (the team, or someone else on their side, was first): 190 sends nothing then. words: of a change. ---- */
     const SVP_C_MOVED = 'This post changed a moment ago. Please look at it again.';
     // Since they last looked the team scheduled, posted or removed it: said calmly, and nothing of it moves. keep: their words stay in the box.
-    const svpCShutSaid = (how, sent) => how === 'gone' ? { calm: 'Your team took this post off your calendar, so this was not sent.', keep: true }
+    const svpCShutSaid = (how, sent) => how === 'removed' ? { calm: 'This post was taken off your calendar, so this was not sent.', keep: true, removed: true }
+        : how === 'gone' ? { calm: 'Your team took this post off your calendar, so this was not sent.', keep: true }
         : { calm: `This post is already ${how}. ` + (sent ? 'Your words went to your team as a message.' : 'Nothing was changed.'), sent };
     // For a press that is not an answer kept and sent again (185 asks for those): '' open, or how it has closed.
     async function svpCShut(pid) {
@@ -397,17 +398,22 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpSay([signed && 'Already approved: the ' + signed, asked && 'A change was already asked on the ' + asked].filter(Boolean).join('. ') || 'Your team is working on this post again', '', null, 5000);
     }
     // Approved for what they saw, and nothing newer.
-    // What a part was on this page's screen when Approve was pressed: its words, or which file.
-    const SVP_C_SHOWS = { caption: 'caption', video: 'asset_url', graphic: 'thumbnail_url' };
+    // What a part was on this page's screen when Approve was pressed: every column that part shows (185's list).
+    const SVP_C_SHOWS = { caption: ['caption', 'cta', 'caption_alt'], video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'], title: ['youtube_title'] };
+    const svpCOther = (part, row, was) => {
+        const text = v => String(v ?? '').replace(/\r\n?/g, '\n').trim();
+        return (SVP_C_SHOWS[part] || []).some(k => k in row && text(row[k]) !== text(was[k]))
+            || part === 'graphic' && 'asset_url' in row && svCarouselFolderOf(Object.assign({}, was, row)) !== svCarouselFolderOf(was);      // new slides in the video field
+    };
     async function svpCApprove(pid, part, quiet) {
         if (svpCNext()) svpCStamp(pid, part, { fresh: svpCWasFresh(pid, part) });
-        const had = String(svpPost(pid)?.[SVP_C_SHOWS[part]] || '').trim();
+        const had = Object.assign({}, svpPost(pid));
         const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
         if (!why) { svpSawOwn(pid, [part], 'ok'); svpUndoNote(pid, part, false); }
         if (!row) { if (!why && quiet !== true && svpUndoOn(p, part)) svpCSaidYes(p, part); return why; }
         if (!p) return SVP_C_GONE;
         // Someone else with their link approved another one while this page showed the old: never "Approved" as if they had seen it.
-        const other = svpCNext() && row.status !== 'Archived' && SVP_C_SHOWS[part] in row && String(row[SVP_C_SHOWS[part]] || '').trim() !== had && svpCState(p, part) === 'ok';
+        const other = svpCNext() && row.status !== 'Archived' && svpCOther(part, row, had) && svpCState(p, part) === 'ok';
         if (other) return { why: `The ${svpCNoun(p, part)} had been changed and approved already. This is the new one.`, tell: () => {} };      // the post stays, with it on show
         if (svpCNext() && _calClientScrapped(p)) return 'This post was taken off your calendar.';
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
@@ -487,7 +493,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
        caption and nothing else. One message for the lot, and it names the parts when not every one was taken. */
     async function svpCApproveAll(pid, parts) {
         const order = [...parts].sort((a, b) => (b === 'caption') - (a === 'caption')), out = {};
-        const shown = part => String(svpPost(pid)?.[SVP_C_SHOWS[part]] || '').trim() + '|' + (svpPost(pid)?.[part + '_status_at'] || ''), had = order.map(shown);
+        const shown = part => { const p = svpPost(pid) || {}; return [...(SVP_C_SHOWS[part] || []).map(k => String(p[k] || '').trim()), part === 'graphic' ? svCarouselFolderOf(p) : '', p[part + '_status_at'] || ''].join('|'); }, had = order.map(shown);
         const why = await Promise.all(order.map(part => svpCApprove(pid, part, true)));
         order.forEach((part, i) => { out[part] = why[i]; });
         let p = svpPost(pid);
@@ -549,16 +555,13 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     // The server's word on a post before something of theirs about it is sent (null: no internet, or no answer in three seconds),
     // and whether it was taken off the calendar meanwhile, here or by someone else with the link.
-    const svpCThere = pid => navigator.onLine === false ? null : Promise.race([_calReadFreshCardStamp(calClientSlug(calState.client), pid, ['status', 'video_status', 'graphic_status', 'caption_status']).catch(() => null), svpCWait(3000).then(() => null)]);
+    const svpCThere = pid => navigator.onLine === false ? null : Promise.race([_calReadFreshCardStamp(calClientSlug(calState.client), pid, ['status', 'video_status', 'graphic_status', 'caption_status', 'title_status']).catch(() => null), svpCWait(3000).then(() => null)]);
     const svpCOffRow = row => !!row && (_calNormStatus(row.status) === 'Archived' || ['video', 'graphic', 'caption'].every(k => _calNormStatus(row[k + '_status']) === 'N/A'));
     async function svpCChange(pid, part, text) {
         const was = svpPost(pid), after = !!was && svpCAfter(was, part), key = svpCKey(pid, part);      // the version they wrote about
-        // Next look: someone else on their link, or another tab, may have approved or removed this since. Asked before the change goes.
-        const there = svpCNext() ? await svpCThere(pid) : null;
-        if (svpCOffRow(there)) {      // sent, it would bring the removed post back in part: their words are handed back instead
-            svpCWords(key, text); loadCalendarPosts({ background: true, skipCache: true });
-            return { why: 'This post was taken off your calendar, so this was not sent.', tell: () => svpCHandBack('Your change was not sent', 'This post was taken off your calendar.', text, () => svpCWords(key, '')) };
-        }
+        /* Next look: someone else on their link, or another tab, may have approved or removed this since. Asked at the press and
+           not waited for: the change is written down on this phone now, and the queue looks for a removed post itself (185). */
+        const read = svpCNext() ? svpCThere(pid) : null;
         const why = await svpCAnswer(pid, part, (p, K, S) => {
             const api = svpCTrial();
             api?.takeBack(p, part);
@@ -573,6 +576,11 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             svpSay(after ? 'Your words go to your team as a message' : 'This post had just changed. Your words go to your team as a message.', '', null, 6000);
             return '';
         }, text);
+        const there = await read;
+        if (why?.removed) {      // their words are handed back
+            svpCWords(key, text); loadCalendarPosts({ background: true, skipCache: true });
+            return { why: why.calm, tell: () => svpCHandBack('Your change was not sent', 'This post was taken off your calendar.', text, () => svpCWords(key, '')) };
+        }
         if (why && !svpPost(pid)) { svpCWords(key, text); return 'Your team took this post off your calendar, so this was not sent.'; }
         if (svpCNext()) { _svpC.looked.delete(String(pid)); setTimeout(svpCLookAgain, 1500, pid); }      // the other parts, as they are now
         // The box is kept letter by letter and the words are sent trimmed: a space the keyboard left behind is the same words.

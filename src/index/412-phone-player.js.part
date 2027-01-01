@@ -121,6 +121,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
                 if (kind === 'away') { away(p); return; }
                 if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild?.dataset.state !== 'error') { want = !want; from = want && vid()?.currentTime || 0; if (vid()) vid().preload = 'auto'; look(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
                 me.stop();
+                addEventListener('svp-cover', cover);        // again: stop() has just let go of the one above
                 if (last !== p.id + p.asset_url) at = 0;           // tried again: it goes on where it stopped
                 post = p; want = true; asked = 0; last = p.id + p.asset_url;
                 if (navigator.onLine === false) return broken();

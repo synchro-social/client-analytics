@@ -757,12 +757,12 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // It opens on the part whose words did not go, or were left in the box; else on what is on show.
             const first = (parts.find(p => p.key === want) || parts.find(p => S.why.has(key(id, p.key))) || parts.find(p => p.bad || how(p.key).words) || parts.find(p => p.key === S.part) || parts[0]).key;
             // The team can send a new one while they type, behind the box: words about the old one are not sent over it unasked.
-            read(); const news = new Set(card.news);
+            read(); const was = Object.assign({}, card.saw);      // what each part showed then; a second replacement counts too
             const send = (text, extra, k) => {
                 const go = () => answer(id, k, 'chg', () => o.change(id, k, text, extra));
                 read();
-                if (S.cur !== card || news.has(k) || !card.news.has(k)) return go();
-                news.add(k);
+                if (S.cur !== card || was[k] === undefined || card.saw[k] === was[k]) return go();
+                was[k] = card.saw[k];
                 svpAsk({ title: `The ${word(id, partOf(id, k)).toLowerCase()} changed while you were writing.`, yes: 'Look at it first', no: 'Send anyway', post: item(id).pic || item(id).post, act: () => { if (S.open && S.cur === card) show(k); }, or: go });
             };
             svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {

@@ -5592,6 +5592,95 @@ async function saidonce(browser, origin) {
 }
 MORE.push(saidonce);
 
+/* ---- a second fresh review of the combined work ---- */
+// The first play of a video: a page opened over it still rests it.
+async function coveredfirst(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  const film = () => t.page.evaluate(q => { const v = document.querySelector(q + 'video'); return v ? { paused: v.paused, at: v.currentTime } : null; }, CARD);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(2000);
+  const a = await film();
+  await press(t, '[data-r=notes]'); await sleep(900);      // their team's message, opened from under the post
+  const b = await film(), over = await t.page.evaluate(() => !!document.querySelector('#svp .svp-page, #svp .svp-sheet:not([data-gone])'));
+  ok(over && a && !a.paused && b && b.paused, `the video played, and rests under the page opened over it (${JSON.stringify([a, b])})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(coveredfirst);
+
+// A change is written down on the phone at the press, however slow the server is: closing the page then loses nothing.
+async function writtenatpress(browser, origin) {
+  const t = await client(browser, origin);
+  await watchOn(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  let slow = true;
+  await t.page.route(/rest\/v1\/calendar_posts/, async r => { if (slow && r.request().method() === 'GET') await sleep(2800); await r.fallback().catch(() => {}); });
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(600);
+  const kept = await t.page.evaluate(() => /Louder music/.test(localStorage.getItem('sv-client-review-queue-v1') || ''));
+  ok(kept, 'half a second after Send it is in the queue on this phone');
+  slow = false;
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 });
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed', 25000);
+  ok(row(t, 'rs1').video_status === 'Tweaks Needed' && /Louder music/.test(row(t, 'rs1').video_tweaks), `the page opened again, it reaches the team (${row(t, 'rs1').video_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(writtenatpress);
+
+// The team changed only the button words under the caption and someone else approved: not called done as if seen.
+async function othercta(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { caption_alt: 'A second caption.', cta: 'Book a visit.' }));
+  await watchOn(t, 'rs1');
+  const at = new Date().toISOString();
+  Object.assign(row(t, 'rs1'), { cta: 'Call us today.', caption_status: 'Approved', caption_status_at: at, updated_at: at });
+  await press(t, '[data-r=yes]'); await sleep(4500);
+  const m = await seen(t);
+  ok(m.id === 'rs1' && /had been changed and approved already/.test(m.say) && /Call us today/.test(m.words), `the post stays and says so, with the new words (${m.id} | ${m.say} | ${m.words})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(othercta);
+
+// Replaced once before the box was opened and again while they type: the second one is asked about too.
+async function newcuttwice(browser, origin) {
+  const t = await client(browser, origin);
+  await watchOn(t, 'rs1');
+  const again = async n => { const at = new Date().toISOString(); Object.assign(row(t, 'rs1'), { asset_url: row(t, 'rs1').asset_url.split('?')[0] + '?v=' + n, video_status_at: at, updated_at: at }); await readAgain(t.page, 'client'); await sleep(1800); };
+  await again(2);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  await again(3);
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  const said = await inSheet(t);
+  ok(/video changed while you were writing/.test(said) && row(t, 'rs1').video_status === 'Client Approval', `asked first, nothing sent yet (${row(t, 'rs1').video_status} | ${said})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(newcuttwice);
+
+// The title was approved, then the team took it back while a change was asked on the video: Undo speaks of the title.
+async function undotitle(browser, origin) {
+  const t = await open(browser, origin, Object.assign({}, theirPhone, { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true }));
+  Object.assign(t.state.cards.find(c => c.id === 'rs1'), { platforms: 'youtube', title_status: 'Client Approval', youtube_title: 'A slow walk through the shop', title_tweaks: '[]', video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Client Approval' });
+  t.page.setDefaultTimeout(10000);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
+  await watchOn(t, 'rs1');
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').title_status === 'Approved'); await sleep(1200);
+  Object.assign(row(t, 'rs1'), { title_status: 'In Progress', video_status: 'Tweaks Needed', status: 'Tweaks Needed', updated_at: new Date().toISOString() });
+  // The practice server sends every column whatever is asked; the real one does not, so what is asked is looked at too.
+  const asked = [];
+  t.page.on('request', q => { if (/rest\/v1\/calendar_posts\?/.test(q.url())) asked.push(new URL(q.url()).searchParams.get('select') || ''); });
+  await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(4500);
+  const said = await toasts(t), why = asked.filter(x => ['status', 'video_status', 'graphic_status', 'caption_status'].every(k => x.split(',').includes(k)) && !/client_|_status_at/.test(x));
+  ok(why.some(x => /(^|,)title_status(,|$)/.test(x)), `the title's own status is asked for (${why.join(' ; ')})`);
+  ok(/working on the title again/.test(said) && !/asked on the title/.test(said), `it says what became of the title (${said})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(undotitle);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
