@@ -825,7 +825,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             S.drag = false;
             const t = e.target;
             // Pinched in (sv-zoomed, 470): the finger moves about what they are reading, it does not turn the post.
-            if (!S.cur || !e.isPrimary || !full && t.closest('.svp-slides, input, .svp-scrub') || document.documentElement.classList.contains('sv-zoomed')) return;
+            if (!S.cur || !e.isPrimary || !full && t.closest('.svp-slides, input') || post && t.closest('.svp-scrub') || document.documentElement.classList.contains('sv-zoomed')) return;
             // On a button it may still be a tap: nothing is stopped, and it is a push only when the browser sees no tap in it any more.
             const bar = t.closest('input'), btn = !!t.closest('button:not(.svp-rvp, .sv-toast *)');
             if (!btn) S.nxt?.come?.cancel();
