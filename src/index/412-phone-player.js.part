@@ -18,6 +18,23 @@ import { svpIcon, svpSay } from './410-phone-base.js';
     // The words as a link, or '' when they are not one.
     const svpUrl = u => { const s = String(u || '').trim(); return /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(s) ? svpLink(s) : ''; };
     const svpLink = u => /^https?:\/\//i.test(u) ? u : 'https://' + u;
+    /* Opening a page in another window, and knowing whether it did (the client's next page). Some apps' own browsers ignore
+       it without a word: no window is given and this page is not left. Then nothing is counted as seen, and the link can be
+       copied. done(): it opened. */
+    function svpAway(url, done) {
+        if (!document.documentElement.classList.contains('sv-client-next')) { window.open(url, '_blank', 'noopener'); done(); return; }
+        let w = null, left = false;
+        const note = () => { left = true; }, off = () => { removeEventListener('blur', note); removeEventListener('pagehide', note); document.removeEventListener('visibilitychange', note); };
+        addEventListener('blur', note); addEventListener('pagehide', note); document.addEventListener('visibilitychange', note);
+        try { w = window.open(url, '_blank'); if (w) w.opener = null; } catch (e) {}      // with 'noopener' no window is ever given
+        if (w) { off(); done(); return; }
+        setTimeout(() => {
+            off();
+            if (left) return done();
+            const copy = () => { (async () => navigator.clipboard.writeText(url))().then(() => showToast('Link copied. Paste it in your browser.', { duration: 6000 }), () => showToast(url, { duration: 20000 })); };
+            showToast('It did not open here', { duration: 15000, actionLabel: 'Copy the link', onAction: copy });
+        }, 1200);
+    }
     // 'here' plays in SyncView, 'away' only has a page elsewhere, '' has no video (a carousel, or nothing yet).
     function svpHasVideo(p) {
         if (!p || _calClientPartLocked(p, 'video')) return '';
@@ -45,7 +62,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         };
         // What this player says goes when it stops: its buttons are about this video, on this screen.
         const say = (...a) => { svpSay(...a); said = _toastEl; };
-        const away = p => { window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener'); out?.(); };      // out: they went to watch it elsewhere
+        const away = p => svpAway(svpLink(String(p.asset_url).trim()), () => out?.());      // out: they went to watch it elsewhere
         const broken = () => {
             const p = post;
             me.stop(); look('play');
@@ -153,4 +170,4 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         return me;
     }
     const _svpOnTop = host => { const page = [...document.querySelectorAll('.svp-page')].pop(); return !!page?.contains(host); };
-export { SVP_SCRUB, SVP_SCRUB2, svpHasVideo, svpPlayer, svpUrl };
+export { SVP_SCRUB, SVP_SCRUB2, svpAway, svpHasVideo, svpPlayer, svpUrl };

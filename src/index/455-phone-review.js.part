@@ -5,7 +5,7 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svFrameWarm } from './187-frame-viewer.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList, svCarouselLook } from './191-carousel-preview.js';
 import { _svpWide, svpAll, svpCalm, svpEsc, svpFinger, svpFogOn, svpGoes, svpHang, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPace, svpPicIn, svpPicUrl, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpTake, svpToastAt, svpAsk } from './410-phone-base.js';
-import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
+import { SVP_SCRUB, svpAway, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpName } from './415-phone-edit.js';
 import { svpShort } from './435-phone-notes.js';
     /* THE NEW PHONE INTERFACE: one post to judge at a time. Used by Kasper's review (460), the SMM's review of one client
@@ -936,10 +936,12 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
             // A link opens its page whatever we do, so it counts at once. A button that is not listening yet opens nothing.
-            if (post && c && S.part === 'video' && e.target.closest('.svp-rvn a')) sawFilm(c.id);
-            if (post && c && S.part === 'graphic' && e.target.closest('.svp-rvn a')) saw(c.id, 'graphic', pageKey(c.id));
+            // The client's next page asks first whether it did open (412): an app's own browser may ignore it.
+            const checks = document.documentElement.classList.contains('sv-client-next'), link = post && c && e.target.closest('.svp-rvn a');
+            if (link && S.part === 'video') { if (checks) { e.preventDefault(); svpAway(link.href, () => sawFilm(c.id)); } else sawFilm(c.id); }
+            if (link && S.part === 'graphic') { const seenPage = () => saw(c.id, 'graphic', pageKey(c.id)); if (checks) { e.preventDefault(); svpAway(link.href, seenPage); } else seenPage(); }
             if (!c || S.drag || svpReal(e) && performance.now() < (r !== 'no' && e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
-            if (post && S.part === 'video' && e.target.closest('.svp-rvn button')) sawFilm(c.id);
+            if (post && !checks && S.part === 'video' && e.target.closest('.svp-rvn button')) sawFilm(c.id);      // (next page: the player says when it opened)
             if (tab) return show(tab.dataset.p);
             // The caption opens in full and closes again: on the words, on "more", or on the handle of the sheet.
             if (post && (r === 'cap' || e.target.classList.contains('svp-rvl'))) { if (!svpOne('.svp-rvmore', c.el).hidden) glide(c, () => { if (!c.el.classList.toggle('is-cap')) svpOne('.svp-rvct', c.el).scrollTop = 0; draw(); }); return; }

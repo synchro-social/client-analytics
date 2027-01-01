@@ -5,6 +5,7 @@
  *   - the switch naming this client does not make the page open itself again for ever;
  *   - ?phone=next shows the preview look, and still does after a reload;
  *   - a browser that does keep things gets nothing new written into its tab;
+ *   - a video it silently fails to open elsewhere is not counted as watched, and the link can be copied;
  *   - without internet it never says an answer is kept on the phone when it lives only in the open page.
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/phone-client-inapp-browser.js
@@ -23,10 +24,12 @@ const NOTHING_KEPT = () => {
   Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => {} });
 };
 
-async function client(browser, origin, query, blocked, only) {
+async function client(browser, origin, query, blocked, only, more = {}) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true }, flagValues: { phone_ui_v1: { all: true } } });
   t.page.setDefaultTimeout(15000);
   if (only) t.state.cards = t.state.cards.filter(c => c.id === only);
+  if (more.change) t.state.cards.forEach(more.change);
+  if (more.init) await t.page.addInitScript(more.init);
   t.loads = 0;
   t.page.on('load', () => t.loads++);
   if (blocked) await t.page.addInitScript(NOTHING_KEPT);
@@ -68,6 +71,22 @@ async function main(browser, origin) {
     const says = await t.page.evaluate(() => document.querySelector('#svp').innerText.replace(/\s+/g, ' '));
     if (blocked) ok(/Not sent yet/.test(says) && /only while this page is open/.test(says) && !/open your link again|kept on this phone/.test(says), `nothing kept, no internet: the finish says the answers live only in the open page (${says.slice(0, 260)})`);
     else ok(/kept on this phone/.test(says) && /open your link again later/.test(says), `a browser that keeps things says they are kept on the phone (${says.slice(0, 260)})`);
+    await t.ctx.close();
+  }
+
+  // A video with only a page elsewhere, in a browser that ignores window.open without a word: not counted as watched.
+  for (const ignored of [true, false]) {
+    t = await client(browser, origin, 'next', false, 'rs1', { change: c => { c.asset_url = 'https://videos.example.com/clip'; }, init: ignored ? () => { window.open = () => null; } : undefined });
+    await t.page.locator('#svp .svp-c-card .svp-main1').first().tap(); await sleep(1800);
+    await t.page.locator(CARD + '.svp-rvn button').tap(); await sleep(2500);
+    const said = await t.page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map(n => n.innerText.replace(/\s+/g, ' ')).join(' | '));
+    const more = t.page.locator(CARD + '.svp-rvmore');
+    if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); n.scrollTop = n.scrollHeight; }, CARD); await sleep(300); }
+    await t.page.locator(CARD + '[data-r=yes]').tap(); await sleep(3000);      // the first shows the cover, as for any video
+    await t.page.locator(CARD + '[data-r=yes]').tap({ timeout: 3000 }).catch(() => {}); await sleep(3500);
+    const now = t.state.cards[0].video_status;
+    if (ignored) ok(/did not open/.test(said) && /Copy the link/.test(said) && now === 'Client Approval', `a browser that ignores the new window says so, offers the link, and the video is not taken as watched (${said} | ${now})`);
+    else ok(!/did not open/.test(said) && now === 'Approved', `where the video opens elsewhere, it counts and Approve approves (${said} | ${now})`);
     await t.ctx.close();
   }
 
