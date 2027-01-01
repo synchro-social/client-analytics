@@ -2324,6 +2324,26 @@ MORE.push(newcover);
 
 // end of area 5.
 
+/* ---- fresh eyes (area 6) ---- */
+// A caption that was not saved is called a caption on the first screen too, not "your answer".
+async function captionhome(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill('My own words for this one.');
+  await t.page.route(/calendar-upsert/, r => r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'fixture refuses' }) }));
+  await t.page.locator('.svp-write .svp-main1').tap(); await sleep(5000);
+  await t.page.reload({ waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"]', { timeout: 30000 }); await sleep(2500);
+  const line = await t.page.locator('#svp .svp-c-card[data-id="rs1"] em.is-bad').innerText().catch(() => '');
+  ok(line === 'Your caption was not saved', `the first screen says it was the caption (${line})`);
+  await t.ctx.close();
+}
+MORE.push(captionhome);
+
+// end of fresh eyes.
+
+
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
