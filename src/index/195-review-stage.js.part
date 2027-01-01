@@ -1067,10 +1067,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 }
 .rs.client .app:not(.one)>.stage>.side h2{font-size:1.12rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rs.client .app:not(.one)>.stage>.side :is(.sd-t,h2){max-width:100%}
-/* A refused or slow save is said under the two answers, not off in the card's corner. */
-.rs.client .drow>.err,.rs.client.cp .drow>.err{justify-content:center;text-align:center;width:100%}
-/* A quick second press that lands on a button under a closed box never paints its words as selected. */
-.rs button{-webkit-user-select:none;user-select:none}
 /* In the window over Month, Week or the Sheet the name is in the bar, before the day. */
 .rs.client .app.one>.stage{row-gap:0}
 .rs.client .app.one>.stage>.side{display:none}
@@ -1329,7 +1325,13 @@ ${RS_CORNERS}
 .app.one>.stage{width:100vw;height:100dvh;border-radius:0;overflow-y:auto;overscroll-behavior:contain;padding:0 12px calc(16px + env(safe-area-inset-bottom,0px))}
 .app.one>.stage>.one-bar{position:sticky;top:0;z-index:5;flex:none;margin:0 -12px}
 .app.one>.stage>:is(.side,.theatre,.chat){flex:none}
-}`;
+}/* Computers, both looks. A refused or slow save is said under the two answers, not off in the card's corner; and a
+   quick second press that lands under a closed box never paints a button's words, or the empty chat's, as selected. */
+@media (min-width:861px){
+.rs.client .drow>.err,.rs.client.cp .drow>.err{justify-content:center;text-align:center;width:100%}
+.rs.client :is(button,.ch-empty){-webkit-user-select:none;user-select:none}
+}
+`;
     /* Kasper's second layout (session Easel, 2026-10-20): added to the page's styles only when that layout is on, so the
        old layout's stylesheet is untouched. Tokens only, no colours of its own. */
     const RS_CSS_L2 = `
