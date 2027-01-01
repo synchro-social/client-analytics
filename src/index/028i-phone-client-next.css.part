@@ -276,6 +276,11 @@
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta { flex-wrap: wrap; row-gap: 0; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
         /* The finish: the words stand above the place where the message with Undo comes, which would otherwise lie on a button. */
+        #svp .svp-c-talk .svp-ph { display: flex; justify-content: flex-start; gap: 0; padding: env(safe-area-inset-top, 0px) var(--svp-side) 0 66px; text-align: left; }
+        #svp .svp-c-talk .svp-ph > b, #svp .svp-c-talk .svp-ph > small { display: none; }
+        #svp .svp-c-talk .svp-mg-post span:last-child { min-width: 0; }
+        #svp .svp-c-talk .svp-mg-post :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        #svp .svp-c-talk .svp-mg-post small { color: var(--svp-soft); font-size: var(--svp-t6); font-weight: 500; }
         #svp .svp-c-over { flex: 1; min-height: 0; overflow-y: auto; align-content: safe center; padding: 16px 24px 76px; }
         #svp .svp-c-over[hidden] { display: none; }
         @media (max-width: 359px) { #svp .svp-c-strip { padding-inline: 7%; } #svp .svp-c-lead h1 { font-size: var(--svp-t2); } }

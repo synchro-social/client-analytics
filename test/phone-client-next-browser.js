@@ -3235,6 +3235,23 @@ async function stillsend(browser, origin) {
 }
 MORE.push(stillsend);
 
+// The conversation says which post it is about with its picture, as the team's does, and a tap there shows the post.
+async function talkpic(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(600);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const head = () => t.page.evaluate(() => { const h = document.querySelector('#svp .svp-c-talk .svp-ph'); if (!h) return null; const back = h.querySelector('[data-svp=back]').getBoundingClientRect(), b = h.querySelector('.svp-mg-post'), img = b?.querySelector('.svp-pic img'), r = b?.getBoundingClientRect(); return { pic: !!img && img.getBoundingClientRect().height >= 30, words: b?.innerText.replace(/\s+/g, ' ') || h.innerText.replace(/\s+/g, ' '), clear: !!r && r.left >= back.right - 1 && r.right <= innerWidth, tall: Math.round(h.getBoundingClientRect().height) }; });
+  const m = await head();
+  ok(m.pic && m.clear && /Your team Why the first second matters/.test(m.words) && !t.errors.length, `the conversation shows the post's picture beside its name (${JSON.stringify(m)})`);
+  await t.page.locator('#svp .svp-c-talk .svp-mg-post').tap({ timeout: 3000 }).catch(() => {}); await sleep(1200);
+  const back = await t.page.evaluate(q => ({ talk: !!document.querySelector('#svp .svp-c-talk:not([data-gone])'), posts: document.querySelectorAll('#svp .svp-rv.is-post:not([data-gone])').length, id: document.querySelector(q.trim())?.dataset.id }), CARD);
+  ok(!back.talk && back.posts === 1 && back.id === 'rs1' && !t.errors.length, `and a tap on it is the way back to the post (${JSON.stringify(back)})`);
+  await t.ctx.close();
+}
+MORE.push(talkpic);
+
 
 MORE.push(todaysame);
 
