@@ -369,7 +369,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         if (pen && (!may || pen.dataset.c !== act)) pen.remove();
         if (may && !svpOne('.svp-c-pen', box)) (under || svpOne('.svp-rvs', box)).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="${act}" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}${idea ? 'Change it' : 'Change the caption'}</button>`);
     }
-    const svpCMayWrite = p => !_calIsSample(p) && svpCTrial()?.turn(p)?.main !== false && (svpCState(p, 'caption') === 'wait' || !svpCOnReview() && !svpOut(p) && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
+    const svpCMayWrite = p => !_calIsSample(p) && svpCTrial()?.turn(p)?.main !== false && (svpCState(p, 'caption') === 'wait' || !svpCOnReview() && !(svpCNext() && svpOut(p)) && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
     const svpCMoved = (p, words, over, gone) => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(p.id)) return gone(); svpCNote(p.id, 'caption', 'I would write the caption like this:\n\n' + words().trim(), true); over('Your words go to your team as a message'); } });
     // The same for one that had waited for the internet (413). Their words stay in the box they were written in.
     function svpCTaken(pid, words) {
@@ -636,7 +636,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
                     const day = v.scheduled_date || svpIso(new Date());
                     svpCMonth(day.slice(0, 7) + '-01'); _svpC.picked = v.scheduled_date || ''; svpCPaint();
                     svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid)?.scrollIntoView({ block: 'center' });
-                    if (svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
+                    if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
             } });

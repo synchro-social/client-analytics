@@ -118,6 +118,11 @@ async function main() {
       await page.evaluate(() => { _ptoSetFlagValue({ mode: 'on' }); _kasperState.tab = 'time-off'; navTo('kasper', false); });
       await page.waitForSelector('[data-pto-request-id="req-ana"]', { timeout: 15000 });
       expect(!(await page.$('[data-pto-cover]')), 'nothing is asked while no account manager has approved time off');
+      // A day box is a button, which centres what is in it unless told not to: the numbers floated mid-box.
+      const tops = await page.$$eval('button.pto-cal-day', days => [...new Set(days.filter(d => d.offsetParent).map(d => Math.round(d.firstElementChild.getBoundingClientRect().top - d.getBoundingClientRect().top)))]);
+      expect(tops.length === 1, 'every day number sits at the top of its box on the team calendar: ' + tops.join());
+      const oneDay = await page.textContent('[data-pto-request-id="req-eli"]');
+      expect(!/[A-Z][a-z]{2} \d+ – [A-Z]/.test(oneDay), 'a one day request names the day once: ' + oneDay.replace(/\s+/g, ' '));
       await page.click('[data-pto-request-id="req-eli"] button.approve');
       await page.waitForFunction(() => !document.querySelector('[data-pto-request-id="req-eli"]'));
       expect(!(await page.$('[data-pto-cover]')), 'approving an editor asks nothing');

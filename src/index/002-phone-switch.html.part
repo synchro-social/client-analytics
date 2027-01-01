@@ -43,8 +43,8 @@
         var yes = !late && allowed && (function () {
             try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
         })(), knew = yes;      // stays true when its first file does not come and this opening is the old page after all
-        // The class only counts beside sv-phone-new (028i), and only on a client's link.
-        try { if (who && localStorage.getItem(NEXT) === '1') de.classList.add('sv-client-next'); } catch (e) {}
+        var next = false;
+        try { next = !!who && localStorage.getItem(NEXT) === '1'; } catch (e) {}
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
            choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
            live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */
@@ -106,6 +106,8 @@
             if (on || was) icon(on);
             if (on) { text(); document.addEventListener('visibilitychange', back); }
             if (on) de.classList.add('sv-phone-new'); else if (was) de.classList.remove('sv-phone-new', 'svp-own');
+            // The client page's next look: only where the new interface is on, so nothing else ever sees the class.
+            de.classList.toggle('sv-client-next', on && next);
             if (on !== was) window.dispatchEvent(new Event('sv-phone-new'));
         };
         window.svPhoneNewSync();
