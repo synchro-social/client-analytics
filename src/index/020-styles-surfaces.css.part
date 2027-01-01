@@ -2085,7 +2085,7 @@
         @keyframes cal-spin { to { transform: rotate(360deg); } }
         .cal-stale-notice { display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem;
             font-weight: 600; color: var(--sv-fg-b45309); background: var(--sv-bg-fef3c7); border: 1px solid var(--sv-border-fde68a);
-            padding: 3px 8px; border-radius: 999px; cursor: pointer; }
+            padding: 3px 8px; border-radius: 8px; cursor: pointer; }
         .cal-stale-notice:hover { background: var(--sv-bg-fde68a); }
         .cal-stale-notice[hidden] { display: none; }
         .cal-card-flash { animation: cal-flash 2.2s ease; }
@@ -5647,7 +5647,7 @@
         .pto-cal-note { margin-bottom: 11px; color: var(--text-muted); font-size: 0.66rem; line-height: 1.45; }
         .pto-cal-scroll-cue { display: none; margin-bottom: 7px; color: var(--text-muted); font-size: 0.61rem; font-weight: 750; line-height: 1.35; }
         .pto-cal-admin .pto-calendar { min-width: 700px; }
-        button.pto-cal-day { display: block; width: 100%; margin: 0; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+        button.pto-cal-day { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; margin: 0; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
         button.pto-cal-day:hover { background: var(--surface-subtle); }
         button.pto-cal-day.weekend:hover { background: var(--bg); }
         button.pto-cal-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

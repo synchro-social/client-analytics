@@ -7,7 +7,7 @@ import {
   _templatesSetActiveTab, _templatesSetEditMode, _templatesSetSelected, _tplClientReady, _tplDirty,
   _tplEsc, _tplEscAttr, _tplFieldLink, _tplFlush, _tplGet, _tplGetColorSets, _tplPinSelectorOpen,
   _tplPinsEditMode, _tplQueueSave, _tplSaveColorSets, _tplSaveErrorMsg, _tplSetPinSelectorOpen,
-  _tplSetPinsEditMode, _tplViewColor, _tplViewProse, _tplViewText, templatesLoadError
+  _tplSetPinsEditMode, _tplViewColor, _tplViewProse, _tplViewText, templatesLoadError, tplEnsure
 } from './050-market-briefs.js';
 import { FP_SAVED_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { getClientRoster, wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
@@ -1917,6 +1917,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const root = document.getElementById('content');
         if (!root) return;
         const hadFilmingPlans = !!filmingPlansData;
+        tplEnsure();
         if (_templatesSelected && !hadFilmingPlans) {
             _fpEnsureLoaded(false).then(() => {
                 if (currentNav === 'templates' && _templatesSelected) _maybeRerenderTemplates();
