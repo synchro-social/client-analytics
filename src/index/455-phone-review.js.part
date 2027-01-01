@@ -332,6 +332,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         /* ---- what the page says. Only what changed is written. ---- */
         const put = (n, html) => { if (n && n._was !== html) { n._was = html; n.innerHTML = html; } };
         const MARK = { ok: 'check', chg: 'pen' };
+        // Next look: a post that is no longer on their calendar is called that, not merely changed.
+        const off = id => post && o.has?.(id) === false ? 'Your team took this post off your calendar' : '';
         function drawCard(card) {
             if (post) return drawPost(card);
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, k = on ? S.part : card.part, p = partOf(id, k);
@@ -358,7 +360,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (s === 'wait') card.wait = k; else if (s !== 'make' && card.wait === k) card.wait = '';
             // gone: this part, or the whole post, does not wait for them any more. The client's list keeps what they answered: a post that left it is gone for good.
             const why = p && S.why.get(key(id, k))?.why, gone = !p || (!here && (!full || !!why || s === 'wait')), word = (p ? svpPartWord(p) : COMP_LABELS[k]).toLowerCase();
-            const say = why || (gone || taken(id, k) ? o.gone || `${here ? 'The ' + word : 'This post'} is not waiting for you any more` : s === 'wait' && card.news.has(k) ? svpChanged(word, k) : p.say || ''), w = svpOne('.svp-rvw', c);
+            const say = why || (gone || taken(id, k) ? off(id) || o.gone || `${here ? 'The ' + word : 'This post'} is not waiting for you any more` : s === 'wait' && card.news.has(k) ? svpChanged(word, k) : p.say || ''), w = svpOne('.svp-rvw', c);
             // Answered just now: the next one comes in a moment, so no line takes room from the picture for that long.
             w.hidden = !say || !why && S.done === key(id, k); w.classList.toggle('is-bad', !!why || s === 'wait' && !!p?.bad); put(w, svpEsc(say) + (p?.act && !why && !gone && s === 'ok' ? `<button type="button" data-r="act">${svpEsc(p.act[0])}</button>` : !why && !gone && s === 'ok' && it.result || ''));        // result: the post itself is out, its numbers and the doors to it
             const no = !p || (gone && !(why && full)) ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
@@ -447,7 +449,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // Only "not saved", while another part is the one the team changed: that is what to say, not a fault in this part.
             if (on && why && (news || card.took.size) && /was not saved\. Please try again\.$/.test(why)) { for (const p of it.parts) S.why.delete(key(id, p.key)); why = ''; }
             const w = svpOne('.svp-rvw', c), going = !why && here && it.parts.find(p => p.sending)?.sending;
-            const say = going ? going : why ? (it.parts.length > 1 ? word(id, bad) + ': ' : '') + why : !here ? o.gone || 'This post is not waiting for you any more' : news ? card.came.has(news.key) ? `The ${word(id, news).toLowerCase()} has just arrived. Look at it.` : svpChanged(word(id, news), news.key) : card.cover && card.asked ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then approve.` : card.hint ? card.hint : card.took.size ? `The ${[...card.took.values()].join(' and ')} went back to your team.` : said(id) || card.after || '';
+            const say = going ? going : why ? (it.parts.length > 1 ? word(id, bad) + ': ' : '') + why : !here ? off(id) || o.gone || 'This post is not waiting for you any more' : news ? card.came.has(news.key) ? `The ${word(id, news).toLowerCase()} has just arrived. Look at it.` : svpChanged(word(id, news), news.key) : card.cover && card.asked ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then approve.` : card.hint ? card.hint : card.took.size ? `The ${[...card.took.values()].join(' and ')} went back to your team.` : said(id) || card.after || '';
             const waiting = here ? toSign(id) : [], cant = on ? waiting.filter(p => blind(card, p.key)) : [], signs = waiting.filter(p => !cant.includes(p)), asks = here ? toAsk(id) : [], done = !waiting.length && it.parts.every(p => st(id, p) === 'ok'), back = it.parts.some(p => p.act);
             // Their own words on a part that is with the team, where the picture does not already quote them.
             const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<span class="svp-rvsaid">${svpEsc(word(id, p))}: <q>${svpEsc(p.said)}</q></span>`).join('');

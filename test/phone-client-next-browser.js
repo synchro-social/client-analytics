@@ -2310,6 +2310,18 @@ async function typedsideways(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(typedsideways);
+// A post the team takes off the calendar while it is open is called that, and cannot be approved.
+async function removedopen(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  Object.assign(row(t, 'rs1'), { status: 'Archived', updated_at: new Date(Date.now() + 2000).toISOString() });
+  await t.page.evaluate(() => loadCalendarPosts({ background: true, skipCache: true })); await sleep(2500);
+  const words = (await seen(t)).say, buttons = (await seen(t)).buttons;
+  ok(/took this post off your calendar/.test(words) && !/Approve/.test(buttons), `it says the post was taken off (${words} | ${buttons})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(removedopen);
 
 
 // end of area 4.
