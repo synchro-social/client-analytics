@@ -446,7 +446,7 @@ async function slow(browser, origin) {
   await t.page.locator('.svp-askc textarea').fill('Start faster.');
   await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
   const m = await seen(t);
-  ok(/Sending to your team/.test(m.say) && !/You asked/.test(m.say), `words on their way are said to be on their way (${m.say})`);
+  ok(/^Sending\./.test(m.say) && !/You asked/.test(m.say), `words on their way are said to be on their way (${m.say})`);
   await t.ctx.close();
 
   t = await client(browser, origin);
@@ -1120,7 +1120,7 @@ async function queuedsent(browser, origin) {
   if (!await w.page.locator(CARD).count() || (await seen(w)).id !== 'rs1') await opened(w, 'rs1');
   await sleep(900);
   const said = (await w.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
-  ok(!/team is making the change/i.test(said) && /Sending to your team|not with your team yet/i.test(said), `on its way, not "your team is making the change" (${said})`);
+  ok(!/team is making the change/i.test(said) && /Sending\. Keep this page open|not with your team yet/i.test(said), `on its way, not "your team is making the change" (${said})`);
   await w.ctx.close();
 }
 MORE.push(queuedsent);
@@ -3354,6 +3354,141 @@ async function bigfit(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(bigfit);
+
+// While an approval is on its way the words under the picture stand still, and it says it is sending until it is saved.
+async function stillsend(browser, origin) {
+  for (const big of [false, true]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(600);
+    if (big) await large(t);
+    await watch(t, 'rs1'); await sleep(600);
+    t.state.writeDelay = 900;
+    await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const c = document.querySelector(q.trim()); if (c && c.dataset.id === 'rs1') { const w = c.querySelector('.svp-rvw'), row = [Math.round(c.querySelector('.svp-rvh h2').getBoundingClientRect().top), w.hidden ? '' : w.firstChild?.textContent || '']; if (String(at.at(-1)) !== String(row)) at.push(row); } requestAnimationFrame(tick); }; tick(); }, CARD);
+    await press(t, '[data-r=yes]'); await sleep(2600);
+    const at = await t.page.evaluate(() => window.__at.splice(0)), sent = at.filter(x => /^(Sending|Approved)/.test(x[1])), tops = sent.map(x => x[0]);
+    ok(sent.some(x => /^Sending/.test(x[1])) && Math.max(...tops) - Math.min(...tops) <= 1 && signs(t, 'rs1') === 'Approved/Approved/Approved' && !t.errors.length, `the words stand still while an approval is sent${big ? ', large letters too' : ''} (${sent.map(x => x.join(' ')).join(' | ')})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(stillsend);
+
+// The conversation says which post it is about with its picture, as the team's does, and a tap there shows the post.
+async function talkpic(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(600);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const head = () => t.page.evaluate(() => { const h = document.querySelector('#svp .svp-c-talk .svp-ph'); if (!h) return null; const back = h.querySelector('[data-svp=back]').getBoundingClientRect(), b = h.querySelector('.svp-mg-post'), img = b?.querySelector('.svp-pic img'), r = b?.getBoundingClientRect(); return { pic: !!img && img.getBoundingClientRect().height >= 30, words: b?.innerText.replace(/\s+/g, ' ') || h.innerText.replace(/\s+/g, ' '), clear: !!r && r.left >= back.right - 1 && r.right <= innerWidth, tall: Math.round(h.getBoundingClientRect().height) }; });
+  const m = await head();
+  ok(m.pic && m.clear && /Your team Why the first second matters/.test(m.words) && !t.errors.length, `the conversation shows the post's picture beside its name (${JSON.stringify(m)})`);
+  await t.page.locator('#svp .svp-c-talk .svp-mg-post').tap({ timeout: 3000 }).catch(() => {}); await sleep(1200);
+  const back = await t.page.evaluate(q => ({ talk: !!document.querySelector('#svp .svp-c-talk:not([data-gone])'), posts: document.querySelectorAll('#svp .svp-rv.is-post:not([data-gone])').length, id: document.querySelector(q.trim())?.dataset.id }), CARD);
+  ok(!back.talk && back.posts === 1 && back.id === 'rs1' && !t.errors.length, `and a tap on it is the way back to the post (${JSON.stringify(back)})`);
+  await t.ctx.close();
+  // Without the new look the conversation is the one they have today.
+  const u = await client(browser, origin, null, '');
+  await u.page.locator('#svp [data-r=more]').first().tap(); await sleep(900);
+  await u.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const today = await u.page.evaluate(() => { const h = document.querySelector('#svp .svp-c-talk .svp-ph'), b = h?.querySelector(':scope > b'); return { title: b && b.getClientRects().length ? b.textContent : '', added: !!h?.querySelector('.svp-mg-post') }; });
+  ok(today.title === 'Your team' && !today.added && !u.errors.length, `today's page keeps its own heading (${JSON.stringify(today)})`);
+  await u.ctx.close();
+}
+MORE.push(talkpic);
+
+// Someone who lives in the calendar: a way back to this month on every other one, a suggestion they move is followed to its
+// new day, and sending one does not scroll the month away when its row is already in sight.
+async function planner(browser, origin) {
+  const t = await client(browser, origin, shared);
+  const p = t.page, cal = () => p.evaluate(() => { const v = document.querySelector('#svp .svp-c-cal'), now = v.querySelector('[data-c=now]'), h1 = v.querySelector('h1'); return { h1: h1.textContent, whole: h1.scrollWidth <= h1.clientWidth, now: !!now && now.getClientRects().length > 0, picked: v.querySelector('.svp-c-days button[data-on]')?.dataset.day || '', top: Math.round(v.querySelector('.svp-scroll').scrollTop), idea: [...v.querySelectorAll('.svp-c-rows [data-id]')].filter(r => /Slow morning/.test(r.innerText)).map(r => r.innerText.replace(/\s+/g, ' '))[0] || '' }; });
+  await p.setViewportSize({ width: 320, height: 568 }); await sleep(500);
+  await large(t);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);      // again: this month, whatever the made-up posts' month is
+  const here = await cal();
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const away = await cal();
+  await p.locator('#svp .svp-c-top [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(900);
+  const back = await cal();
+  ok(!here.now && away.now && away.whole && back.h1 === here.h1 && !back.now && !t.errors.length, `another month has a Today button that brings this one back, the month's name whole beside it (${[here, away, back].map(x => x.h1 + ' ' + x.now + ' ' + x.whole).join(' | ')})`);
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const day = await p.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day), other = day.slice(0, 8) + '20';
+  await p.locator(`#svp .svp-c-days button[data-day="${day}"]`).tap(); await sleep(700);
+  await p.locator('#svp [data-c=newday]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-new textarea').first().fill('Slow morning at the counter');
+  await p.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2500);
+  await p.locator('#svp .svp-c-rows [data-id]', { hasText: 'Slow morning' }).first().tap(); await sleep(1800);
+  await press(t, '[data-r=more]'); await sleep(700);
+  await p.locator('#svp .svp-sheet [data-a=idea]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-new [data-a=day]').tap(); await sleep(900);
+  await p.locator(`#svp .svp-sheet .svp-days button[data-d="${other}"]`).tap(); await sleep(900);
+  await p.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2200);
+  await p.locator('#svp .is-post > .svp-rb').tap(); await sleep(1000);
+  const moved = await cal();
+  ok(moved.picked === other && /Slow morning/.test(moved.idea) && !t.errors.length, `a suggestion moved to another day takes the calendar there (${moved.picked} for ${other} | ${moved.idea})`);
+  await t.ctx.close();
+  const u = await client(browser, origin, shared);
+  await u.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await u.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await u.page.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const free = await u.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day);
+  await u.page.locator(`#svp .svp-c-days button[data-day="${free}"]`).tap(); await sleep(700);
+  await u.page.locator('#svp [data-c=newday]').tap(); await sleep(900);
+  await u.page.locator('#svp .svp-c-new textarea').first().fill('Slow morning at the counter');
+  await u.page.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2500);
+  const kept = await u.page.evaluate(() => { const v = document.querySelector('#svp .svp-c-cal'), row = [...v.querySelectorAll('.svp-c-rows [data-id]')].find(r => /Slow morning/.test(r.innerText)); return { top: Math.round(v.querySelector('.svp-scroll').scrollTop), seen: !!row && row.getBoundingClientRect().bottom < innerHeight - 40 }; });
+  ok(kept.seen && kept.top === 0 && !u.errors.length, `a new suggestion in sight leaves the month where it was (${JSON.stringify(kept)})`);
+  await u.ctx.close();
+}
+MORE.push(planner);
+
+// A day that already has a post is looked at, then "Suggest a post": that day is filled in. The Calendar tab starts over.
+async function plannerday(browser, origin) {
+  const t = await client(browser, origin, shared);
+  const p = t.page;
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const day = await p.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day);
+  const card = t.state.cards.find(c => c.id === 'rs1'); card.scheduled_date = day;
+  await readAgain(p, 'client'); await sleep(900);
+  await p.locator(`#svp .svp-c-days button[data-day="${day}"]`).tap(); await sleep(700);
+  const one = await p.locator('#svp [data-c=newday]').count();
+  await p.locator('#svp [data-c=new]').tap(); await sleep(900);
+  const said = await p.locator('#svp .svp-c-new [data-a=day]').innerText();
+  ok(!one && said.includes(String(Number(day.slice(8)))) && !/Any day/.test(said) && !t.errors.length, `"Suggest a post" on a day with a post fills that day in (${day}: ${said.trim()})`);
+  await p.locator('#svp .svp-c-new [data-svp=back]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);      // back to this month
+  await p.locator('#svp .svp-c-grid:not(.is-side) button[data-day]').nth(9).tap(); await sleep(700);
+  const picked = await p.locator('#svp .svp-c-days button[data-on]').count();
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  const after = await p.evaluate(() => ({ on: document.querySelectorAll('#svp .svp-c-days button[data-on]').length, head: document.querySelector('#svp .svp-c-rows .svp-c-head h2')?.textContent || '' }));
+  ok(picked === 1 && !after.on && !/day \d/.test(after.head) && !t.errors.length, `the Calendar tab, tapped again, lets go of the picked day (${picked} -> ${JSON.stringify(after)})`);
+  await t.ctx.close();
+}
+MORE.push(plannerday);
+
+// A small phone with large letters: what a tapped day holds comes up clear of the bar, and no number in the month is
+// printed over the little picture sign.
+async function daybig(browser, origin) {
+  const t = await client(browser, origin, shared);
+  const p = t.page;
+  await p.setViewportSize({ width: 320, height: 568 }); await sleep(500);
+  await large(t);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const day = await p.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day);
+  await p.locator(`#svp .svp-c-days button[data-day="${day}"]`).tap(); await sleep(1200);
+  const m = await p.evaluate(() => { const b = document.querySelector('#svp [data-c=newday]').getBoundingClientRect(), bar = document.querySelector('#svp .svp-c-bar').getBoundingClientRect(); return { bottom: Math.round(b.bottom), bar: Math.round(bar.top) }; });
+  ok(m.bottom <= m.bar && !t.errors.length, `the tapped day's button is clear of the bar (${JSON.stringify(m)})`);
+  const card = t.state.cards.find(c => c.id === 'rs1'); card.scheduled_date = day; card.thumbnail_url = ''; card.asset_url = '';
+  await readAgain(p, 'client'); await sleep(900);
+  const over = await p.evaluate(d => { const b = document.querySelector(`#svp .svp-c-days button[data-day="${d}"]`), n = b.querySelector(':scope > i'), s = b.querySelector('.svp-pic svg'); if (!n) return 'no number'; if (!s || !s.getClientRects().length) return ''; const x = n.getBoundingClientRect(), y = s.getBoundingClientRect(); return x.right > y.left + 1 && x.left < y.right - 1 && x.bottom > y.top + 1 && x.top < y.bottom - 1 ? 'covered' : ''; }, day);
+  ok(!over && !t.errors.length, `no day number is printed over the picture sign (${over})`);
+  await t.ctx.close();
+}
+MORE.push(daybig);
 
 
 MORE.push(todaysame);
