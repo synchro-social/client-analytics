@@ -106,6 +106,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqWrite(all);
         _crqRun.inflight.delete(pid + '|' + comp);
         _crqRun.held.delete(pid + '|' + comp);
+        _crqRun.checking.delete(pid + '|' + comp);
     }
     // Another answer replaced this one before it went out (two tabs). What the client wrote is kept beside it: the words of
     // a change request go as a note, and a rewritten caption goes without its approval.
@@ -351,6 +352,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqRun.left.delete(diag);
         // An approval with the caption in it is read against the team's caption first (170 _calClientCaptionRead).
         if (kind === 'approve' && _crqComps({ comp }).includes('caption')) _crqRun.checking.add(pid);
+        // On the new client page any other approval is read first too (_calCrqStill): a page that goes before then does not send it.
+        else if (kind === 'approve' && _crqNext()) _crqRun.checking.add(key);
         _crqComps({ comp }).forEach(c => _crqRun.own.add(pid + '|' + c));
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
         if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSending();
@@ -378,7 +381,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             try { row = await _crqReadServerRow(entry); } catch (e) { throw new Error('The server has not answered yet.'); }
             const now = row && _crqNorm(row[c + '_status']);
             if (row && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
-                && (shows.some(k => k in edits) || _crqShowsSame(entry, row) && (now === 'approved' || !_crqNewCut(entry, row, c)))) { _crqRun.moved.delete(key); continue; }
+                && (shows.some(k => k in edits) || _crqShowsSame(entry, row) && (now === 'approved' || !_crqNewCut(entry, row, c)))) { _crqRun.moved.delete(key); _crqRun.checking.delete(key); continue; }
             _crqRun.moved.set(key, row || { status: 'Archived' });
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
         }
@@ -959,8 +962,9 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* The page is going away with an answer half sent. What is left of it goes out at once, with the same request ids, so
        the server takes a repeat of anything already on its way as the same request. A linked part's status only ever goes
        through its work item, as always; the sign-off time that comes after it is added on the next visit.
-       Only what the person has just pressed, or what has been read against the server since: an answer still being checked
-       (`checking`) could land on something the team has moved on, so it stays here and is checked on the next visit. */
+       Only what the person has just pressed, or what has been read against the server since (on the new client page an
+       approval only then): an answer still being checked (`checking`) could land on something the team has moved on, so it
+       stays here and is checked on the next visit. */
     function _crqLeave() {
         if (!_crqActive()) return;
         // The review page (195) hands over the changes still waiting their turn. It loads after 260, whose own pagehide

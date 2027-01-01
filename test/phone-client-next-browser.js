@@ -3559,6 +3559,43 @@ async function samecutsoon(browser, origin) {
 }
 MORE.push(samecutsoon);
 
+// They lock the phone or switch app right after Approve, on a slow line: the read that says whether the team changed the
+// video or the cover has not come back, so the page must not send them as it goes. They go on the next visit, after it.
+const leave = t => t.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+async function leftunchecked(browser, origin) {
+  for (const replaced of [false, true]) {
+    const t = await stamped(browser, origin);
+    await watch(t, 'rs1');
+    await t.page.route(/calendar_posts\?select=status,/, () => {});
+    await press(t, '[data-r=yes]'); await sleep(2500);
+    if (replaced) Object.assign(row(t, 'rs1'), { thumbnail_url: 'https://media.fixture.test/new-l.png', updated_at: new Date().toISOString() });
+    const before = sent(t, 'approved');
+    await leave(t); await sleep(2500);
+    ok(sent(t, 'approved') === before && row(t, 'rs1').video_status === 'Client Approval' && row(t, 'rs1').graphic_status === 'Client Approval',
+      `left before that read is back, neither video nor cover is sent${replaced ? ' (the cover was replaced)' : ''} (${signs(t, 'rs1')}, ${sent(t, 'approved') - before} sent)`);
+    await t.page.unroute(/calendar_posts\?select=status,/);
+    await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' });
+    await settles(() => row(t, 'rs1').video_status === 'Approved', 20000); await sleep(2500);
+    if (!replaced) ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `nothing changed, so both go on the next visit (${signs(t, 'rs1')})`);
+    else ok(row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').graphic_status === 'Client Approval' && /cover/.test(await said(t)), `the replaced cover is not approved, and they are told (${signs(t, 'rs1')} | ${await said(t)})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+  // Kept with no internet, and left while the read that goes before sending it again is still out: the same.
+  const t = await stamped(browser, origin);
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await press(t, '[data-r=yes]'); await sleep(3000);
+  await t.page.route(/calendar_posts\?select=status,/, () => {});
+  await t.ctx.setOffline(false); t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(2500);
+  const before = sent(t, 'approved');
+  await leave(t); await sleep(2500);
+  ok(sent(t, 'approved') === before && row(t, 'rs1').video_status === 'Client Approval', `a kept answer being checked is not sent by a page that goes either (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(leftunchecked);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
