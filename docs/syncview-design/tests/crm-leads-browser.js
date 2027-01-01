@@ -270,6 +270,8 @@ async function run(browser, origin, viewport) {
   expect(/Dream 100/.test(text) && /Made-up batch/.test(text), label + ': a lead line says where they came from (' + text.replace(/\s+/g, ' ') + ')');
   expect(!(await page.locator('.crm-type, .crm-badge, .crm-chip').count()), label + ': no badges or chips on Leads');
   expect(await page.evaluate(() => document.querySelector('.crm-board').scrollWidth <= document.querySelector('.crm-board').clientWidth + 1), label + ': Leads never scrolls sideways');
+  // An overdue date from another year carries the year, so it is the longest the Due column gets.
+  expect(await page.evaluate(() => { const b = document.querySelector('.crm-board'), d = b.querySelector('.crm-lead .crm-due.is-overdue'); if (!d) return false; const was = d.textContent; d.textContent = 'Overdue, Nov 28, 2025'; const fits = b.scrollWidth <= b.clientWidth + 1; d.textContent = was; return fits; }), label + ': a date from last year fits in the Due column');
   if (viewport.width >= 500) {
     // Click a column title to filter by it.
     await page.click('[data-crm-col="stage"]');

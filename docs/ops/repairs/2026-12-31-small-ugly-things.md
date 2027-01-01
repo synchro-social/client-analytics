@@ -7,3 +7,4 @@
 - The onboarding form's answer chips and on/off switches now show a ring when the keyboard reaches them (before: nothing showed).
 - Post tab: coming back to it showed grey lines over the TikTok list for about a second each time. The list already read in this visit now stays up while it is read again.
 - Signing in with the Enter key left the staff menu's black label over the first page. Nothing is focused there now.
+- 2027-01-01: on Leads, an overdue date from last year (now written with its year) made the list scroll sideways on a computer. The Due column is a little wider. It turned the Leads check red on main on New Year's Day.
