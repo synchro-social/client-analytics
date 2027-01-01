@@ -395,8 +395,10 @@ import {
                     if (blocked) _prodEnsureAssets(blocked.issue.id, true);
                     return;
                 }
+                // Enter on a search that matches nothing: the list stays, nothing is said.
+                if (!item) return;
                 _prodClearLayer();
-                if (!item || kind === 'proj') return _prodReadonlyGuard();
+                if (kind === 'proj') return _prodReadonlyGuard();
                 _prodRunPickerWrite(kind, item.ids || ids, item.v);
             };
             pop.querySelectorAll('[data-prod-pick]').forEach(el => el.addEventListener('click', e => {

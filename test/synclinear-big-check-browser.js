@@ -253,6 +253,15 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
       _prodSearchRank('video 3', 'Video 3', 'VID-1', '', () => 'Video 3 Acme Test Co')]);
     ok(ranks[0] >= 0 && ranks[1] < 0 && ranks[2] === 0, 'words from the name and the client find it, a wrong word does not (' + ranks.join(',') + ')');
     await t.close();
+    console.log('15. Enter on a search with no match in a menu');
+    t = await open('/?prod=1'); page = t.page;
+    await page.locator('.prod-row').first().hover();
+    await page.keyboard.press('s');
+    await page.waitForSelector('#prodLayer .prod-pop input', { timeout: 5000 });
+    await page.keyboard.type('zzzq'); await page.keyboard.press('Enter');
+    const said = await page.evaluate(() => { const el = document.getElementById('prodToast'); return el && el.classList.contains('show') ? el.textContent : ''; });
+    ok(await page.locator('#prodLayer .prod-pop').count() === 1 && !said, 'the menu stays and nothing is claimed (' + said + ')');
+    await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
   if (failures) { console.error('\n' + failures + ' failed'); process.exit(1); }
