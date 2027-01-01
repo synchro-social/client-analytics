@@ -5842,8 +5842,16 @@ async function wantq(browser, origin) {
     ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && !wqNotes(t, 'video', 'Make the intro shorter').length, `and the first is not taken as a yes (${signs(t, 'rs1')})`);
     await t.page.locator('#svp .svp-c-want [data-want=no][data-part=graphic]').tap();
     ok(await wqComment(t, 'graphic', 'Love the cover') && await t.page.locator('#svp .svp-c-want').count() === 1, 'No on the cover: a comment on the cover, and the video is still asked');
+    await sleep(1000);
     await t.page.locator('#svp .svp-c-want [data-want=yes][data-part=video]').tap();
     ok(await wqChange(t, 'video', 'Make the intro shorter') && row(t, 'rs1').graphic_status === 'Client Approval', `Yes on the video changes that alone (${signs(t, 'rs1')})`);
+  });
+  await run('a double tap', async t => {
+    await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'Love the cover');
+    await t.page.evaluate(() => history.back()); await sleep(1500);
+    const no = t.page.locator(CARD + '[data-r=wantno]');
+    await no.tap(); await no.tap(); await sleep(1500);
+    ok(await wqComment(t, 'video', 'Make the intro shorter') && await no.count() === 1 && !wqNotes(t, 'graphic', 'Love the cover').length, `a double tap answers one question, not the next (${await flat(t, CARD + '.svp-rvwant')})`);
   });
   await run('two, left unanswered', async t => {
     await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'The caption has a typo');
