@@ -108,9 +108,11 @@ async function lost(browser, origin) {
 }
 
 async function clients(browser, origin) {
-  for (const [name, value, wanted] of [['a client who came after the switch was written', { all: true, clients: ['another-client'] }, true], ['a client it does not name', { clients: ['another-client'] }, false]]) {
+  // "slow link check": the switch's answer is in before the server has said whose link this is. It happened by chance, now always.
+  for (const [name, value, wanted, slow] of [['a client who came after the switch was written', { all: true, clients: ['another-client'] }, true], ['the same, with a slow link check', { all: true, clients: ['another-client'] }, true, 2000], ['a client it does not name', { clients: ['another-client'] }, false]]) {
     const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 844, context: { isMobile: true, hasTouch: true } }); let loads = 0;
     await t.page.route('**/rest/v1/syncview_runtime_flags**', flag(value));
+    if (slow) await t.page.route('**/functions/v1/client-token-verify', async route => { await sleep(slow); await route.fallback(); });
     counts(t.page, () => { loads++; });
     await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
     if (wanted) await until(async () => loads > 1 && await is(t.page), Boolean, 15000); else await sleep(6000);

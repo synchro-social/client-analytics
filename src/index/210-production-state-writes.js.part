@@ -2627,6 +2627,8 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                what the calendar remove-link control is for, and it carries its
                own confirmation about what actually happens next. */
             if (!value) return operation === 'batch_asset' ? '' : 'Paste or select a deliverable link first.';
+            // A link pasted twice, or two links at once, would be saved as one address that opens nothing.
+            if (/\shttps?:\/\//i.test(value)) return 'That is two links. Paste just one.';
             let url = null;
             try { url = new URL(value); } catch (e) {}
             return url && url.protocol === 'https:' && !url.username && !url.password ? ''

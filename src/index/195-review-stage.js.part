@@ -25,6 +25,7 @@ import { _trvTook, svTrialReviewVideoAlone, svTrialReviewShow, svTrialReviewNear
 import { svTrialClientCanReopen, svTrialClientChange, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { _calEscLinks } from './131-core-html.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _kasperPartSeen, _kasperPressDone, _kasperPressesKept } from './306-core-kasper-presses.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -199,7 +200,7 @@ svg{display:block;flex-shrink:0}
 .stage.land .side{grid-column:1;grid-row:1}.stage.land .theatre{grid-column:1;grid-row:2}.stage.land .chat{grid-column:2;grid-row:1/3}
 .side{display:flex;flex-direction:column;gap:18px;min-height:0;min-width:0;padding:14px 6px 0 4px}
 .sd-t{display:flex;flex-direction:column;gap:6px;min-width:0}
-.sd-t h2{margin:0;font-size:1.4rem;font-weight:800;letter-spacing:-.022em;line-height:1.2;text-wrap:balance}
+.sd-t h2{margin:0;font-size:1.4rem;font-weight:800;letter-spacing:-.022em;line-height:1.2;text-wrap:balance;overflow-wrap:anywhere}
 .sd-t .tm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:var(--text-secondary)}
 .sd-t .frame-link{margin-left:-7px}
 .sd-news{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:14px;background:var(--deck);box-shadow:inset 0 0 0 1px var(--deck-line);font-size:.8rem;line-height:1.4;color:var(--text-secondary)}
@@ -289,6 +290,7 @@ svg{display:block;flex-shrink:0}
 .player.land,.bigthumb.land{--aw:16;--ah:9}
 .player{container-type:inline-size}
 .player img.poster,.bigthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.player img.poster.bad{display:none}
 .bigthumb img#bigthumbImg:not([hidden]){cursor:zoom-in}
 .bigthumb.loading{background-color:var(--surface-subtle);background-image:linear-gradient(90deg,transparent 0,color-mix(in srgb,var(--surface-raised) 60%,transparent) 50%,transparent 100%);background-size:220% 100%;background-repeat:no-repeat;animation:skShim 1.4s ease-in-out infinite}
 .bigthumb.loading img#bigthumbImg{opacity:0}
@@ -908,6 +910,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.client .hdr-tools{grid-column:2;grid-row:1;margin:0}
 .rs.client .hdr-r{grid-column:1/-1;grid-row:2}
 .app.bar{min-height:0}
+}
+/* Client link on a computer: when the Sheet's tools leave no room, "Content calendar" leaves the row whole (it wraps
+   onto a line that is not shown) instead of sliding under Organize (1 Jan 2027). */
+@media (min-width:861px){
+.rs.client .hdr-who{flex-wrap:wrap;row-gap:0;height:38px;align-content:flex-start;overflow:hidden}
+.rs.client .hdr-who h1,.rs.client .hdr-who .sub{line-height:38px}
+.rs.client .hdr-who h1{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rs.client .hdr-tools{flex-shrink:0}   /* the tools keep their width: a long name ends in dots before them */
 }
 /* Narrower than 360: the round buttons join the name's row (see the tabs note above, OPEN_REPAIRS 612). */
 @media (max-width:360px){
@@ -1539,6 +1549,7 @@ ${RS_CORNERS}
 .cpm-p{margin-left:auto;color:var(--text-secondary);cursor:default}
 .cpm.me .cpm-h{padding-right:18px}
 .cpm-x{font-size:.86rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-primary)}
+.rs .cpm-x a.msg-link{display:inline;min-height:0!important;min-width:0!important;color:inherit;text-decoration:underline}
 .cpm.handled .cpm-x,.cpm.old .cpm-x{color:var(--text-secondary)}
 .sv-reacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .sv-react-chip{display:inline-flex;align-items:center;height:26px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-secondary);font:inherit;font-size:.74rem;font-weight:600;line-height:1}
@@ -3200,6 +3211,9 @@ ${RS_CORNERS}
                     if (next && !navigator.connection?.saveData && !svFrameWarm(next.post, true)) _rsWarmFor = '';
                     return;
                 }
+                // The next post's notes too, so they are there when it comes up.
+                const ahead = q[i + 1] && _rsAskedUrl(q[i + 1]);
+                if (ahead) svFnAsked(ahead, false, true);
                 // A warm-up that could not start (the player's switch is still being read) is tried again at the next draw, which the switch arriving causes.
                 const near = trial ? svTrialReviewNear(m, R.mode, true) : [];
                 for (const n of [q[i + 1], q[i - 1]]) if (n && !n.sample && n.post && near.length < (trial ? 3 : 2)) near.push(...(n.trial ? svTrialReviewNear(n, R.mode) : [n.post]));
@@ -3590,7 +3604,7 @@ ${RS_CORNERS}
         if (R.mode === 'kasper') {
             // One row (owner feedback 2026-10-17 23:20, session Curtain Seven): "Client · Title", no initials badge; the
             // round ("Back after tweaks, round 3") and an urgent ping sit beside the date at the stage's top left.
-            _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
+            _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 data-tip="' + _re(m.title) + '">' + (m.client ? _re(m.client) + '<span class="sep"> · </span>' : '') + _re(m.title) + (m.sample ? '<b class="tag">Sample</b>' : '') + '</h2></div>', m);
             const checking = R.kparts?.fresh === false && !m.sample && window.matchMedia('(min-width: 1024px)').matches;
             const extra = checking ? '<span class="sdn" data-k-checking role="status"><i class="sk-b" aria-hidden="true"></i><span class="rs-say">Checking latest version</span></span>'
                 : (m.flag ? '<span class="sdn flag">' + RI.bell + _re(m.flag) + '</span>' : '') + (m.note ? '<span class="sdn">' + _re(m.note) + '</span>' : '');
@@ -3599,7 +3613,7 @@ ${RS_CORNERS}
             return;
         }
         const wt = R.mode === 'client' ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
-        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2>' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
+        _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 data-tip="' + _re(m.title) + '">' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
         // What a trial card is, said quietly beside the date, as its tag says it on the Sheet and Month (189). Not where the
         // versions show: the video carries its own Trial marker there.
         const trial = R.mode === 'client' && !m.sample && !m.trial ? TRL_HOVER[svTrialKind(m.post)] : null;
@@ -3705,7 +3719,8 @@ ${RS_CORNERS}
             const nv = _rsQ('novid');
             nv.classList.toggle('land', m.land);
             const img = _rsQ('poster'), pth = _rsShown(m).thumb;
-            if (pth) { if (img.getAttribute('src') !== pth) img.src = pth; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+            // A still that cannot load leaves the plain box, never the browser's broken-picture mark.
+            if (pth) { if (img.getAttribute('src') !== pth) { img.classList.remove('bad'); img.onerror = () => img.classList.add('bad'); img.src = pth; } img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
             const url = String(vp.asset_url || '').trim();
             // Until the player's switch is read (the first second of a first load), the poster alone: the
             // "Watch the video" fallback would show and then give way to the player (owner report 2026-10-18,
@@ -3977,7 +3992,7 @@ ${RS_CORNERS}
         const open = !!S.exp[m.id + k];
         let body;
         if (editing) {
-            const hint = R.mode === 'client' ? 'Saving puts your words on the post.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
+            const hint = R.mode === 'client' ? 'Your words go on the post.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
             body = '<div class="cap-edit"><textarea id="capTa" aria-label="Edit the ' + _rsLname(k) + '">' + _re(S.editText) + '</textarea><div class="row"><span class="hint" role="status">' + hint + '</span><div class="btns"><button class="btn-quiet" type="button" id="capCancel">Cancel</button><button class="btn-dark" type="button" id="capSave">' + (R.mode === 'client' ? 'Send to your team' : 'Save') + '</button></div></div></div>';
         } else if (yt) {
             body = '<div class="tc-yt"><div class="ytimg">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</div><div class="ytx"><div class="ytt">' + _re(text) + '</div><div class="ytm">' + _re(R.mode === 'kasper' ? m.client : (calState.client || '')) + '</div></div></div>';
@@ -5547,7 +5562,7 @@ ${RS_CORNERS}
         const body = t.edit
             ? '<div class="cpm-x">' + (t.you ? 'You changed' : 'Changed') + ' the caption</div><div class="diff"><div class="new">' + _re(t.edit.now) + '</div>'
               + (t.edit.old ? '<details class="was"><summary>Show the old caption</summary><div class="old">' + _re(t.edit.old) + '</div></details>' : '<div class="was">It had no caption before.</div>') + '</div>'
-            : '<div class="cpm-x bt' + (long && t.id && !open ? ' clamp' : '') + '">' + _re(t.text) + '</div>';
+            : '<div class="cpm-x bt' + (long && t.id && !open ? ' clamp' : '') + '">' + (R.mode === 'client' ? _calEscLinks : _re)(t.text) + '</div>';
         const av = '<span class="cpm-av' + (t.you ? ' me' : t.role === 'client' ? ' cl' : _rsKp(t) ? ' kp' : '') + '" aria-hidden="true">' + _re(t.you ? 'Y' : _rsFirst(t).charAt(0).toUpperCase()) + '</span>';
         const name = '<b' + (!t.you && _rsFirst(t) !== String(t.who || '').trim() ? ' data-tip="' + _re(t.who) + '"' : '') + '>' + _re(_rsFirst(t)) + '</b>';
         const fresh = R.cpNewFrom !== null && R.cpNewFrom !== undefined && _rsCpIsNew(t, R.cpNewFrom) ? '<span class="cpm-k new" data-tip="New since you last looked">New</span>' : '';
@@ -5638,8 +5653,20 @@ ${RS_CORNERS}
         if (!all.length) th = asked ? '' : waiting ? '<div class="sk-bub" aria-hidden="true"><span class="sk-b" style="width:26px;height:26px;border-radius:50%"></span><span class="sk-b" style="width:62%;height:58px"></span></div>' : '<p class="ch-empty">No messages on this post yet. Anything you send shows up here.</p>';
         return asked + th;
     }
+    /* A side board drops a part the moment a change is asked on it, so its box is no longer drawn: let go of it, or
+       the part picker and the message box stay hidden behind a box nobody can see. Words still in it move to the message
+       box. Returns the part let go, or ''. */
+    function _rsReleaseDropped(m) {
+        const S = R.S, key = S.note.part;
+        if (!window.__svAlfredBoard || !key || S.note.where !== 'stage' || !m || !m.parts || !m.parts.length
+                || m.parts.some(p => p.key === key && !p.kept) || svTrialReviewIsPartByPart(m)) return '';
+        S.note.where = 'chat';
+        if (!String(S.note.text || '').trim()) S.note.part = null;
+        return key;
+    }
     function _rsChat(m) {
         const S = R.S, c = _rsQ('chat');
+        _rsReleaseDropped(m);
         // what was read when the post came on screen (its "New" marks); the notes are marked read once they show
         if (R.cp && R.mode === 'client' && m && m.id) _rsCpSeenFrom(m);
         const th = _rsThreadHtml(m);
@@ -7306,6 +7333,9 @@ ${RS_CORNERS}
             return;
         }
         const active = _rsActive(m);
+        // The part just asked about can be gone from a side board: see _rsReleaseDropped.
+        const asked = _rsReleaseDropped(m);
+        if (asked) { S.choice = { id: m.id, key: asked }; _rsChat(m); }
         const pick = S.note.part && S.note.where === 'stage' ? S.note.part : S.choice && S.choice.id === m.id ? S.choice.key : S.step;
         const x = m.parts.find(p => p.key === pick) || m.parts.find(p => p.st === 'wait') || m.parts[0];
         if (S.pop && S.popCard !== m.id) _rsDismissPop(false);

@@ -849,10 +849,10 @@ import { svArxMissing } from './186-archived-restore.js';
         const prog = document.getElementById('calImportProg');
         if (prog) {
             const missingNote = result.missingAfterRetry > 0
-                ? ` ${result.missingAfterRetry} couldn't be confirmed — try those again.`
+                ? ` ${result.missingAfterRetry} couldn't be confirmed. Try those again.`
                 : (result.retried > 0 ? ` (${result.retried} re-sent after the first write didn't land.)` : '');
             prog.textContent = result.failed
-                ? `Imported ${saved} of ${posts.length}. ${result.failed} row${result.failed !== 1 ? 's' : ''} couldn't be saved — try those again.${missingNote}`
+                ? `Imported ${saved} of ${posts.length}. ${result.failed} row${result.failed !== 1 ? 's' : ''} couldn't be saved. Try those again.${missingNote}`
                 : `Imported ${saved} post${saved !== 1 ? 's' : ''}.${missingNote}`;
         }
         const doneBtn = document.getElementById('calImportDone');
@@ -2103,7 +2103,7 @@ import { svArxMissing } from './186-archived-restore.js';
                 calState.staleNotice = isAbort ? 'busy' : 'failed';
             } else if (!background) {
                 calState.error = isAbort
-                    ? "The calendar is taking longer than usual — the server might be busy. Try again in a moment."
+                    ? "The calendar is taking longer than usual. The server might be busy. Try again in a moment."
                     : (e.message || String(e));
                 calState.posts = [];
                 _calRetryClientLoad();
@@ -2362,12 +2362,12 @@ import { svArxMissing } from './186-archived-restore.js';
         if (_calCardStatusInOrganize() && _calCardStatusLive()) parts.push(_calCardStatusSummary());
         return parts.length ? parts.join(' · ') : 'Organize';
     }
-    /* Find a card by name (staff). For this look only: it is not saved, and another client starts empty. */
+    /* Find a card by its name or caption (staff): many are only called "Video 2". For this look only: it is not saved, and another client starts empty. */
     function _calNameKey(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
     function _calNameFind() { return _isClientLink || calState.embedded ? '' : _calNameKey(calState.nameFind); }
     function _calOrganizeFindHtml() {
         if (_isClientLink || calState.embedded) return '';
-        return `<label class="cal-org-find"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input type="search" id="calNameFind" placeholder="Find a card by name" aria-label="Find a card by name" autocomplete="off" spellcheck="false" value="${_calEscAttr(calState.nameFind || '')}" oninput="onCalNameFind(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();_calToggleOrganizeMenu(event)}"></label>`;
+        return `<label class="cal-org-find"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input type="search" id="calNameFind" placeholder="Find by name or caption" aria-label="Find a card by name or caption" autocomplete="off" spellcheck="false" value="${_calEscAttr(calState.nameFind || '')}" oninput="onCalNameFind(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();_calToggleOrganizeMenu(event)}"></label>`;
     }
     let _calNameFindTimer = 0;
     function onCalNameFind(v) {

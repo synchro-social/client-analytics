@@ -848,12 +848,15 @@ function descRichNormalize(root) {
   });
   /* 4. Same rule as descRichBuild: a blank line beside a heading or rule is
      kept in the model and collapsed on screen. */
+  /* Never the line being written on: after Enter under a heading the new line was hidden at once, so the
+     next letters went back into the heading. */
+  const caretNode = window.getSelection().anchorNode;
   const blocks = Array.from(root.children);
   blocks.forEach((block, i) => {
     const kind = block.getAttribute('data-md');
     const blank = kind === 'p' && descRichIsEmpty(descRichContainer(block));
     const blockish = b => !!b && ['h', 'hr'].includes(b.getAttribute('data-md'));
-    block.classList.toggle('md-gap', blank && (blockish(blocks[i - 1]) || blockish(blocks[i + 1])));
+    block.classList.toggle('md-gap', blank && !block.contains(caretNode) && (blockish(blocks[i - 1]) || blockish(blocks[i + 1])));
   });
   root.classList.toggle('is-empty', blocks.length <= 1 && (!blocks[0] || descRichIsEmpty(descRichContainer(blocks[0]))));
   return root;
@@ -950,6 +953,10 @@ function descRichSplitBlock(root) {
     const p = descRichMakeBlock('p');
     block.replaceWith(hr); hr.after(p); place(p); return true;
   }
+  /* Enter before a heading's first letter opens a line above it: the words stay a heading. */
+  if (kind === 'h' && !descRichIsEmpty(container) && descRichCaretAtStart(container, range)) {
+    const p = descRichMakeBlock('p'); block.before(p); place(p); return true;
+  }
   if (kind === 'ul' && descRichIsEmpty(container)) { place(descRichContainer(descRichConvert(block, 'p'))); return true; }
   const tail = document.createRange();
   tail.setStart(range.startContainer, range.startOffset);
@@ -1038,8 +1045,21 @@ function descRichInsertText(root, text) {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount || !root.contains(sel.focusNode)) return false;
   const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+  /* Delete a selection the way typing over it does, and make sure the caret sits inside a line: after select
+     all, or in an empty box, only the first pasted line was kept. */
+  if (!sel.getRangeAt(0).collapsed) document.execCommand('delete');
+  descRichNormalize(root);
+  if (!root.children.length) root.appendChild(descRichMakeBlock('p'));
   let range = sel.getRangeAt(0);
-  if (!range.collapsed) range.deleteContents();
+  if (!descRichBlockOf(root, range.startContainer)) {
+    const at = range.startContainer === root ? range.startOffset : root.children.length;
+    const block = root.children[Math.min(at, root.children.length - 1)];
+    const line = descRichContainer(block);
+    if (line) sel.collapse(line, at < root.children.length ? 0 : line.textContent ? line.childNodes.length : 0);
+  }
+  // On an empty line, paste in front of the placeholder break, not under it.
+  const here = descRichBlockOf(root, sel.getRangeAt(0).startContainer);
+  if (here && descRichContainer(here) && !descRichContainer(here).textContent && !descRichContainer(here).querySelector('img,[data-md-placeholder]')) sel.collapse(descRichContainer(here), 0);
   const put = value => {
     if (!value) return;
     const node = document.createTextNode(value);
@@ -1421,7 +1441,7 @@ const CMDS=[
   {t:"Go to Graphics projects",run:function(){S.view={type:"projects",team:"graphics"};}},
   {t:"Go to All projects",run:function(){S.view={type:"projects"};}}
 ];
-function searchRank(q,primary,secondary,body){q=String(q||"").trim().toLowerCase();if(!q)return 0;primary=String(primary||"").trim().toLowerCase();secondary=String(secondary||"").trim().toLowerCase();body=String(body||"").trim().toLowerCase();if(primary===q)return 0;if(primary.indexOf(q)===0)return 1;if(primary.split(/\s+/).some(function(part){return part.indexOf(q)===0;}))return 2;if(primary.indexOf(q)>=0)return 3;if(secondary===q||secondary.indexOf(q)===0)return 4;if(secondary.indexOf(q)>=0)return 5;if(body.indexOf(q)>=0)return 8;return -1;}
+function searchRank(q,primary,secondary,body,words){q=String(q||"").trim().toLowerCase();if(!q)return 0;primary=String(primary||"").trim().toLowerCase();secondary=String(secondary||"").trim().toLowerCase();body=String(body||"").trim().toLowerCase();if(primary===q)return 0;if(primary.indexOf(q)===0)return 1;if(primary.split(/\s+/).some(function(part){return part.indexOf(q)===0;}))return 2;if(primary.indexOf(q)>=0)return 3;if(secondary===q||secondary.indexOf(q)===0)return 4;if(secondary.indexOf(q)>=0)return 5;var parts=words?q.split(/\s+/):[];if(parts.length>1){var all=(primary+" "+secondary+" "+String(words()).toLowerCase()).split(/[^\p{L}\p{N}]+/u);if(parts.every(function(part){return all.some(function(word){return word.indexOf(part)===0;});}))return 6;}if(body.indexOf(q)>=0)return 8;return -1;}
 function openSearch(){var L=$("#layer");L.innerHTML="";L.style.pointerEvents="auto";
   var bd=document.createElement("div");bd.className="cmdk-bd";
   bd.innerHTML='<div class="cmdk"><input class="cmdk-inp" placeholder="Search issues, projects, people…" spellcheck="false"><div class="cmdk-list"></div></div>';
