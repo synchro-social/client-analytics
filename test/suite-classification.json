@@ -3845,6 +3845,14 @@
       "ci": "representative"
     },
     {
+      "file": "phone-client-inapp-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. The client's phone page in another app's own browser that keeps nothing: no endless reload, ?phone=next still works after a reload, nothing new in a normal browser.",
+      "reproduce": "node test/phone-client-inapp-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "phone-client-next-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

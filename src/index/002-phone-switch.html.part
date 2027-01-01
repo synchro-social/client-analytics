@@ -17,19 +17,36 @@
         var de = document.documentElement, KEY = 'sv-phone-ui', NEXT = 'sv-client-next', SEEN = 'sv-phone-ui-seen', cur = false, mine = '';
         var FILE = '%SV_PHONE_START%', head = true, asked = null, LATE = 'sv-phone-late', late = false;
         try { late = sessionStorage.getItem(LATE) === '1'; sessionStorage.removeItem(LATE); } catch (e) {}
+        /* A browser that keeps nothing (blocked or full, as inside some apps) forgets all of this at a reload, and one opened
+           again to show the new page would be opened again for ever. There the words go along in the tab's own name. */
+        var tab = [];
+        try { tab = (/^sv-phone:([a-z,]*)$/.exec(window.name) || ['', ''])[1].split(','); } catch (e) {}
+        function has(word) { return tab.indexOf(word) >= 0; }
+        function mark(word, on) {
+            try {
+                if (window.name && !/^sv-phone:/.test(window.name)) return false;
+                tab = tab.filter(function (w) { return w && w !== word; });
+                if (on) tab.push(word);
+                window.name = tab.length ? 'sv-phone:' + tab.join(',') : '';
+                return true;
+            } catch (e) { return false; }
+        }
+        if (has('late')) { late = true; mark('late', false); }
         function keep(v) {
             mine = v;
             try { document.cookie = KEY + '=' + v + ';path=/;SameSite=Lax;max-age=' + (v ? 31536000 : 0); } catch (e) {}
             try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {}
+            if (window.svNoStore) mark('new', v === 'new');
         }
-        try { mine = localStorage.getItem(KEY) || ''; } catch (e) {}
+        try { mine = localStorage.getItem(KEY) || (has('new') ? 'new' : ''); } catch (e) {}
         try { var also = (/(?:^|; )sv-phone-ui=(new|old)/.exec(document.cookie) || [])[1] || ''; if ((mine || also) && mine !== also) keep(mine || also); } catch (e) {}
         try {
             var q = /[?&]phone=([^&]*)/.exec(location.search);
             if (q) {
                 keep(q[1] === 'new' || q[1] === 'next' ? 'new' : q[1] === 'old' ? 'old' : '');
                 // ?phone=next also asks for the client page's next look (470), a preview. Any other value puts it away.
-                try { if (q[1] === 'next') localStorage.setItem(NEXT, '1'); else localStorage.removeItem(NEXT); } catch (e) {}
+                try { if (q[1] === 'next') localStorage.setItem(NEXT, '1'); else localStorage.removeItem(NEXT); if (window.svNoStore) mark('next', q[1] === 'next'); }
+                catch (e) { mark('next', q[1] === 'next'); }
                 // Gone back: where its screens stood goes too. Words not sent and changes not saved stay.
                 if (q[1] !== 'new' && q[1] !== 'next') { ['svp_place', 'sv-phone-today-place', 'sv-phone-review-at'].forEach(function (k) { sessionStorage.removeItem(k); }); localStorage.removeItem('sv-phone-today'); }
                 var rest = location.search.replace(/([?&])phone=[^&]*(&|$)/, function (m, a, b) { return b ? a : ''; });
@@ -41,10 +58,10 @@
         var allowed = !/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)   // a client's samples keep their page
             && !/[?&](onboarding|intake|onboarding_view)=/.test(location.search) && !/^\/(intake|onboarding\/)|\/(ai_)?onboarding_form\/?$/i.test(location.pathname);   // the form rewrites its address to the last two, and a reload starts there
         var yes = !late && allowed && (function () {
-            try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
+            try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1' || has('listed'); } catch (e) { return false; }
         })(), knew = yes;      // stays true when its first file does not come and this opening is the old page after all
         var next = false;
-        try { next = !!who && localStorage.getItem(NEXT) === '1'; } catch (e) {}
+        try { next = !!who && (localStorage.getItem(NEXT) === '1' || has('next')); } catch (e) {}
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
            choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
            live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */
@@ -71,12 +88,13 @@
             head = false;
             if (!cur || window.svpStep) return;
             document.write('<script src="/' + FILE + '"><\/script>');
-            setTimeout(function () { if (!window.svpStep && !document.body) try { sessionStorage.setItem(LATE, '1'); location.reload(); } catch (e) {} }, 4000);
+            setTimeout(function () { if (!window.svpStep && !document.body) try { sessionStorage.setItem(LATE, '1'); if (window.svNoStore && !mark('late', true)) return; location.reload(); } catch (e) {} }, 4000);
         };
         window.svPhoneNew = function () { return cur; };
         // Kept for the next opening. True: this page would have been the new one, had this browser known (400 opens it again then).
         window.svPhoneNewListed = function (on) {
             try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) { return false; }
+            if (window.svNoStore && !mark('listed', on)) return false;      // opened again, it would not know: never
             return on && !cur && !knew && !late && !mine && allowed && !!mq && mq.matches;
         };
         /* The phone's own text size: an iPhone tells it only through the size of its system letters, 17px as it comes. The
