@@ -1169,8 +1169,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        (no new access of any kind). That read is kept two minutes per client. */
     const SV_CAP_FETCH_TTL_MS = 2 * 60 * 1000;
     const _svCapFetched = new Map();   // slug -> { at, promise }
+    // A dot between two numbers stays: "Video 1.2" is not "Video 12".
     function _svCapKey(s) {
-        return String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        return String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/(\d)\.(?=\d)/g, '$1·').replace(/[^a-z0-9·]+/g, '');
     }
     function _svFileStem(name) { return String(name || '').trim().replace(/\.[a-z0-9]{1,5}$/i, ''); }
     function _svLinkStem(url) {
