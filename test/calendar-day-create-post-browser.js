@@ -28,7 +28,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   assert(pop.y >= 0 && pop.y + pop.height <= 850, 'the pop-up stays on the screen');
   await page.getByRole('button', { name: 'Create a post for this day' }).click();
   await page.locator('#calNativePostTitle').waitFor();
-  assert.strictEqual(await page.locator('#calNativePostTitle').textContent(), 'Create Post for Wed 13 Jan');
+  assert.match(await page.locator('#calNativePostTitle').textContent(), /^Create Post for Wed,? 13 Jan$/);   // the comma depends on the browser's date words
   const before = S.cards.map(c => c.id);
   await page.locator('#calNativePostCreate').click();
   for (let i = 0; i < 40 && !S.cards.some(c => !before.includes(c.id) && c.scheduled_date === '2027-01-13'); i++) await sleep(500);
