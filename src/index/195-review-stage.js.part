@@ -14,7 +14,7 @@ import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calPendingEdits,
 import { _calClientScrapped, _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _fvLinkOf, svFrameMarks, svFrameNow, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameTime, svFrameWarm } from './187-frame-viewer.js';
-import { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnToFrame } from './188-frame-notes.js';
+import { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnToFrame, svFnWaiting } from './188-frame-notes.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
 import { _writeUiRefreshAuthority, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiWatchErrors } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
@@ -5633,7 +5633,9 @@ ${RS_CORNERS}
         if (fold.length) th += '<button class="fold first" type="button" id="foldBtn" aria-expanded="' + S.fold + '">' + (S.fold ? 'Hide earlier notes' : fold.length + ' earlier notes') + '</button><div class="folded' + (S.fold ? ' open' : '') + '">' + rows(fold, true) + '</div>';
         // with the earlier notes open, the newer ones carry on from them (no second line for the same day)
         th += R.cp ? _rsCpRows(live, false, fold.length && S.fold ? fold[fold.length - 1] : null, fold.length && S.fold ? fold.slice().reverse().find(x => !x.rep) : null) : rows(live, false);
-        if (!all.length) th = asked ? '' : '<p class="ch-empty">No messages on this post yet. Anything you send shows up here.</p>';
+        // While what was asked last time is still being read, say nothing yet: "No messages" reads as an answer.
+        const waiting = !all.length && !asked && svFnWaiting(_rsAskedUrl(m));
+        if (!all.length) th = asked ? '' : waiting ? '<div class="sk-bub" aria-hidden="true"><span class="sk-b" style="width:26px;height:26px;border-radius:50%"></span><span class="sk-b" style="width:62%;height:58px"></span></div>' : '<p class="ch-empty">No messages on this post yet. Anything you send shows up here.</p>';
         return asked + th;
     }
     function _rsChat(m) {

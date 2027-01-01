@@ -507,7 +507,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             if (_caState.selected && !_caState.rows.some(r => r.slug === _caState.selected)) _caState.selected = '';
             if (currentNav === 'kasper' && _kasperState.tab === 'clients') { _caShowAddress(false); if (_caState.selected && !background) { _caRememberOpened(_caState.selected); _caReopenTyped(); } }
         } catch (e) {
-            if (!stale()) _caState.error = e && e.message ? e.message : String(e);
+            if (!stale()) _caState.error = /fetch|NetworkError|Load failed|server_error|\(HTTP /i.test(e && e.message || e) ? 'Could not load clients. Check your internet, then try again.' : e && e.message ? e.message : String(e);
         } finally {
             if (generation === _caGeneration) { _caState.loading = false; _caPaint(); }
         }
