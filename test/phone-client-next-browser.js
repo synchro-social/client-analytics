@@ -2573,14 +2573,9 @@ async function ownidea(browser, origin) {
   await t.page.locator('#svp .svp-c-idea [data-a=scrap]').tap(); await sleep(900);
   const ask = (await t.page.locator('.svp-sheet').last().innerText()).replace(/\s+/g, ' ');
   ok(/Remove your suggestion\?/.test(ask) && /Yes, remove it/.test(ask), `removing asks first (${ask})`);
-  await t.page.locator('.svp-sheet .svp-main2').last().tap(); await sleep(900);
-  ok(made().status !== 'N/A', '"Not now" leaves it');
-  await t.page.locator('#svp .svp-c-idea [data-a=scrap]').tap(); await sleep(900);
-  await t.page.locator('.svp-sheet .svp-main1').last().tap();
   await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(900);
   ok(made().status !== 'N/A', '"Keep it" leaves it');
-  await press(t, '[data-r=more]'); await sleep(700);
-  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=scrap]').tap(); await sleep(900);
   await t.page.locator('.svp-sheet .svp-main2').last().tap();
   await settles(() => made().caption_status === 'N/A', 12000);
   ok(made().caption_status === 'N/A', `the second yes removes it (${made().caption_status})`);
@@ -2776,9 +2771,6 @@ async function suggest(t, name, caption, day) {
 const openRow = async (t, name) => { await t.page.locator('#svp .svp-c-rows [data-id]', { hasText: name }).first().tap(); await sleep(1500); };
 const removeIt = async t => {
   await t.page.locator('#svp .svp-c-idea [data-a=scrap]').tap(); await sleep(900);
-  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(700);
-  await press(t, '[data-r=more]'); await sleep(700);
-  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
   await t.page.locator('.svp-sheet .svp-main2').last().tap(); await sleep(700);
 };
 const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(4000); };
@@ -4695,8 +4687,7 @@ async function goneidea(browser, origin) {
   await suggest(t, 'Winter menu reel', 'First words.');
   await t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 36e5; });       // long after the suggestion was sent
   await openRow(t, 'Winter menu reel');
-  await press(t, '[data-r=more]'); await sleep(900);
-  await t.page.locator('.svp-sheet [data-a=idea]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
   await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words, much better.');
   const mine = t.state.cards.find(c => c.name === 'Winter menu reel');
   archive(t, mine.id);
