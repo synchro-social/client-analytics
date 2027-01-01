@@ -25,6 +25,7 @@ import { _trvTook, svTrialReviewVideoAlone, svTrialReviewShow, svTrialReviewNear
 import { svTrialClientCanReopen, svTrialClientChange, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { _calEscLinks } from './131-core-html.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _kasperPartSeen, _kasperPressDone, _kasperPressesKept } from './306-core-kasper-presses.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -199,7 +200,7 @@ svg{display:block;flex-shrink:0}
 .stage.land .side{grid-column:1;grid-row:1}.stage.land .theatre{grid-column:1;grid-row:2}.stage.land .chat{grid-column:2;grid-row:1/3}
 .side{display:flex;flex-direction:column;gap:18px;min-height:0;min-width:0;padding:14px 6px 0 4px}
 .sd-t{display:flex;flex-direction:column;gap:6px;min-width:0}
-.sd-t h2{margin:0;font-size:1.4rem;font-weight:800;letter-spacing:-.022em;line-height:1.2;text-wrap:balance}
+.sd-t h2{margin:0;font-size:1.4rem;font-weight:800;letter-spacing:-.022em;line-height:1.2;text-wrap:balance;overflow-wrap:anywhere}
 .sd-t .tm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:var(--text-secondary)}
 .sd-t .frame-link{margin-left:-7px}
 .sd-news{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:14px;background:var(--deck);box-shadow:inset 0 0 0 1px var(--deck-line);font-size:.8rem;line-height:1.4;color:var(--text-secondary)}
@@ -910,6 +911,14 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.client .hdr-r{grid-column:1/-1;grid-row:2}
 .app.bar{min-height:0}
 }
+/* Client link on a computer: when the Sheet's tools leave no room, "Content calendar" leaves the row whole (it wraps
+   onto a line that is not shown) instead of sliding under Organize (1 Jan 2027). */
+@media (min-width:861px){
+.rs.client .hdr-who{flex-wrap:wrap;row-gap:0;height:38px;align-content:flex-start;overflow:hidden}
+.rs.client .hdr-who h1,.rs.client .hdr-who .sub{line-height:38px}
+.rs.client .hdr-who h1{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rs.client .hdr-tools{flex-shrink:0}   /* the tools keep their width: a long name ends in dots before them */
+}
 /* Narrower than 360: the round buttons join the name's row (see the tabs note above, OPEN_REPAIRS 612). */
 @media (max-width:360px){
 .rs.client .hdr{grid-template-columns:minmax(0,1fr) auto auto auto}
@@ -1540,6 +1549,7 @@ ${RS_CORNERS}
 .cpm-p{margin-left:auto;color:var(--text-secondary);cursor:default}
 .cpm.me .cpm-h{padding-right:18px}
 .cpm-x{font-size:.86rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-primary)}
+.rs .cpm-x a.msg-link{display:inline;min-height:0!important;min-width:0!important;color:inherit;text-decoration:underline}
 .cpm.handled .cpm-x,.cpm.old .cpm-x{color:var(--text-secondary)}
 .sv-reacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .sv-react-chip{display:inline-flex;align-items:center;height:26px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-secondary);font:inherit;font-size:.74rem;font-weight:600;line-height:1}
@@ -3982,7 +3992,7 @@ ${RS_CORNERS}
         const open = !!S.exp[m.id + k];
         let body;
         if (editing) {
-            const hint = R.mode === 'client' ? 'Saving puts your words on the post.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
+            const hint = R.mode === 'client' ? 'Your words go on the post.' : 'Saves the new ' + _rsLname(k) + ' on the card.';
             body = '<div class="cap-edit"><textarea id="capTa" aria-label="Edit the ' + _rsLname(k) + '">' + _re(S.editText) + '</textarea><div class="row"><span class="hint" role="status">' + hint + '</span><div class="btns"><button class="btn-quiet" type="button" id="capCancel">Cancel</button><button class="btn-dark" type="button" id="capSave">' + (R.mode === 'client' ? 'Send to your team' : 'Save') + '</button></div></div></div>';
         } else if (yt) {
             body = '<div class="tc-yt"><div class="ytimg">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</div><div class="ytx"><div class="ytt">' + _re(text) + '</div><div class="ytm">' + _re(R.mode === 'kasper' ? m.client : (calState.client || '')) + '</div></div></div>';
@@ -5552,7 +5562,7 @@ ${RS_CORNERS}
         const body = t.edit
             ? '<div class="cpm-x">' + (t.you ? 'You changed' : 'Changed') + ' the caption</div><div class="diff"><div class="new">' + _re(t.edit.now) + '</div>'
               + (t.edit.old ? '<details class="was"><summary>Show the old caption</summary><div class="old">' + _re(t.edit.old) + '</div></details>' : '<div class="was">It had no caption before.</div>') + '</div>'
-            : '<div class="cpm-x bt' + (long && t.id && !open ? ' clamp' : '') + '">' + _re(t.text) + '</div>';
+            : '<div class="cpm-x bt' + (long && t.id && !open ? ' clamp' : '') + '">' + (R.mode === 'client' ? _calEscLinks : _re)(t.text) + '</div>';
         const av = '<span class="cpm-av' + (t.you ? ' me' : t.role === 'client' ? ' cl' : _rsKp(t) ? ' kp' : '') + '" aria-hidden="true">' + _re(t.you ? 'Y' : _rsFirst(t).charAt(0).toUpperCase()) + '</span>';
         const name = '<b' + (!t.you && _rsFirst(t) !== String(t.who || '').trim() ? ' data-tip="' + _re(t.who) + '"' : '') + '>' + _re(_rsFirst(t)) + '</b>';
         const fresh = R.cpNewFrom !== null && R.cpNewFrom !== undefined && _rsCpIsNew(t, R.cpNewFrom) ? '<span class="cpm-k new" data-tip="New since you last looked">New</span>' : '';

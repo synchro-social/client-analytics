@@ -2788,6 +2788,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         const specific = own(WRITE_UI_FAILURE_CODE_TEXT, key);
         if (specific) return specific;
         const klass = own(WRITE_UI_FAILURE_CLASS_TEXT, String(WRITE_UI_FAILURE_CODE_CLASS[key] || ''));
+        // A client reads these too, and "item", "write" and "the current state" are the team's words.
+        const stale = String(WRITE_UI_FAILURE_CODE_CLASS[key] || '');
+        if (typeof _isClientLink !== 'undefined' && _isClientLink && (stale === 'reload' || stale === 'conflict')) {
+            return { title: 'Not saved', text: 'This post changed since you opened it. Copy anything you typed, reload the page, then try again.' };
+        }
         if (klass) return klass;
         /* AN UNRECOGNISED CODE CANNOT PROMISE THAT NOTHING WAS COMMITTED.
            This text used to end ", and nothing was committed. Try once more" for

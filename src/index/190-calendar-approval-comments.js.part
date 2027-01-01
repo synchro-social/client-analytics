@@ -17,7 +17,7 @@ import {
   _calMsgIsTweak, _calNextTweakRound, _calNoLinearPush, _calPendingEdits, _calPillDisplayStatus,
   _calIsCollabOn, _calLabelColorTags, _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calEsc, _calEscLinks, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { svTypedKeep } from './137-core-typed-boxes.js';
 import { _calParseIso } from './132-calendar-dates-ids.js';
 import { _calNameSyncScheduleRefresh } from './125-title-name-rule.js';
@@ -5230,7 +5230,7 @@ function _calCaptionEditOf(c) {
 }
 function _calCaptionEditBodyHtml(c) {
     const e = _calCaptionEditOf(c);
-    if (!e) return _calEsc((c && c.body) || '');
+    if (!e) return (_isClientLink ? _calEscLinks : _calEsc)((c && c.body) || '');
     return '<details class="cal-cap-edit cal-cap-edit-fold"><summary><span class="cal-cap-edit-head">Approved the caption with their edit</span>'
         + '<span class="cal-cap-edit-toggle"><span class="cal-cap-edit-toggle-show">Show caption</span><span class="cal-cap-edit-toggle-hide">Hide caption</span></span></summary>'
         + '<span class="cal-cap-edit-now">' + _calEsc(e.now) + '</span>'

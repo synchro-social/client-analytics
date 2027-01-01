@@ -5077,6 +5077,8 @@ import { svDatesFollow } from './199-dates-follow.js';
                 // the layout for the SMM to fill in later. Thumbnail keeps no
                 // placeholder — the actual thumbnail image carries that slot.
                 if (!showEmptyPlaceholder || isThumb) return '';
+                // A post with no video at all (a carousel, marked N/A) is not waiting for one.
+                if (post && String(post.video_status || '') === 'N/A') return '';
                 return `<div class="cal-link-field cal-link-ro cal-link-empty cal-link-${kind}" data-tip="Your manager will add the ${label.toLowerCase()} link.">
                     <span class="cal-link-pill-open">${extIco}<span class="cal-link-label">${label} (coming soon)</span></span>
                 </div>`;
