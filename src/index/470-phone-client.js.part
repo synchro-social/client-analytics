@@ -12,7 +12,7 @@ import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitin
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqHeldNotes, _crqInMemory, _crqMine, _calCrqVersion } from './185-client-review-queue.js';
 import { svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
-import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
+import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, _noteOutboxSet, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientIdeaRemove, _calClientIdeaStray, _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -38,14 +38,23 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
 
     /* ---- words typed and not sent yet: kept on this phone for two weeks ---- */
     const SVP_C_WORDS = 'sv-phone-client-words-v1';
-    let _svpCKept = null;
+    let _svpCKept = null, _svpCRaw;
+    /* The next look reads the store again when another tab of the same link has written since, so what is saved back holds
+       that tab's words too and only the key being set changes. A browser that keeps nothing: this page's own copy. */
+    function svpCStore() {
+        if (!_svpCKept || svpCNext()) try {
+            const raw = localStorage.getItem(SVP_C_WORDS);
+            if (!_svpCKept || raw !== _svpCRaw) { _svpCKept = JSON.parse(raw) || {}; _svpCRaw = raw; }
+        } catch (e) { _svpCKept ||= {}; }
+        return _svpCKept;
+    }
+    const svpCKeep = () => { try { const raw = JSON.stringify(_svpCKept); localStorage.setItem(SVP_C_WORDS, raw); _svpCRaw = raw; } catch (e) {} };
     function svpCWords(key, text, about) {
-        if (!_svpCKept) { try { _svpCKept = JSON.parse(localStorage.getItem(SVP_C_WORDS)) || {}; } catch (e) { _svpCKept = {}; } }
-        const all = _svpCKept, at = calClientSlug(calState.client) + '|' + key;
+        const all = svpCStore(), at = calClientSlug(calState.client) + '|' + key;
         if (text === undefined) return all[at] ? all[at].t : '';
         if (text) all[at] = { t: text, at: Date.now(), v: about ?? all[at]?.v }; else delete all[at];
         for (const k in all) if (Date.now() - all[k].at > 12096e5) delete all[k];
-        try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(all)); } catch (e) {}
+        svpCKeep();
         return text;
     }
 
@@ -72,7 +81,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     // Their own Undo moves the part's time too: `own` is when they did that, and a time about then is not the team's.
     const svpCNewer = (p, part, e) => { const t = Date.parse(p[part + '_status_at']); return t > e.at && !(Math.abs(t - e.own) < 6e4); };
     const svpCDraft = (p, part) => { const e = svpCEntry(p.id, part); return e && !svpCNewer(p, part, e) ? e.t.trim() : ''; };
-    const svpCStamp = (pid, part, more) => { const e = svpCEntry(pid, part); if (!e) return; Object.assign(e, more); try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(_svpCKept)); } catch (x) {} };
+    const svpCStamp = (pid, part, more) => { const e = svpCEntry(pid, part); if (!e) return; Object.assign(e, more); svpCKeep(); };
     // Before an Approve or an Undo of theirs: were the words about what is on show? After an Undo of an Approve they still are.
     function svpCWasFresh(pid, part) { const p = svpPost(pid), e = p && svpCEntry(pid, part); return !!e && (!!e.fresh || !svpCNewer(p, part, e)); }
     const svpCNote_ = pid => svpCNext() ? svpCWords(pid + '|note').trim() : '';      // typed to the team, not sent
@@ -99,7 +108,10 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             // Their own words, without the version's name the app put in front (189): sent again, it is put there once.
             const sent = String(e.body || '').trim(), words = e.keepStatus && svpCNext() ? sent.replace(/^(?:Video|Version) [A-G](?:, (?:thumbnail|caption))?:\s*/, '') : sent;
             if (words && !has.includes(words)) svpCWords(K, has ? words + '\n\n' + has : words);
-            const say = words ? `Your ${svpCNext() ? 'change' : 'request'} was not sent. Your words are kept, please send it again.` : e.note ? 'Your caption was not saved. Please look at it again.' : _calCrqClientWords(e.why).whole ? svpCWhy(e.why) : `Your approval of the ${svpCName(svpPost(e.pid) || {}, part).toLowerCase()} was not saved. Please try again.`;
+            // A caption they rewrote: their words go back in its box (with what it read then), unless they wrote others since.
+            const caption = svpCNext() && e.note && String(e.edits?.caption || '');
+            if (caption && !svpCWords(e.pid + '|caption-words')) svpCWords(e.pid + '|caption-words', caption, String(e.prev?.caption || ''));
+            const say = words ? `Your ${svpCNext() ? 'change' : 'request'} was not sent. Your words are kept, please send it again.` : e.note ? `Your caption was not saved. ${caption ? 'Your words are kept, please' : 'Please'} look at it again.` : _calCrqClientWords(e.why).whole ? svpCWhy(e.why) : `Your approval of the ${svpCName(svpPost(e.pid) || {}, part).toLowerCase()} was not saved. Please try again.`;
             svpCWords(K + '|unsent', JSON.stringify({ at: e.refusedAt, id: e.actionId, words, say }));
             if (!_svpC.now.has(e.pid + '|' + part)) setTimeout(svpCTellUnsent, 900, e.pid, part);        // the words can still arrive as a message (185)
         }
@@ -557,7 +569,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     sheet.close();
                     if (a.startsWith('only-')) approve(a.slice(5)); else if (a === 'msg') svpCThread(pid, part); else if (a === 'pen') svpCWrite(pid); else if (a === 'idea') svpCSuggest('', pid); else if (a === 'again') { _calNewPostsResume(String(pid)); svpSay('Sending', '', null, 2500); }
                     else {
-                        const leave = () => { _svpC.seen.delete(String(pid)); if (_svpC.one) _svpC.one.close(); _svpC.r?.drop(pid); }, words = idea ? { title: 'Remove your suggestion?', yes: 'Yes, remove it' } : undefined;
+                        const leave = () => { _svpC.seen.delete(String(pid)); svpCWords('idea|' + pid, ''); if (_svpC.one) _svpC.one.close(); _svpC.r?.drop(pid); }, words = idea ? { title: 'Remove your suggestion?', yes: 'Yes, remove it' } : undefined;
                         // One the team does not have yet has nothing to scrap there: it is taken off here, and never sent.
                         if (svpCNext() && _calNewPostUnmade(String(pid))) _calClientIdeaRemove(pid, leave, Object.assign({ text: 'Your team does not have it yet. It is removed from here, and this cannot be undone.' }, words));
                         else _calClientScrapAsk(pid, leave, words);
@@ -698,6 +710,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                 go.onclick = async () => {
                     if (done) return;
                     if (edit) {
+                        // Taken off altogether: nothing of it goes anywhere. The words stay, and are given back after Back.
+                        if (svpCRemoved(edit)) { say.textContent = 'Your team took this off your calendar, so it was not sent.'; say.hidden = false; return; }
                         // The team may have begun on it since this was opened: then it is no longer theirs to write over.
                         if (!svpCIdeaOpen(svpPost(edit))) { say.textContent = 'Your team has started on this, so it was not saved. Your words are kept as a message to them.'; say.hidden = false; return; }
                         done = true; draw();
@@ -909,11 +923,13 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     const svpCGoing = () => Object.values(_calReviewState.saving).some(Boolean);
 
     // Reading a post can ask for a paint itself (a trial's list): never one inside another.
+    const svpCIdeaLines = v => [v.caption !== undefined && 'Caption: ' + (v.caption || 'none'), v.scheduled_date !== undefined && 'Day: ' + (v.scheduled_date ? svpWhen(v.scheduled_date) : 'any day')].filter(Boolean);
     /* What a suggestion of theirs can leave behind. One removed here that reached the team after all is taken off. And words
        typed under "Change it" that can no longer be saved there (the page was opened again, or the team has begun) wait as
        the unsent message of that post, where "Finish your message" shows them. */
     function svpCTidy() {
         if (!svpCNext() || calState.fromCache || calState.loading) return;
+        svpCGoneWords();
         for (const p of svpCMine()) {
             if (_calNewPostGone(p.id)) { _calClientIdeaStray(p); continue; }
             const key = 'idea|' + p.id, held = _calNewPostTakeHeld(p.id);
@@ -922,13 +938,49 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             if (!kept || svpCIdeaOpen(p) || _calNewPostUnmade(p.id) || document.querySelector('.svp-c-new')) continue;
             let v = {};
             try { v = JSON.parse(kept) || {}; } catch (e) {}
-            const lines = [v.caption !== undefined && 'Caption: ' + (v.caption || 'none'), v.scheduled_date !== undefined && 'Day: ' + (v.scheduled_date ? svpWhen(v.scheduled_date) : 'any day')].filter(Boolean);
+            const lines = svpCIdeaLines(v);
             const note = svpCWords(p.id + '|note');
             if (lines.length) svpCWords(p.id + '|note', (note ? note + '\n\n' : '') + 'I wanted to change my suggestion.\n' + lines.join('\n'));
             svpCWords(key, '');
             svpSay('Your words are kept as a message to your team', 'Show', () => svpCThread(p.id), 9000);
             svpCPaint();
         }
+    }
+    /* A post the server no longer sends (only after a read from it, never from the copy kept on the phone). */
+    const svpCRemoved = pid => { const p = svpPost(pid); return (!p || p.status === 'Archived') && !_calNewPostUnmade(String(pid)) && !_calNewPostGone(String(pid)); };
+    /* Words of theirs about such a post cannot be sent on it any more: they are shown to them, to take with them. */
+    function svpCHandBack(title, why, words, seen) {
+        const no = () => svpSay('Could not copy', '', null, 4000);
+        // Their words in a box of their own that scrolls: long ones must not push the buttons off the screen.
+        svpSheet({ label: title, html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-ask"><p>${svpEsc(why)} You wrote:</p><div class="svp-c-theirs" tabindex="0"><div>${svpEsc(words)}</div></div><button type="button" class="svp-main1">Copy my words</button><button type="button" class="svp-main2">Close</button></div>`,
+            wire(el, sheet) {
+                svpOne('.svp-main1', el).onclick = () => { sheet.close(); try { navigator.clipboard.writeText(words).then(() => { seen(); svpSay('Copied'); }, no); } catch (e) { no(); } };
+                svpOne('.svp-main2', el).onclick = () => { sheet.close(); seen(); };
+            } });
+    }
+    // Messages and changes to a suggestion that did not reach the team before the post went: nothing sends them now, and
+    // no screen shows them. One question at a time, and never over what they are doing.
+    function svpCGoneWords() {
+        if (!calState.client || calState.postsClient !== calState.client || calState.error) return;
+        const due = [], lost = _noteOutboxFor('*').filter(e => e.state === 'failed' && !e.server_id && !e.told && !_svpC.lost.has('gone|' + e.id) && svpCRemoved(e.pid));
+        if (lost.length) due.push([lost.map(e => 'gone|' + e.id), 'Your message was not sent', 'Your team took a post off your calendar, so your message about it was not sent.', lost.map(e => e.body).join('\n\n'), () => lost.forEach(e => _noteOutboxSet(e.id, { told: 1 }))]);
+        const at = calClientSlug(calState.client) + '|idea|';
+        svpCWords('new');                                   // the store is read
+        for (const k in _svpCKept) {
+            const id = k.startsWith(at) && k.slice(at.length);
+            if (!id || _svpC.lost.has('idea|' + id) || !svpCRemoved(id)) continue;
+            let v = {};
+            try { v = JSON.parse(_svpCKept[k].t) || {}; } catch (e) {}
+            const lines = svpCIdeaLines(v);
+            if (lines.length) due.push([['idea|' + id], 'Your changes were not sent', 'Your team took your suggestion off your calendar, so your changes to it were not sent.', lines.join('\n'), () => svpCWords('idea|' + id, '')]);
+        }
+        if (!due.length) return;
+        const busy = document.querySelector('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])');
+        if (busy || due.length > 1) _svpC.tidy = setTimeout(svpCTidy, 2000);
+        if (busy) return;
+        const [ids, ...ask] = due[0];
+        ids.forEach(x => _svpC.lost.add(x));
+        svpCHandBack(...ask);
     }
     function svpCPaint() {
         clearTimeout(_svpC.soon);

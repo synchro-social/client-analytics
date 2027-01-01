@@ -4157,6 +4157,133 @@ async function notedgone(browser, origin) {
 }
 MORE.push(notedgone);
 
+/* ---- words the client typed are not lost ---- */
+const sheetSays = t => t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet:not([data-gone])')].map(s => s.innerText.replace(/\s+/g, ' ')).join(' | '));
+const archive = (t, id) => Object.assign(row(t, id), { status: 'Archived', updated_at: new Date(Date.now() + 2000).toISOString() });
+const comeBack = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(3000); };
+// A message that never went out, about a post the team has removed by the next visit, is given back, once.
+async function gonenote(browser, origin) {
+  const t = await client(browser, origin);
+  await t.ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await opened(t, 'rs1');
+  t.state.writeOffline = true;
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-talk textarea').fill('Please use the other song on this one.');
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(3000);
+  await comeBack(t);        // still there: nothing to give back
+  ok(!/was not sent\. You wrote/.test(await sheetSays(t)), `while the post is there it is not called removed (${await sheetSays(t)})`);
+  archive(t, 'rs1');
+  // The page's own retry of the message still fails: it never reached the team before the post went.
+  await comeBack(t);
+  const said = await sheetSays(t);
+  ok(/took a post off your calendar/.test(said) && /was not sent/.test(said) && said.includes('Please use the other song on this one.'), `the next visit says the message was not sent and shows the words (${said})`);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(900);
+  const copied = await t.page.evaluate(() => navigator.clipboard.readText().catch(() => null));
+  ok(copied === null || copied === 'Please use the other song on this one.', `and they can be copied (${copied})`);
+  await comeBack(t);
+  ok(!/took a post off/.test(await sheetSays(t)), `it is said once (${await sheetSays(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(gonenote);
+// "Change it" on a suggestion the team removes meanwhile: Save says nothing was sent, and the words can still be reached.
+async function goneidea(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'Winter menu reel', 'First words.');
+  await t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 36e5; });       // long after the suggestion was sent
+  await openRow(t, 'Winter menu reel');
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=idea]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words, much better.');
+  const mine = t.state.cards.find(c => c.name === 'Winter menu reel');
+  archive(t, mine.id);
+  await readAgain(t.page, 'client'); await sleep(2500);
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(1500);
+  const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-c-new [role=status]')].map(x => x.hidden ? '' : x.textContent).join(''));
+  ok(/took this off your calendar/.test(said) && /not sent/.test(said) && !/kept as a message/.test(said), `Save says it was taken off and nothing was sent (${said})`);
+  await t.page.goBack(); await sleep(4500);
+  const back = await sheetSays(t);
+  ok(/took your suggestion off your calendar/.test(back) && back.includes('Second words, much better.'), `after Back the words are shown to them (${back})`);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap(); await sleep(900);
+  await reload(t);
+  ok(!/Second words/.test(await sheetSays(t)), `and only once (${await sheetSays(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(goneidea);
+// A caption they rewrote that waited longer than an answer is kept for: not saved, but their words are back in the box.
+async function oldcaption(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  const before = row(t, 'rs1').caption;
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill('My own words, written with no internet.');
+  t.state.writeOffline = true;
+  await t.page.locator('.svp-write .svp-main1').tap(); await sleep(4000);
+  const aged = await t.page.evaluate(() => { const k = 'sv-client-review-queue-v1', all = JSON.parse(localStorage.getItem(k) || '{}'); let n = 0; for (const e of Object.values(all)) if (e.comp === 'caption') { e.at -= 8 * 864e5; n++; } localStorage.setItem(k, JSON.stringify(all)); return n; });
+  ok(aged === 1, `the answer is waiting on the phone (${aged})`);
+  t.state.writeOffline = false;
+  await comeBack(t);
+  ok(row(t, 'rs1').caption === before && row(t, 'rs1').caption_status === 'Client Approval', `a week later nothing is saved (${row(t, 'rs1').caption_status})`);
+  if (!await t.page.locator(CARD).count()) await opened(t, 'rs1');
+  const say = (await seen(t)).say;
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  const box = await t.page.locator('.svp-write textarea').inputValue();
+  ok(box === 'My own words, written with no internet.', `the caption box still has their words (${box} | the post said: ${say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oldcaption);
+
+// The link open in two tabs: what is written in one is not wiped by anything done in the other.
+async function twotabs(browser, origin) {
+  const a = await client(browser, origin);
+  const b = { ctx: a.ctx, state: a.state, page: await a.ctx.newPage() };
+  b.page.setDefaultTimeout(10000);
+  await b.page.goto(a.link + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await b.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  const write = async (t, id, words) => {
+    await opened(t, id);
+    await press(t, '[data-r=more]'); await sleep(900);
+    await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(900);
+    await t.page.locator('.svp-c-talk textarea').fill(words);
+  };
+  const kept = () => a.page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).filter(([k]) => k.endsWith('|note')).map(([k, v]) => k.split('|')[1] + ': ' + v.t).sort().join(' / '));
+  await write(b, 'rs1', 'Typed in the newer tab.');
+  await write(a, 'rs2', 'Typed in the older tab.');
+  let now = await kept();
+  ok(now === 'rs1: Typed in the newer tab. / rs2: Typed in the older tab.', `both are kept (${now})`);
+  // Sent in one tab: the other does not bring it back.
+  await b.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(1500);
+  await a.page.locator('.svp-c-talk textarea').fill('Typed in the older tab, and more.');
+  now = await kept();
+  ok(now === 'rs2: Typed in the older tab, and more.', `what was sent stays sent (${now})`);
+  ok(!a.errors.length, `no page errors (${a.errors})`);
+  await a.ctx.close();
+}
+MORE.push(twotabs);
+// A long message given back on a small phone: the words scroll in their own box and both buttons stay on the screen.
+async function gonelong(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 });
+  await t.page.evaluate(() => { localStorage.setItem('sv-note-outbox-v1', JSON.stringify({ c_long: { id: 'c_long', pid: 'removed1', owner: 'client:fixturestudio', surface: 'review', kind: 'review-comment', comp: 'video', role: 'client', body: 'Please use the other song on this one, the first is too slow. '.repeat(30) + 'The last words.', state: 'failed', at: Date.now() - 36e5 } })); });
+  await comeBack(t);
+  const m = await t.page.evaluate(() => { const s = document.querySelector('.svp-sheet:not([data-gone])'); if (!s) return null; return { h: innerHeight, feet: [...s.querySelectorAll('button')].map(b => Math.round(b.getBoundingClientRect().bottom)), whole: s.innerText.includes('The last words.'), scrolls: [...s.querySelectorAll('*')].some(x => x.scrollHeight > x.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(x).overflowY)) }; });
+  ok(m && m.whole && m.feet.length === 2 && m.feet.every(y => y <= m.h) && m.scrolls, `all the words are there and the buttons are on the screen (${JSON.stringify(m)})`);
+  if (process.env.PHONE_NEW_ENGINE !== 'webkit') {        // a real finger, through Chrome's own port
+    const box = await t.page.locator('.svp-sheet .svp-c-theirs').boundingBox(), cdp = await t.ctx.newCDPSession(t.page);
+    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(box.x + 60), y: Math.round(y) }] });
+    await touch('touchStart', box.y + box.height - 20);
+    for (let i = 1; i <= 12; i++) { await touch('touchMove', box.y + box.height - 20 - (box.height - 40) * i / 12); await sleep(30); }
+    await touch('touchEnd'); await sleep(900);
+    const top = await t.page.evaluate(() => Math.round(document.querySelector('.svp-sheet:not([data-gone]) .svp-c-theirs')?.scrollTop || 0));
+    ok(top > 40, `a finger moves through the words and the question stays (${top}px)`);
+  }
+  await t.ctx.close();
+}
+MORE.push(gonelong);
+// end of words the client typed.
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
