@@ -2675,6 +2675,20 @@ async function zoompan(browser, origin) {
   }
 }
 MORE.push(zoompan);
+// The times beside the video's bar are part of the bar: a thumb that starts on one does not turn to another post.
+async function barends(browser, origin) {
+  const t = await client(browser, origin);
+  if (!chromium(t)) { ok(true, 'time bar ends: fingers are sent in Chromium only'); return t.ctx.close(); }
+  await t.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  const bar = await t.page.locator(CARD + '.svp-scrub').boundingBox(), f = await finger(t);
+  await f.drag(bar.x + bar.width - 8, bar.y + bar.height / 2, bar.x + bar.width - 220, bar.y + bar.height / 2 + 3); await sleep(1500);
+  const at = await t.page.evaluate(q => document.querySelector(q).dataset.id, CARD);
+  ok(at === 'rs1', `a drag from beside the time bar stays on the post (${at})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(barends);
 
 
 // end of area 4.
