@@ -1396,6 +1396,27 @@ async function asked(browser, origin) {
   await c.ctx.close();
 }
 MORE.push(asked);
+// On a slow line, what is not looked at yet is not fetched in front of what is.
+async function lightopen(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  const review = [];
+  t.page.on('request', r => { if (/\/js\/sv-\d+-reviewstage-/.test(r.url())) review.push(Date.now()); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof svpReview === 'function' && document.querySelector('#svp .svp-c-card[data-id]'), null, { timeout: 30000 });
+  const here = Date.now();
+  await sleep(2500);
+  ok(!review.length, `the review code of trial reels is not fetched as the app arrives (${review.length} asked)`);
+  const pics = () => t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-strip > .svp-c-card')].map(c => c.querySelector('.svp-pic img') ? 1 : 0).join(''));
+  const first = await pics();
+  ok(/^11/.test(first) && /^1{2,3}0+$/.test(first), `only the pictures of the cards in sight and next to them are fetched (${first})`);
+  await t.page.evaluate(() => { const s = document.querySelector('#svp .svp-c-strip'); s.scrollTo({ left: s.scrollWidth, behavior: 'instant' }); });
+  const came = await t.page.waitForFunction(() => document.querySelector('#svp .svp-c-strip > .svp-c-card:last-child .svp-pic img'), null, { timeout: 8000 }).then(() => true, () => false);
+  ok(came, `and a card's picture is fetched once it is reached (${await pics()})`);
+  ok(await settles(() => review.length > 0, 20000), `and the review code comes when the line is quiet (${review.length ? Math.round((review[0] - here) / 1000) + ' s' : 'never'})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lightopen);
 // end of area 2.
 
 
