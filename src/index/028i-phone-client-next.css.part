@@ -111,6 +111,9 @@
             html.sv-phone-new.sv-client-next.svp-big #svp .is-post .is-unseen:not(.is-cap) .svp-rvct { max-height: 2lh; }
             html.sv-phone-new.sv-client-next.svp-big #svp .is-post .is-unseen:not(.is-cap) .svp-rvnew span { display: none; }
         }
+        /* A post that is only words, and none written yet: said in the middle, not in a corner of an empty screen. */
+        #svp .is-post .svp-rvc[data-part] .svp-rvt:has(> .is-none:only-child) { display: flex; align-items: center; justify-content: center; }
+        #svp .is-post .svp-rvc[data-part] .svp-rvt > .is-none:only-child { color: var(--svp-soft); font-size: var(--svp-t4); font-weight: 700; }
         /* The cover whole: nothing lies on it. */
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-unseen .svp-vid { top: var(--rv-top, 0px); height: auto; }
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic img { object-fit: contain; }

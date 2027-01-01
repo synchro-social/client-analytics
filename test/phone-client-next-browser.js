@@ -2584,6 +2584,18 @@ async function threeparts(browser, origin) {
 }
 MORE.push(threeparts);
 
+// A post that is only words and has none yet says so in the middle of the screen.
+async function nowords(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards[0], { video_status: 'N/A', graphic_status: 'N/A', caption_status: 'Approved', status: 'Approved', caption: '', asset_url: '', thumbnail_url: '' }); shared(cards); });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
+  const m = await t.page.evaluate(() => { const c = document.querySelector('#svp .is-post .svp-rvc:not([inert])'), n = c.querySelector('.svp-rvt .is-none').getBoundingClientRect(), s = c.querySelector('.svp-rvs').getBoundingClientRect(); return { at: (n.top + n.height / 2 - s.top) / s.height, off: Math.abs(n.left + n.width / 2 - innerWidth / 2) }; });
+  ok(m.at > .35 && m.at < .75 && m.off < 4 && !t.errors.length, `"No caption yet" stands in the middle (${m.at.toFixed(2)} down, ${Math.round(m.off)} off the middle; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(nowords);
+
 
 // end of area 5.
 
