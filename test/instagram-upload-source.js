@@ -62,6 +62,9 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
     eq(await L.cancelInPostForMe(f, 'pfm_1'), 'already_posted', 'a refused delete because it just went out says so');
     f = fake({});
     eq(await L.cancelInPostForMe(f, 'pfm_1'), 'cancel_failed', 'Post For Me unreachable: the row stays as it was');
+    // A second cancel used to get 409, and the app then said "still set to go out" for a post that was not.
+    ok(HANDLER.indexOf('if (row.status === "cancelled") return json({ ok: true') > -1
+      && HANDLER.indexOf('if (row.status === "cancelled") return json({ ok: true') < HANDLER.indexOf('Only a scheduled post can be cancelled.'), 'cancelling a post that is cancelled already answers ok, not "only a scheduled post"');
     ok(/cancelInPostForMe\(/.test(HANDLER) && !/pfm\(pfmKey, "DELETE"/.test(HANDLER), 'the handler cancels only through the checked path');
   }
 

@@ -483,6 +483,8 @@ Deno.serve(withStaffPass(async (req) => {
       if (error) throw error;
       if (!row) return json({ ok: false, error: "not found" }, 404);
       if (action === "status") return json({ ok: true, row: publicRow(await refresh(row)) });
+      // Cancelled already (a second tap, a teammate, or an answer that was lost): that is what was asked, as for TikTok.
+      if (row.status === "cancelled") return json({ ok: true, row: publicRow(row) });
       if (row.status !== "scheduled" || !row.post_id) return json({ ok: false, error: "Only a scheduled post can be cancelled." }, 409);
       const outcome = await cancelInPostForMe((m: string, p: string) => pfm(pfmKey, m, p), row.post_id);
       if (outcome === "already_posted") {
