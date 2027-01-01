@@ -354,14 +354,14 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
     const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';
-    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen }, o));
+    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen, painted: svpCPen }, o));
 
     // Rewriting the caption yourself: a small button under its words.
-    function svpCPen(pid, part) {
+    function svpCPen(pid, part, answered) {      // answered: the screen has their yes already, before the post does
         const p = svpPost(pid), r = _svpC.one || _svpC.r, box = r && svpAll('.svp-rvc', r.el).find(c => c.dataset.id === String(pid) && !c.inert);
         if (!box) return;
         // The next look has the caption under the picture all the time, so the button stands there, whatever is on show.
-        const under = svpOne('.svp-rvcap', box), pen = svpOne('.svp-c-pen', box), idea = !!under && svpCIdeaOpen(p), may = idea || (under || part === 'caption') && p && svpCMayWrite(p), act = idea ? 'idea' : 'pen';
+        const under = svpOne('.svp-rvcap', box), pen = svpOne('.svp-c-pen', box), idea = !!under && svpCIdeaOpen(p), may = idea || (under || part === 'caption') && p && svpCMayWrite(p) && !(answered && svpCOnReview()), act = idea ? 'idea' : 'pen';
         if (pen && (!may || pen.dataset.c !== act)) pen.remove();
         if (may && !svpOne('.svp-c-pen', box)) (under || svpOne('.svp-rvs', box)).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="${act}" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}${idea ? 'Change it' : 'Change the caption'}</button>`);
     }

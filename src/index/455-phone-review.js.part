@@ -476,6 +476,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             put(svpOne('.svp-pair', c), (asks.length ? '<button type="button" class="svp-main2" data-r="no">Ask for a change</button>' : '') + `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>`);
             pair.classList.toggle('is-one', !asks.length);
             if (had && !c.contains(document.activeElement)) (svpOne(`[data-r="${had}"]`, pair) || svpOne('.svp-main1', pair))?.focus({ preventScroll: true });
+            if (on) o.painted?.(id, c.dataset.part, it.parts.some(p => p.key === 'caption' && S.did.get(key(id, 'caption'))?.st === 'ok'));      // what the page hangs under the words changes in this same frame, or they twitch
         }
         // A part that was not there when the post was first on screen is news, like one the team changed. So is one the team
         // took back while it waited for them: it goes from the screen, and an Approve pressed just then would mean it too.

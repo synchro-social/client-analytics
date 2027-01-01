@@ -2647,6 +2647,18 @@ async function offhome(browser, origin) {
 }
 MORE.push(offhome);
 
+// Pressing Approve never makes the words under the picture twitch: they move once at most, not there and back.
+async function notwitch(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const h = document.querySelector(q + '.svp-rvh h2'); if (h && h.closest('.svp-rvc').dataset.id === 'rs1') { const y = Math.round(h.getBoundingClientRect().top); if (at.at(-1) !== y) at.push(y); } requestAnimationFrame(tick); }; tick(); }, CARD);
+  await press(t, '[data-r=yes]'); await sleep(700);
+  const at = await t.page.evaluate(() => window.__at.splice(0));
+  ok(at.length <= 2 && signs(t, 'rs1') === 'Approved/Approved/Approved' && !t.errors.length, `the words move once at most when Approve is pressed (${at.join(' -> ')})`);
+  await t.ctx.close();
+}
+MORE.push(notwitch);
+
 
 // end of area 5.
 
