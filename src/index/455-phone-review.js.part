@@ -714,6 +714,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpToastAt(() => {
                 const c = S.cur?.el;
                 if (!c) return 92;
+                // Sideways the words stand beside the picture, from the top: the message goes to the foot of the picture.
+                const beside = post && svpOne('.svp-rvl', c).getBoundingClientRect().left - c.getBoundingClientRect().left;
+                if (beside > 100) return [10, Math.round(el.getBoundingClientRect().left + beside - 10)];
                 const top = c.getBoundingClientRect().top, n = svpAll(full || post ? '.svp-rvl' : '.svp-pair, .svp-rvw:not([hidden]), .svp-c-pen', c).map(x => x.getBoundingClientRect().top - top);
                 return Math.round(innerHeight - el.getBoundingClientRect().top - c.offsetTop - Math.min(...n) + 10);
             });
