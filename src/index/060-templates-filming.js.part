@@ -963,13 +963,13 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _tplAllNames() { return getClientRoster(); }
     function _tplMatches(q) {
         const allNames = _tplAllNames();
-        const q2 = (q || '').trim().toLowerCase();
+        const q2 = _svFold(q).trim();
         if (!q2) return [];
-        const starts = allNames.filter(n => n.toLowerCase().startsWith(q2));
-        const contains = allNames.filter(n => !n.toLowerCase().startsWith(q2) && n.toLowerCase().includes(q2));
+        const starts = allNames.filter(n => _svFold(n).startsWith(q2));
+        const contains = allNames.filter(n => !_svFold(n).startsWith(q2) && _svFold(n).includes(q2));
         return [...starts, ...contains];
     }
-    function _tplHighlight(name, q) { if (!q) return _tplEsc(name); const idx = _svFold(name).indexOf(_svFold(q)); if (idx < 0) return _tplEsc(name); return _tplEsc(name.slice(0,idx)) + '<span class="s-match">' + _tplEsc(name.slice(idx, idx + q.length)) + '</span>' + _tplEsc(name.slice(idx + q.length)); }
+    function _tplHighlight(name, q) { if (!q) return _tplEsc(name); const idx = _svFold(name).indexOf(_svFold(q)); if (idx < 0) return _tplEsc(name); return _tplEsc(name.slice(0,idx)) + '<span class="s-match">' + _tplEsc(name.slice(idx, idx + _svFold(q).length)) + '</span>' + _tplEsc(name.slice(idx + _svFold(q).length)); }
     function _tplOpenSearchDropdown() {
         const box = document.getElementById('tplSearchBox');
         if (!box || box.classList.contains('open')) return;
@@ -1031,8 +1031,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const first = _tplMatches(q2)[0];
         if (!first) { ghost.innerHTML = ''; return; }
         if (first.toLowerCase().startsWith(q2)) {
-            const typed = first.slice(0, q.length);
-            const rest = first.slice(q.length);
+            const typed = first.slice(0, _svFold(q).length);
+            const rest = first.slice(_svFold(q).length);
             ghost.innerHTML = `<span style="color:transparent;white-space:pre">${_tplEsc(typed)}</span><span style="color:var(--text-muted);opacity:0.55;white-space:pre">${_tplEsc(rest)}</span><span style="margin-left:8px;font-size:0.65rem;color:var(--text-muted);opacity:0.4;background:var(--border);border-radius:3px;padding:1px 5px;flex-shrink:0;">↵</span>`;
         } else {
             ghost.innerHTML = `<span style="color:transparent;white-space:pre">${_tplEsc(q)}</span><span style="margin-left:8px;font-size:0.65rem;color:var(--text-muted);opacity:0.4;background:var(--border);border-radius:3px;padding:1px 5px;flex-shrink:0;">↵ ${_tplEsc(first)}</span>`;
