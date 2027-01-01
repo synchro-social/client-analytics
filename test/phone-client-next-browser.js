@@ -1899,6 +1899,27 @@ async function resent(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(resent);
+// A cover they went to and left while its place was still blank has not been seen: it may arrive a moment later.
+async function blankcover(browser, origin) {
+  const held = [], picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = origin + '/slowcover.png'; });
+  await t.ctx.route(/slowcover/, r => void held.push(() => r.fulfill({ contentType: 'image/png', body: picture })));
+  await opened(t, 'rs1');
+  await watched(t); await readAgain(t.page, 'client'); await sleep(800);
+  const swap = t.page.locator(CARD + '.svp-rvsw');
+  await swap.tap(); await sleep(1000);
+  await swap.tap(); await sleep(600);
+  for (const go of held.splice(0)) go();
+  await sleep(1500);
+  await press(t, '[data-r=yes]'); await sleep(2500);
+  const m = await seen(t);
+  ok(signs(t, 'rs1') === unsigned && m.part === 'graphic' && /Here is the cover/.test(m.say), `the cover is shown before it is approved (${signs(t, 'rs1')} | ${m.part} | ${m.say})`);
+  await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `seen, one press approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(blankcover);
 // end of area 2.
 
 
