@@ -3477,6 +3477,31 @@ async function gonenote(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(gonenote);
+// "Change it" on a suggestion the team removes meanwhile: Save says nothing was sent, and the words can still be reached.
+async function goneidea(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'Winter menu reel', 'First words.');
+  await t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 36e5; });       // long after the suggestion was sent
+  await openRow(t, 'Winter menu reel');
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=idea]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words, much better.');
+  const mine = t.state.cards.find(c => c.name === 'Winter menu reel');
+  archive(t, mine.id);
+  await readAgain(t.page, 'client'); await sleep(2500);
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(1500);
+  const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-c-new [role=status]')].map(x => x.hidden ? '' : x.textContent).join(''));
+  ok(/took this off your calendar/.test(said) && /not sent/.test(said) && !/kept as a message/.test(said), `Save says it was taken off and nothing was sent (${said})`);
+  await t.page.goBack(); await sleep(4500);
+  const back = await sheetSays(t);
+  ok(/took your suggestion off your calendar/.test(back) && back.includes('Second words, much better.'), `after Back the words are shown to them (${back})`);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap(); await sleep(900);
+  await reload(t);
+  ok(!/Second words/.test(await sheetSays(t)), `and only once (${await sheetSays(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(goneidea);
 // end of words the client typed.
 
 (async () => {
