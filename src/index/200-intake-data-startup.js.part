@@ -1747,12 +1747,6 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         }
         const client = _linearResolveClientRow(clientName, selectedClientSlug);
         if (!client) { status.textContent = 'Select one client from the native client list.'; return; }
-        // On the upload link an untouched form is a slip, and it made a dozen empty videos on the team's lists
-        // while saying "Upload received". The team's own page asks first (_linearEmptyAsk).
-        if (_isIntake && !pendingNativeIntake && !_linearFormTyped(saveLinearForm())) {
-            if (status) status.textContent = 'Nothing to send yet. Paste at least one link, or write a note.';
-            return;
-        }
 
         /*
          * The client link submits WITHOUT a staff identity (owner decision
