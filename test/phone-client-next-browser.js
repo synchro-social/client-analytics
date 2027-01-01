@@ -40,11 +40,14 @@ const seen = t => t.page.evaluate(q => {
 }, CARD);
 async function until(t, wanted, ms = 6000) { for (const end = Date.now() + ms; ;) { const m = await seen(t); if (wanted(m) || Date.now() > end) return m; await sleep(60); } }
 const press = (t, sel) => t.page.locator(CARD + sel).tap();
-// What a client does with a post before answering: plays the video for a moment and reads the whole caption.
+// What a client does with a post before answering: watches the video past its start (at four times the speed) and reads the
+// whole caption.
+// Their video has played past its start (at four times the speed), so approving it is not asked about.
+const past = async page => { const rate = r => page.evaluate(([q, r]) => { const v = document.querySelector(q + 'video'); if (v) v.playbackRate = r; }, [CARD, r]); await sleep(500); await rate(4); await sleep(1600); await rate(1); };
 const toEnd = async t => { await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); n.scrollTop = n.scrollHeight; }, CARD); await sleep(300); };
 async function watched(t) {
   const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
-  if (await play.isVisible()) { await play.tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
+  if (await play.isVisible()) { await play.tap(); await past(t.page); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400); }
   if (await more.isVisible() && await more.innerText() === 'more') { await more.tap(); await sleep(400); await toEnd(t); }
 }
 const opened = async (t, id) => { await t.page.locator(`#svp .svp-c-card[data-id="${id}"] .svp-main1`).tap(); await until(t, x => x.id === id); await sleep(1400); };
@@ -520,7 +523,7 @@ async function trial(browser, origin) {
   const of = letter => ['video', 'thumbnail', 'caption'].map(p => C.part('rs1', p, letter)).join('/');
   let now = await text();
   ok(/Version A/.test(now) && !/answered/.test(now), `the first version says which one it is (${now.slice(0, 80)})`);
-  await C.page.locator(CARD + '.svp-rvp').tap().catch(() => {}); await sleep(600);
+  await C.page.locator(CARD + '.svp-rvp').tap().catch(() => {}); await past(C.page);
   await C.page.locator(CARD + '[data-r=yes]').tap(); await C.until(async () => /Version B/.test(await text())); await sleep(1500);
   now = await text();
   ok(/Version B/.test(now) && /You answered version A\. This is version B\./.test(now), `the same post stays, and says why (${now})`);
@@ -529,6 +532,7 @@ async function trial(browser, origin) {
   ok(!await C.page.locator(CARD + '.svp-c-pen').count(), 'the other version\'s caption is not offered for rewriting over the card\'s own');
   await C.page.locator(CARD + '[data-r=yes]').tap(); await sleep(2000);
   ok(of('B') === 'Client Approval/Client Approval/Client Approval' && /Before you approve/.test(await text()), `version B has not been seen yet, and is shown first (${of('B')})`);
+  await past(C.page);
   await C.page.locator(CARD + '[data-r=yes]').tap({ timeout: 5000 }).catch(async () => { await C.page.locator(CARD + '.svp-rvs').tap(); await sleep(400); await C.page.locator(CARD + '[data-r=yes]').tap(); });
   await C.until(() => of('B') === 'Approved/Approved/Approved'); await sleep(800);
   ok(of('B') === 'Approved/Approved/Approved', `one more Approve answers version B (${of('B')})`);
@@ -652,7 +656,7 @@ async function first(browser, origin) {
   ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && m.id === 'rs1', `the first press approves nothing (${signs(t, 'rs1')})`);
   ok(/Before you approve, watch the video/.test(m.say), `it says what is still to see (${m.say})`);
   ok(await running(), 'and the video starts');
-  await sleep(1100);      // the button is faint for a moment, so a second tap of the same hurry is not an answer
+  await past(t.page);      // they watch it; the button is also faint for a moment, so a second tap of the same hurry is not an answer
   await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved');
   ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `the next press approves (${signs(t, 'rs1')})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
@@ -1623,7 +1627,7 @@ async function asked(browser, origin) {
   if (await t.page.locator(CARD + '.svp-rvmore').isVisible()) { await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(400); }
   await press(t, '[data-r=yes]'); await sleep(1300);
   ok(/Before you approve, watch the video/.test((await seen(t)).say), 'Approve says to watch, and starts it');
-  await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+  await past(t.page); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
   ok(!/Before you approve/.test((await seen(t)).say), `watched, the line stops asking (${(await seen(t)).say})`);
   await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
   ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and one tap approves (${signs(t, 'rs1')})`);
@@ -3229,7 +3233,7 @@ MORE.push(todaysame);
 async function capend(browser, origin) {
   const t = await small(browser, origin, cards => { cards[0].caption = Array.from({ length: 30 }, (_, i) => `Step ${i + 1}: pour slowly and wait.`).join('\n'); });
   await opened(t, 'rs1');
-  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1100); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await past(t.page); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(400);
   const box = () => t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'), s = getComputedStyle(n); return { top: n.scrollTop, below: n.scrollHeight - n.scrollTop - n.clientHeight, fade: /gradient/.test(s.maskImage || s.webkitMaskImage || '') }; }, CARD);
   await press(t, '[data-r=yes]'); await sleep(1500);
   let m = await box();
@@ -3264,6 +3268,37 @@ async function playingsaid(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(playingsaid);
+// A video of some length approved after a second or two of it: asked about first, with watching on as the main choice.
+async function startonly(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1100);
+  const film = () => t.page.evaluate(() => { const v = document.querySelector('#svp .svp-rv.is-post video'); return v ? { t: v.currentTime, long: v.duration, paused: v.paused } : {}; });      // (under a question the post is inert)
+  const sheet = () => t.page.evaluate(() => { const e = [...document.querySelectorAll('#svp .svp-sheet:not([data-gone])')].pop(); return e ? { say: e.querySelector('.svp-sh').textContent, main: e.querySelector('.svp-main1').textContent, other: e.querySelector('.svp-main2').textContent } : null; });
+  await press(t, '[data-r=yes]'); await sleep(900);
+  let q = await sheet(), f = await film();
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && f.long > 10, `after a second of a ${Math.round(f.long)} s video nothing is approved yet (${signs(t, 'rs1')})`);
+  ok(q && q.say === 'You have only seen the start. Approve anyway?' && q.main === 'Watch the rest' && q.other === 'Approve anyway' && f.paused, `it asks, with watching on as the main choice, and the video waits (${JSON.stringify(q)} paused ${f.paused})`);
+  const at = f.t;
+  await t.page.locator('#svp .svp-sheet .svp-main1').tap(); await sleep(900);
+  f = await film();
+  ok(!(await sheet()) && !f.paused && f.t >= at, `Watch the rest plays on from there (${JSON.stringify(f)} from ${at})`);
+  await sleep(4500);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved');
+  ok(!(await sheet()) && row(t, 'rs1').video_status === 'Approved' && !t.errors.length, `past 5 seconds one press approves, unasked (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+  // Their word is enough: Approve anyway approves. And a jump along the bar is not watching.
+  const u = await client(browser, origin);
+  await opened(u, 'rs1');
+  await u.page.locator(CARD + '.svp-rvp').tap(); await sleep(1100);
+  await u.page.evaluate(q => { const v = document.querySelector(q + 'video'); v.pause(); v.currentTime = v.duration - 1; }, CARD); await sleep(600);
+  await press(u, '[data-r=yes]'); await sleep(900);
+  ok(!!(await u.page.locator('#svp .svp-sheet .svp-main2').count()), 'jumped to the end, it still asks');
+  await u.page.locator('#svp .svp-sheet .svp-main2').tap(); await settles(() => row(u, 'rs1').video_status === 'Approved');
+  ok(row(u, 'rs1').video_status === 'Approved' && !u.errors.length, `Approve anyway approves (${signs(u, 'rs1')}; ${u.errors})`);
+  await u.ctx.close();
+}
+MORE.push(startonly);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
