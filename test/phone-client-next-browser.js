@@ -4877,6 +4877,7 @@ MORE.push(sheetclose);
 async function daysaid(browser, origin) {
   const t = await client(browser, origin);
   await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-cal [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(1200);      // the calendar may open on a month that waits
   const days = t.page.locator('#svp .svp-c-days:visible button[data-day]');
   ok(/, today/.test(await t.page.locator('#svp .svp-c-days:visible button.is-now').first().getAttribute('aria-label')), 'today is named');
   const day = days.nth(9); await day.tap(); await sleep(900);
@@ -4892,6 +4893,7 @@ async function bluewords(browser, origin) {
   const t = await client(browser, origin);
   await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-cal [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(1200);
   const got = await t.page.evaluate(() => { const i = document.querySelector('#svp .svp-c-days .is-now > i'), chip = document.createElement('span'); chip.className = 'svp-c-chip'; document.querySelector('#svp').append(chip); const out = [getComputedStyle(i).backgroundColor, getComputedStyle(chip).backgroundColor]; chip.remove(); return out; });
   ok(got.every(c => c === 'rgb(16, 120, 208)'), `today's number and the New mark sit on the darker blue (${got.join(' | ')})`);
   await t.ctx.close();
@@ -4950,9 +4952,9 @@ MORE.push(oldwords);
 // The calendar's rows ask for small pictures: there are many of them, on lines that may be slow.
 async function smallrows(browser, origin) {
   const t = await client(browser, origin);
-  await t.page.evaluate(() => { const p = window.svpPics.put; window.__wide = []; window.svpPics.put = function (box, key, url, wide) { if (box.closest('.svp-c-rows')) window.__wide.push(wide); return p.apply(this, arguments); }; });
+  await t.page.evaluate(() => { const p = window.svpPics.put; window.__wide = []; window.svpPics.put = function (box, key, url, wide) { if (box.closest('.svp-c-row')) window.__wide.push(wide); return p.apply(this, arguments); }; });
   await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
-  await t.page.evaluate(() => document.querySelector('#svp .svp-c-days:not([hidden]) button.has')?.click()); await sleep(900);
+  for (const way of ['next', 'prev']) { await t.page.locator(`#svp .svp-c-cal [data-c=${way}]`).tap(); await sleep(1200); }      // rows drawn anew
   const wide = await t.page.evaluate(() => window.__wide);
   ok(wide.length > 0 && wide.every(w => w <= 44), `asked for at the row's own size (${[...new Set(wide)]} x${wide.length})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
