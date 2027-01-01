@@ -5869,7 +5869,7 @@ export const CATALOG: CatalogModel[] = [
  {
   "id": "meta/muse-image-2.0/edit",
   "name": "Muse Image 2.0 — Edit image",
-  "category": "text-to-image",
+  "category": "image-edit",
   "notes": [
    "Provide 1–10 images in `image_urls`. Describe what to change and what to preserve."
   ],
@@ -5973,7 +5973,7 @@ export const CATALOG: CatalogModel[] = [
  {
   "id": "meta/muse-video-2.0/edit",
   "name": "Muse Video 2.0 — Edit video",
-  "category": "text-to-image",
+  "category": "video-edit",
   "notes": [
    "Supply the source clip in `video_url`. You can also provide up to 20 reference images.",
    "Each input clip must be at least 4 seconds long. Keep the total input video duration within 30 seconds."
@@ -6034,7 +6034,7 @@ export const CATALOG: CatalogModel[] = [
  {
   "id": "meta/muse-video-2.0/extend",
   "name": "Muse Video 2.0 — Extend video",
-  "category": "text-to-image",
+  "category": "video-extend",
   "notes": [
    "Supply the clip to continue in `video_url`. The result contains only the new footage. The source clip determines the output aspect ratio.",
    "Each input clip must be at least 4 seconds long. Keep the total input video duration within 30 seconds."
@@ -7045,6 +7045,646 @@ export const CATALOG: CatalogModel[] = [
        "minItems": 3
       }
      }
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2.5/image-to-video",
+  "name": "MAGI-2.5 — Image to video",
+  "category": "image-to-video",
+  "notes": [
+   "Set `image_url` to the opening frame. Add `end_image_url` to guide the final frame. The prompt can describe the movement between them.",
+   "Use an HTTPS URL for each image. Keep each image under 30 MB, with both dimensions between 16 and 10,000 pixels."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "image_url"
+   ],
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "image_url": {
+     "type": "string",
+     "format": "uri",
+     "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+     "maxLength": 8192
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16",
+      "adaptive"
+     ],
+     "type": "string",
+     "default": "16:9"
+    },
+    "end_image_url": {
+     "type": "string",
+     "format": "uri",
+     "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+     "maxLength": 8192
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2.5/reference-to-video",
+  "name": "MAGI-2.5 — Reference to video",
+  "category": "reference-to-video",
+  "notes": [
+   "Provide at least one image, video or audio clip. A prompt alone is insufficient. The references guide the scene without fixing the first or last frame.",
+   "You can combine up to 50 images, 10 videos and 10 audio clips. The combined video duration and combined audio duration each have a 30-second limit.",
+   "Use publicly reachable HTTPS URLs. Supply MP4 or MOV clips of 2–30 seconds each, up to 200 MB per clip. Keep each image under 30 MB. Use WAV or MP3 audio files of 2–30 seconds each, up to 15 MB per file and 30 seconds of audio in total."
+  ],
+  "schema": {
+   "if": {
+    "properties": {
+     "image_urls": {
+      "maxItems": 0
+     },
+     "video_urls": {
+      "maxItems": 0
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "audio_urls"
+    ],
+    "properties": {
+     "audio_urls": {
+      "minItems": 1
+     }
+    }
+   },
+   "type": "object",
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 10
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 50
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 10
+    },
+    "aspect_ratio": {
+     "enum": [
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16",
+      "adaptive"
+     ],
+     "type": "string",
+     "default": "16:9"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2.5/text-to-video",
+  "name": "MAGI-2.5 — Text to video",
+  "category": "text-to-video",
+  "notes": [
+   "Describe the subject, motion and camera movement in a nonblank prompt.",
+   "To set the first frame, use [Image to video](/docs/models/magi-2-5/image-to-video). To guide the look or timing with several inputs, use [Reference to video](/docs/models/magi-2-5/reference-to-video)."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16",
+      "adaptive"
+     ],
+     "type": "string",
+     "default": "16:9"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2.5/video-edit",
+  "name": "MAGI-2.5 — Video edit",
+  "category": "video-edit",
+  "notes": [
+   "Put exactly one source video in `video_urls`. Describe the change and what should stay the same. You can add image and audio references.",
+   "The source determines the duration and the closest supported aspect ratio. Omit `duration` and `aspect_ratio`.",
+   "The service adds the edit prefix automatically. The 20,000-character limit includes that prefix.",
+   "Use publicly reachable HTTPS URLs. Supply MP4 or MOV clips of 2–30 seconds each, up to 200 MB per clip. Keep each image under 30 MB. Use WAV or MP3 audio files of 2–30 seconds each, up to 15 MB per file and 30 seconds of audio in total."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt",
+    "video_urls"
+   ],
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 10
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 50
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 1,
+     "minItems": 1
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2.5/video-extension",
+  "name": "MAGI-2.5 — Video extension",
+  "category": "video-extend",
+  "notes": [
+   "Put the source first in `video_urls`. Up to nine additional video clips can guide the result. All videos together must fit within 30 seconds.",
+   "Use `forward` to continue from the last frame or `backward` to lead into the first frame. The source determines the closest supported aspect ratio.",
+   "The result contains only the new segment. Append it to the source for a forward extension or prepend it for a backward extension.",
+   "The service adds the direction prefix automatically. The 20,000-character limit includes that prefix.",
+   "Use publicly reachable HTTPS URLs. Supply MP4 or MOV clips of 2–30 seconds each, up to 200 MB per clip. Keep each image under 30 MB. Use WAV or MP3 audio files of 2–30 seconds each, up to 15 MB per file and 30 seconds of audio in total."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt",
+    "video_urls",
+    "extension_mode"
+   ],
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 10
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 50
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 10,
+     "minItems": 1
+    },
+    "extension_mode": {
+     "enum": [
+      "forward",
+      "backward"
+     ],
+     "type": "string"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2/image-to-video",
+  "name": "MAGI-2 — Image to video",
+  "category": "image-to-video",
+  "notes": [
+   "Provide the opening frame in `image_url`. Omit `end_image_url` to animate a single image, or supply both frames to guide the transition.",
+   "Use publicly reachable HTTPS images under 30 MB, with each side between 16 and 10,000 pixels. Match the input framing to your selected aspect ratio to avoid extending the scene at the edges.",
+   "For style or motion references, use [Reference to video](/docs/models/magi-2/reference-to-video).",
+   "The API schema accepts up to 20,000 characters. For reliable generation, keep prompts within the MAGI-2 model limit of 15,000 characters."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "image_url"
+   ],
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "image_url": {
+     "type": "string",
+     "format": "uri",
+     "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+     "maxLength": 8192
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "type": "string",
+     "default": "16:9"
+    },
+    "end_image_url": {
+     "type": "string",
+     "format": "uri",
+     "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+     "maxLength": 8192
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2/reference-to-video",
+  "name": "MAGI-2 — Reference to video",
+  "category": "reference-to-video",
+  "notes": [
+   "Provide at least one image, video or audio reference. A prompt alone is insufficient. Use public HTTPS URLs that remain accessible until generation finishes.",
+   "Combine up to 10 images, 5 video clips and 5 audio clips. Use [Image to video](/docs/models/magi-2/image-to-video) if you need to fix the opening or closing frame.",
+   "Keep each image under 30 MB, with each side between 16 and 10,000 pixels.",
+   "Use MP4 or MOV videos up to 200 MB each. Each clip must be 2–30 seconds long, with a combined video duration of at most 30 seconds. For videos with sound, use AAC audio.",
+   "Use WAV or MP3 audio up to 15 MB per file. Each audio clip must be 2–30 seconds long, with a combined audio duration of at most 30 seconds.",
+   "The API schema accepts up to 20,000 characters. For reliable generation, keep prompts within the MAGI-2 model limit of 15,000 characters."
+  ],
+  "schema": {
+   "if": {
+    "properties": {
+     "image_urls": {
+      "maxItems": 0
+     },
+     "video_urls": {
+      "maxItems": 0
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "audio_urls"
+    ],
+    "properties": {
+     "audio_urls": {
+      "minItems": 1
+     }
+    }
+   },
+   "type": "object",
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "audio_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 5
+    },
+    "image_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 10
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "video_urls": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/\\s?#]+(?:[/?#]\\S*)?$",
+      "maxLength": 8192
+     },
+     "maxItems": 5
+    },
+    "aspect_ratio": {
+     "enum": [
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "type": "string",
+     "default": "16:9"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "id": "sand/magi-2/text-to-video",
+  "name": "MAGI-2 — Text to video",
+  "category": "text-to-video",
+  "notes": [
+   "Start with a nonblank prompt. Describe the subject, movement and camera position. Set `generate_audio` to `false` for silent output.",
+   "Use [Image to video](/docs/models/magi-2/image-to-video) for a specific opening frame or [Reference to video](/docs/models/magi-2/reference-to-video) to guide the scene with several inputs.",
+   "The API schema accepts up to 20,000 characters. For reliable generation, keep prompts within the MAGI-2 model limit of 15,000 characters."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "prompt"
+   ],
+   "properties": {
+    "seed": {
+     "type": "integer",
+     "maximum": 4294967295,
+     "minimum": 0
+    },
+    "prompt": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 20000,
+     "minLength": 1
+    },
+    "duration": {
+     "type": "integer",
+     "default": 5,
+     "maximum": 30,
+     "minimum": 4
+    },
+    "resolution": {
+     "enum": [
+      "1080p"
+     ],
+     "type": "string",
+     "default": "1080p"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "type": "string",
+     "default": "16:9"
+    },
+    "generate_audio": {
+     "type": "boolean",
+     "default": true
     }
    },
    "additionalProperties": false
