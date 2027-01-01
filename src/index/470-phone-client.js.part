@@ -880,8 +880,13 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
     const svpCRemoved = pid => { const p = svpPost(pid); return (!p || p.status === 'Archived') && !_calNewPostUnmade(String(pid)) && !_calNewPostGone(String(pid)); };
     /* Words of theirs about such a post cannot be sent on it any more: they are shown to them, to take with them. */
     function svpCHandBack(title, why, words, seen) {
-        svpAsk({ title, text: `${why} You wrote: \u201c${words}\u201d`, yes: 'Copy my words', no: 'Close', or: seen,
-            act() { try { navigator.clipboard.writeText(words).then(() => { seen(); svpSay('Copied'); }, () => svpSay('Could not copy', '', null, 4000)); } catch (e) { svpSay('Could not copy', '', null, 4000); } } });
+        const no = () => svpSay('Could not copy', '', null, 4000);
+        // Their words in a box of their own that scrolls: long ones must not push the buttons off the screen.
+        svpSheet({ label: title, html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-ask"><p>${svpEsc(why)} You wrote:</p><div class="svp-c-theirs" tabindex="0"><div>${svpEsc(words)}</div></div><button type="button" class="svp-main1">Copy my words</button><button type="button" class="svp-main2">Close</button></div>`,
+            wire(el, sheet) {
+                svpOne('.svp-main1', el).onclick = () => { sheet.close(); try { navigator.clipboard.writeText(words).then(() => { seen(); svpSay('Copied'); }, no); } catch (e) { no(); } };
+                svpOne('.svp-main2', el).onclick = () => { sheet.close(); seen(); };
+            } });
     }
     // Messages and changes to a suggestion that did not reach the team before the post went: nothing sends them now, and
     // no screen shows them. One question at a time, and never over what they are doing.

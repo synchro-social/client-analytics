@@ -3553,6 +3553,26 @@ async function twotabs(browser, origin) {
   await a.ctx.close();
 }
 MORE.push(twotabs);
+// A long message given back on a small phone: the words scroll in their own box and both buttons stay on the screen.
+async function gonelong(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 });
+  await t.page.evaluate(() => { localStorage.setItem('sv-note-outbox-v1', JSON.stringify({ c_long: { id: 'c_long', pid: 'removed1', owner: 'client:fixturestudio', surface: 'review', kind: 'review-comment', comp: 'video', role: 'client', body: 'Please use the other song on this one, the first is too slow. '.repeat(30) + 'The last words.', state: 'failed', at: Date.now() - 36e5 } })); });
+  await comeBack(t);
+  const m = await t.page.evaluate(() => { const s = document.querySelector('.svp-sheet:not([data-gone])'); if (!s) return null; return { h: innerHeight, feet: [...s.querySelectorAll('button')].map(b => Math.round(b.getBoundingClientRect().bottom)), whole: s.innerText.includes('The last words.'), scrolls: [...s.querySelectorAll('*')].some(x => x.scrollHeight > x.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(x).overflowY)) }; });
+  ok(m && m.whole && m.feet.length === 2 && m.feet.every(y => y <= m.h) && m.scrolls, `all the words are there and the buttons are on the screen (${JSON.stringify(m)})`);
+  if (process.env.PHONE_NEW_ENGINE !== 'webkit') {        // a real finger, through Chrome's own port
+    const box = await t.page.locator('.svp-sheet .svp-c-theirs').boundingBox(), cdp = await t.ctx.newCDPSession(t.page);
+    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(box.x + 60), y: Math.round(y) }] });
+    await touch('touchStart', box.y + box.height - 20);
+    for (let i = 1; i <= 12; i++) { await touch('touchMove', box.y + box.height - 20 - (box.height - 40) * i / 12); await sleep(30); }
+    await touch('touchEnd'); await sleep(900);
+    const top = await t.page.evaluate(() => Math.round(document.querySelector('.svp-sheet:not([data-gone]) .svp-c-theirs')?.scrollTop || 0));
+    ok(top > 40, `a finger moves through the words and the question stays (${top}px)`);
+  }
+  await t.ctx.close();
+}
+MORE.push(gonelong);
 // end of words the client typed.
 
 (async () => {
