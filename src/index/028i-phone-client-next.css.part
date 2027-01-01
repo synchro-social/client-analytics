@@ -309,6 +309,11 @@
         }
 
         /* ---- their calendar ---- */
+        /* Sideways the month has half the screen: never less than seven fingers of it. */
+        @media (min-width: 560px) and (max-height: 500px) {
+            html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-scroll:has(> .svp-c-days:not([hidden])) { grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr); }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-c-grid { column-gap: 0; padding-inline: 6px; }
+        }
         html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-tabs, html.sv-phone-new.sv-client-next #svp .svp-c-else, html.sv-phone-new.sv-client-next #svp .svp-c-top [data-c=more] { display: none; }
         html.sv-phone-new.sv-client-next #svp .svp-c-top { padding-top: 0; }
         html.sv-phone-new.sv-client-next #svp .svp-c-top [data-c=now] { width: auto; min-width: 44px; padding: 0 10px; color: var(--svp-soft); font-size: var(--svp-t5); font-weight: 600; }
