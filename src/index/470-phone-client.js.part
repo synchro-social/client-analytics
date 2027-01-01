@@ -21,7 +21,7 @@ import { SVP_ROOM_YES, _svpShort, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetr
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
-import { svpShort } from './435-phone-notes.js';
+import { svpLinks, svpShort } from './435-phone-notes.js';
 import { svpChanged, svpReview, svpSawOwn } from './455-phone-review.js';
 import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
@@ -575,7 +575,7 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
             const words = _calCaptionEditOf(n) ? 'I changed the caption.' : svTrialClientWords(p, n), about = n.is_tweak ? `<small>Change on the ${svpCName(p, c).toLowerCase()}</small>` : '';
             const wait = waits.get(n.id), going = wait !== undefined || st === 'sending';
             const foot = wait !== undefined ? `<em>${navigator.onLine === false ? 'Waiting for your internet' : wait ? 'Not sent yet' : 'Sending'}</em>` : st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
-            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${going ? ' is-going' : ''}">${mine && !going ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && !going ? '</button>' : '</div>'}${foot}</div>`;
+            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${going ? ' is-going' : ''}">${mine && !going ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${mine || !svpCNext() ? svpEsc(words) : svpLinks(svpEsc(words))}</span>${mine && !going ? '</button>' : '</div>'}${foot}</div>`;
         }).join('') || '<div class="svp-say"><b>Say anything about this post</b>Your team reads it and answers here.</div>';
         if (down) T.low = true;
         if (T.was !== html) {

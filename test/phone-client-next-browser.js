@@ -1645,6 +1645,21 @@ async function earlydark(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(earlydark);
+// An address the team wrote in a message is pressed, not copied by hand, and a pasted picture is not shown as code.
+async function teamlinks(browser, origin) {
+  const at = new Date().toISOString(), note = (id, role, body) => ({ id, parent_id: '', author: 'Team', role, audience: 'client', is_tweak: false, body, created_at: at, updated_at: at, done: false });
+  const t = await client(browser, origin, cards => { cards[0].video_tweaks = JSON.stringify([note('n1', 'smm', 'Like this one: https://example.invalid/reel?a=1&b=2. ![image](https://example.invalid/p.png)'), note('n2', 'client', 'See https://example.invalid/mine')]); });
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '[data-r=more]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const m = await t.page.evaluate(() => ({ links: [...document.querySelectorAll('#svp .svp-c-says a')].map(a => a.getAttribute('href')), words: document.querySelector('#svp .svp-c-says').innerText.replace(/\s+/g, ' '), nested: document.querySelectorAll('#svp .svp-c-says button a').length }));
+  ok(m.links.includes('https://example.invalid/reel?a=1&b=2') && m.links.includes('https://example.invalid/p.png'), `the team's address and picture are links (${m.links.join(' ')})`);
+  ok(!/!\[|\]\(/.test(m.words) && !m.nested, `no code is shown, and no link sits inside a button (${m.words.slice(0, 120)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(teamlinks);
+
 // end of area 2.
 
 

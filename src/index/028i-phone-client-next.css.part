@@ -165,6 +165,8 @@
         html.sv-phone-new.sv-client-next #svp .svp-write > textarea { margin: 4px 16px 0; width: auto; padding: 14px 16px; border-radius: var(--svp-r); background: var(--svp-second); }
 
         #svp .svp-write .svp-c-send p.is-quiet { color: var(--svp-soft); }
+        /* An address the team wrote is pressed, not copied by hand. */
+        #svp .svp-c-say a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
         /* The team's caption, changed since theirs was written: read above their own. Room is short with the keyboard up. */
         #svp .svp-c-theirs { flex: none; margin: 4px 16px 8px; padding: 12px 16px; max-height: 30vh; overflow-y: auto; border: 1.5px solid var(--svp-line); border-radius: var(--svp-r); font-size: var(--svp-t5); }
         #svp .svp-c-theirs b { display: block; margin-bottom: 4px; font-weight: 700; }
