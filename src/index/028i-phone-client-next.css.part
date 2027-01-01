@@ -114,6 +114,13 @@
         /* A post that is only words, and none written yet: said in the middle, not in a corner of an empty screen. */
         #svp .is-post .svp-rvc[data-part] .svp-rvt:has(> .is-none:only-child) { display: flex; align-items: center; justify-content: center; }
         #svp .is-post .svp-rvc[data-part] .svp-rvt > .is-none:only-child { color: var(--svp-soft); font-size: var(--svp-t4); font-weight: 700; }
+        /* An opened caption takes the room there is and scrolls in its box: the buttons stay on the screen, also with large letters. */
+        @media (orientation: portrait), (min-height: 501px) {
+            #svp .is-post .is-cap .svp-rvl { flex: 0 1 auto; min-height: 0; }
+            #svp .is-post .is-cap .svp-rvcap { flex: 0 1 auto; min-height: 98px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+            #svp .is-post .is-cap .svp-rvct { grid-column: 1 / -1; align-self: stretch; min-height: 0; }
+            #svp .is-post .is-cap .svp-rvcap .svp-c-pen { grid-column: 2; justify-self: end; }
+        }
         /* The cover whole: nothing lies on it. */
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-unseen .svp-vid { top: var(--rv-top, 0px); height: auto; }
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic img { object-fit: contain; }
