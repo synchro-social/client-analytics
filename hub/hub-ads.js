@@ -640,7 +640,7 @@
             pages: Object.keys(PAGES).map(function (k) { return { id: k, label: PAGES[k][1], icon: ICONS[k] }; }),
             mount: function (host, pageId, force) {
                 if (PAGES[pageId]) AH.state.page = pageId;
-                host.innerHTML = '<div class="ah-main"><p class="loading">Loading</p></div><div class="ah-drawer drawer" tabindex="-1" role="dialog" aria-label="Details" hidden></div>';
+                host.innerHTML = '<div class="ah-main"><div class="ah-skel" aria-hidden="true"><i></i><i></i><i></i></div></div><div class="ah-drawer drawer" tabindex="-1" role="dialog" aria-label="Details" hidden></div>';
                 wire(host);
                 if (AH.data) draw(host);
                 if (!AH.data || force || Date.now() - loadedAt > FRESH_MS) { loadedAt = Date.now(); load(host); }

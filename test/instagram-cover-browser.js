@@ -98,6 +98,11 @@ async function pickSv(page, id, value) {
     await page.waitForSelector('#igCoverNote');
     assert.match(await page.innerText('#igCoverNote'), /JPEG or PNG/, 'only JPEG or PNG covers are taken'); checks++;
 
+    // --- a damaged image (right type, nothing readable inside) is refused before it can go up as the cover
+    await page.setInputFiles('#igCoverFile', { name: 'damaged.png', mimeType: 'image/png', buffer: Buffer.from('garbage') });
+    await page.waitForFunction(() => /could not be read/.test(document.querySelector('#igCoverNote')?.textContent || ''));
+    assert.equal(await page.locator('#igPreviewImg').count(), 0, 'a damaged image never becomes the cover'); checks++;
+
     // --- a square image is accepted with a heads-up, and shows in the preview
     await page.setInputFiles('#igCoverFile', { name: 'square.png', mimeType: 'image/png', buffer: SQUARE_PNG });
     await page.waitForSelector('#igCoverNote');
