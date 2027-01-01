@@ -78,6 +78,19 @@ const S1 = item('s1', { video_status: 'Alfred Review', video_status_at: on(16), 
 const S2 = item('s2', { video_status: 'Alfred Review', video_status_at: on(14) });
 ok(alfred.order([S1, S2]) === 's2,s1', 'a side board orders by the parts at its own status');
 
+/* A card he answered in this sitting keeps its place on the next refresh: nothing of it waits on him any more, so by its
+   times alone it would drop to the end, and Next post would open the last card instead of the one after it. */
+const was = (items, id, extra) => new Map(items.map(it => [it.post.id, it.post.id === id ? Object.assign({}, it, extra) : it]));
+const P = item('p', { video_status: KA, video_status_at: on(11) }), Q = item('q', { video_status: KA, video_status_at: on(12) }), R = item('r', { video_status: KA, video_status_at: on(13) });
+kasper.order([P, Q, R]);
+const sent = { video_status: 'Client Approval', video_status_at: on(25) };
+const approved = () => item('p', sent);
+ok(kasper._kasperSortBySentAt([approved(), Q, R], was([P, Q, R], 'p', { _touchedComps: new Set(['video']) })).map(i => i.post.id).join() === 'p,q,r', 'a card he approved keeps its place');
+ok(kasper._kasperSortBySentAt([approved(), Q, R], was([P, Q, R], 'p', {})).map(i => i.post.id).join() === 'q,r,p', 'a card answered elsewhere goes last, as before');
+ok(kasper._kasperSortBySentAt([approved(), Q, R], was([P, Q, R], 'p', { _heldPlace: true })).map(i => i.post.id).join() === 'p,q,r', 'it keeps the place on later refreshes, and a trial version answer does too');
+const back = item('p', { video_status: KA, video_status_at: on(26) });
+ok(kasper._kasperSortBySentAt([back, Q, R], was([Object.assign(approved(), { post: Object.assign({ finished: true }, approved().post), sentAtMs: P.sentAtMs }), Q, R], 'p', { _heldPlace: true })).map(i => i.post.id).join() === 'q,r,p', 'sent back after he finished it, it joins the end');
+
 ok(!/calendar_post_events/.test(QUEUE), 'the queue reads no hand-over log');
 
 if (failures) { console.error('\n' + failures + ' check(s) failed'); process.exit(1); }

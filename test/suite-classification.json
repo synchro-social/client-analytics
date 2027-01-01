@@ -2730,6 +2730,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-desktop-walk-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and token), no hosted credentials and no live data. Walks the client link on a computer screen.",
+      "reproduce": "node test/client-desktop-walk-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-client-linkpolish-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

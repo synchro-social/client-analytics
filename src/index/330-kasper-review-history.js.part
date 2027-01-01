@@ -200,7 +200,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 const slug = wlNormalizeClient(it.client);
                 it.smm = smmMap.get(slug) || null;
             }
-            _kasperSortBySentAt(items);
+            _kasperSortBySentAt(items, prevById);
             // Preserve expanded / drafts / touched-comps across refreshes.
             // Also use last-write-wins for the post itself: if local stamped
             // updated_at after the sheet's, keep the local post — but only
@@ -612,8 +612,15 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         const times = [since(_kasperBoardStatus()), svTrialWaitsSince(post, window.__svAlfredBoard ? 'alfred' : 'kasper'), since('Tweaks Needed')];
         return times.find(isFinite) ?? Infinity;
     }
-    function _kasperSortBySentAt(items) {
-        for (const it of items) it.sentAtMs = _kasperSentAtMs(it.post);
+    function _kasperSortBySentAt(items, before) {
+        /* A card he answers in this sitting keeps its place. Its parts stop waiting on him, so by their times alone it
+           would drop to the end of the list, and Next post would then open the last card instead of the one after. */
+        for (const it of items) {
+            const was = before && before.get(it.post.id);
+            const answered = !!was && !_kasperIsFinished(was.post) && (!!was._heldPlace || !!(was._touchedComps && was._touchedComps.size));
+            if (answered) it._heldPlace = true;
+            it.sentAtMs = answered && isFinite(was.sentAtMs) ? was.sentAtMs : _kasperSentAtMs(it.post);
+        }
         // Oldest first; unknown times last, then scheduled date, then client.
         items.sort((a, b) => {
             if (a.sentAtMs !== b.sentAtMs) return a.sentAtMs < b.sentAtMs ? -1 : 1;
