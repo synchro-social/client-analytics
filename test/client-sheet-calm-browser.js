@@ -148,6 +148,14 @@ async function shortCaption(browser, origin) {
     await t.ctx.close();
     await shortCaption(browser, origin);
     await (await size(browser, origin, 'computer dark', null, true)).ctx.close();
+    // A half-screen window on a computer: the Sheet's tools leave no room beside the name, so "Content calendar" leaves
+    // the row whole instead of sliding under Organize.
+    for (const width of [861, 900, 1440]) {
+      const h = await visit(browser, origin, { width, height: 800 });
+      const m = await stage(h, r => { const sub = r.querySelector('.hdr-who .sub').getBoundingClientRect(), who = r.querySelector('.hdr-who').getBoundingClientRect(); return { inside: sub.right <= who.right + 1 && sub.bottom <= who.bottom + 6, under: sub.top >= who.bottom - 1 }; });
+      expect(width < 1000 ? m.under || m.inside : m.inside, width + ': the words beside the name are whole or not shown (' + JSON.stringify(m) + ')');
+      await h.ctx.close();
+    }
     for (const width of [320, 390]) await (await size(browser, origin, 'phone ' + width, { width, height: 844, context: { isMobile: true, hasTouch: true } })).ctx.close();
     await (await size(browser, origin, 'tablet', { width: 820, height: 1180 })).ctx.close();
   } finally { await browser.close(); server.close(); }
