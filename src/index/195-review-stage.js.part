@@ -191,11 +191,14 @@ svg{display:block;flex-shrink:0}
 .chipp.done .cn{color:var(--text-secondary);font-weight:600}
 .chipp.done:not(.k){width:258px}
 .chipp.done:not(:hover){opacity:.55}
-.toast.swapped{background:#9a3412;color:#fff;padding:10px 14px}
+.toast.swapped{background:var(--surface-raised);color:var(--text-primary);border:1px solid var(--border);gap:11px;padding:11px 16px 11px 12px;line-height:1.35}
 .rs .toast.swapped{pointer-events:none}
-.rs .toast.swapped .tx{white-space:normal}
+.rs .toast.swapped .tx{white-space:normal;display:grid;gap:1px}
+.toast.swapped .sw-i{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:color-mix(in srgb,var(--tl-chg) 16%,transparent);color:var(--tl-chg)}
+.toast.swapped .sw-i svg{width:16px;height:16px}
+.toast.swapped small{font-size:.76rem;font-weight:500;color:var(--text-secondary)}
 .rs:has(.toast.on:not(.swapped)) .toast.swapped{visibility:hidden}
-.toast.swapped.again{animation:rsAgain .5s ease}@keyframes rsAgain{30%{filter:brightness(1.5)}}
+.toast.swapped.again{animation:rsAgain .5s ease}@keyframes rsAgain{30%{border-color:var(--tl-chg);box-shadow:0 0 0 3px color-mix(in srgb,var(--tl-chg) 35%,transparent)}}
 .chipp .dk{margin-left:auto;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--tl-ok);color:var(--tl-ok-fg);flex-shrink:0}
 .chipp .dk.chg{background:var(--tl-chg);color:var(--tl-chg-fg)}
 .chipp .dk svg{width:10px;height:10px}
@@ -3889,8 +3892,13 @@ ${RS_CORNERS}
         }
         if (!parts.length) { if (bar) bar.remove(); return; }
         if (!bar) { bar = document.createElement('div'); bar.id = 'rsSwapped'; bar.className = 'toast swapped on'; bar.setAttribute('role', 'alert'); R.root.querySelector('.rs').appendChild(bar); }
-        const words = parts.map(k => 'The ' + _rsLname(k) + ' was just changed. ' + (k === 'caption' || k === 'title' ? 'Read' : 'Look at') + ' it again.').join(' ');
-        if (bar.textContent !== words) bar.innerHTML = '<span class="tx">' + _re(words) + '</span>';
+        const names = parts.map(k => _rsLname(k));
+        const what = 'The ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + ' just changed';
+        if (bar.dataset.what !== what) {
+            bar.dataset.what = what;
+            bar.innerHTML = '<span class="sw-i" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/></svg></span>'
+                + '<span class="tx">' + _re(what) + '<small>Check ' + (names.length > 1 ? 'them' : 'it') + ' before you approve.</small></span>';
+        }
     }
     // Their own new words are not news to them: what that part showed is forgotten, and read afresh.
     function _rsSwapForget(id, k) { const d = R.S.drawn && R.S.drawn.get(id); if (d) delete d[k]; }

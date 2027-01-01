@@ -27,7 +27,7 @@ async function own(who, page, state, first) {
   Object.assign(card, { thumbnail_url: 'https://media.fixture.test/poster-l.png', thumb_rev: 'swapped-2', updated_at: new Date().toISOString() });
   await readAgain(page, who); await sleep(1200);
   const said = await line(page);
-  ok(/The (thumbnail|visual) was just changed\. Look at it again\./.test(said), who + ': a new thumbnail is said: ' + said);
+  ok(/The (thumbnail|visual) just changed\s+Check it before you approve\./.test(said), who + ': a new thumbnail is said: ' + said);
 }
 async function run(who, page, state, first) {
   const card = state.cards.find(c => c.id === first), btn = part => page.locator('#svReviewStage button[data-ok="' + part + '"]:visible').first();
@@ -42,7 +42,7 @@ async function run(who, page, state, first) {
   Object.assign(card, { asset_url: 'https://f.io/FixtureClip2', caption: 'Brand new words for this one.', updated_at: new Date().toISOString() });
   await readAgain(page, who); await sleep(1200);
   const said = await line(page);
-  ok(/The video was just changed\. Look at it again\./.test(said) && /The caption was just changed\. Read it again\./.test(said), who + ': the swap is said: ' + said);
+  ok(/The video and caption just changed\s+Check them before you approve\./.test(said), who + ': the swap is said: ' + said);
   // A client's player asks for the video by post, not by link: either way a fresh ask goes out after the swap.
   ok(asked.slice(at).some(x => /frameio-view/.test(x) && (who === 'client' ? /card_id/ : /FixtureClip2/).test(x)), who + ': the player asks for the video again');
   await shot(page, who + '-after');
