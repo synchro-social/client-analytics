@@ -242,7 +242,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpAll('.svp-slides, .svp-count, .svp-gone', card.el).forEach(n => n.remove());
             card.folder = folder;
             if (!folder) return;
+            const ground = post && svpOne('.svp-rvs', card.el);
+            ground?.setAttribute('data-listing', '');      // which pictures there are is still being asked: their place shimmers
             const ids = await svCarouselList(folder, p.client || calState.client);
+            ground?.removeAttribute('data-listing');
             if (card.folder === folder) card.pics = ids.length;
             if (!ids.length && card.folder === folder) card.folder = null;            // no answer: asked again as soon as Drive answers (below)
             if (post && !ids.length && S.cur === card) draw();
