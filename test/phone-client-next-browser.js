@@ -4860,6 +4860,19 @@ async function talknames(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(talknames);
+// Every sheet can be left by someone who cannot pull it down or tap beside it.
+async function sheetclose(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(900);
+  const close = t.page.locator('.svp-sheet button', { hasText: /^Close$/ });
+  ok(await close.count() === 1, `the post's More sheet has Close (${await t.page.locator('.svp-sheet button').allTextContents()})`);
+  await close.evaluate(b => b.click()).catch(() => {}); await sleep(900);
+  ok(!await t.page.locator('.svp-sheet').count() && await t.page.locator(CARD.trim()).count() === 1, 'it closes the sheet and leaves them on the post');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(sheetclose);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;

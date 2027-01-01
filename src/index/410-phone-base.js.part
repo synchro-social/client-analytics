@@ -334,6 +334,12 @@ import { svpRimSet } from './450-phone-menu.js';
         el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
         el.innerHTML = '<div class="svp-fog"></div><div class="svp-grab"></div>' + html;
         root.append(scrim, el);
+        // The client's next look: a sheet with no way out of its own gets one a screen reader and a switch can reach.
+        if (document.documentElement.classList.contains('sv-client-next') && !svpAll('button', el).some(b => /^(Cancel|Not now|Close|Done|Keep it)$/.test(b.textContent.trim()))) {
+            const x = document.createElement('button'); x.type = 'button'; x.className = 'sr-only'; x.textContent = 'Close';
+            x.onclick = e => { e.stopPropagation(); shut(); };
+            el.append(x);
+        }
         if (post) svpFogOn(el, post);
         svpAll('.svp-sh .svp-pic', el).forEach(b => post && svpPicIn(b, post, 60));
         // Its place under where it rests, px. Pulled up it gives a little; the dark part goes with it.
