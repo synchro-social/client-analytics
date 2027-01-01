@@ -3053,7 +3053,10 @@ async function coverhangs(browser, origin) {
   await t.page.route(/media\.fixture\.test\/stuck/, r => stuck && ++asked ? undefined : r.fallback());
   Object.assign(row(t, 'rs1'), { thumbnail_url: 'https://media.fixture.test/stuck-l.png', updated_at: new Date().toISOString() });
   await readAgain(t.page, 'client'); await sleep(1500);
-  await opened(t, 'rs1'); await sleep(22000);
+  await opened(t, 'rs1'); await sleep(2500);
+  const grey = () => t.page.evaluate(q => { const s = getComputedStyle(document.querySelector(q + '.svp-pic'), '::after'); return s.content !== 'none' && parseFloat(s.width) > 100 && parseFloat(s.height) > 200; }, CARD);
+  ok(await grey(), 'while it is awaited a grey shape holds its place');
+  await sleep(19500);
   let m = await seen(t);
   const retry = t.page.locator(CARD + '[data-r=retry]');
   ok(/The cover did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
@@ -3062,7 +3065,8 @@ async function coverhangs(browser, origin) {
   await retry.tap(); await sleep(2500);
   m = await seen(t);
   ok(!/did not open/.test(m.say) && await t.page.locator(CARD + '.svp-pic img.ok').count() === 1, `Try again brings it (${m.say})`);
-    ok(!t.errors.length, `no page errors (${t.errors})`);
+  ok(!await grey(), 'and the grey shape is gone');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
   // The same for one picture of several whose server never answers: said, and a tap asks afresh.
   const u = await carousel(browser, origin, 'hang');

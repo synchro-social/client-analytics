@@ -36,6 +36,11 @@
         #svp .is-post .svp-rvs > .svp-count { top: calc(19px + env(safe-area-inset-top, 0px)); bottom: auto; }
         /* A picture of several that did not arrive: said where it would be, on a plain ground. A tap on it asks again. */
         #svp .is-post .svp-slides img[data-bad] { opacity: 0; }
+        /* A picture still on its way: a grey shape holds its place, never a black stage. */
+        #svp .is-post .svp-rvs > .svp-pic:not(.is-fog):has(> img:not(.ok))::after { content: ''; position: absolute; top: 72px; bottom: 16px; left: 50%; translate: -50% 0; aspect-ratio: 9 / 16; max-width: calc(100% - 48px); border-radius: var(--svp-r2); background: color-mix(in srgb, var(--svp-onpic) 12%, transparent); animation: svp-wait 1.4s ease-in-out infinite alternate; }
+        #svp .is-post .svp-slides img:not(.ok) { background: linear-gradient(color-mix(in srgb, var(--svp-onpic) 12%, transparent), color-mix(in srgb, var(--svp-onpic) 12%, transparent)) center / 70% 64% no-repeat; }
+        @keyframes svp-wait { to { opacity: .45; } }
+        @media (prefers-reduced-motion: reduce) { #svp .is-post .svp-rvs > .svp-pic::after { animation: none; } }
         #svp .is-post .svp-gone { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 20px; text-align: center; background: var(--svp-card); color: var(--svp-soft); font-size: var(--svp-t5); pointer-events: none; }
         #svp .is-post .svp-gone b { color: var(--svp-ink); font-size: var(--svp-t4); }
         #svp .is-post .svp-gone[hidden], #svp .is-post .svp-rvc:not(.is-pics) .svp-gone, #svp .is-post .svp-rvc.is-shut .svp-gone { display: none; }
