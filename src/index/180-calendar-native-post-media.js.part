@@ -78,7 +78,7 @@ import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTr
 import { _svWait } from './133-core-loading-skeletons.js';
 import { svWhoBegun, svWhoWaits } from './199-who-has-it.js';
 import { svOffLast, svOffLine, svOffReady, svOffWords } from './199-who-is-off.js';
-import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
+import { svCardPostState, svCardStillGoing, svTileStatsHtml } from './198-card-posts.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -1703,8 +1703,10 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         // the action originated from.
         const slug = calClientSlug(calState.client);
         const begun = calState.posts.filter(p => ids.includes(p.id) && svWhoBegun(p)).map(p => '“' + (String(p.name || '').trim() || 'Untitled') + '”');
+        const booked = calState.posts.filter(p => ids.includes(p.id) && svCardStillGoing(p)).length;
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            (!begun.length ? '' : 'Work has already started on ' + (begun.length > 4 ? begun.slice(0, 3).join(', ') + ' and ' + (begun.length - 3) + ' more' : begun.join(', ')) + '. ') + _calSayNew(ids.length === 1 ? 'The post is removed from this calendar. You can bring it back from Archived posts.' : '', 'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.'),
+            (booked ? booked + (booked === 1 ? ' of them is' : ' of them are') + ' still scheduled to post, and archiving does not cancel that. ' : '')
+                + (!begun.length ? '' : 'Work has already started on ' + (begun.length > 4 ? begun.slice(0, 3).join(', ') + ' and ' + (begun.length - 3) + ' more' : begun.join(', ')) + '. ') + _calSayNew(ids.length === 1 ? 'The post is removed from this calendar. You can bring it back from Archived posts.' : '', 'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.'),
             async () => {
                 if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
@@ -1789,7 +1791,8 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const running = svTrialOut(calState.posts.find(p => p.id === id));
         const named = String(calState.posts.find(p => p.id === id)?.name || '').trim();
         const begun = svWhoBegun(calState.posts.find(p => p.id === id));
-        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + begun + 'The post is removed from this calendar. You can bring it back from Archived ' + _calCardWord() + 's.', async () => {
+        const going = svCardStillGoing(calState.posts.find(p => p.id === id));
+        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (going ? 'It is set to go out ' + going + ', and archiving does not cancel that. ' : '') + (running ? 'Its trial is still running. ' : '') + begun + 'The post is removed from this calendar. You can bring it back from Archived ' + _calCardWord() + 's.', async () => {
             if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
