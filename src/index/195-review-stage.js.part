@@ -3679,7 +3679,7 @@ ${RS_CORNERS}
             b.innerHTML = RS_SCRAP_ICO + 'Scrap clip';
             // Pressed while an answer on this post still saves: the scrap waits for it (197).
             b.addEventListener('click', () => { const id = R.S && R.S.curId; if (!id) return;
-                _calClientScrapAsk(id, () => { const cur = R.S && R.S.curId === id ? _rsModelById(id) : null; if (cur) _rsMoveOn(cur); });
+                _calClientScrapAsk(id, () => { Object.keys(R.S ? R.S.wants : {}).filter(k => R.S.wants[k].pid === id).forEach(k => _rsWantEnd(k, false)); const cur = R.S && R.S.curId === id ? _rsModelById(id) : null; if (cur) _rsMoveOn(cur); });
             });
             card.appendChild(b);
         }
@@ -6744,7 +6744,11 @@ ${RS_CORNERS}
         const go = () => {
             if (R.S !== S || S.curId !== m.id) return;
             const cur = _rsModelById(m.id) || m;
-            if (Object.keys(RS_PART).some(k => _rsSaving(cur, k) || (S.chgQ[m.id + '|' + k] || []).length || (S.noteQ[m.id + '|' + k] || []).length)) { if (Date.now() < until) setTimeout(go, 60); return; }
+            if (Object.keys(RS_PART).some(k => _rsSaving(cur, k) || (S.chgQ[m.id + '|' + k] || []).length || (S.noteQ[m.id + '|' + k] || []).length)) {
+                if (Date.now() < until) setTimeout(go, 60); else _rsToast('Your message is still on its way, so the card stays open');
+                return;
+            }
+            if (Object.keys(RS_PART).some(k => _rsError(cur, k))) { _rsRender({ force: true }); return; }   // refused: the card stays, with his words
             if (ready) ready();
             _rsRender({ force: true });
             const b = R.root.querySelector(sel);
@@ -6895,7 +6899,16 @@ ${RS_CORNERS}
         _rsActed(m, comp, 'comment');
         if (R.mode === 'kasper') {
             // An approved sample leaves his list at once; a message that waited for that save still goes, with its sample.
-            if (m.sample && m.item && !_sxrKasperState.items.some(x => x.post.id === m.id)) _sxrKasperState.items.push(m.item);
+            if (m.sample && m.item && !_sxrKasperState.items.some(x => x.post.id === m.id)) {
+                _sxrKasperState.items.push(m.item);
+                const S = R.S, off = () => {
+                    if (R.S !== S) return;
+                    if (_rsSaving(m, comp)) { setTimeout(off, 200); return; }
+                    if (!_rsError(m, comp)) _sxrKasperState.items = _sxrKasperState.items.filter(x => x !== m.item);
+                    _rsRender();
+                };
+                setTimeout(off, 200);
+            }
             if (m.sample) { _sxrKasperState.drafts[m.id + '|' + comp] = text; window._sxrKasperAddCommentComp(m.id, comp); return; }
             const it = _rsItem(m);
             if (!it._drafts) it._drafts = { video: '', graphic: '', caption: '' };

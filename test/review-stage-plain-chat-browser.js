@@ -262,6 +262,25 @@ const runs = {
     expect(await until(() => /Approv/.test(row.video_status) && row.video_status !== 'Kasper Approval' && /Sample words/.test(row.video_tweaks), 15000), 'the sample is approved and the message is saved with it (' + row.video_status + ')');
     return t;
   },
+  async 'kasper: closes the card, the message is refused'(b, o) {
+    const t = await kasper(b, o);
+    await say(t, 'Refused words'); await sleep(200);
+    await t.page.route('**/functions/v1/{calendar-upsert,production-write}**', r => r.request().method() === 'OPTIONS' ? r.fallback()
+      : r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"bad_request"}' }));
+    await inS(t.page, '#closeBtn').click(); await sleep(5000);
+    const box = await inS(t.page, '#ta').inputValue().catch(() => ''), shown = await inS(t.page, '#rsApp').textContent();
+    expect(await inS(t.page, '#closeBtn').count() && /Refused words/.test(box + shown), 'the card stays open with his words');
+    return t;
+  },
+  async 'client: scraps a post with a question open'(b, o) {
+    const t = await client(b, o);
+    await say(t); await sleep(200);
+    if (!await inS(t.page, '#cScrapBtn:visible').count()) { console.log('     (no Scrap here)'); return t; }
+    await inS(t.page, '#cScrapBtn').click();
+    await t.page.locator('#confirmOverlay .brief-action-btn.primary').click();
+    expect(await comment(t, 'video') && !said(t, 'video').some(n => n.is_tweak), 'the words are a comment, not a change');
+    return t;
+  },
   async 'kasper: switch off'(b, o) {
     const t = await kasper(b, o, { plain: false });
     expect(await inS(t.page, '.ch-head').count() === 1 && !await inS(t.page, '.pm-c').count(), 'the page as it was');
