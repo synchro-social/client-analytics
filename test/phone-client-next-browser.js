@@ -1447,6 +1447,22 @@ async function peekearly(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(peekearly);
+// Dark chosen on this phone: the first screen is dark before the app is here, not white for half a minute.
+async function earlydark(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  await t.page.addInitScript(() => { try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {} });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 });
+  const shade = await t.page.evaluate(() => document.documentElement.getAttribute('data-theme') || 'light');
+  ok(shade === 'dark', `the list drawn before the app is dark for who chose dark (${shade})`);
+  go();
+  await t.page.waitForFunction(() => typeof svpReview === 'function', null, { timeout: 30000 });
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(earlydark);
 // end of area 2.
 
 
