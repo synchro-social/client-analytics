@@ -445,7 +445,7 @@ async function slow(browser, origin) {
   await t.page.locator('.svp-askc textarea').fill('Start faster.');
   await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
   const m = await seen(t);
-  ok(/Sending to your team/.test(m.say) && !/You asked/.test(m.say), `words on their way are said to be on their way (${m.say})`);
+  ok(/^Sending\./.test(m.say) && !/You asked/.test(m.say), `words on their way are said to be on their way (${m.say})`);
   await t.ctx.close();
 
   t = await client(browser, origin);
@@ -1119,7 +1119,7 @@ async function queuedsent(browser, origin) {
   if (!await w.page.locator(CARD).count() || (await seen(w)).id !== 'rs1') await opened(w, 'rs1');
   await sleep(900);
   const said = (await w.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
-  ok(!/team is making the change/i.test(said) && /Sending to your team|not with your team yet/i.test(said), `on its way, not "your team is making the change" (${said})`);
+  ok(!/team is making the change/i.test(said) && /Sending\. Keep this page open|not with your team yet/i.test(said), `on its way, not "your team is making the change" (${said})`);
   await w.ctx.close();
 }
 MORE.push(queuedsent);
@@ -3249,6 +3249,13 @@ async function talkpic(browser, origin) {
   const back = await t.page.evaluate(q => ({ talk: !!document.querySelector('#svp .svp-c-talk:not([data-gone])'), posts: document.querySelectorAll('#svp .svp-rv.is-post:not([data-gone])').length, id: document.querySelector(q.trim())?.dataset.id }), CARD);
   ok(!back.talk && back.posts === 1 && back.id === 'rs1' && !t.errors.length, `and a tap on it is the way back to the post (${JSON.stringify(back)})`);
   await t.ctx.close();
+  // Without the new look the conversation is the one they have today.
+  const u = await client(browser, origin, null, '');
+  await u.page.locator('#svp [data-r=more]').first().tap(); await sleep(900);
+  await u.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const today = await u.page.evaluate(() => { const h = document.querySelector('#svp .svp-c-talk .svp-ph'), b = h?.querySelector(':scope > b'); return { title: b && b.getClientRects().length ? b.textContent : '', added: !!h?.querySelector('.svp-mg-post') }; });
+  ok(today.title === 'Your team' && !today.added && !u.errors.length, `today's page keeps its own heading (${JSON.stringify(today)})`);
+  await u.ctx.close();
 }
 MORE.push(talkpic);
 
