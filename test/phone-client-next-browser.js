@@ -3364,6 +3364,22 @@ async function coveragain(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(coveragain);
+// A month with nothing in it, on the smallest phone: both lines that say so stand above the bar, without scrolling.
+async function emptymonth(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.length = 0; }, 'next', '#svp .svp-c-bar');
+  await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(600);
+  const look = () => t.page.evaluate(() => { const say = document.querySelector('#svp .svp-c-cal .svp-c-none .svp-say'), x = document.createRange(); x.selectNodeContents(say); const bar = document.querySelector('#svp .svp-c-bar').getBoundingClientRect(); return { says: say.textContent, under: Math.round(x.getBoundingClientRect().bottom - bar.top) }; });
+  await t.page.locator('#svp .svp-c-bar button').last().tap(); await sleep(900);
+  await t.page.evaluate(() => { calState.monthCursor = '2027-05-01'; svpCPaint(); }); await sleep(900);      // a month of six weeks
+  for (const large of [false, true]) {
+    if (large) { await t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); svpCPaint(); }); await sleep(900); }
+    const m = await look();
+    ok(/Nothing in/.test(m.says) && m.under <= 0, `${large ? 'large letters' : 'usual letters'}: all of it is above the bar (${JSON.stringify(m)})`);
+  }
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(emptymonth);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */

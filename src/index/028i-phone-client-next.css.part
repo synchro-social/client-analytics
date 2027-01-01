@@ -325,6 +325,13 @@
             html.sv-phone-new.sv-client-next #svp .svp-c-days em { right: calc(50% - 19px); bottom: 1px; }
             html.sv-phone-new.sv-client-next #svp .svp-c-head.is-wait { padding-top: 0; }
         }
+        /* A short phone and nothing in the month: what says so stands above the empty days, not under the bar. */
+        @media (orientation: portrait) and (max-height: 600px) {
+            html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-scroll:has(> .svp-c-none > .svp-say) { display: flex; flex-direction: column; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-scroll:has(> .svp-c-none > .svp-say) > * { flex: none; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-c-none:has(> .svp-say) { order: -1; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-c-none .svp-say { padding: 2px 24px 14px; }
+        }
         /* The line above the month: what goes out this week, and whether they have something to do. */
         #svp .svp-c-week { flex: none; margin: 0 var(--svp-side) 6px; font-size: var(--svp-t5); line-height: 1.35; color: var(--svp-soft); }
         #svp .svp-c-week b { display: block; font-weight: 700; color: var(--svp-ink); }
