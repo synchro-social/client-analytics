@@ -79,6 +79,31 @@ const said = t => t.page.evaluate(() => { const o = document.getElementById('con
     await one(390, 'scheduled', 'change');
     await one(1440, 'archived', 'message');
     await one(1440, '', 'approve');
+    // A YouTube title is answered on a post that is already scheduled: that stays their answer to give.
+    {
+      const t = await F.openClient(browser, origin, { flags: 'on', polish: true, youtube: true, tab: 'review', width: 1440, height: 900 });
+      await F.waitNew(t); await sleep(1500);
+      const card = t.state.cards.find(c => c.id === 'rs1');
+      await S(t, '.stp[data-step="title"]').click(); await sleep(600);
+      Object.assign(card, CLOSED.scheduled, { updated_at: new Date().toISOString() });
+      await S(t, '[data-ok="title"]').first().click(); await sleep(3500);
+      expect(card.title_status === 'Approved' && card.status === 'Scheduled', 'a title is approved on a post scheduled meanwhile (' + card.title_status + ', ' + card.status + ', ' + (await said(t)).slice(0, 60) + ')');
+      await t.ctx.close();
+    }
+    // Approved and written to with the line down; the team schedules the post before it is back. The message still goes.
+    {
+      const t = await F.openClient(browser, origin, { flags: 'on', polish: true, tab: 'review', width: 1440, height: 900 });
+      await F.waitNew(t); await sleep(1500);
+      const card = t.state.cards.find(c => c.id === 'rs1');
+      t.state.writeOffline = true; await t.page.context().setOffline(true); await sleep(800);
+      await ACTS.approve(t); await sleep(1500);
+      await ACTS.message(t); await sleep(1500);
+      Object.assign(card, CLOSED.scheduled, { updated_at: new Date().toISOString() });
+      t.state.writeOffline = false; await t.page.context().setOffline(false); await sleep(9000);
+      const notes = String(card.video_tweaks || '') + String(card.graphic_tweaks || '');
+      expect(card.status === 'Scheduled' && card.video_status === 'Scheduled' && notes.includes(WORDS), 'their message still reaches the team (' + card.status + ', ' + card.video_status + ', ' + notes.includes(WORDS) + ')');
+      await t.ctx.close();
+    }
   } finally {
     await browser.close();
     server.close();

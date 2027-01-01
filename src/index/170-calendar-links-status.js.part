@@ -2386,7 +2386,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const hasContent = Object.values(edits).some(v => String(v).trim() !== '');
         if (isBlank && !hasContent) return;
         // A client's answer on a post the team archived meanwhile would put it back on the calendar.
-        if (_isClientLink && !isBlank && !_calPageGoing && _calCrqQueued(pid) && await _calCrqArchivedStop(pid)) return;
+        if (_isClientLink && !isBlank && !_calPageGoing && _calCrqQueued(pid) && await _calCrqArchivedStop(pid, edits)) return;
 
         if (isBlank) {
             realId = _isClientLink ? _calNewPostId(pid) : _calMintId();

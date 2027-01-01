@@ -729,7 +729,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
        A server that cannot be asked lets the save go on: it fails too, and the resend above asks again. */
     // Asked first and without waiting: a save with no answer queued must start in the same breath as before.
     function _calCrqQueued(pid) { return _crqMine().some(e => e.pid === pid); }
-    async function _calCrqArchivedStop(pid) {
+    async function _calCrqArchivedStop(pid, edits) {
         const mine = _crqMine().filter(e => e.pid === pid);
         if (!mine.length) return false;
         let row;
@@ -738,10 +738,30 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
             return true;
         }
-        const closed = mine.some(e => e.kind !== 'words' && !(e.kind === 'request' && e.keepStatus)
-            && [row.status].concat(_crqComps(e).map(c => row[c + '_status'])).some(v => ['posted', 'scheduled'].includes(_crqNorm(v))));
-        if (closed) for (const e of mine) await _crqEndMoved(e, _crqPost(e));
-        return closed;
+        // Words alone move nothing: a message still goes on a scheduled or posted post.
+        if (edits && Object.keys(edits).every(key => /_tweaks$/.test(key))) {
+            // A reload while the server was asked can have taken the words off the card, and the save is built from the card.
+            const post = _crqPost(mine[0]);
+            if (post) Object.keys(edits).forEach(key => {
+                const comp = key.slice(0, -'_tweaks'.length);
+                if (!comp) return;
+                let typed;
+                try { typed = JSON.parse(edits[key] || '[]'); } catch (e) { return; }
+                _calSetCommentsFor(post, comp, _calMergeCommentLists(_calCommentsFor(post, comp), typed));
+            });
+            return false;
+        }
+        const moved = mine.filter(e => {
+            if (e.kind === 'words' || (e.kind === 'request' && e.keepStatus)) return false;
+            const comps = _crqComps(e);
+            // A YouTube title is theirs to answer on a scheduled or posted post: only its own status closes it.
+            return (comps.includes('title') ? [] : [row.status]).concat(comps.map(c => row[c + '_status']))
+                .some(v => ['posted', 'scheduled'].includes(_crqNorm(v)));
+        });
+        // A title answer that goes on to such a post leaves the post's own status as the team has it, not as this old page shows it.
+        if (!moved.length && edits && 'status' in edits && 'title_status' in edits && ['posted', 'scheduled'].includes(_crqNorm(row.status))) delete edits.status;
+        for (const e of moved) await _crqEndMoved(e, _crqPost(e));
+        return moved.length > 0;
     }
     // Scheduled or posted meanwhile: ended like an answer that had been waiting, so their words still reach the team.
     async function _crqEndMoved(entry, post) {
