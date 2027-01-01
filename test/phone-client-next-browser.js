@@ -1608,6 +1608,25 @@ async function pinch(browser, origin) {
 }
 MORE.push(pinch);
 
+// Accessibility: with a keyboard or a screen reader, an approval leaves them on the next post, and is said in a sentence.
+async function heard(browser, origin) {
+  const at = new Date().toISOString();
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]); });
+  await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
+  const name = () => t.page.locator(CARD + '.svp-rvh h2').innerText();
+  await watched(t);
+  const was = await name();
+  await t.page.evaluate(() => { window.__said = []; new MutationObserver(all => all.forEach(m => { const n = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('#svp .svp-rv [role=status], #svp .svp-rv [role=alert]'); if (n && n.textContent.trim()) window.__said.push(n.textContent.trim()); })).observe(document.getElementById('svp'), { subtree: true, childList: true, characterData: true }); });
+  await t.page.locator(CARD + '.svp-pair .svp-main1').focus(); await t.page.keyboard.press('Enter'); await sleep(3000);
+  const on = await t.page.evaluate(() => { const f = document.activeElement; return { tag: f.tagName, text: f.textContent.trim(), under: !!f.closest('[inert]') }; });
+  ok(await name() !== was && on.tag === 'H2' && on.text === await name() && !on.under, `after approving with the keyboard, it is on the next post's name (${on.tag} ${on.text.slice(0, 40)})`);
+  const said = await t.page.evaluate(() => window.__said);
+  ok(said.length && !said.some(x => /New message|Undo|intro is two/.test(x)), `only the sentence is read out, not the buttons and messages beside it (${said.join(' / ').slice(0, 120)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(heard);
+
 // end of area 3.
 
 
