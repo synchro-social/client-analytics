@@ -216,6 +216,10 @@
         #svp .svp-c-card .svp-c-msg::after { content: ''; position: absolute; inset: -14px 0 -10px; }
         #svp .svp-c-mail { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin-top: 8px; padding: 0 8px 0 12px; border-radius: var(--svp-r2); background: var(--svp-second); color: var(--svp-ink); text-align: left; font-size: var(--svp-t5); font-weight: 700; }
         #svp .svp-c-mail[hidden] { display: none; }
+        #svp .svp-c-lead.has-line { display: grid; grid-template-columns: minmax(0, 1fr); }
+        #svp .svp-c-lead.has-line p { grid-area: 2 / 1; visibility: hidden; }
+        #svp .svp-c-lead.has-line .svp-c-mail { grid-area: 2 / 1; align-self: center; margin: -13px 0; padding: 0; background: none; }      /* 44px to press, one line to look at */
+        #svp .svp-c-lead.has-line .svp-c-mail span { -webkit-line-clamp: 1; }
         #svp .svp-c-mail::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--svp-dot); }
         #svp .svp-c-mail span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; padding: 6px 0; }
         #svp .svp-c-mail svg { flex: none; }

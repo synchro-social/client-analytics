@@ -3086,6 +3086,19 @@ async function noblackcut(browser, origin) {
 }
 MORE.push(noblackcut);
 
+// A message that arrives after the posts takes the place of the sentence under the heading: nothing under it moves.
+async function latemail(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; }));
+  const at = () => t.page.evaluate(() => ['.svp-pic', '.svp-main1'].map(q => Math.round(document.querySelector('#svp .svp-c-card ' + q).getBoundingClientRect().top)).join());
+  const before = await at();
+  teamNote(t.state.cards, 'rs3', 'We moved this one a day later.');
+  await readAgain(t.page, 'client'); await sleep(1500);
+  const line = t.page.locator('#svp .svp-c-mail'), box = await line.boundingBox();
+  ok(await line.isVisible() && box.height >= 44 && await at() === before && !t.errors.length, `the message line arrives without moving the picture or the button (${before} -> ${await at()}, ${box && Math.round(box.height)}px to press)`);
+  await t.ctx.close();
+}
+MORE.push(latemail);
+
 // "more" opens the caption in one movement, not in a jump; the two buttons under it do not move at all.
 async function capglide(browser, origin) {
   const t = await client(browser, origin, cards => { cards[0].caption = 'Most mornings start the same way and that is the point of this one. '.repeat(7); });
