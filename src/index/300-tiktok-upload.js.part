@@ -1960,7 +1960,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // Only through the Supabase function; the old n8n path never sees a card.
     async function _tkSubmitFromCard(idempotencyKey, scheduledAtWall, scheduledAtUTC, source) {
         if (source !== 'supabase') {
-            tkState.error = 'Posting from a card needs the server path, which is off right now. Download the video from Frame and drop it here instead.';
+            tkState.error = svPostPlainError('Posting from a card needs the server path, which is off right now. Download the video from Frame and drop it here instead.');
             _tkRenderForm();
             return;
         }
