@@ -33,14 +33,14 @@ import { _calLoaderHtml, _svSkel, _svWait } from './133-core-loading-skeletons.j
 import { svTypedKeep } from './137-core-typed-boxes.js';
 import {
   _calArchivedRefs, _calArchivedRemove, _calFlushAllPending, _calGetPins, _calIsArchivedRef,
-  _calLinkKey, _calLoadClientFilters, _calSaveClientFilters, _calSavePins, _calSavePrefs,
+  _calLinkKey, _calLoadClientFilters, _calSaveClientFilters, _calSavePins, _calSavePrefs, _calSaveScroll,
   _calSetClient, calToggleClientPin
 } from './134-calendar-prefs-mount.js';
 import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import {
   _calCacheWrite, _calIdentFromUrl, _calOrganizeHtml, _calOrganizeIsActive, _calOrganizeShowStatus,
   _calOrganizeTriggerLabel, _calSetOrganizeOpen, _calV2Teardown, loadCalendarPosts,
-  _calNameFind, _calNameKey, _calSortSub
+  _calNameFind, _calNameFindClearXHtml, _calNameKey, _calSortSub
 } from './150-calendar-hydration-import.js';
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
@@ -467,6 +467,8 @@ import { svDatesFollow } from './199-dates-follow.js';
         }
         _calSaveClientFilters();
         if (desktop && unchanged && !revealed) return false;
+        // A different set of cards is read from its first one, not from wherever the old set was left.
+        if (desktop && !modeOnly) _calSaveScroll(calClientSlug(calState.client), 0);
         if (!desktop || revealed || !modeOnly) _calRenderBody({ preserveScroll: false, filterOnly: desktop });
         return true;
     }
@@ -517,6 +519,11 @@ import { svDatesFollow } from './199-dates-follow.js';
             if (txt) txt.textContent = _calOrganizeTriggerLabel();
             btn.classList.toggle('is-filtered', _calOrganizeIsActive());
         }
+        // The search's x comes and goes while typing, without redrawing the menu under the cursor.
+        const wrap = document.getElementById('calOrganizeWrap'), typed = !!String(calState.nameFind || '').trim(), has = document.getElementById('calNameFindClearX');
+        if (!wrap) return;
+        if (typed && !has) { document.getElementById('calCardStatusClearX')?.remove(); wrap.insertAdjacentHTML('beforeend', _calNameFindClearXHtml()); wrap.classList.add('has-x'); }
+        else if (!typed && has) { has.remove(); wrap.classList.remove('has-x'); }
     }
     function onCalSortModeToggle(e) {
         if (e) e.stopPropagation();
@@ -5097,8 +5104,10 @@ import { svDatesFollow } from './199-dates-follow.js';
         }
         const trialSwitch = isThumb ? '' : svTrialSwitchHtml(pid, post);
         if (v) {
-            return `<div class="cal-link-field has-link cal-link-${kind}" data-pid-wrap="${pid}" data-fld-wrap="${fld}">
-                <button type="button" class="cal-link-pill-open" onclick="_calOpenLink('${pid}','${fld}')" data-tip="Open link">${extIco}<span class="cal-link-label">${label}</span></button>
+            // Words typed into a link box used to look like a working link. They are kept, and the row says so.
+            const bad = !_calLooksLikeLink(v);
+            return `<div class="cal-link-field has-link cal-link-${kind}${bad ? ' cal-link-bad' : ''}" data-pid-wrap="${pid}" data-fld-wrap="${fld}">
+                <button type="button" class="cal-link-pill-open" onclick="${bad ? '_calEditLink' : '_calOpenLink'}('${pid}','${fld}')" data-tip="${bad ? 'This is not a web link. Press to fix it.' : 'Open link'}">${extIco}<span class="cal-link-label">${label}${bad ? ': not a link' : ''}</span></button>
                 ${trialSwitch}
                 ${compareSlot}
                 <button type="button" class="cal-link-edit" tabindex="-1" onclick="_calEditLink('${pid}','${fld}')" aria-label="Edit link" data-tip="Edit link">${pencil}</button>
@@ -5106,6 +5115,11 @@ import { svDatesFollow } from './199-dates-follow.js';
             </div>`;
         }
         return `<div class="cal-link-field cal-link-${kind}" data-pid-wrap="${pid}" data-fld-wrap="${fld}">${input}${trialSwitch}</div>`;
+    }
+    // An address with a scheme, or one that reads as a site ("frame.io/x"). Anything else cannot be opened.
+    function _calLooksLikeLink(v) {
+        const t = String(v || '').trim();
+        return /^https?:\/\/[^\s/]/i.test(t) || /^[^\s/@]+\.[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(t);
     }
     function _calOnLinkInput(input) {
         _calOnFieldInput(input);
