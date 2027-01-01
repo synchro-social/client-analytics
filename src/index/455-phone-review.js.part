@@ -482,7 +482,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const dead = c.classList.contains('is-pics') ? svpAll('.svp-slides img', c).findIndex(m => m.hasAttribute('data-bad')) : -1;      // which one, when they are several
             const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') && !c.classList.contains('is-pics') ? 'There is no video here yet.' : dead >= 0 ? `Picture ${dead + 1} did not open, so the pictures cannot be approved yet.` : `The ${c.dataset.part === 'video' && !svCarouselFolderOf(it.pic || it.post) ? word(id, partOf(id, 'graphic')).toLowerCase() : 'picture'} did not open.`;
             const retry_ = none_ && svpOne('.svp-pic .svp-none', c) && svpPicUrl(it.pic || it.post) ? '<button type="button" data-r="retry">Try again</button>' : '';
-            w.hidden = !news_ && !none_ && (!(line || once && (quotes || back)) || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
+            w.hidden = !news_ && !none_ && (!(line || once && (quotes || back)) || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-words', !!(line || none_)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
             // A screen reader hears the sentence alone, once: not the buttons and the message that share its box.
             const heard = once ? say : w.hidden || /^(Approved|The .+ (is|are) approved\.)$/.test(say) ? none_ : none_ + (none_ && say ? ' ' : '') + say, sr = svpOne('.sr-only[role=status]', c);
             if (on && sr.textContent !== heard) sr.textContent = heard;
@@ -997,7 +997,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
              about: [[key, words]], at, how(key),     // a choice of what the words are about: how() gives that one's words, keep and hint
              cancel,                      // a Cancel button beside the title
              send(text, { tick, notes }, key), again() }) */
-    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again, about = [], at: on = '', how, cancel, closed, was }) {
+    const svpTooLong = over => `This is too long to send. Take out about ${over.toLocaleString('en-US')} ${over > 1 ? 'characters' : 'character'}.`;
+    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again, about = [], at: on = '', how, cancel, closed, was, max = 0 }) {
         const at = moments?.now?.() || null;
         let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
         const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -1006,16 +1007,21 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
                 ta.value = words;
                 // What the caller has to say about words already in the box (470: written about an earlier version).
-                const note = t => { svpOne('.svp-askwas', el)?.remove(); if (t) ta.insertAdjacentHTML('beforebegin', `<p class="svp-askwas">${svpEsc(t)}</p>`); };
+                const note = t => { svpOne('.svp-askwas:not(.is-long)', el)?.remove(); if (t) ta.insertAdjacentHTML('beforebegin', `<p class="svp-askwas">${svpEsc(t)}</p>`); };
                 note(was);
                 const whole = () => { const t = ta.value.trim(); return notes().concat(t ? [{ t: when, text: t, file: at?.file || '' }] : []); };
                 const draw = () => {
-                    const list = notes(), has = !!ta.value.trim();
-                    go.disabled = !has && !list.length; go.textContent = list.length + (has ? 1 : 0) > 1 ? `Send ${list.length + (has ? 1 : 0)} notes` : label;
+                    const list = notes(), has = !!ta.value.trim(), over = max ? ta.value.trim().length - max : 0;
+                    go.disabled = !has && !list.length || over > 0;
+                    // Longer than the server takes (470): said here, before it is sent, with their words still in the box.
+                    let line = svpOne('.is-long', el);
+                    if (over > 0) { if (!line) { ta.insertAdjacentHTML('beforebegin', '<p class="svp-askwas is-long" role="status"></p>'); line = svpOne('.is-long', el); } line.textContent = svpTooLong(over); }
+                    else line?.remove(); go.textContent = list.length + (has ? 1 : 0) > 1 ? `Send ${list.length + (has ? 1 : 0)} notes` : label;
                     moms.innerHTML = list.map((n, i) => `<div class="svp-mom"><b>${svpEsc(clock(n.t).replace('At ', ''))}</b><span>${svpEsc(n.text)}</span><button type="button" data-x="${i}" aria-label="Remove this note">${svpIcon('close', 18)}</button></div>`).join('');
                     const w = svpOne('[data-k=when]', el); if (w) { w.hidden = !at || at.seconds < 1; w.innerHTML = svpIcon(when == null ? 'plus' : 'check', 18) + clock(at?.seconds); w.setAttribute('aria-pressed', when != null); svpOne('[data-k=add]', el).hidden = !has; }
                     svpOne('.svp-quick', el)?.classList.toggle('has-words', has);       // the ready answers before his words, the second of the video with them
-                    ta.style.height = 'auto'; ta.style.height = Math.min(260, Math.max(innerHeight < 600 ? 72 : 112, ta.scrollHeight)) + 'px';
+                    const roomy = document.documentElement.classList.contains('sv-client-next'), top = ta.scrollTop;     // there its room is its limit (028i)
+                    ta.style.height = 'auto'; ta.style.height = Math.min(roomy ? 1e5 : 260, Math.max(innerHeight < 600 ? 72 : 112, ta.scrollHeight)) + 'px'; if (roomy) ta.scrollTop = top;
                 };
                 ta.oninput = () => { keep?.(ta.value); draw(); };
                 el.addEventListener('click', e => {
@@ -1045,4 +1051,4 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 draw(); if (matchMedia('(min-height: 560px)').matches) ta.focus({ preventScroll: true });       // on a low screen the keyboard would hide what the box says
             } });
     }
-export { svpAskChange, svpChanged, svpReview, svpSawOwn };
+export { svpAskChange, svpChanged, svpReview, svpSawOwn, svpTooLong };

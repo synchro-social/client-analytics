@@ -1794,6 +1794,55 @@ async function teamlinks(browser, origin) {
 }
 MORE.push(teamlinks);
 
+// A change or a message longer than the server takes is said in the box, before it is sent, and the words stay.
+async function toolong(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  const box = t.page.locator('.svp-askc textarea'), go = t.page.locator('.svp-askc .svp-main1'), long = 'Please start faster. '.repeat(1000);
+  const line = () => t.page.evaluate(() => document.querySelector('.svp-askc .is-long')?.textContent || '');
+  await box.fill(long); await sleep(300);
+  ok(await go.isDisabled() && /too long to send\. Take out about 1,099 characters/.test(await line()), `a change too long is not sent, and says by how much (${await line()})`);
+  await t.page.locator('.svp-askc .svp-cancel').tap(); await sleep(900);
+  await press(t, '[data-r=no]'); await sleep(900);
+  ok((await box.inputValue()).length >= long.length - 1 && await go.isDisabled() && !!await line(), `closed and opened again, every word is there (${(await box.inputValue()).length})`);
+  await box.fill('Start faster.'); await sleep(300);
+  ok(!await go.isDisabled() && !await line(), 'shortened, it can be sent');
+  await t.page.locator('.svp-askc .svp-cancel').tap(); await sleep(900);
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const msg = t.page.locator('#svp .svp-c-talk textarea'), send = t.page.locator('#svp .svp-c-talk .svp-main1'), off = () => t.page.evaluate(() => { const n = document.querySelector('#svp .svp-c-talk .svp-c-off'); return n.hidden ? '' : n.textContent; });
+  await msg.fill(long); await sleep(300);
+  ok(await send.isDisabled() && /too long to send/.test(await off()), `a message too long is not sent either (${await off()})`);
+  await msg.fill('Thank you.'); await sleep(300);
+  ok(!await send.isDisabled() && !await off(), 'and shortened, it can');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(toolong);
+// A long change with the keyboard up: one thing scrolls, the words, and they get all the room there is.
+async function onescroll(browser, origin) {
+  for (const [width, height, keys, least] of [[375, 667, 300, 165], [320, 568, 250, 125]]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width, height });
+    await opened(t, 'rs1');
+    await press(t, '[data-r=no]'); await sleep(900);
+    const box = t.page.locator('.svp-askc textarea');
+    await box.focus();
+    // The keyboard as an iPhone has it: what can be seen gets lower, the page does not.
+    await t.page.evaluate(k => { const left = innerHeight - k; Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => left }); visualViewport.dispatchEvent(new Event('resize')); }, keys);
+    await box.fill('Please start the video faster and use a brighter picture on the cover. '.repeat(14)); await box.press('End'); await box.pressSequentially(' Thanks.'); await sleep(900);
+    const m = await t.page.evaluate(k => {
+      const sheet = document.querySelector('.svp-askc'), ta = sheet.querySelector('textarea'), outer = sheet.querySelector('.svp-box'), a = ta.getBoundingClientRect(), b = outer.getBoundingClientRect(), floor = innerHeight - k;
+      return { shown: Math.round(Math.min(a.bottom, b.bottom, floor) - Math.max(a.top, b.top, 0)), twice: outer.scrollHeight > outer.clientHeight + 2, atEnd: ta.scrollHeight - ta.scrollTop - ta.clientHeight < 30, send: Math.round(sheet.querySelector('.svp-main1').getBoundingClientRect().bottom - floor) };
+    }, keys);
+    ok(!m.twice && m.shown >= least && m.send <= 0, `${width}x${height}: one scroll, ${m.shown}px of the words shown, Send above the keyboard (${JSON.stringify(m)})`);
+    ok(m.atEnd, `and the line being typed is in sight (${JSON.stringify(m)})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(onescroll);
+
 // One word for each thing, a button that says what it covers, and nothing of the board's own words.
 async function wording(browser, origin) {
   let t = await small(browser, origin);
@@ -3173,6 +3222,48 @@ MORE.push(bigfit);
 MORE.push(todaysame);
 
 // end of area 5.
+
+/* ---- fresh eyes (area 6) ---- */
+// A caption that was not saved is called a caption on the first screen too, not "your answer".
+async function captionhome(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill('My own words for this one.');
+  await t.page.route(/calendar-upsert/, r => r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'fixture refuses' }) }));
+  await t.page.locator('.svp-write .svp-main1').tap(); await sleep(5000);
+  await t.page.reload({ waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"]', { timeout: 30000 }); await sleep(2500);
+  const line = await t.page.locator('#svp .svp-c-card[data-id="rs1"] em.is-bad').innerText().catch(() => '');
+  ok(line === 'Your caption was not saved', `the first screen says it was the caption (${line})`);
+  await t.ctx.close();
+}
+MORE.push(captionhome);
+
+// While a video plays only the buttons and the bar stay: a line the page must say has a solid backing, and the three dots are gone until it stops.
+async function playingline(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '.svp-rvp'); await sleep(2600);
+  row(t, 'rs1').caption = 'The team rewrote these words while the video was playing.';
+  await readAgain(t.page, 'client'); await sleep(900);
+  const look = () => t.page.evaluate(q => {
+    const c = document.querySelector(q), w = c.querySelector('.svp-rvw'), i = c.querySelector('.svp-rvi');
+    return { playing: c.classList.contains('is-clear'), say: w.hidden ? '' : w.textContent, tall: Math.round(w.getBoundingClientRect().height), back: getComputedStyle(w).backgroundColor, dots: getComputedStyle(i).opacity + ' ' + getComputedStyle(i).pointerEvents };
+  }, CARD);
+  let m = await look();
+  ok(m.playing && /just changed/.test(m.say), `the line is said over the playing video (${JSON.stringify(m)})`);
+  ok(/^rgb\(/.test(m.back), `on a solid backing, so it reads on light footage (${m.back})`);
+  ok(m.tall < 64, `the backing is no bigger than its words (${m.tall} px)`);
+  ok(m.dots === '0 none', `and no three dots float over the video (${m.dots})`);
+  await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+  m = await look();
+  ok(!m.playing && m.dots === '1 auto', `stopped, the three dots are back (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(playingline);
+// end of fresh eyes.
+
 
 
 (async () => {
