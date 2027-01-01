@@ -26,10 +26,17 @@
         #svp .is-post .svp-rvc.is-shut .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-shut .svp-rvt, #svp .is-post .svp-rvc.is-shut .svp-rvp { display: none; }
         #svp .is-post .svp-rvc.is-shut .svp-rvn, #svp .is-post .svp-rvn { padding-bottom: 40px; }
         #svp .is-post .svp-rvc.is-shut .svp-rvn { color: var(--svp-soft); }
+        #svp .is-post .svp-rvn > b { padding: 8px 14px; border-radius: var(--svp-r2); background: var(--svp-card); }       /* legible on a dark picture's glass */
         #svp .is-post .svp-rvn q { display: block; margin-top: 10px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .is-near .svp-rvs > .svp-pic img, #svp .is-post .is-near .svp-vid video, #svp .is-post .is-near .svp-still { object-fit: cover; }
         /* Which picture of how many: at the top between Back and the post count, where no message ever lies over it. */
         #svp .is-post .svp-rvs > .svp-count { top: calc(19px + env(safe-area-inset-top, 0px)); bottom: auto; }
+        /* A picture of several that did not arrive: said where it would be, on a plain ground. A tap on it asks again. */
+        #svp .is-post .svp-slides img[data-bad] { opacity: 0; }
+        #svp .is-post .svp-gone { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 20px; text-align: center; background: var(--svp-card); color: var(--svp-soft); font-size: var(--svp-t5); pointer-events: none; }
+        #svp .is-post .svp-gone b { color: var(--svp-ink); font-size: var(--svp-t4); }
+        #svp .is-post .svp-gone[hidden], #svp .is-post .svp-rvc:not(.is-pics) .svp-gone, #svp .is-post .svp-rvc.is-shut .svp-gone { display: none; }
+        #svp .is-post .svp-rvs > .svp-count { z-index: 3; }
         #svp .is-post .svp-rvsw { position: absolute; z-index: 3; left: 12px; top: calc(64px + env(safe-area-inset-top, 0px)); min-height: 44px; padding: 0 14px; border-radius: var(--svp-r2); color: var(--svp-onpic); background: var(--svp-picbtn); font-size: var(--svp-t5); font-weight: 700; }
         #svp .is-post .svp-rvsw[hidden] { display: none; }
         #svp .is-post .svp-rvp { top: calc(50% - 12px); color: var(--svp-onpic); background: var(--svp-picbtn); box-shadow: inset 0 0 0 1px var(--svp-picline); }
@@ -71,7 +78,7 @@
         #svp .is-post .svp-rvnew::after { display: none; }
         #svp .is-post .svp-rvnew b { display: block; font-size: var(--svp-t6); font-weight: 700; }
         #svp .is-post .svp-rvnew span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
-        #svp .is-post .svp-rvw q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
+        #svp .is-post .svp-rvw .svp-rvsaid { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 10px 16px 0; }
         #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; }
         /* Sideways: the video on the left, the sheet beside it. */
@@ -86,6 +93,8 @@
             #svp .is-post .svp-rvo { right: 332px; }
         }
 
+        /* One push, one picture: a fast finger does not fly past one unseen. */
+        #svp .is-post .svp-slides img { scroll-snap-stop: always; }
         /* ---- a video's time bar, and Play while its cover has not been looked past, have one place over the buttons:
            the words never move between them. ---- */
         #svp .is-post .svp-rvc.is-vid .svp-rvx { order: 1; height: 48px; }
@@ -142,12 +151,26 @@
         html.sv-phone-new.sv-client-next #svp .svp-about button { min-width: min-content; padding: 0 10px; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); }
         @media (max-width: 359px) { html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); } }
+        /* Turned sideways with the keyboard up: the words box takes only the room left under the choices, so the line being typed is never half under the edge. */
+        @media (min-width: 560px) and (max-height: 500px) {
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-box { display: flex; flex-direction: column; max-height: calc(var(--svp-h, 100dvh) - 16px); }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-about { flex: none; flex-wrap: nowrap; }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc textarea { flex: 1 1 auto; min-height: 0; }
+        }
         #svp .svp-sh .svp-cancel { flex: none; margin: -10px 0 -10px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
 
         /* Writing the caption themselves: a plain page and a field, as the box for a change is. */
         html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::before { display: none; }
         html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::after { background: var(--svp-lift); }
         html.sv-phone-new.sv-client-next #svp .svp-write > textarea { margin: 4px 16px 0; width: auto; padding: 14px 16px; border-radius: var(--svp-r); background: var(--svp-second); }
+
+        #svp .svp-write .svp-c-send p.is-quiet { color: var(--svp-soft); }
+        /* A question with two things to say keeps them apart: run together they read as one long sentence. */
+        html.sv-phone-new.sv-client-next #svp .svp-ask p { white-space: pre-line; }
+        #svp .svp-askc .svp-askwas { padding: 0 2px 8px; font-size: var(--svp-t5); font-weight: 600; color: var(--svp-ink); }
+        /* Changing a suggestion of theirs: its name stands, said once. */
+        #svp .svp-c-was { padding: 10px var(--svp-side); font-size: var(--svp-t5); color: var(--svp-soft); }
+        #svp .svp-c-was b { display: block; font-size: var(--svp-t3); color: var(--svp-ink); overflow-wrap: anywhere; }
 
         /* ---- the bar, as the team's ---- */
         html.sv-phone-new.sv-client-next #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme] #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme]:not([data-theme="dark"]) #svp .svp-c-bar { height: 56px; margin: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 0 10px; border-radius: 20px; background: linear-gradient(180deg, var(--svp-bar1), var(--svp-bar2)); box-shadow: inset 0 0 0 1px var(--svp-barline), 0 4px 18px var(--svp-press); }
@@ -177,6 +200,14 @@
         #svp .svp-c-meta span { flex: none; font-size: var(--svp-t6); color: var(--svp-soft); }
         #svp .svp-c-card em { flex: none; padding: 2px 16px 0; font-style: normal; font-size: var(--svp-t6); font-weight: 600; color: var(--svp-dot); }
         #svp .svp-c-card em.is-bad { color: var(--svp-bad); }
+        #svp .svp-c-card .svp-c-msg { position: relative; z-index: 1; flex: none; padding: 2px 16px 0; text-align: left; font-size: var(--svp-t6); font-weight: 700; color: var(--svp-dot); }
+        #svp .svp-c-card .svp-c-msg::after { content: ''; position: absolute; inset: -12px 0 -8px; }
+        #svp .svp-c-mail { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin-top: 8px; padding: 0 8px 0 12px; border-radius: var(--svp-r2); background: var(--svp-second); color: var(--svp-ink); text-align: left; font-size: var(--svp-t5); font-weight: 700; }
+        #svp .svp-c-mail[hidden] { display: none; }
+        #svp .svp-c-mail::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--svp-dot); }
+        #svp .svp-c-mail span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; padding: 6px 0; }
+        #svp .svp-c-mail svg { flex: none; }
+        #svp .svp-c-mail.is-left::before { background: var(--svp-soft); }        /* their own words waiting, not news */
         #svp .svp-c-card em.is-mine, html.sv-phone-new.sv-client-next #svp .svp-c-row em.is-mine { color: var(--svp-soft); font-weight: 500; }
         #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
         /* Large letters: the date goes under the name, so the name has the whole width and is not cut to a few letters. */
@@ -211,6 +242,20 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > .svp-pic { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 5px var(--svp-wait); }
         html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > i { color: var(--svp-onwait); background: var(--svp-wait); }
         html.sv-phone-new.sv-client-next #svp .svp-c-days [data-on] { box-shadow: inset 0 0 0 2px var(--svp-ink); }
+        /* Today, also on a day with a post that waits: a round blue number, unlike every other day's. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-days .is-now.is-now > i { min-width: 24px; height: 24px; line-height: 24px; padding: 0; border-radius: 50%; color: var(--svp-onpic); background: var(--svp-dot); box-shadow: 0 0 0 2px var(--svp-page); }
+        /* A small phone: the pictures give up a little, so two waiting days side by side keep their own rings. */
+        @media (max-width: 360px) {
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-pic, html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { left: calc(50% - 17px); width: 34px; height: 34px; }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .is-ask > .svp-pic { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 4px var(--svp-wait); }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .has > i { left: calc(50% - 17px); }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days em { right: calc(50% - 19px); }
+        }
+        /* The line above the month: what goes out this week, and whether they have something to do. */
+        #svp .svp-c-week { flex: none; margin: 0 var(--svp-side) 6px; font-size: var(--svp-t5); line-height: 1.35; color: var(--svp-soft); }
+        #svp .svp-c-week b { display: block; font-weight: 700; color: var(--svp-ink); }
+        #svp .svp-c-week.is-wait b::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--svp-wait); }
+        #svp .svp-c-week[hidden] { display: none; }
         #svp .svp-c-head.is-wait h2 { display: flex; align-items: center; gap: 9px; }
         #svp .svp-c-head.is-wait h2::before { content: ''; width: 11px; height: 11px; border-radius: 3px; background: var(--svp-wait); }
         #svp .svp-c-row.is-n { gap: 14px; padding: 4px 16px 4px 20px; min-height: 60px; }
@@ -228,3 +273,5 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan { background: none; }
         html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { content: ''; position: absolute; left: calc(50% - 20px); top: 5px; width: 40px; height: 40px; border: 1.5px dashed var(--svp-line); border-radius: var(--svp-r2); }
         #svp .svp-c-row.is-n b { -webkit-line-clamp: 1; }
+        /* The weekday letters stay whole under the month's name while the days scroll, instead of being cut in half. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-days > .svp-c-grid { position: sticky; top: 0; z-index: 2; background: var(--svp-page); }
