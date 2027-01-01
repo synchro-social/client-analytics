@@ -216,6 +216,60 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await context.close();
     }
 
+    // ---- wrong files: an empty (0 byte) file never gets as far as an upload, on either side
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await pickTiktokClient(page);
+      const empty = { name: 'broken export.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(0) };
+      await page.setInputFiles('#tkFile', empty);
+      assert.match(await lineText(page, '#tkFormCol .tk-error'), /That file is empty \(0 bytes\)/, 'TikTok says the file is empty'); checks++;
+      assert.equal(await page.locator('#tkFormCol .tk-mini-btn:has-text("Remove")').count(), 0, 'and does not attach it'); checks++;
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igFormCol:not([hidden]) #igSubmit');
+      if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT);
+      await page.setInputFiles('#igFile', empty);
+      assert.match(await lineText(page, '#igFormCol .tk-error'), /That file is empty \(0 bytes\)/, 'so does Instagram'); checks++;
+      // a .mov the computer gives no type to is still a video, as on the TikTok side
+      await page.setInputFiles('#igFile', { name: 'clip.mov', mimeType: '', buffer: Buffer.from('not really a video') });
+      assert.equal(await page.locator('#igFormCol .tk-error').count(), 0, 'a video with no file type is taken by its name'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
+    // ---- a file let go beside the drop box stays on the page
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      const held = await page.evaluate(() => ['dragover', 'drop'].map((type) => {
+        const dt = new DataTransfer(); dt.items.add(new File(['x'], 'video.mp4', { type: 'video/mp4' }));
+        const ev = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt });
+        document.querySelector('.tk-page').dispatchEvent(ev);
+        return ev.defaultPrevented;
+      }));
+      assert.deepEqual(held, [true, true], 'a missed file drop does not open the file'); checks++;
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- New Year's night: a computer already in January can still schedule for 31 December in the client's zone
+    {
+      const { context, page, errors } = await newPage(browser, { timezoneId: 'Europe/Madrid' });
+      await page.clock.setFixedTime(new Date('2027-01-01T00:30:00Z'));   // 01:30 in Madrid, 19:30 the day before in New York
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await page.click('label.tk-toggle:has(#tkPostNow)');
+      assert.equal(await page.getAttribute('#tkScheduleDate', 'min'), '2026-12-31', 'TikTok: today where the post goes out'); checks++;
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igFormCol:not([hidden]) #igSubmit');
+      await page.click('label.tk-toggle:has(#igPostNow)');
+      assert.equal(await page.getAttribute('#igDate', 'min'), '2026-12-31', 'Instagram: the same'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
     // ---- phone: the header names the platform, and the wash and labels hold
     {
       const { context, page, errors } = await newPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });

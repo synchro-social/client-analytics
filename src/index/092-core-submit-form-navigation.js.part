@@ -51,6 +51,13 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     }
 
     function onLinearSearchKey(e) {
+        if (e.key === 'Tab') {
+            // Moving on to the next box closes the list; it used to stay open over the form.
+            document.getElementById('linearSearchDropdown')?.classList.remove('open');
+            const ghost = document.getElementById('linearSearchGhost');
+            if (ghost) ghost.innerHTML = '';
+            return;
+        }
         if (e.key === 'Escape') {
             const box = document.getElementById('linearSearchDropdown');
             const ghost = document.getElementById('linearSearchGhost');
@@ -218,8 +225,11 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     function updateLinearFilmingPlan() {
         const el = document.getElementById('linearFilmingPlansDisplay');
         if (!el) return;
-        const client = document.getElementById('linearClientSearch')?.value?.trim() || '';
-        if (!client) {
+        const box = document.getElementById('linearClientSearch');
+        const client = box?.value?.trim() || '';
+        // The new phone interface: half a name is no client yet, so nothing is said about its filming plan.
+        const half = !!globalThis.svPhoneNew?.() && linearClientRows.length > 0 && !_linearResolveClientRow(client, box?.dataset.clientSlug || '');
+        if (!client || half) {
             _linearResolvedPlanUrl = '';
             el.textContent = (window.svIsStaffPhone && window.svIsStaffPhone()) ? 'Found from the client you pick' : 'Select a client…';
             el.classList.add('empty'); el.classList.remove('warn');

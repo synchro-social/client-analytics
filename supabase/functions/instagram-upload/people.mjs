@@ -13,7 +13,7 @@ export const TAGS_MAX = 20;
 export const USERNAME_RE = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
 
 // Instagram's own page addresses, so nobody's username. A pasted post link ("instagram.com/reel/DAbc/") must never tag "@reel".
-export const NOT_A_PERSON = new Set(['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 'direct', 'accounts']);
+export const NOT_A_PERSON = new Set(['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 's', 'direct', 'accounts']);
 
 const nameOf = (v) => String(v == null ? '' : v).trim().replace(/^@/, '').toLowerCase();
 

@@ -57,6 +57,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
   let checks = 0;
   const fnCalls = [], n8nCalls = [], puts = [];
   let loseNextCreateAnswer = false;
+  let refuseSignIn = false;
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (route) => {
@@ -69,6 +70,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
       if (/\/functions\/v1\/tiktok-upload$/.test(url)) {
         const body = JSON.parse(req.postData() || '{}');
         fnCalls.push({ action: body.action, key: req.headers()['x-syncview-key'] || '', idem: body.idempotencyKey || '' });
+        if (refuseSignIn && body.action === 'mint') return reply(401, { ok: false, error: 'unauthorized' });
         const out = await handleTiktokUpload({ body, role: 'admin', actor: 'QA Admin', pfm, store, readSheet: async () => null });
         if (body.action === 'create' && loseNextCreateAnswer) {
           // The post was made, but the answer never reaches the page.
@@ -201,6 +203,15 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     assert.equal(puts.length - putsBefore, 1, 'and does not upload the video again'); checks++;
     assert.equal(pfm.calls.filter((c) => c.method === 'POST' && c.path === '/social-posts').length - postsBefore, 1, 'Post For Me has one post, not two'); checks++;
     assert.equal([...store.table.values()].filter((r) => r.title === 'Answer lost on the way back').length, 1, 'and the queue one row'); checks++;
+
+    // A staff sign-in the server no longer takes is said in words, not as "unauthorized".
+    refuseSignIn = true;
+    await submitVideo('Signed out of staff');
+    await page.waitForSelector('.tk-error', { timeout: 15000 });
+    assert.match(await page.locator('.tk-error').innerText(), /your staff sign-in could not be verified\. Sign in again and retry/, 'says what to do'); checks++;
+    refuseSignIn = false;
+    await page.evaluate(() => _tkClearFile());
+    await page.fill('#tkTitle', '');
 
     // 5. Staff key on every call; n8n never called.
     assert.ok(fnCalls.length >= 6 && fnCalls.every((c) => c.key), 'every function call carries the staff key'); checks++;
