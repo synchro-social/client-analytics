@@ -1025,14 +1025,16 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     const CRM_NEW_TIME_STEP = 'Did they pick a new time?';
     function _crmNewTimeDone(p) { return p.next_step === CRM_NEW_TIME_STEP && (!!p.call_at || p.stage !== 'call1_booked'); }
     function _crmNoTime(p) { return p.stage === 'call1_booked' && !p.call_at; }
+    // The stage as it reads to a person: a cancelled call is not a booked one. The saved stage stays.
+    function _crmStageText(p) { return _crmNoTime(p) ? 'Call cancelled' : _crmLabel(CRM_STAGES, p.stage); }
     function _crmForToday(rows) { return rows.filter(p => !_crmIsTest(p) && !_crmClientTwins(p).length); }
     function _crmToggleTests() { _crmState.showTests = !_crmState.showTests; _crmPaintBoard(); const b = document.querySelector('#crmSummary [data-crm-tests]'); if (b) b.focus({ preventScroll: true }); }
     function _crmLeadHtml(p) {
         const overdue = _crmOverdue(p), lostCall = _crmNoTime(p);   // a cancelled call leaves no time
         const twins = _crmIsClient(p) ? _crmSamePerson(p).filter(o => _crmClientTwins(o).length).length : 0;
-        return '<div class="crm-lead' + (overdue ? ' is-overdue' : '') + '" role="listitem" tabindex="0" data-crm-card="' + _calEscAttr(p.id) + '" aria-label="' + _calEscAttr(_crmName(p) + ', ' + _crmLabel(CRM_STAGES, p.stage) + (overdue ? ', overdue' : '')) + '">'
+        return '<div class="crm-lead' + (overdue ? ' is-overdue' : '') + '" role="listitem" tabindex="0" data-crm-card="' + _calEscAttr(p.id) + '" aria-label="' + _calEscAttr(_crmName(p) + ', ' + _crmStageText(p) + (overdue ? ', overdue' : '')) + '">'
             + '<span class="crm-lead-name">' + _calEsc(_crmName(p)) + (twins ? ' <span class="crm-lead-twin" data-tip="This client is in Leads more than once. Open them to see the other entry or merge the two.">' + (twins + 1) + ' entries</span>' : '') + '</span>'
-            + '<span class="crm-lead-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '" data-tip="' + _calEscAttr(lostCall ? 'Booked a first call, then cancelled it' : CRM_STAGE_HINTS[p.stage] || '') + '">' + _calEsc(_crmLabel(CRM_STAGES, p.stage)) + '</span>'
+            + '<span class="crm-lead-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '" data-tip="' + _calEscAttr(lostCall ? 'Booked a first call, then cancelled it' : CRM_STAGE_HINTS[p.stage] || '') + '">' + _calEsc(_crmStageText(p)) + '</span>'
             + _crmFromHtml(p)
             + '<span class="crm-lead-ad" data-tip="' + _calEscAttr(p.source_ad || '') + '">' + _calEsc(p.source_ad || '') + '</span>'
             + '<span class="crm-lead-showed">' + _calEsc(_crmShowedOf(p) === true ? 'Yes' : _crmShowedOf(p) === false ? 'No' : '') + '</span>'
@@ -1511,8 +1513,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                     : _crmState.personError ? _crmPersonFailedHtml() : '<p class="crm-muted crm-gap">Nothing has happened yet.</p>');
             // One plain sentence for where they are; the fields only show after Edit.
             const lastTouch = _crmLastTouch(_crmState.events);
-            const facts = (p.call_at ? [['Call with Kasper', _crmCallText(p)]] : []).concat([['Stage', _crmLabel(CRM_STAGES, p.stage) + (p.stage !== 'won' && p.lost_reason ? ' (' + _crmLabel(CRM_LOST_REASONS, p.lost_reason).toLowerCase() + ')' : '')],
-                ['Next step', p.next_step || p.next_step_due ? (p.next_step || 'Next step') + (p.next_step_due ? ', ' + (_crmOverdue(p) ? 'overdue since ' : 'due ') + _crmDue(p.next_step_due) : '') : 'None yet'],
+            const facts = (p.call_at ? [['Call with Kasper', _crmCallText(p)]] : []).concat([['Stage', _crmStageText(p) + (p.stage !== 'won' && p.lost_reason ? ' (' + _crmLabel(CRM_LOST_REASONS, p.lost_reason).toLowerCase() + ')' : '')],
+                ['Next step', p.next_step || p.next_step_due ? (p.next_step || 'Next step') + (p.next_step_due ? ', ' + (_crmOverdue(p) ? 'overdue since ' : 'due ') + _crmDue(p.next_step_due) : '') : _crmNoTime(p) ? CRM_AUTO_STEP.no_show : 'None yet'],
                 ['Source ad', p.source_ad || ''],
                 ['Cash collected', p.cash_collected != null ? _crmMoney(p.cash_collected) : ''],
                 ['Last touch', lastTouch ? _crmDue(_crmLocalDay(lastTouch)) : 'None yet']]);
@@ -2622,7 +2624,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         el.innerHTML = hits.slice(0, 8).map(p => {
             const f = _crmState.found, c = f && f.q === q && f.people[p.id] || p, contact = [c.email, c.phone, p.instagram_handle ? '@' + p.instagram_handle : ''].filter(Boolean).join(', ');
             return '<button type="button" class="crm-result" role="option" onclick="_crmOpenProfile(' + _jsAttrArg(p.id) + ')">'
-                + '<span class="crm-result-top"><span class="crm-result-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-result-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '">' + _calEsc(_crmLabel(CRM_STAGES, p.stage)) + '</span></span>'
+                + '<span class="crm-result-top"><span class="crm-result-name">' + _calEsc(_crmName(p)) + '</span><span class="crm-result-stage" data-crm-stage-tone="' + _calEscAttr(p.stage) + '">' + _calEsc(_crmStageText(p)) + '</span></span>'
                 + '<span class="crm-result-meta">' + _crmFromHtml(p) + (p.niche ? '<span class="crm-result-niche">' + _calEsc(p.niche) + '</span>' : '') + '</span>'
                 + (contact ? '<span class="crm-result-contact">' + _calEsc(contact) + '</span>' : '')
                 + (p.next_step ? '<span class="crm-result-step">Next: ' + _calEsc(p.next_step) + (p.next_step_due ? ', ' + _calEsc(_crmDue(p.next_step_due)) : '') + '</span>' : '')

@@ -269,6 +269,8 @@ async function run(browser, origin, viewport) {
   expect(/Made-up Studio/.test(text) && /To contact/.test(text) && /First DM/.test(text) && (viewport.width < 500 || /Fitness/.test(text)), label + ': a lead line shows name, stage, niche and next step');
   expect(/Dream 100/.test(text) && /Made-up batch/.test(text), label + ': a lead line says where they came from (' + text.replace(/\s+/g, ' ') + ')');
   expect(!(await page.locator('.crm-type, .crm-badge, .crm-chip').count()), label + ': no badges or chips on Leads');
+  const gone = (await page.locator('[data-crm-card="00000000-0000-4000-8000-000000000003"] .crm-lead-stage').innerText()).trim();   // a first call booked with no time left: cancelled
+  expect(gone === 'Call cancelled', label + ': a lead whose call was cancelled does not read as booked (' + gone + ')');
   expect(await page.evaluate(() => document.querySelector('.crm-board').scrollWidth <= document.querySelector('.crm-board').clientWidth + 1), label + ': Leads never scrolls sideways');
   if (viewport.width >= 500) {
     // Click a column title to filter by it.
