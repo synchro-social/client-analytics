@@ -4966,12 +4966,12 @@ async function samplenote(browser, origin) {
   const t = await client(browser, origin);
   await t.page.evaluate(() => {
     const make = (id, pid, surface) => ({ id, pid, surface, owner: 'client:' + calClientSlug(calState.client), client: calClientSlug(calState.client), comp: 'video', body: 'Words for ' + pid, state: 'failed', at: Date.now() - 6e4 });
-    localStorage.setItem('sv-note-outbox-v1', JSON.stringify([make('s1', 'sr_sample_1', 'sxr')]));
+    localStorage.setItem('sv-note-outbox-v1', JSON.stringify({ s1: make('s1', 'sr_sample_1', 'sxr') }));
   }).catch(e => ok(false, 'seeding: ' + e.message));
   await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(3500);
   const said = await allText(t);
   ok(!/took a post off your calendar/.test(said), `nothing is said about a removed post (${said.match(/Your message was not sent.{0,80}/)?.[0] || ''})`);
-  ok(await t.page.evaluate(() => JSON.parse(localStorage.getItem('sv-note-outbox-v1')).some(e => e.id === 's1')), 'and the note stays for the sample page');
+  ok(await t.page.evaluate(() => !!JSON.parse(localStorage.getItem('sv-note-outbox-v1')).s1), 'and the note stays for the sample page');
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
