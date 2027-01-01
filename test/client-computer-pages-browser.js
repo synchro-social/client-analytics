@@ -74,6 +74,25 @@ function expect(value, message) { if (!value) { failures.push(message); console.
       expect(back, 'the page loads by itself when the connection returns');
       await t.ctx.close();
     }
+    // A web address in a message can be pressed, sends no referrer (the client link carries its key in the address),
+    // and anything else in the words stays words.
+    {
+      const t = await openClient(browser, origin, { flags: 'on', width: 1280, height: 720, polish: true, collab: true, mergeComments: true });
+      await waitNew(t);
+      const card = t.state.cards.find(c => c.id === 'rs1');
+      card.updated_at = new Date().toISOString();
+      card.video_tweaks = JSON.stringify([{ id: 'l1', role: 'smm', author: 'Synchro team', audience: 'client', created_at: '2026-10-12T10:00:00.000Z',
+        body: 'Like <b>this</b>: https://example.invalid/a?x=1&y=2.' }]);
+      await t.page.reload({ waitUntil: 'domcontentloaded' });
+      await waitNew(t);
+      const link = t.page.locator('#svReviewStage a.msg-link');
+      await link.first().waitFor({ state: 'attached', timeout: 15000 });
+      const got = await link.first().evaluate(a => [a.getAttribute('href'), a.rel, a.target, a.closest('.cpm-x').textContent, a.closest('.cpm-x').querySelectorAll('b').length]);
+      expect(got[0] === 'https://example.invalid/a?x=1&y=2', 'the address is the link, without the full stop: ' + got[0]);
+      expect(/noreferrer/.test(got[1]) && got[2] === '_blank', 'it opens in a new tab and sends no referrer');
+      expect(got[3] === 'Like <b>this</b>: https://example.invalid/a?x=1&y=2.' && got[4] === 0, 'the words are unchanged and nothing else became markup');
+      await t.ctx.close();
+    }
   } finally {
     await browser.close();
     server.close();

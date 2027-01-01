@@ -25,6 +25,7 @@ import { _trvTook, svTrialReviewVideoAlone, svTrialReviewShow, svTrialReviewNear
 import { svTrialClientCanReopen, svTrialClientChange, svTrialClientResume, svTrialClientSending, svTrialClientState, svTrialClientTakeBack } from './194-review-trial-client.js';
 import { svTrialAnswerName, svTrialAnswersOpen, svTrialAnswerUndo, svTrialNoteAgain, svTrialNotes } from './194-review-trial-answers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { _calEscLinks } from './131-core-html.js';
 import { _kasperFreshDrawn, _kasperOldListHold, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReloadReview, _kasperScrapping, _kasperState } from './305-core-kasper-shared.js';
 import { _kasperPartSeen, _kasperPressDone, _kasperPressesKept } from './306-core-kasper-presses.js';
 import { _sxrKasperState } from './290-samples-writes-review.js';
@@ -1546,6 +1547,7 @@ ${RS_CORNERS}
 .cpm-p{margin-left:auto;color:var(--text-secondary);cursor:default}
 .cpm.me .cpm-h{padding-right:18px}
 .cpm-x{font-size:.86rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-primary)}
+.rs .cpm-x a.msg-link{display:inline;min-height:0!important;min-width:0!important;color:inherit;text-decoration:underline}
 .cpm.handled .cpm-x,.cpm.old .cpm-x{color:var(--text-secondary)}
 .sv-reacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .sv-react-chip{display:inline-flex;align-items:center;height:26px;padding:0 8px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-secondary);font:inherit;font-size:.74rem;font-weight:600;line-height:1}
@@ -5554,7 +5556,7 @@ ${RS_CORNERS}
         const body = t.edit
             ? '<div class="cpm-x">' + (t.you ? 'You changed' : 'Changed') + ' the caption</div><div class="diff"><div class="new">' + _re(t.edit.now) + '</div>'
               + (t.edit.old ? '<details class="was"><summary>Show the old caption</summary><div class="old">' + _re(t.edit.old) + '</div></details>' : '<div class="was">It had no caption before.</div>') + '</div>'
-            : '<div class="cpm-x bt' + (long && t.id && !open ? ' clamp' : '') + '">' + _re(t.text) + '</div>';
+            : '<div class="cpm-x bt' + (long && t.id && !open ? ' clamp' : '') + '">' + (R.mode === 'client' ? _calEscLinks : _re)(t.text) + '</div>';
         const av = '<span class="cpm-av' + (t.you ? ' me' : t.role === 'client' ? ' cl' : _rsKp(t) ? ' kp' : '') + '" aria-hidden="true">' + _re(t.you ? 'Y' : _rsFirst(t).charAt(0).toUpperCase()) + '</span>';
         const name = '<b' + (!t.you && _rsFirst(t) !== String(t.who || '').trim() ? ' data-tip="' + _re(t.who) + '"' : '') + '>' + _re(_rsFirst(t)) + '</b>';
         const fresh = R.cpNewFrom !== null && R.cpNewFrom !== undefined && _rsCpIsNew(t, R.cpNewFrom) ? '<span class="cpm-k new" data-tip="New since you last looked">New</span>' : '';
