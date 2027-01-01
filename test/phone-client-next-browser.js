@@ -4373,6 +4373,216 @@ async function videoexample(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(videoexample);
+// Two people share one link: a second phone on the same practice data. The server refuses a save made over a newer card.
+const theirPhone = { stage: 'client', linkedParts: true, staleGuard: true, mergeComments: true, creates: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } };
+async function twoPhones(browser, origin, change, first = '#svp .svp-c-card', more) {
+  const go = async state => {
+    const t = await open(browser, origin, Object.assign({ state }, theirPhone, more));
+    if (!state && change) change(t.state.cards);
+    t.page.setDefaultTimeout(10000);
+    await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForSelector(first, { timeout: 30000 }); await sleep(1200);
+    return t;
+  };
+  const a = await go();
+  return [a, await go(a.state)];
+}
+const watchOn = async (t, id) => { await opened(t, id); await watched(t); };
+const rewriteOn = async (t, words) => {
+  await press(t, '.svp-rvcap .svp-c-pen'); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill(words);
+};
+
+// The other rewrote the caption and approved it: Approve here is not called done as if these words had been seen.
+async function twocaption(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await rewriteOn(b, 'The assistant wrote this.');
+  await b.page.locator('.svp-write .svp-main1').tap(); await settles(() => row(a, 'rs1').caption_status === 'Approved'); await sleep(1500);
+  await press(a, '[data-r=yes]'); await sleep(4000);
+  const m = await seen(a);
+  ok(m.id === 'rs1' && /had been changed and approved already/.test(m.say) && /The assistant wrote this/.test(m.words), `the post stays and says so, with the new words (${m.id} | ${m.say} | ${m.words})`);
+  ok(row(a, 'rs1').video_status === 'Approved' && row(a, 'rs1').caption === 'The assistant wrote this.', `the video they watched is approved, the words stand (${signs(a, 'rs1')})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(twocaption);
+
+// Both rewrite it: the second is told the caption was changed, and nothing is written over.
+async function twowriters(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await rewriteOn(a, 'Owner words.'); await rewriteOn(b, 'Assistant words.');
+  await a.page.locator('.svp-write .svp-main1').tap(); await settles(() => row(a, 'rs1').caption_status === 'Approved'); await sleep(1500);
+  await b.page.locator('.svp-write .svp-main1').tap(); await sleep(4000);
+  const said = await inSheet(b);
+  ok(/changed and approved already/.test(said) && row(a, 'rs1').caption === 'Owner words.', `told it changed, the first words stand (${row(a, 'rs1').caption} | ${said})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(twowriters);
+// One removes a suggestion while the other is changing it: Save does not say the team sees the change.
+async function tworemove(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, { collab: true });
+  await suggest(a, 'A night bake', 'Lights on at two.');
+  await openRow(a, 'A night bake');
+  await a.page.locator('#svp .svp-c-idea .svp-main1').tap(); await sleep(900);
+  await a.page.locator('.svp-c-new textarea[data-f=caption]').fill('Lights on at one.');
+  await readAgain(b.page, 'client'); await clientCalendar(b); await openRow(b, 'A night bake');
+  await press(b, '[data-r=more]'); await sleep(900);
+  await b.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await b.page.locator('.svp-sheet .svp-main2').last().tap();
+  const made = () => a.state.cards.find(c => c.name === 'A night bake') || {};
+  await settles(() => made().video_status === 'N/A'); await sleep(1500);
+  await a.page.locator('.svp-c-new .svp-main1').tap();
+  await a.page.waitForSelector(sheetGone + ' .svp-c-theirs', { timeout: 20000 }).catch(() => {});
+  const said = await inSheet(a), all = await body(a);
+  ok(/changes were not sent/.test(said) && /taken off your calendar/.test(said) && /Lights on at one\./.test(said) && !/Your team sees the change/.test(all), `told it was taken off and given the words back (${said || all.replace(/\s+/g, ' ').slice(0, 300)})`);
+  ok(made().caption === 'Lights on at two.', `nothing is written on the removed post (${made().caption})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(tworemove);
+// One removes the post while the other has it open: a change asked then is not sent (it would bring the post back), and
+// their words are given back; Approve says it was taken off.
+const removeOn = async t => { await press(t, '[data-r=more]'); await sleep(900); await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900); await t.page.locator('.svp-sheet .svp-main2').last().tap(); };
+async function tworemoved(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await press(a, '[data-r=no]'); await sleep(900);
+  await a.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  await removeOn(b); await settles(() => row(a, 'rs1').video_status === 'N/A'); await sleep(2500);
+  await a.page.locator('.svp-askc .svp-main1').tap();
+  await a.page.waitForSelector(sheetGone + ' .svp-c-theirs', { timeout: 20000 }).catch(() => {});
+  const said = await inSheet(a);
+  ok(signs(a, 'rs1') === 'N/A/N/A/N/A' && !/Louder music/.test(row(a, 'rs1').video_tweaks), `the removed post stays removed (${signs(a, 'rs1')})`);
+  ok(/change was not sent/.test(said) && /taken off your calendar/.test(said) && /Louder music/.test(said), `told, with the words to take along (${said})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(tworemoved);
+
+async function tworemovedyes(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await removeOn(b); await settles(() => row(a, 'rs1').video_status === 'N/A'); await sleep(2500);
+  await press(a, '[data-r=yes]'); await sleep(5000);
+  const m = await seen(a);
+  ok(signs(a, 'rs1') === 'N/A/N/A/N/A' && /taken off your calendar/.test(m.say) && !/team changed/.test(m.say), `nothing is approved, and it says the post was taken off (${signs(a, 'rs1')} | ${m.say})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(tworemovedyes);
+// The team sends a new cut while a change is being typed: it is not sent about the new one without saying.
+async function newcuttyping(browser, origin) {
+  const t = await client(browser, origin);
+  await watchOn(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Louder music, please.');
+  const at = new Date().toISOString();
+  Object.assign(row(t, 'rs1'), { asset_url: row(t, 'rs1').asset_url + '?v=2', video_status_at: at, updated_at: at });
+  await readAgain(t.page, 'client'); await sleep(1500);
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  const said = await inSheet(t);
+  ok(/video changed while you were writing/.test(said) && row(t, 'rs1').video_status === 'Client Approval', `asked first, nothing sent yet (${row(t, 'rs1').video_status} | ${said})`);
+  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(1500);
+  await press(t, '[data-r=no]'); await sleep(900);
+  const kept = await t.page.locator('.svp-askc textarea').inputValue();
+  ok(kept === 'Louder music, please.', `"Look at it first" keeps their words (${kept})`);
+  await t.page.locator('.svp-askc .svp-main1').tap();
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed');
+  ok(row(t, 'rs1').video_status === 'Tweaks Needed' && /Louder music/.test(row(t, 'rs1').video_tweaks), `sent once they have seen it was changed (${row(t, 'rs1').video_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(newcuttyping);
+// The other asked for a change on the cover: one press here still approves the rest, and says plainly what was not.
+async function askedall(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true });
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await press(b, '[data-r=no]'); await sleep(900);
+  await b.page.locator('.svp-askc [data-about=graphic]').tap(); await b.page.locator('.svp-askc textarea').fill('Brighter cover, please.');
+  await b.page.locator('.svp-askc .svp-main1').tap(); await settles(() => row(a, 'rs1').graphic_status === 'Tweaks Needed'); await sleep(1500);
+  await press(a, '[data-r=yes]'); await settles(() => row(a, 'rs1').video_status === 'Approved', 8000); await sleep(1200);
+  const said = await a.page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map(n => n.innerText).join(' | ').replace(/\s+/g, ' '));
+  ok(signs(a, 'rs1') === 'Approved/Tweaks Needed/Approved', `one press approves the video and the caption (${signs(a, 'rs1')})`);
+  ok(/change was already asked on the cover/.test(said) && /Video and caption approved/.test(said) && /Undo/.test(said) && !/not saved/i.test(said), `and says what was approved and what was not (${said})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(askedall);
+
+// They approved, then the team moved the post: Undo says what happened, not only that it is too late.
+async function undomoved(browser, origin) {
+  for (const [to, native, want] of [
+    ['Scheduled', null, /already scheduled, so send your team a message/],
+    ['Tweaks Needed', 'tweak', /Nothing to undo\. A change was already asked on the video, cover and caption/],
+    ['In Progress', 'in_progress', /Nothing to undo\. Your team is working on the video, cover and caption again/],
+  ]) {
+    const t = await open(browser, origin, Object.assign({}, theirPhone, { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true }));
+    t.page.setDefaultTimeout(10000);
+    await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
+    await watchOn(t, 'rs1');
+    await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').graphic_status === 'Approved'); await sleep(1200);
+    Object.assign(row(t, 'rs1'), { video_status: to, graphic_status: to, caption_status: to, status: to, updated_at: new Date().toISOString() });
+    if (native) for (const id of ['del_rs1', 'fixture_graphic_rs1']) t.state.nativeRows[id].status = native;
+    await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(4000);
+    const said = await t.page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map(n => n.innerText).join(' | ').replace(/\s+/g, ' '));
+    ok(want.test(said) && !/Ask for a change/.test(said) && row(t, 'rs1').video_status === to, `${to}: Undo says so (${said})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(undomoved);
+
+// The other approved while this phone lay open on the home: the post is read again and Approve is not offered for it.
+const lateOpts = { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true };
+const offeredOn = t => t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-rvc:not([inert]) [data-r=yes]')].filter(b => b.offsetParent).map(b => b.innerText).join(' | '));
+async function oldopen(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, lateOpts);
+  await watchOn(b, 'rs1'); await press(b, '[data-r=yes]');
+  await settles(() => signs(a, 'rs1') === 'Approved/Approved/Approved'); await sleep(500);
+  await a.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(3500);
+  const said = await a.page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map(n => n.innerText).join(' | ').replace(/\s+/g, ' '));
+  const offered = await offeredOn(a);
+  ok(/Already approved: the video, cover and caption/.test(said) && !/Approve/.test(offered), `it says so and offers no Approve for it (${said} | ${offered})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(oldopen);
+
+// A change sent from a page that is behind: the parts the other approved are not offered afterwards.
+async function oldchange(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, lateOpts);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await press(a, '[data-r=yes]'); await settles(() => signs(b, 'rs1') === 'Approved/Approved/Approved'); await sleep(1500);
+  await press(b, '[data-r=no]'); await sleep(900);
+  await b.page.locator('.svp-askc textarea').fill('Cut the start, please.'); await b.page.locator('.svp-askc .svp-main1').tap(); await sleep(6000);
+  const offered = await offeredOn(b);
+  ok(!/Approve/.test(offered), `no Approve is left for what is approved already (${offered})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(oldchange);
+
+// Live updates connected but nothing arrives: the home is read again after a while, and what was approved elsewhere stops waiting.
+async function oldhome(browser, origin) {
+  const t = await open(browser, origin, Object.assign({}, theirPhone));
+  t.page.setDefaultTimeout(10000);
+  await t.ctx.clock.install();
+  await t.page.route(/supabase-js/, r => r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: "window.supabase={createClient:function(){return{channel:function(){var ch={on:function(){return ch;},subscribe:function(f){if(f)setTimeout(function(){f('SUBSCRIBED');},50);return ch;}};return ch;},removeChannel:function(){}};}};" }));
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id=rs1]', { timeout: 30000 }); await sleep(3000);
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved', updated_at: new Date().toISOString() });
+  await t.ctx.clock.fastForward('02:35'); await sleep(3000);
+  const left = await t.page.locator('#svp .svp-c-card[data-id=rs1]').count();
+  ok(!left, `the post they approved elsewhere waits no longer (${left})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oldhome);
+
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
@@ -4722,7 +4932,7 @@ async function gonenote(browser, origin) {
   // The page's own retry of the message still fails: it never reached the team before the post went.
   await comeBack(t);
   const said = await sheetSays(t);
-  ok(/took a post off your calendar/.test(said) && /was not sent/.test(said) && said.includes('Please use the other song on this one.'), `the next visit says the message was not sent and shows the words (${said})`);
+  ok(/post was taken off your calendar/.test(said) && /was not sent/.test(said) && said.includes('Please use the other song on this one.'), `the next visit says the message was not sent and shows the words (${said})`);
   await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(900);
   const copied = await t.page.evaluate(() => navigator.clipboard.readText().catch(() => null));
   ok(copied === null || copied === 'Please use the other song on this one.', `and they can be copied (${copied})`);
@@ -4745,10 +4955,10 @@ async function goneidea(browser, origin) {
   await readAgain(t.page, 'client'); await sleep(2500);
   await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(1500);
   const said = await t.page.evaluate(() => [...document.querySelectorAll('.svp-c-new [role=status]')].map(x => x.hidden ? '' : x.textContent).join(''));
-  ok(/took this off your calendar/.test(said) && /not sent/.test(said) && !/kept as a message/.test(said), `Save says it was taken off and nothing was sent (${said})`);
+  ok(/taken off your calendar/.test(said) && /not sent/.test(said) && !/kept as a message/.test(said), `Save says it was taken off and nothing was sent (${said})`);
   await t.page.goBack(); await sleep(4500);
   const back = await sheetSays(t);
-  ok(/took your suggestion off your calendar/.test(back) && back.includes('Second words, much better.'), `after Back the words are shown to them (${back})`);
+  ok(/suggestion was taken off your calendar/.test(back) && back.includes('Second words, much better.'), `after Back the words are shown to them (${back})`);
   await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap(); await sleep(900);
   await reload(t);
   ok(!/Second words/.test(await sheetSays(t)), `and only once (${await sheetSays(t)})`);
