@@ -837,7 +837,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpOne('.svp-c-rev', root).hidden = !review; svpOne('.svp-c-cal', root).hidden = review;
         const n = svpCMine().filter(svpCWaits).length, b = svpOne('.svp-c-bar b');
         if (b && (n || !window.svpEarly.live())) { b.hidden = !n; b.textContent = n; }        // before the posts are here: the number the first drawing gave (030)
-        svpAll('.svp-c-bar button').forEach(x => { if (x.dataset.cGo === 'calendar') x.classList.toggle('has-news', svpCTold().length > 0); if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+        // The number and the dot on the bar are said in words.
+        const waiting = b && !b.hidden ? +b.textContent : 0;
+        svpAll('.svp-c-bar button').forEach(x => { if (x.dataset.cGo === 'calendar') x.classList.toggle('has-news', svpCTold().length > 0); if (svpCNext()) x.setAttribute('aria-label', x.dataset.cGo === 'calendar' ? 'Calendar' + (x.classList.contains('has-news') ? ', something new' : '') : 'Review' + (waiting ? `, ${waiting} ${waiting > 1 ? 'posts wait' : 'post waits'} for you` : '')); if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
         if (review) svpCReview(); else { window.svpEarly.stop(); if (!_svpC.one) svpToastAt(84); svpCCalendar(); }
         if (svpCNext()) svpCReopen();
         if (svpCMine().length) svpCGiveBack();

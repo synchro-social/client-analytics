@@ -1936,6 +1936,23 @@ async function heard(browser, origin) {
 }
 MORE.push(heard);
 
+// Accessibility: what a screen reader calls things.
+async function named(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').caption = 'A long caption, said more than once. '.repeat(20); });
+  const label = q => t.page.locator(q).first().getAttribute('aria-label');
+  const bar = await label('.svp-c-bar [data-c-go=review]:visible');
+  ok(/^Review, \d+ posts? waits? for you$/.test(bar || ''), `the bar says how many wait (${bar})`);
+  await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  const bars = await t.page.locator(CARD + '.svp-scrub input').evaluate(el => [el.getAttribute('aria-valuetext'), el.parentElement.textContent]);
+  ok(/^\d+:\d\d of \d+:\d\d$/.test(bars[0] || ''), `the time bar is said as a time, not a number out of a thousand (${bars[0]})`);
+  const more = t.page.locator(CARD + '.svp-rvmore');
+  ok(await more.isVisible() && await more.getAttribute('aria-label') === 'Read more of the caption', `the caption's more says what it is more of (${await more.getAttribute('aria-label')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(named);
+
 // end of area 3.
 
 
