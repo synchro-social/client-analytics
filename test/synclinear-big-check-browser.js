@@ -223,6 +223,16 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     });
     ok(tops.length === 3 && tops[0] < tops[1] && tops[1] < tops[2], 'each item of a list has its own line (' + tops.join(',') + ')');
     await t.close();
+    console.log('11. Back closes an open menu');
+    t = await open('/?prod=1'); page = t.page;
+    await page.locator('.prod-row').first().click();
+    await page.waitForSelector('[data-prod-prop]', { timeout: 15000 });
+    await page.keyboard.press('s');
+    await page.waitForSelector('#prodLayer .prod-pop', { timeout: 5000 });
+    await page.goBack();
+    await page.waitForSelector('.prod-row', { timeout: 15000 });
+    ok(!(await page.locator('#prodLayer .prod-pop').count()), 'the menu of the issue left behind is gone after Back');
+    await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
   if (failures) { console.error('\n' + failures + ' failed'); process.exit(1); }

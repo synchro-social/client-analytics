@@ -1114,6 +1114,9 @@ import {
             if (_prodState.hoverRow && !visible.has(_prodState.hoverRow)) _prodState.hoverRow = '';
             if (_prodState.focusCard && !_prodBoardFlat().includes(_prodState.focusCard)) _prodState.focusCard = '';
         }
+        // Back or Forward leaves the issue an open menu belongs to: close it, or a pick changes the item left behind.
+        // The phone has its own sheets and its own Back.
+        window.addEventListener('popstate', () => { if (!globalThis.svPhoneNew?.()) _prodClearLayer(); });
         function renderProductionView() {
             return '<div class="prod-view" id="prodRoot">' + _svLoadingSkeletonHtml('production') + '</div>';
         }
