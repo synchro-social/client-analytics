@@ -67,6 +67,20 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
   const browser = await chromium.launch();
   let t;
   try {
+    // ---- while it is read, the conversation does not claim there is nothing
+    {
+      let letGo; const held = new Promise(r => { letGo = r; });
+      const w = await open(browser, origin, { stage: 'kasper', flags: 'on', staff: STAFF, linkedParts: true, mergeComments: true, nativeReceipts: true, layout2: true, width: 1500 });
+      await notes(w, asked());
+      await w.ctx.route('**/functions/v1/frame-notes', async route => { await held; await route.fallback(); });
+      w.state.cards.forEach(c => { c.video_tweaks = '[]'; c.graphic_tweaks = '[]'; c.caption_tweaks = '[]'; });
+      await kasper(w, origin);
+      expect(!/No messages on this post/.test(await text(w, '#tscroll')) && await inS(w.page, '#tscroll .sk-bub').count() === 1, 'a grey shape stands where the last notes are still being read: ' + (await text(w, '#tscroll')).slice(0, 80));
+      letGo();
+      expect(await until(async () => await inS(w.page, '#tscroll .fv-ask').count() > 0) && !await inS(w.page, '#tscroll .sk-bub').count(), 'and the list takes its place');
+      await w.ctx.close();
+    }
+
     // ---- what was asked last time
     t = await openKasper(browser, origin, {}, asked());
     await until(async () => await inS(t.page, '#tscroll .fv-ask').count() > 0);

@@ -7,6 +7,9 @@
  *   3  History shows a password, a note and the client's words as dots until its eye is pressed, recorded too.
  *   4  "Assign to client" and Add start with no client chosen, and refuse without one: nothing can move to the first
  *      client of the alphabet by one press.
+ *   5  On the Client Credentials page, on a computer, every button of an opened client's logins stays inside its card
+ *      (three narrow cards side by side used to cut Copy password, Edit and Archive off, 31 Dec 2026).
+ *   6  Escape closes the Add, History and Import boxes, the keyboard starts inside them, and a changed box asks first.
  *
  * Every backend answer is local. Made-up words only.
  */
@@ -29,7 +32,7 @@ const EVENTS = [
   { id: 'e1', credential_id: 'plain', action: 'update', field: 'password', old_value: 'made-up-old', new_value: 'made-up-pass', event_at: '2026-12-01T00:00:00Z', actor: 'QA' },
   { id: 'e2', credential_id: 'plain', action: 'update', field: 'handle', old_value: '@before', new_value: '@after', event_at: '2026-12-01T00:00:00Z', actor: 'QA' },
 ];
-let failures = 0;
+let failures = 0, wide = false;   // wide: step 5 needs several clients side by side
 function ok(value, message) { if (value) console.log('  ok  ' + message); else { failures++; console.error('FAIL  ' + message); } }
 
 (async () => {
@@ -45,7 +48,7 @@ function ok(value, message) { if (value) console.log('  ok  ' + message); else {
       if (/\/functions\/v1\/client-credentials$/.test(url)) {
         const body = JSON.parse(r.postData() || '{}');
         if (body.action !== 'list') calls.push(body);
-        return reply(body.action === 'list' ? { ok: true, credentials: ROWS } : body.action === 'history' ? { ok: true, events: EVENTS } : { ok: true });
+        return reply(body.action === 'list' ? { ok: true, credentials: wide ? ROWS.concat(['b', 'c', 'd'].map(k => row(k, { client_slug: 'other' + k, client_name: 'Other ' + k }))) : ROWS } : body.action === 'history' ? { ok: true, events: EVENTS } : { ok: true });
       }
       return reply(/\/rest\/v1\//.test(url) ? [] : {});
     });
@@ -102,6 +105,35 @@ function ok(value, message) { if (value) console.log('  ok  ' + message); else {
     await page.click('#ccEditSave');
     await page.waitForTimeout(150);
     ok(calls.length === before + 1 && await page.isVisible('#ccEditSave'), '4: and does not save without one');
+    wide = true;
+    await page.goto(`http://127.0.0.1:${server.address().port}/?v=1#client-credentials`, { waitUntil: 'domcontentloaded' });
+    for (const width of [1366, 1093]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.waitForSelector('#ccKasperBody .cc-card');
+      await page.evaluate(() => document.querySelectorAll('#ccKasperBody .cc-card-toggle[aria-expanded=false]').forEach(b => b.click()));
+      const cut = await page.evaluate(() => [...document.querySelectorAll('#ccKasperBody .cc-row button')].filter(b => {
+        const r = b.getBoundingClientRect(), card = b.closest('.cc-card').getBoundingClientRect();
+        return !r.width || r.left < card.left || r.right > card.right;
+      }).length);
+      ok(cut === 0 && await page.locator('#ccKasperBody .cc-row button').count() > 0, `5: at ${width} wide no button is cut off (${cut} cut)`);
+    }
+    const boxes = () => page.locator('.cc-sensitive-overlay').count(), focused = () => page.evaluate(() => document.activeElement.id);
+    await page.getByRole('button', { name: 'Add credential' }).first().click();
+    ok(await focused() === 'ccEditHandle', '6: Add starts with the keyboard in the box (' + await focused() + ')');
+    await page.keyboard.type('@typed');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('#confirmOverlay.active').count() === 1 && await boxes() === 1, '6: Escape on a changed box asks first');
+    await page.keyboard.press('Escape');
+    ok(await page.locator('#confirmOverlay.active').count() === 0 && await boxes() === 1, '6: Escape on the question keeps the box');
+    await page.keyboard.press('Escape');
+    await page.click('#confirmYes');
+    ok(await boxes() === 0, '6: Discard closes it');
+    await page.locator('#ccKasperBody .cc-row [aria-label=History]').first().click();
+    await page.keyboard.press('Escape');
+    ok(await boxes() === 0, '6: Escape closes History');
+    await page.getByRole('button', { name: 'Import from onboarding' }).click();
+    await page.keyboard.press('Escape');
+    ok(await boxes() === 0, '6: and Import from onboarding');
     ok(!errors.length, 'no page errors ' + JSON.stringify(errors));
   } catch (e) { ok(false, 'stopped: ' + String(e.message || e).slice(0, 400)); }
   finally { await browser.close(); server.close(); }
