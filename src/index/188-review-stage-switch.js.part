@@ -62,6 +62,11 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                                     hover to delete one's own note (with a confirm), and the quieter note design of the
                                     staff side. Same listing rule as review_stage_client_pages, the client link only.
                                     Missing, unreadable or the wrong shape: the client page exactly as it was.
+         review_plain_chat          { "clients": [...], "staff": [...] } and/or { "all": true }: the review page with less on it and
+                                    the conversation as message bubbles (1 Jan 2027), on a computer. "clients" lists client links;
+                                    "staff" lists who gets it in Kasper's Review Session. A message asks "Should we change the
+                                    video?", and no answer counts as yes (195, _rsAsk*). Missing, unreadable or the wrong shape: the
+                                    pages exactly as they were.
          trial_reels_pages          { "clients": [...] } or { "all": true }: trial reels (session Trials, 2026-10-27;
                                     docs/features/TRIAL_REELS_PLAN.md, 189): the card's Trial reels switch and its
                                     versions, on the staff Calendar and on that client's review link. The trial-reels
@@ -136,14 +141,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                                     { "hidden": true } or any other shape: Analytics is hidden (owner, 2026-10-17
                                     23:20, session Curtain Seven). Read at boot, in the same request as the switches.
        The lists live only in the database, never in this repository. */
-    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'post_people_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'leads_hub_v1', 'phone_ui_v1', 'calendar_samples'];
+    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'post_people_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'leads_hub_v1', 'phone_ui_v1', 'calendar_samples', 'review_plain_chat'];
     const RS_FLAG_TIMEOUT_MS = 4000;
     const RS_FLAG_RETRY_MS = 30000;
     let _rsFlags = _rsFlagsOff();
     // Nothing read yet, or the read failed: every switch off.
     function _rsFlagsOff() {
         const n = _rsStaffNone;
-        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), ppl: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), phStaff: n(), phAll: false, ph: new Set(), smp: n(), smpClosed: false, help: '', analytics: false };
+        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), ppl: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), plAll: false, plStaff: n(), pl: new Set(), lcv: n(), hub: n(), phStaff: n(), phAll: false, ph: new Set(), smp: n(), smpClosed: false, help: '', analytics: false };
     }
     let _rsFlagPromise = null;
     let _rsFlagTriedAt = 0;
@@ -198,6 +203,9 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             apk: _rsStaffSwitch(apv),
             ppl: _rsStaffSwitch(by.post_people_v1),
             trs: _rsStaffSwitch(by.trial_reels_switch_staff),
+            plAll: okObj(by.review_plain_chat) && by.review_plain_chat.all === true,
+            plStaff: _rsStaffSwitch(by.review_plain_chat),
+            pl: new Set((okObj(by.review_plain_chat) && Array.isArray(by.review_plain_chat.clients) ? by.review_plain_chat.clients : []).map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
             fitAll: okObj(fitv) && fitv.all === true,
             fitStaff: _rsStaffSwitch(fitv),
             phStaff: _rsStaffSwitch(by.phone_ui_v1),
@@ -392,6 +400,17 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         let slug = '';
         try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
         return !!slug && _rsFlags.cp.has(slug);
+    }
+    /* The plain review page (review_plain_chat): a listed client's link, or Kasper's Review Session for a listed staff
+       member. Off until the switches are read. */
+    function svRsPlainOn(mode, client) {
+        if (!_rsFlags.loaded) return false;
+        if (mode === 'kasper') return !_isClientLink && _rsStaffOn(_rsFlags.plStaff);
+        if (mode !== 'client' || !_isClientLink) return false;
+        if (_rsFlags.plAll) return true;
+        let slug = '';
+        try { slug = calClientSlug(String(client || '')); } catch (e) { slug = ''; }
+        return !!slug && _rsFlags.pl.has(slug);
     }
     /* Trial reels (trial_reels_pages): the staff Calendar and the client link of a listed client, read once with the
        other switches. Off until that read is in, and off for an unreadable or wrongly shaped answer. */
@@ -1068,4 +1087,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svRsHeadSize, svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svCalSamplesOn, svOldSamplesClosed, svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svPostPeopleOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };
+export { svCalSamplesOn, svOldSamplesClosed, svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsPlainOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svPostPeopleOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };
