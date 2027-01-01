@@ -1889,7 +1889,11 @@ MORE.push(peekfail);
 // Dark chosen on this phone: the first screen is dark before the app is here, not white for half a minute.
 async function earlydark(browser, origin) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
-  await t.page.addInitScript(() => { try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {} });
+  await t.page.addInitScript(() => {
+    try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {}
+    window.__lit = 0; let was = false;
+    new MutationObserver(() => { const d = document.documentElement?.getAttribute('data-theme') === 'dark'; if (was && !d) window.__lit++; was = d; }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-theme'] });
+  });
   let go; const gate = new Promise(done => { go = done; });
   await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
@@ -1898,6 +1902,9 @@ async function earlydark(browser, origin) {
   ok(shade === 'dark', `the list drawn before the app is dark for who chose dark (${shade})`);
   go();
   await t.page.waitForFunction(() => typeof svpReview === 'function', null, { timeout: 30000 });
+  await sleep(2500);
+  const after = await t.page.evaluate(() => [document.documentElement.getAttribute('data-theme') || 'light', window.__lit]);
+  ok(after[0] === 'dark' && after[1] === 0, `and it stays dark once the app is here, on a first visit too (${after[0]}, turned light ${after[1]} times)`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
@@ -3587,7 +3594,10 @@ async function coverhangs(browser, origin) {
   await t.page.route(/media\.fixture\.test\/stuck/, r => stuck && ++asked ? undefined : r.fallback());
   Object.assign(row(t, 'rs1'), { thumbnail_url: 'https://media.fixture.test/stuck-l.png', updated_at: new Date().toISOString() });
   await readAgain(t.page, 'client'); await sleep(1500);
-  await opened(t, 'rs1'); await sleep(22000);
+  await opened(t, 'rs1'); await sleep(2500);
+  const grey = () => t.page.evaluate(q => { const s = getComputedStyle(document.querySelector(q + '.svp-pic'), '::after'); return s.content !== 'none' && parseFloat(s.width) > 100 && parseFloat(s.height) > 200; }, CARD);
+  ok(await grey(), 'while it is awaited a grey shape holds its place');
+  await sleep(19500);
   let m = await seen(t);
   const retry = t.page.locator(CARD + '[data-r=retry]');
   ok(/The cover did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
@@ -3596,6 +3606,7 @@ async function coverhangs(browser, origin) {
   await retry.tap(); await sleep(2500);
   m = await seen(t);
   ok(!/did not open/.test(m.say) && await t.page.locator(CARD + '.svp-pic img.ok').count() === 1, `Try again brings it (${m.say})`);
+  ok(!await grey(), 'and the grey shape is gone');
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
   // The same for one picture of several whose server never answers: said, and a tap asks afresh.
@@ -3615,7 +3626,12 @@ async function picsasvideo(browser, origin) {
   const t = await carousel(browser, origin);
   await sleep(900);
   await t.page.evaluate(q => document.querySelector(q + '.svp-slides').scrollTo({ left: 0, behavior: 'instant' }), CARD); await sleep(600);
-  const cdp = await t.ctx.newCDPSession(t.page), r = await t.page.locator(CARD + '.svp-slides').boundingBox(), y = r.y + r.height / 2;
+  const r = await t.page.locator(CARD + '.svp-slides').boundingBox(), y = r.y + r.height / 2;
+  // What the finger lands on, in either engine: it has to be the pictures, or the swipe turns the post.
+  const under = await t.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.svp-slides'), [r.x + r.width * 0.85, y]);
+  ok(under, 'the finger lands on the pictures, not on the video over them');
+  if (!chromium(t)) return t.ctx.close();      // a finger can only be sent in Chromium
+  const cdp = await t.ctx.newCDPSession(t.page);
   for (let i = 0; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: r.x + r.width * (0.85 - i * 0.09), y, id: 1 }] }); await sleep(20); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(1200);
   const at = await t.page.evaluate(q => [document.querySelector(q.trim())?.dataset.id, document.querySelector(q + '.svp-count')?.innerText], CARD);
@@ -4982,6 +4998,152 @@ async function lostlisttrial(browser, origin) {
   await C.close();
 }
 MORE.push(lostlisttrial);
+// A screen reader hears who wrote each message, and hears a reply that arrives while the conversation is open.
+async function talknames(browser, origin) {
+  const note = (id, role, body) => { const at = new Date().toISOString(); return { id, parent_id: '', author: role === 'client' ? 'Client' : 'Team', role, audience: 'client', is_tweak: false, body, created_at: at, updated_at: at }; };
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_tweaks = JSON.stringify([note('t1', 'client', 'Is this the last one?'), note('t2', 'smm', 'Yes it is.')]); });
+  await watch(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvnew').tap(); await sleep(1200);
+  const says = (await t.page.locator('.svp-c-talk .svp-c-say').allTextContents()).map(x => x.replace(/\s+/g, ' '));
+  ok(/You: Is this the last one\?. Tap to delete/.test(says[0]) && /Your team: Yes it is\./.test(says[1]), `each message says who wrote it (${says.join(' | ')})`);
+  row(t, 'rs1').video_tweaks = JSON.stringify(JSON.parse(row(t, 'rs1').video_tweaks).concat(note('t3', 'smm', 'One more thing.')));
+  row(t, 'rs1').updated_at = new Date().toISOString();
+  await readAgain(t.page, 'client'); await sleep(2000);
+  const heard = await t.page.locator('.svp-c-talk [role=status]').allTextContents();
+  ok(heard.some(x => /New message from your team: One more thing/.test(x)), `a reply is said aloud (${heard.join('|')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(talknames);
+// Every sheet can be left by someone who cannot pull it down or tap beside it.
+async function sheetclose(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(900);
+  const close = t.page.locator('.svp-sheet button', { hasText: /^Close$/ });
+  ok(await close.count() === 1, `the post's More sheet has Close (${await t.page.locator('.svp-sheet button').allTextContents()})`);
+  await close.evaluate(b => b.click()).catch(() => {}); await sleep(900);
+  ok(!await t.page.locator('.svp-sheet').count() && await t.page.locator(CARD.trim()).count() === 1, 'it closes the sheet and leaves them on the post');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(sheetclose);
+// The calendar says which day is today and which one they chose.
+async function daysaid(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-cal [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(1200);      // the calendar may open on a month that waits
+  const days = t.page.locator('#svp .svp-c-days:visible button[data-day]');
+  ok(/, today/.test(await t.page.locator('#svp .svp-c-days:visible button.is-now').first().getAttribute('aria-label')), 'today is named');
+  const day = days.nth(9); await day.tap(); await sleep(900);
+  ok(await day.getAttribute('aria-pressed') === 'true' && await t.page.locator('#svp .svp-c-days:visible button[aria-pressed=true]').count() === 1, 'the chosen day is the pressed one');
+  const said = await t.page.locator('#svp .svp-c-daysay').textContent().catch(() => '');
+  ok(/(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d+/.test(said), `and its heading is said (${said})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(daysaid);
+// Small white words on blue can be read in dark colours too.
+async function bluewords(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-c-cal [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(1200);
+  const got = await t.page.evaluate(() => { const i = document.querySelector('#svp .svp-c-days .is-now > i'), chip = document.createElement('span'); chip.className = 'svp-c-chip'; document.querySelector('#svp').append(chip); const out = [getComputedStyle(i).backgroundColor, getComputedStyle(chip).backgroundColor]; chip.remove(); return out; });
+  ok(got.every(c => c === 'rgb(16, 120, 208)'), `today's number and the New mark sit on the darker blue (${got.join(' | ')})`);
+  await t.ctx.close();
+}
+MORE.push(bluewords);
+// A refused change to their suggestion waits for them: the page does not work itself out again every second and a half for it.
+async function refusedidle(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A quiet corner', 'First words.');
+  await openRow(t, 'A quiet corner');
+  await t.page.route(/calendar-upsert|calendar-card-write|production-write/, r => r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"refused"}' }));
+  await t.page.locator('#svp .svp-c-idea [data-a=idea]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Second words.');
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(5000);
+  ok(/Your change was not saved/.test(await allText(t)), `the refusal is said (${(await allText(t)).slice(0, 160)})`);
+  await t.page.evaluate(() => { const o = window.setTimeout; window.__slow = 0; window.setTimeout = function (f, ms) { if (ms === 1500) window.__slow++; return o.apply(this, arguments); }; });
+  await sleep(8000);
+  const n = await t.page.evaluate(() => window.__slow);
+  ok(n <= 1, `left alone, nothing is looked at again and again (${n} in 8 s)`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(refusedidle);
+// A swipe to another month begins at its top, like the arrows.
+async function monthtop(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  if (!chromium(t)) { ok(true, 'month swipe: fingers are sent in Chromium only'); return t.ctx.close(); }
+  const at = () => t.page.evaluate(() => { const s = document.querySelector('#svp .svp-c-cal .svp-scroll'); return [Math.round(s.scrollTop), document.querySelector('#svp .svp-c-cal h1').textContent]; });
+  await t.page.evaluate(() => { document.querySelector('#svp .svp-c-cal .svp-scroll').scrollTop = 250; }); await sleep(500);
+  const was = await at();
+  const f = await finger(t); await f.drag(330, 520, 40, 520); await sleep(1500);
+  const now = await at();
+  ok(was[0] > 100 && now[1] !== was[1] && now[0] === 0, `the next month opens at its top (${was} -> ${now})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(monthtop);
+// On a new phone an old word from the team is not "new": only the last month's are listed.
+async function oldwords(browser, origin) {
+  const t = await client(browser, origin, cards => {
+    const note = (id, days, body) => { const at = new Date(Date.now() - days * 864e5).toISOString(); return JSON.stringify([{ id, parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body, created_at: at, updated_at: at }]); };
+    for (const c of cards) { for (const k of ['video', 'graphic', 'caption']) if (c[k + '_status']) c[k + '_status'] = 'Approved'; c.status = 'Approved'; }
+    cards.find(c => c.id === 'rs1').video_tweaks = note('o1', 70, 'From long ago.');
+    cards.find(c => c.id === 'rs2').video_tweaks = note('o2', 2, 'From this week.');
+  }, 'next', '#svp .svp-c-over');
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(1200);
+  const told = await t.page.evaluate(() => { const rows = [...document.querySelector('#svp .svp-c-cal .svp-c-rows').children], i = rows.findIndex(x => x.dataset.k === 'hm2'), out = []; for (let k = i + 1; i >= 0 && k < rows.length && rows[k].dataset.id; k++) out.push(rows[k].dataset.id); const all = rows.map(x => x.dataset.k); return { out, all }; });
+  const first = await t.page.evaluate(() => document.querySelector('#svp').textContent.match(/New messages? (on|from)[^.]{0,30}/)?.[0] || '');
+  ok(!told.out.includes('rs1') && !/2 posts/.test(first), `the old one is not listed as new (${told.out} | ${told.all} | ${first})`);
+  ok(await t.page.locator('.svp-c-bar button.has-news').count() === 1, 'the one from this week still is');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oldwords);
+// The calendar's rows ask for small pictures: there are many of them, on lines that may be slow.
+async function smallrows(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.evaluate(() => { const p = window.svpPics.put; window.__wide = []; window.svpPics.put = function (box, key, url, wide) { if (box.closest('.svp-c-row')) window.__wide.push(wide); return p.apply(this, arguments); }; });
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  for (const way of ['next', 'prev']) { await t.page.locator(`#svp .svp-c-cal [data-c=${way}]`).tap(); await sleep(1200); }      // rows drawn anew
+  const wide = await t.page.evaluate(() => window.__wide);
+  ok(wide.length > 0 && wide.every(w => w <= 44), `asked for at the row's own size (${[...new Set(wide)]} x${wide.length})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(smallrows);
+// A note that did not go from their sample page is not a post the team removed from the calendar.
+async function samplenote(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.evaluate(() => {
+    const make = (id, pid, surface) => ({ id, pid, surface, owner: 'client:' + calClientSlug(calState.client), client: calClientSlug(calState.client), comp: 'video', body: 'Words for ' + pid, state: 'failed', at: Date.now() - 6e4 });
+    localStorage.setItem('sv-note-outbox-v1', JSON.stringify({ s1: make('s1', 'sr_sample_1', 'sxr') }));
+  }).catch(e => ok(false, 'seeding: ' + e.message));
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(3500);
+  const said = await allText(t);
+  ok(!/took a post off your calendar/.test(said), `nothing is said about a removed post (${said.match(/Your message was not sent.{0,80}/)?.[0] || ''})`);
+  ok(await t.page.evaluate(() => !!JSON.parse(localStorage.getItem('sv-note-outbox-v1')).s1), 'and the note stays for the sample page');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(samplenote);
+// Words given back days later, after a new video arrived, still say they were about the earlier one.
+async function backearlier(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').video_status_at = new Date(Date.now() - 864e5).toISOString(); });
+  await t.page.evaluate(() => window.svpTell('unsent', { pid: 'rs1', comp: 'video', kind: 'request', body: 'Cut the first second.', at: Date.now() - 8 * 864e5, refusedAt: Date.now(), actionId: 'a-old', client: calClientSlug(calState.client) }));
+  await sleep(1500);
+  await watch(t, 'rs1'); await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc [data-about=video]').tap({ timeout: 2000 }).catch(() => {}); await sleep(500);
+  const said = (await t.page.locator('.svp-askc').innerText()).replace(/\s+/g, ' ');
+  ok(await t.page.locator('.svp-askc textarea').inputValue() === 'Cut the first second.' && /earlier video/.test(said), `the box holds the words and says they were about the earlier video (${said.slice(0, 200)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(backearlier);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
