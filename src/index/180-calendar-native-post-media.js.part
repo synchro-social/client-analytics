@@ -4987,7 +4987,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         }
         _calRenderBody({ dateStep: true });
         if (at >= 0) document.querySelectorAll(header)[at]?.focus({ preventScroll: true });
-        if (_isClientLink) _calSaveClientFilters();
+        _calSaveClientFilters();
     }
     function calMonthShift(n, fromButton = true) { calState.monthCursor = _calAddMonthsISO(calState.monthCursor, n); _calDrawPeriod(fromButton); }
     function calMonthToday() {

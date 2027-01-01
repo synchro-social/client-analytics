@@ -68,12 +68,12 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (calState.weekCursor === _calIsoMondayOf(then)) calState.weekCursor = _calIsoMondayOf(now);
         return true;
     }
-    /* A client's refresh keeps the month and week they were looking at (Sidney, 7 Dec 2026), for the visit only, like the
-       Sheet's scroll below: kept for good, one press on an arrow in December opened December again in January. */
+    /* A refresh keeps the month and week being looked at (Sidney, 7 Dec 2026, for the client link), for the visit only,
+       like the Sheet's scroll below: kept for good, one press on an arrow in December opened December again in January.
+       The team gets the same (1 Jan 2027): a trip to another page and back opened this month again. */
     const CAL_CLIENT_PERIOD_KEY = 'syncview_client_period_v1';
     function _calRestoreClientCursors(name) {
         _calDaySeen = _calIsoOf(new Date());
-        if (!_isClientLink) return;
         try {
             const row = JSON.parse(sessionStorage.getItem(CAL_CLIENT_PERIOD_KEY) || '{}');
             if (row.slug !== calClientSlug(name || calState.client)) return;
@@ -90,7 +90,6 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             m[slug] = { month: calState.monthFilter, status: calState.statusFilter, cs: _calNormCardStatusFilter(calState.cardStatusFilter), sort: calState.sortMode };
             localStorage.setItem(CAL_FILTERS_KEY, JSON.stringify(m));
         } catch {}
-        if (!_isClientLink) return;
         try { sessionStorage.setItem(CAL_CLIENT_PERIOD_KEY, JSON.stringify({ slug, mc: calState.monthCursor, wc: calState.weekCursor, day: _calDaySeen })); } catch {}
     }
     /* Per-client strip scroll, persisted across browser refreshes.
