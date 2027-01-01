@@ -556,7 +556,7 @@ import { svCardStillGoing } from './198-card-posts.js';
        the current view couldn't show anyway. Returns plain-text messages
        (they land in a data-tip attribute). */
     function _calHiddenMonthWarnings() {
-        if (!calState.client || calState.view !== 'organizer') return [];
+        if (!calState.client || calState.view !== 'organizer' || _isClientLink) return [];   // a note for the team, not the client
         const monthFilter = _calNormMonthFilter(calState.monthFilter);
         if (monthFilter === 'all') return [];
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
