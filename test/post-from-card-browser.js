@@ -196,6 +196,18 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await context.close();
     }
 
+    // ---- a card already scheduled says so in the list
+    {
+      const { context, page, errors } = await newPage(browser);
+      await openTikTok(page, base, { posts: POSTS.map(p => p.id === 'p_card_a' ? Object.assign({}, p, { video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled' }) : p) });
+      await page.waitForSelector('#tkSrcCardBtn');
+      await page.click('#tkSrcCardBtn');
+      ok((await textOf(page, '#tkSrcCardMenu [data-sv-select-option][data-value="p_card_a"]')).includes('Scheduled'), 'a scheduled card says Scheduled');
+      await page.screenshot({ path: '/tmp/shots/picker-scheduled.png' });
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
     // ---- 2. Instagram, from a card: the thumbnail is the cover
     {
       const { context, page, log, errors } = await newPage(browser);
