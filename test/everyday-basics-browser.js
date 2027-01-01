@@ -217,7 +217,8 @@ const moved = () => scrollY !== window.__basics.y || window.__basics.list.some((
 async function wheelWorks(page, L, opt, [w, h]) {
   if (opt.slides) {
     // Week: a plain wheel goes on to the next days (its own rule, 160).
-    const week = () => page.evaluate(() => (document.querySelector('#calView').innerText.match(/\d+ \w+ – [^\n]+/) || [''])[0]);
+    // Across New Year the header names both years: "28 Dec 2026 – 3 Jan 2027".
+    const week = () => page.evaluate(() => (document.querySelector('#calView').innerText.match(/\d+ \w+(?: \d{4})? – [^\n]+/) || [''])[0]);
     const a = await week();
     await page.mouse.move(w / 2, h * 0.5); await page.mouse.wheel(0, 300); await page.waitForTimeout(700);
     const b = await week();

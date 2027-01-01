@@ -137,6 +137,18 @@ const EXPORT = { 'Video 15 export': { files: {
       ok(!errors.length, 'Instagram export folder: no page errors (' + errors.join(' | ') + ')');
       await context.close();
     }
+    // ---- a caption file longer than the limit arrives whole and is said to be too long
+    {
+      const { context, page } = await newPage(browser);
+      await openInstagram(page, base);
+      await dropTree(page, '#igDrop', { long: { files: { 'a.mp4': { type: 'video/mp4' }, 'caption.txt': { text: 'x'.repeat(2300) } } } });
+      await page.waitForSelector('#igDropNote');
+      assert.equal((await page.inputValue('#igTitle')).length, 2300); checks++;
+      assert.equal(await textOf(page, '#igCount'), '2300 / 2200'); checks++;
+      ok(await page.locator('#igSubmit').isDisabled(), 'too long: it cannot be posted as it is');
+      await context.close();
+    }
+
     // ---- 2. typed text stays
     {
       const { context, page, errors } = await newPage(browser);

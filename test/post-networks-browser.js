@@ -281,6 +281,8 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
     {
       const { context, page, errors } = await newPage(browser, { queue: QUEUE });
       await openSide(page, base, 'youtube');
+      await page.click('#igQueueCol [data-ig-tab="failed"]');
+      assert.equal(await textOf(page, '#igQueueCol .tk-queue-item .tk-q-meta'), 'Reel', 'a post on several networks: the short line, since each network is named below it (the long one was cut off)'); checks++;
       await page.click('#igQueueCol [data-ig-tab="done"]');
       await page.waitForSelector('#igQueueCol .tk-queue-item');
       ok(/YouTube only/.test(await textOf(page, '#igQueueCol')), 'the YouTube side lists the YouTube-only post');

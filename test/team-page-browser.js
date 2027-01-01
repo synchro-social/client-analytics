@@ -60,6 +60,15 @@ function expect(value, message) { if (!value) { failures.push(message); console.
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
+    {
+      const ctx = await browser.newContext();
+      const page = await ctx.newPage();
+      await page.addInitScript(() => localStorage.setItem('syncview_staff_identity_v1', JSON.stringify({ key: 'k', member: { id: 'm-1', name: 'Test Person' } })));
+      await ctx.route('**/*', route => route.request().url().startsWith(origin) ? route.continue() : route.request().url() === VERIFY ? undefined : route.abort());   // the key check never answers
+      await page.goto(origin + '/team/', { waitUntil: 'domcontentloaded' });
+      expect(await page.locator('.gate .wait i').count() === 3 && !/loading/i.test(await page.locator('#teamRoot').innerText()), 'while the key is checked: grey bars, never the word Loading');
+      await ctx.close();
+    }
     for (const view of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844, isMobile: true, hasTouch: true }]) {
       console.log('— ' + view.name);
       const ctx = await browser.newContext({ viewport: { width: view.width, height: view.height }, isMobile: !!view.isMobile, hasTouch: !!view.hasTouch, deviceScaleFactor: 1 });

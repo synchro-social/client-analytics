@@ -24,6 +24,14 @@ const { openSheet, cards } = require('../qa/calendar-scroll-perf/measure.js');
     assert.equal(await box.inputValue(), 'waiting on the editor', 'pressing it opens the box to fix it');
     assert.equal(await box.evaluate(el => el === document.activeElement), true);
     assert.deepEqual(await page.evaluate(() => window.__opened), [], 'no broken tab is opened');
+    // A pasted link with a bracket or quote stuck on the front is cleaned; ordinary words are left as typed.
+    await box.fill('}https://f.io/AbC123');
+    await box.evaluate(el => el.blur());
+    assert.equal((await row(0).innerText()).trim(), 'Video', 'the stray bracket is gone');
+    assert.equal(await page.evaluate(id => calState.posts.find(p => p.id === id).asset_url, list[0].id), 'https://f.io/AbC123');
+    await page.evaluate(() => { window.__opened = []; });
+    await row(0).click();
+    assert.deepEqual(await page.evaluate(() => window.__opened), ['https://f.io/AbC123']);
     assert.deepEqual(errors, []);
     console.log('PASS: text that is not a link says so and opens the box instead of a broken tab');
   } finally { await browser.close(); server.close(); }

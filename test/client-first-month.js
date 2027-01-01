@@ -28,7 +28,7 @@ const ok = (value, message) => { assert(value, message); checks++; };
   };
   vm.createContext(box);
   vm.runInContext([object('OBV_BROLL'), object('OBV_STYLING'), object('OBV_FILM_AT'),
-    ...['_obvEsc', '_obvText', '_obvRow', '_obvLink', '_obvLinkify', '_obvList', '_obvDetail', '_obvRenderStandalone', '_obvSetMode'].map(fn)].join('\n'), box);
+    ...['_obvFold', '_obvEsc', '_obvText', '_obvRow', '_obvLink', '_obvLinkify', '_obvList', '_obvDetail', '_obvRenderStandalone', '_obvSetMode'].map(fn)].join('\n'), box);
   const sub = { slug: 'novawintersnovawinters', first_name: 'Nova', last_name: 'Winters',
     answers: { broll: 'own', broll_link: 'https://example.com/footage', comms_people: 'Sam, sam@example.invalid', styling_help: 'no', film_location: 'other' } };
   const staff = box._obvDetail(sub, { contact: true });
@@ -68,7 +68,7 @@ const drafts = import('../supabase/functions/_shared/onboarding-drafts.mjs').the
 
   const box = { _obReached: keys => (keys.includes('broll') ? 'Style' : ''), _obvFmtDate: () => 'Dec 21, 2026' };
   vm.createContext(box);
-  vm.runInContext(['_obvEsc', '_obvDrafts', '_obvCard'].map(fn).join('\n'), box);
+  vm.runInContext(['_obvFold', '_obvEsc', '_obvDrafts', '_obvCard'].map(fn).join('\n'), box);
   const [first, second] = box._obvDrafts({ drafts: list }).map(box._obvCard);
   ok(first.includes('4 questions answered, stopped at Style') && first.includes('Last opened Dec 21, 2026'), 'the card says how far they came and when');
   ok(!first.includes('<button') && !first.includes('_obvOpen'), 'there is nothing to open');
