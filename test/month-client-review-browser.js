@@ -269,9 +269,30 @@ async function around(browser, origin, width) {
   await t.ctx.close();
 }
 
+// A refresh after scrolling down, with the posts arriving after the page has loaded: Month still opens at today. (The tall
+// page at load stands for a slow machine, where the browser had something to scroll back down before the posts came.)
+async function refreshedLate(browser, origin) {
+  const t = await visit(browser, origin, 'month', { width: 1440, height: 900 });
+  await sleep(1200);
+  await t.page.evaluate(() => window.scrollTo(0, 400));
+  await sleep(200);
+  await t.page.addInitScript(() => document.addEventListener('readystatechange', () => { const s = document.createElement('style'); s.textContent = 'html{min-height:1600px}'; document.documentElement.appendChild(s); }, { once: true }));
+  await t.ctx.route('**/*', async route => { if (['fetch', 'xhr'].includes(route.request().resourceType())) await sleep(900); await route.fallback(); });
+  await t.page.reload({ waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && document.querySelector('#calBody .cal-month-pill'));
+  await sleep(1200);
+  const m = await t.page.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(); return { y: Math.round(scrollY), days: Math.round(box('.cal-month-heads').bottom), today: Math.round(box('.cal-month-cell.today .cal-month-num').top) }; });
+  expect(m.today >= m.days, `a refresh with late posts: today is on screen, clear of the bars (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+
 // Many posts waiting in two other months: the line stays on the month's own row and is whole (the weekday names stick under it).
 async function oneRow(browser, origin, width) {
-  const at = n => iso(new Date(new Date().getFullYear(), new Date().getMonth() + 9 + n, 15));   // two months within the next year, so the line names them without a year
+  // The two longest month names 2 to 10 months ahead: a month further off also says its year, which is another line.
+  // (A fixed "September next year" gained that year on 1 January.)
+  const name = k => new Date(new Date().getFullYear(), new Date().getMonth() + k, 1).toLocaleString('en', { month: 'long' });
+  const long = [2, 3, 4, 5, 6, 7, 8, 9, 10].sort((a, b) => name(b).length - name(a).length).slice(0, 2).sort((a, b) => a - b);
+  const at = n => iso(new Date(new Date().getFullYear(), new Date().getMonth() + long[n], 15));
   const far = Array.from({ length: 12 }, (_, i) => card('w_far' + i, 10 + i, 'Far ' + i, ['Client Approval', 'Client Approval', 'Client Approval'], { scheduled_date: at(i % 2) }));
   const t = await visit(browser, origin, 'month', { width, height: 900, state: { cards: cards().concat(far), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
   for (const view of ['month', 'week']) {
@@ -326,6 +347,7 @@ async function elsewhere(browser, origin, view) {
     await Promise.all([onlyWhatIsTheirs(browser, origin), trialWaits(browser, origin)]);
     await Promise.all([elsewhere(browser, origin, 'month'), elsewhere(browser, origin, 'week')]);
     await Promise.all([1440, 1024, 768].map(width => around(browser, origin, width)));
+    await refreshedLate(browser, origin);
     await Promise.all([1440, 1280, 1279, 1100, 1024, 1023, 768].map(width => oneRow(browser, origin, width)));
     await Promise.all(['closed', 'other tab', 'refreshed'].map(how => kept(browser, origin, how)));
   } finally {
