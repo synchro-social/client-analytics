@@ -29,6 +29,8 @@
         #svp .is-post .svp-rvn > b { padding: 8px 14px; border-radius: var(--svp-r2); background: var(--svp-card); }       /* legible on a dark picture's glass */
         #svp .is-post .svp-rvn q { display: block; margin-top: 10px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .is-near .svp-rvs > .svp-pic img, #svp .is-post .is-near .svp-vid video, #svp .is-post .is-near .svp-still { object-fit: cover; }
+        /* Pictures sent as the "video" are swiped with a finger: the empty place of a player does not lie over them. */
+        #svp .is-post .svp-vid:empty { pointer-events: none; }
         /* Which picture of how many: at the top between Back and the post count, where no message ever lies over it. */
         #svp .is-post .svp-rvs > .svp-count { top: calc(19px + env(safe-area-inset-top, 0px)); bottom: auto; }
         /* A picture of several that did not arrive: said where it would be, on a plain ground. A tap on it asks again. */

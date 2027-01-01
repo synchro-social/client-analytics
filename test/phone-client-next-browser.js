@@ -2222,6 +2222,15 @@ async function nextearly(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(nextearly);
+// Pictures sent as the "video": a finger on them reaches them, so they can be swiped at all.
+async function fingerslides(browser, origin) {
+  const t = await carousel(browser, origin);
+  const hit = await t.page.evaluate(q => { const r = document.querySelector(q + '.svp-slides').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e.closest('.svp-slides') ? 'the pictures' : e.className; }, CARD);
+  ok(hit === 'the pictures', `the finger lands on the pictures (${hit})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(fingerslides);
 
 
 // end of area 4.
