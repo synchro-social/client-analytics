@@ -269,6 +269,23 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await context.close();
     }
 
+    // ---- a video attached under one client says so when another is picked
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await pickTiktokClient(page);
+      await page.click('#tkFormCol >> text=From files').catch(() => {});
+      await page.setInputFiles('#tkFile', video('clip.mp4'));
+      assert.equal(await page.locator('#tkFormCol .tk-file-for').count(), 0, 'nothing is said for its own client'); checks++;
+      await page.evaluate(() => { const other = WL_CLIENT_NAMES.find(n => n !== tkState.client); _tkPickClient(other); });
+      assert.match(await lineText(page, '#tkFormCol .tk-file-for'), new RegExp('attached while ' + TEST_CLIENT), 'TikTok: the video says whose it was'); checks++;
+      await page.evaluate((name) => _tkPickClient(name), TEST_CLIENT);
+      assert.equal(await page.locator('#tkFormCol .tk-file-for').count(), 0, 'and stops when that client is picked again'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
     // ---- phone: the header names the platform, and the wash and labels hold
     {
       const { context, page, errors } = await newPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });

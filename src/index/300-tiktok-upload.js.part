@@ -19,7 +19,7 @@ import {
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
-  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel, svPostSignInWords, _igTodayIso
+  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel, svPostSignInWords, _igTodayIso, svFileKeptHtml
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
 import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
@@ -1025,6 +1025,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                             <button class="tk-mini-btn" onclick="_tkClearFile()" ${tkState.submitting ? 'disabled' : ''}>Remove</button>
                         </div>
                     </div>
+                    ${svFileKeptHtml(tkState)}
                 </div>`;
         } else {
             const reattachHint = tkState.fileMeta

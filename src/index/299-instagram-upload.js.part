@@ -1064,8 +1064,16 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     /* The client changes (from: the one before): words still in the box, or in a kept draft, were written for the one
        before. They stay, and the line under the box says for whom they were until they are edited or cleared. */
     function svTitleKeptNote(state, from) {
+        // The video too: one attached under the client before would go to the client now picked.
+        if (from && state.file && !(state.fileFor && state.fileFor.file === state.file)) state.fileFor = { client: from, file: state.file };
         const t = state.titleFor;
         if (from && state.title.trim() && !(t && t.text === state.title)) state.titleFor = { client: from, text: state.title };
+    }
+    // Under the attached video, until it is taken off or its client is picked again.
+    function svFileKeptHtml(state) {
+        const f = state.fileFor;
+        return f && f.file === state.file && state.client && f.client !== state.client
+            ? `<div class="tk-cap-fill tk-file-for" role="status" style="color:var(--sv-fg-92400e)">This video was attached while <strong>${_igEsc(f.client)}</strong> was picked.</div>` : '';
     }
     // That line: for as long as this card is the one being posted, or another client's words are in the box.
     function svCaptionKeptHtml(id, state, src) {
@@ -1674,6 +1682,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                             <button type="button" class="tk-mini-btn" id="igRemoveFile" ${igState.submitting ? 'disabled' : ''}>Remove</button>
                         </div>
                     </div>
+                    ${svFileKeptHtml(igState)}
                 </div>`
             : `<div class="tk-drop" id="igDrop">
                     <input type="file" id="igFile" accept="video/mp4,video/quicktime,video/*" ${igState.submitting ? 'disabled' : ''}>
@@ -2669,7 +2678,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
 
 export {
-  instagramResumePolling, instagramUnsent, svPostSignInWords, _igTodayIso, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
+  instagramResumePolling, instagramUnsent, svFileKeptHtml, svPostSignInWords, _igTodayIso, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
