@@ -4896,6 +4896,31 @@ async function overwords(browser, origin) {
 }
 MORE.push(overwords);
 
+// With a message from the team on the post: its preview does not press against the Play button under it, and the Undo
+// above it keeps a finger's height of its own.
+async function elbowroom(browser, origin) {
+  const t = await client(browser, origin, cards => teamNote(cards, 'rs1', 'The intro is two seconds shorter now.'));
+  await opened(t, 'rs1');
+  const gap = await t.page.evaluate(q => {
+    const at = s => document.querySelector(q + s)?.getBoundingClientRect(), n = at('.svp-rvnew'), p = at('.svp-rvx > .svp-rvp:not([hidden])');
+    return n && p && p.height ? Math.round(p.top - n.bottom) : 'missing';
+  }, CARD);
+  ok(gap >= 8, `the message preview stands clear of Play (${gap}px)`);
+  await watched(t); await press(t, '[data-r=yes]');
+  await settles(() => row(t, 'rs1').video_status === 'Approved');
+  await t.page.evaluate(() => { document.querySelectorAll('.sv-toast').forEach(n => n.remove()); _svpC.r?.go('rs1'); }); await sleep(1500);
+  const tall = await t.page.evaluate(q => {
+    const b = document.querySelector(q + '.svp-rvw [data-r=act]'), n = document.querySelector(q + '.svp-rvnew');
+    if (!b || !n) return 'missing';
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = d => b.contains(document.elementFromPoint(x, y + d));
+    let up = 0, down = 0; while (up < 30 && hit(-up - 1)) up++; while (down < 30 && hit(down + 1)) down++;
+    return up + down + 1;
+  }, CARD);
+  ok(tall >= 40, `Undo keeps a finger's height above the message (${tall}px)`);
+  await t.ctx.close();
+}
+MORE.push(elbowroom);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
