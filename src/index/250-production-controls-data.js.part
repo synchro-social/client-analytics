@@ -1223,8 +1223,8 @@ import {
                 let view = q.get('view');
                 if (!view && !_prodCreativeDefaultDone && !q.get('d') && !q.get('batch') && !q.get('client')) {
                     if (_syncviewCreativeMe()) view = 'my';
-                    // The new phone interface: the address says it too, so Back from an issue finds My issues again.
-                    if (view && globalThis.svPhoneNew?.()) { q.set('prod', '1'); q.set('view', view); history.replaceState(history.state, '', '/?' + q + '#production'); }
+                    // The address says it too, so the browser's Back from an issue finds My issues again.
+                    if (view) { q.set('prod', '1'); q.set('view', view); history.replaceState(history.state, '', '/?' + q + '#production'); }
                 }
                 _prodCreativeDefaultDone = true;
                 if (view === 'my' || view === 'board' || view === 'list' || view === 'project') _prodState.view = view === 'board' ? 'board' : view === 'my' ? 'my' : view === 'project' ? 'project' : 'list';

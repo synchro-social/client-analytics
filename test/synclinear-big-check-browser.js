@@ -37,16 +37,18 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
   const server = await serveStatic(), base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   const errors = [];
-  async function open(address, phone) {
+  async function open(address, phone, editor) {
     const data = fresh(), t = { writes: [], commentCalls: [], busy: 0, deletes: 0, comments: [{ id: 'c1', deliverable_id: 'vid-2', component: 'video', body: 'A note to delete', author_name: 'Browser Admin', author_id: 'admin', audience: 'internal', feedback_origin: 'native', native_comment_id: 'n_c1',
       created_at: NOW, updated_at: NOW, row_updated_at: NOW, source_created_at: NOW, source_updated_at: NOW, version: 1, can_edit: true, can_delete: true, can_resolve: true }] };
     const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 } });
     const page = t.page = await ctx.newPage();
     page.on('pageerror', e => errors.push(e.message));
     await seedStaffGate(page);
+    // An editor's own browser: their sign-in is already there when the page opens.
+    if (editor) await page.addInitScript(identity => localStorage.setItem('syncview_staff_identity_v1', JSON.stringify(identity)), { key: 'browser-role-key', role: 'creative', member: members[1], verified_at: new Date().toISOString() });
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
     await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
-    await page.route('**/functions/v1/key-verify', route => json(route, { ok: true, role: 'admin', member: MEMBER }));
+    await page.route('**/functions/v1/key-verify', route => json(route, editor ? { ok: true, role: 'creative', member: members[1] } : { ok: true, role: 'admin', member: MEMBER }));
     await page.route('**/rest/v1/**', route => {
       const url = new URL(route.request().url()), table = url.pathname.split('/').pop(), from = Number(url.searchParams.get('offset')) || 0;
       if (table === 'team_members') return json(route, members);
@@ -75,7 +77,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     });
     await page.goto(base + address, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof _prodRender === 'function' && document.querySelector('#prodRoot'), null, { timeout: 20000 });
-    await page.evaluate(member => { _syncviewStaffIdentitySave({ key: 'browser-role-key', role: 'admin', member }); _syncviewStaffIdentityVerified = true; _prodRender(); }, MEMBER);
+    if (!editor) await page.evaluate(member => { _syncviewStaffIdentitySave({ key: 'browser-role-key', role: 'admin', member }); _syncviewStaffIdentityVerified = true; _prodRender(); }, MEMBER);
     t.close = () => ctx.close();
     return t;
   }
@@ -232,6 +234,11 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     await page.goBack();
     await page.waitForSelector('.prod-row', { timeout: 15000 });
     ok(!(await page.locator('#prodLayer .prod-pop').count()), 'the menu of the issue left behind is gone after Back');
+    await t.close();
+    console.log('12. An editor goes Back to My issues');
+    t = await open('/?prod=1', false, true); page = t.page;
+    await page.waitForFunction(() => /view=my/.test(location.search), null, { timeout: 15000 }).catch(() => {});
+    ok(/view=my/.test(page.url()), 'the address of an editor\'s first view names My issues');
     await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
