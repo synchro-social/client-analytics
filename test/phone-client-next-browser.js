@@ -2601,6 +2601,29 @@ async function ideascreen(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(ideascreen);
+// Their team begins on the suggestion while they are typing about it: the box and its words stay, and the screen
+// becomes the post's once they are done.
+async function ideabusy(browser, origin) {
+  const begun = async (t, name) => { Object.assign(t.state.cards.find(c => c.name === name), { asset_url: row(t, 'rs1').asset_url, video_status: 'Client Approval', updated_at: new Date().toISOString() }); await readAgain(t.page, 'client'); await sleep(2500); };
+  for (const [name, button, box, said] of [['Bread at four', 'msg', '.svp-c-talk textarea', 'Can it be Friday?'], ['Jam on Monday', 'idea', '.svp-c-new textarea[data-f=caption]', 'Show the jars.']]) {
+    const t = await making(browser, origin);
+    await suggest(t, name, '');
+    await openRow(t, name);
+    await t.page.locator(`#svp .svp-c-idea [data-a=${button}]`).tap(); await sleep(900);
+    const typed = t.page.locator(box);
+    await typed.fill(said);
+    await begun(t, name);
+    const there = await typed.count() === 1 && await typed.inputValue() === said;
+    ok(there, `the box they type in stays, with their words (${button})`);
+    if (there) {
+      await t.page.locator(box.split(' ')[0] + ' .svp-ph [data-svp=back]').tap(); await sleep(1500);
+      ok(!await t.page.locator('#svp .svp-c-idea').count() && await t.page.locator('#svp .svp-rv').count() > 0, `and once it is closed, their post is shown as a post (${button})`);
+    }
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(ideabusy);
 
 // Someone who comes back the next day sees at once what is new, new first, and what they approved is one tap away.
 async function comeback(browser, origin) {

@@ -649,7 +649,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (!page?.el) return;
         const id = page.pid, p = svpPost(id);
         // Gone, or the team has made something of it: this screen has nothing left to say, and the post opens as a post.
-        if (!p || !svpCIdea(p) || _calClientScrapped(p) || _calNewPostGone(id)) { const made = p && !_calClientScrapped(p) && !_calNewPostGone(id); _svpC.idea = null; page.layer?.close(); if (made) svpCOpen(id); return; }
+        if (!p || !svpCIdea(p) || _calClientScrapped(p) || _calNewPostGone(id)) { if (_svpC.thread || document.querySelector('.svp-c-new:not([data-gone])')) return;   // they are typing over it: it changes once that closes
+            const made = p && !_calClientScrapped(p) && !_calNewPostGone(id); _svpC.idea = null; page.layer?.close(); if (made) svpCOpen(id); return; }
         const day = svpDay(p), words = String(p.caption || '').trim(), said = _calHasUnreadNotes(p) ? svpCNewest(p) : '', typed = svpCNote_(id);
         const body = `<p class="svp-c-for">${svpIcon('cal', 18)}<span>${day ? 'For ' + svpEsc(svpWhen(day)) : 'Any day'}</span></p><h2>${svpEsc(svpName(p))}</h2>${words ? `<p class="svp-c-words">${svpEsc(words)}</p>` : ''}${said ? `<button type="button" class="svp-c-news" data-a="msg"><b>New message from your team</b><span>${svpEsc(svpShort(said, 120))}</span></button>` : ''}`;
         const refused = svpCRefused(id), unmade = _calNewPostUnmade(id), open = svpCIdeaOpen(p), removable = _calClientScrapOffered(p) || unmade;
