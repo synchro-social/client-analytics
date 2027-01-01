@@ -932,7 +932,8 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         hideToast(); _calNotesWarm(pid);
         // The screen stays until the last answer is in: a refused one comes back to its post, with the reason.
         const shut = () => { const r = _svpC.r; if (!r?.el.classList.contains('is-end')) return; if (_svpC.now.size || svpOne('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])', svpRoot())) return void setTimeout(shut, 150); r.close(); };
-        const mine = _svpC.r = svpCCard({ at: String(pid), passing: true, list: () => svpCQueue().map(svpCItem), end: () => { setTimeout(shut); return _svpC.now.size ? '<span class="svp-c-done svp-spin"></span><b>One moment</b>Your answer is on its way to your team.' : ''; }, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); },
+        const mine = _svpC.r = svpCCard({ at: String(pid), passing: true, from: id => svpAll('.svp-c-row', _svpC.root).find(r => r.dataset.id === id)?.firstElementChild,     // opened from a row of the calendar, it grows out of it like the others
+            list: () => svpCQueue().map(svpCItem), end: () => { setTimeout(shut); return _svpC.now.size ? '<span class="svp-c-done svp-spin"></span><b>One moment</b>Your answer is on its way to your team.' : ''; }, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); },
             // "Show" on a refused post: this screen is on top already, only what lies over it goes. Closed by now: opened again.
             front: (then, id) => { if (_svpC.r !== mine) return svpCOpen(id); if (svpOne('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])', svpRoot())) svpBack(); then(); },
             // 'leave': the page itself moves on (also while it loads again), which is not them closing the post.

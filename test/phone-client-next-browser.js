@@ -3105,6 +3105,18 @@ async function capglide(browser, origin) {
 }
 MORE.push(capglide);
 
+// A post that waits grows out of its calendar row, as the others do.
+async function watchgrows(browser, origin) {
+  const t = await client(browser, origin, shared);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+  await t.page.evaluate(() => { window.__flew = false; new MutationObserver(() => { if (document.querySelector('#svp .svp-rvfly')) window.__flew = true; }).observe(document.getElementById('svp'), { childList: true, subtree: true }); });
+  await t.page.locator('#svp .svp-c-row[data-id=rs1]').first().tap(); await sleep(1500);
+  ok(await t.page.evaluate(() => window.__flew && !document.querySelector('#svp .svp-rvfly')) && (await seen(t)).part === 'video' && !t.errors.length, 'a waiting post grows out of its row');
+  await t.ctx.close();
+}
+MORE.push(watchgrows);
+
 
 MORE.push(todaysame);
 
