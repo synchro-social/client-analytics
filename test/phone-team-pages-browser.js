@@ -249,6 +249,25 @@ async function postLostNet(browser, origin) {
   await t.ctx.close();
 }
 
+// Today, an editor's "Skip": the row left the top of the list without a word, as if it were gone.
+async function todaySkip(browser, origin) {
+  const t = await open(browser, origin, '/today');
+  await t.page.waitForFunction(() => typeof _svpTdyRow === 'function' && !!document.querySelector('#svp .svp-scroll')); await sleep(800);
+  await t.page.evaluate(() => {
+    const x = { k: 'made-up', sync: 'made-up-id', slug: '', id: '', client: 'Made-up client', name: 'Made-up post', when: 'Tomorrow', tags: [['Changes asked', 'Tweaks Needed']], act: 'skip' };
+    _svpTdy.rows.set(x.k, x);
+    const box = document.createElement('div'); box.innerHTML = _svpTdyRow(x); document.querySelector('#svp .svp-scroll').prepend(box.firstChild);
+  });
+  await t.page.locator('#svp .svp-tr[data-k="made-up"] [data-act="skip"]').tap(); await sleep(500);
+  const words = () => t.page.evaluate(() => [...document.querySelectorAll('.sv-toast, #svp [role=status]')].map(n => n.textContent.trim()).filter(Boolean).join(' | '));
+  const said = await words();
+  ok(/Moved to the end of your list/.test(said) && (await t.page.evaluate(() => tdyState.skipped.join())) === 'made-up-id', `Today, Skip says where the post went (${said})`);
+  await t.page.locator('button:has-text("Undo")').first().tap({ timeout: 4000 }).catch(() => {}); await sleep(500);
+  ok((await t.page.evaluate(() => tdyState.skipped.join())) === '', 'Today, Skip can be undone');
+  ok(!t.errors.length, `Today, Skip: no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 // Publish a post: nothing is dragged on a phone, so a copy from Frame that fails does not say "drop it here".
 async function frameWords(browser, origin) {
   const t = await publish(browser, origin);
@@ -264,7 +283,7 @@ async function frameWords(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords])) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords, todaySkip])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
