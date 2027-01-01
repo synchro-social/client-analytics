@@ -2972,6 +2972,21 @@ async function capend(browser, origin) {
 }
 MORE.push(capend);
 
+// While a video plays, what stays on it is readable: a save that did not go through is not bare red words on the picture.
+async function playingsaid(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(900);
+  t.state.writeFail = true;
+  await t.page.route(/calendar-upsert|calendar-card-write|production-write/, r => r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"refused"}' }));
+  await press(t, '[data-r=yes]'); await until(t, x => /not saved/.test(x.say), 15000); await sleep(3000);
+  const m = await t.page.evaluate(q => { const c = document.querySelector(q.trim()), bg = x => getComputedStyle(c.querySelector(x)).backgroundColor, on = v => !/rgba\(0, 0, 0, 0\)|transparent/.test(v); return { playing: c.classList.contains('is-clear') && c.classList.contains('is-over'), line: on(bg('.svp-rvw')), more: on(bg('[data-r=more]')), say: c.querySelector('.svp-rvw').textContent }; }, CARD);
+  ok(m.playing && /not saved/.test(m.say), `the refused save is said while the video plays (${JSON.stringify(m)})`);
+  ok(m.line && m.more, `on a dark ground, as is the More button (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(playingsaid);
+
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;

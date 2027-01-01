@@ -141,6 +141,9 @@
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvh, #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvcap, #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvnew { transition: opacity .25s; }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvs::after, #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvnew { opacity: 0; pointer-events: none; }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvh > :not(.svp-rvi), #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvcap { opacity: 0; pointer-events: none; }
+            /* What stays over a playing video stands on its own dark ground, not bare on whatever the picture shows. */
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvi button { background: var(--svp-picbtn); border-radius: var(--svp-r2); }
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw:is(.is-bad, .is-hint) { position: relative; z-index: 2; margin: 0 12px; padding: 8px; border-radius: var(--svp-r2); background: var(--svp-stagedark); }
         }
 
         /* ---- what the words are about ---- */
