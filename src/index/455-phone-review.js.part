@@ -249,7 +249,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpAll('.svp-slides, .svp-count, .svp-gone', card.el).forEach(n => n.remove());
             card.folder = folder;
             if (!folder) return;
+            const ground = post && svpOne('.svp-rvs', card.el);
+            ground?.setAttribute('data-listing', '');      // which pictures there are is still being asked: their place shimmers
             const ids = await svCarouselList(folder, p.client || calState.client);
+            ground?.removeAttribute('data-listing');
             const late = post && card.folder === folder && card.pics === 0 && ids.length > 0;
             if (card.folder === folder) card.pics = ids.length;
             if (!ids.length && card.folder === folder) {
@@ -264,7 +267,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (post && ids.length === 1 && S.cur === card && card.folder === folder) saw(card.id, 'graphic', allKey(card.id));
             if (!S.open || ids.length < 2 || card.folder !== folder || svpOne('.svp-slides', card.el)) return;
             box.className = 'svp-slides'; n.className = 'svp-count';
-            box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-f="${svpEsc(x)}" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
+            box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-wait data-f="${svpEsc(x)}" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
             let at = 0, wide = 0;
             // past: swiped to. slid: on the screen with the picture there (on the next look; one passed while still blank was not seen).
             card.past = new Set([0]); card.slid = new Set(post ? [] : [0]);
@@ -281,7 +284,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 card.slid.add(i); saw(card.id, part, picKey(card.id, m));
                 if ([...box.children].every(x => seenIt(card.id, picKey(card.id, x)))) saw(card.id, part, allKey(card.id));
             };
-            box.addEventListener('load', e => { if (e.target.hasAttribute('data-bad')) marked(e, false); had([...box.children].indexOf(e.target)); }, true);
+            box.addEventListener('load', e => { e.target.removeAttribute('data-wait'); if (e.target.hasAttribute('data-bad')) marked(e, false); had([...box.children].indexOf(e.target)); }, true);
             if (post) box.addEventListener('click', e => again(e.target));
             const see = () => { if (box.clientWidth !== wide) return; const i = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; if (i !== at) { had(at); again(m); } at = i; card.past.add(i); if (!post) card.slid.add(i); had(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); if (post && m) stalls(m, card); mark(); };
             box.addEventListener('scroll', see, { passive: true });

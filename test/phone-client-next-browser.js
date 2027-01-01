@@ -2312,6 +2312,58 @@ async function deadpicture(browser, origin) {
 }
 MORE.push(deadpicture);
 
+// A picture of several still on its way shimmers in its place; once it is here it does not.
+async function slidecoming(browser, origin) {
+  let come; const arrive = new Promise(done => { come = done; });
+  const folder = 'https://drive.google.com/drive/folders/FOLDERONE_abcdefgh123', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { thumbnail_url: '', asset_url: folder, video_status: 'N/A' });
+  const ids = [1, 2, 3].map(i => 'AAAAAAAAAAAAAAAA' + i);
+  let list; const listed = new Promise(done => { list = done; });
+  await t.page.route(/thumbnail-folder-resolve/, async r => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); await listed; await r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }).catch(() => {}); });
+  await t.page.route(/drive\.google\.com\/thumbnail|googleusercontent\.com/, async r => { await arrive; await r.fulfill({ headers: cors, contentType: 'image/png', body: picture }).catch(() => {}); });
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
+  await t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap(); await sleep(1500);
+  const ground = await t.page.evaluate(q => { const s = getComputedStyle(document.querySelector(q + '.svp-rvs')); return s.animationName + (/gradient/.test(s.backgroundImage) ? ' ground' : ' bare'); }, CARD);
+  ok(ground === 'svp-shimmer ground', `while it is not known which pictures there are, their place shimmers (${ground})`);
+  list(); await sleep(900);
+  const known = await t.page.evaluate(q => getComputedStyle(document.querySelector(q + '.svp-rvs')).animationName, CARD);
+  ok(known === 'none', `and stops once it is known (${known})`);
+  const look = () => t.page.evaluate(q => { const m = document.querySelector(q + '.svp-slides img'); if (!m) return 'no picture place'; const s = getComputedStyle(m); return s.animationName + (/gradient/.test(s.backgroundImage) ? ' ground' : ' bare'); }, CARD);
+  const before = await look();
+  come(); await sleep(1500);
+  const after = await look();
+  ok(before === 'svp-shimmer ground' && after === 'none bare', `a picture on its way shimmers and stops once it is here (${before} -> ${after})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(slidecoming);
+
+// A suggestion typed and never sent is not forgotten out of sight: the calendar says there is one to finish.
+async function ideadraft(browser, origin) {
+  const t = await making(browser, origin);
+  await clientCalendar(t);
+  const button = () => t.page.locator('#svp .svp-c-rows [data-c=new]').innerText();
+  ok(await button() === 'Suggest a post', `nothing typed: the button offers one (${await button()})`);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('Half an idea');
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  ok(await button() === 'Finish your suggestion', `typed and left: it says there is one to finish (${await button()})`);
+  await reload(t); await clientCalendar(t); await sleep(900);
+  ok(await button() === 'Finish your suggestion', `also after the page is opened again (${await button()})`);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  const box = t.page.locator('.svp-c-new textarea[data-f=name]');
+  ok(await box.inputValue() === 'Half an idea', `with the words (${await box.inputValue()})`);
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3500);
+  ok(await button() === 'Suggest a post', `sent: the button offers a new one (${await button()})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideadraft);
+
 // The team works together with them on the calendar, so they may suggest a post.
 const collab = cards => { cards.push({ id: 'p_cal_settings', client: cards[0].client, caption: JSON.stringify({ collab_mode: true }) }); };
 // As client(), with a server that takes a new post, and the team working with them on the calendar.
