@@ -859,6 +859,7 @@ async function wholecover(browser, origin) {
     if (getComputedStyle(c.querySelector('.svp-rvs'), '::after').content !== 'none') found.push('a shade');
     if (getComputedStyle(img).objectFit !== 'contain') found.push('cut');
     if (x < -1 || y < -1 || x + w > innerWidth + 1 || y + h > innerHeight + 1 || h < 150) found.push('not whole on screen');
+    if (h < innerHeight * .38) found.push('small');
     return { found, w: Math.round(w), h: Math.round(h) };
   }, CARD);
   const film = t => t.page.evaluate(q => { const n = document.querySelector(q + '.svp-vid'), v = n.querySelector('video'), r = n.getBoundingClientRect(); return v?.videoWidth ? Math.round(Math.min(r.width, r.height * v.videoWidth / v.videoHeight)) : 0; }, CARD);

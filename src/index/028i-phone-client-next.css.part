@@ -96,6 +96,12 @@
         #svp .is-post .svp-rvx > .svp-rvp > span { display: inline; }
         #svp .is-post .svp-rvx > .svp-rvp svg { width: 18px; height: 18px; margin: 0; }
         #svp .is-post .svp-rvx > .svp-rvp.svp-spin::after { inset: 10px auto auto 16px; width: 24px; height: 24px; }
+        /* Large letters on a small phone: while the cover waits it gets the room, two lines of the caption are enough
+           (what is cut does not count as read). */
+        @media (orientation: portrait) and (max-height: 600px) {
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .is-unseen:not(.is-cap) .svp-rvct { max-height: 2lh; }
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .is-unseen:not(.is-cap) .svp-rvnew span { display: none; }
+        }
         /* The cover whole: nothing lies on it. */
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-unseen .svp-vid { top: var(--rv-top, 0px); height: auto; }
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic img { object-fit: contain; }
