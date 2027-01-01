@@ -625,6 +625,8 @@ async function runClients(browser, origin, viewport) {
   expect(await page.locator('#crmClHits .crm-cl-hit').count() === 2, label + ': an unlinked client offers the won leads with no client');
   await page.fill('#crmClLinkQ', 'another');
   expect((await page.locator('#crmClHits .crm-cl-hit').allInnerTexts()).join() === 'Another Winner', label + ': the pick list searches by name');
+  await page.fill('#crmClLinkQ', 'anóther');
+  expect(await page.locator('#crmClHits .crm-cl-hit').count() === 1, label + ': the pick list ignores accents');
   if (SHOTS) await shoot(page, 'leads-clients-' + label, true);
   await page.locator('#crmClHits .crm-cl-hit').first().click();
   await page.waitForFunction(() => !document.getElementById('crmClLinkQ'));

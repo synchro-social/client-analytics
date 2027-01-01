@@ -204,6 +204,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     };
 
     function _obvEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    /* Typed without the accents still finds the name. */
+    function _obvFold(v){ return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
     // Re-render whichever surface currently hosts the onboarding inbox (the Kasper
     // tab) or the standalone per-client viewer. (It used to live under Templates.)
     function _obvRerender(){
@@ -469,7 +471,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _obvFilter(){
       const inp = document.getElementById('obvSearchInput');
       _obvQuery = inp ? inp.value : '';
-      const q = _obvQuery.trim().toLowerCase();
+      const q = _obvFold(_obvQuery).trim();
       let anyVisible = false;
       document.querySelectorAll('[data-obv-group]').forEach(g=>{
         const cards = g.querySelectorAll('.obv-card');
@@ -492,7 +494,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _obvCard(s){
       const name = ((s.first_name||'')+' '+(s.last_name||'')).trim() || s.email || 'Untitled';
       const ai = (s.ai_avatar==='yes' && s.funnel!=='ai') ? `<span class="obv-badge">AI avatar</span>` : '';
-      const _q = _obvEsc((name+' '+(s.email||'')+' '+(s.slug||'')).toLowerCase());
+      const _q = _obvEsc(_obvFold(name+' '+(s.email||'')+' '+(s.slug||'')));
       if (s.draft) {
         // Nothing to open: the answers stay with the client until they send the form.
         const n = (s.answered||[]).length, at = _obReached(s.answered||[], s.funnel);

@@ -1300,10 +1300,12 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             + (linked ? '' : '<span class="crm-cl-linkhint">' + (open ? 'Pick a lead below' : 'Link to a lead') + '</span>')
             + '</div>' + (open ? _crmLinkPickerHtml(r) : '');
     }
+    /* Typed without the accents still finds the name, as in the search at the top. */
+    function _crmFoldText(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
     function _crmLinkPickerHtml(r) {
-        const q = String(_crmState.linkQuery || '').trim().toLowerCase();
+        const q = _crmFoldText(_crmState.linkQuery).trim();
         const all = (_crmState.clients && _crmState.clients.unlinked) || [];
-        const hits = all.filter(x => !q || String(x.name || '').toLowerCase().includes(q)).slice(0, 8);
+        const hits = all.filter(x => !q || _crmFoldText(x.name).includes(q)).slice(0, 8);
         return '<div class="crm-cl-link" data-crm-link-for="' + _calEscAttr(r.slug) + '"><label class="crm-field"><span>Which won lead is ' + _calEsc(r.name) + '?</span>'
             + '<input id="crmClLinkQ" class="crm-input" autocomplete="off" placeholder="Search won leads" value="' + _calEscAttr(_crmState.linkQuery || '') + '" oninput="_crmClLinkSearch(this.value)"></label>'
             + '<div class="crm-cl-hits" id="crmClHits" role="list">' + _crmLinkHitsHtml(hits, all.length) + '</div>'
@@ -1317,9 +1319,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _crmClLinkSearch(v) {
         _crmState.linkQuery = String(v || '');
         const box = document.getElementById('crmClHits'); if (!box) return;
-        const q = _crmState.linkQuery.trim().toLowerCase();
+        const q = _crmFoldText(_crmState.linkQuery).trim();
         const all = (_crmState.clients && _crmState.clients.unlinked) || [];
-        box.innerHTML = _crmLinkHitsHtml(all.filter(x => !q || String(x.name || '').toLowerCase().includes(q)).slice(0, 8), all.length);
+        box.innerHTML = _crmLinkHitsHtml(all.filter(x => !q || _crmFoldText(x.name).includes(q)).slice(0, 8), all.length);
     }
     function _crmClientRow(slug) {
         const c = _crmState.clients; if (!c) return;
