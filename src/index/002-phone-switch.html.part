@@ -107,7 +107,7 @@
             if (on) { text(); document.addEventListener('visibilitychange', back); }
             if (on) de.classList.add('sv-phone-new'); else if (was) de.classList.remove('sv-phone-new', 'svp-own');
             // The client page's next look: only where the new interface is on, so nothing else ever sees the class.
-            de.classList.toggle('sv-client-next', on && next);
+            if (on && next) de.classList.add('sv-client-next'); else if (was) de.classList.remove('sv-client-next');
             if (on !== was) window.dispatchEvent(new Event('sv-phone-new'));
         };
         window.svPhoneNewSync();
