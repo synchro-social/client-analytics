@@ -2367,7 +2367,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                         ${r.title ? `<div class="tk-queue-title">${_igEsc(r.title)}</div>` : ''}
                         ${_igPeopleRowHtml(r)}
                         ${many
-                            ? `<div class="tk-q-meta"><span>${kindLabel} · ${_igAnd(nets.map(n => n.name))}</span></div>
+                            ? `<div class="tk-q-meta"><span>${kindLabel}</span></div>
                                <div class="tk-q-nets">${nets.map(n => _igNetworkHtml(n.name, n.status, n.error)).join('')}</div>`
                             : `<div class="tk-q-meta"><span class="tk-st ${_igEsc(status)}">${_igEsc(IG_STATUS_LABELS[status] || status)}</span><span>${kindLabel}${nets[0].name === 'Instagram' ? '' : ' · ' + nets[0].name}</span></div>
                         ${svPostFailedHtml(nets[0].name, r.error)}`}
