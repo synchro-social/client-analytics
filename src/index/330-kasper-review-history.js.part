@@ -1071,8 +1071,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     function _kasperFailureText(e, doing) {
         const raw = String((e && e._kasperConflict ? e.message : _writeUiFailureSentence(e)) || '').trim();
         if (/^not saved/i.test(raw)) return raw;
-        // A card with no work item says itself that reloading will not help: nothing after it says to reload.
-        return 'Not saved: ' + doing + ' did not go through. ' + (raw ? raw + ' ' : '') + (e && e.code === 'native_link_required' ? '' : 'Reload the card and decide again.');
+        // A card with no work item, or a sign-in no longer accepted, says itself what to do: nothing after it says to reload.
+        return 'Not saved: ' + doing + ' did not go through. ' + (raw ? raw + ' ' : '') + ((e && e.code === 'native_link_required') || /sign in again/i.test(raw) ? '' : 'Reload the card and decide again.');
     }
     function _kasperNoteSaveFailure(item, e, doing, words) {
         if (!item || !item.post) return;

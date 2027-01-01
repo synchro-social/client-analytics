@@ -28,3 +28,4 @@ decide again". The second sentence is no longer added for that one refusal. Guar
 Also: when Kasper's very first queue read failed, the old page's "Couldn't load the queue" stood above the Review
 Session's own "Couldn't load every card", two messages and two Try again buttons. Only the Review Session's shows now.
 Guard: test/kasper-page-shell-browser.js.
+- Refused sign-in on a save said both 'Sign in again, then repeat the action' and 'Reload the card and decide again'. Now only the first. Test in kasper-never-lose-decision.js.
