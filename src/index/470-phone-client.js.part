@@ -189,8 +189,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (/changed this caption a moment ago/.test(words)) return svpChanged('Caption', 'caption');      // 170, compared with the server
         if (/legacy_tweak_confirmation_pending|still being confirmed/i.test(words)) return 'Your last request is still being saved. Please try again in a moment.';
         const w = _calCrqClientWords(words), full = svpNoRoom(words);
-        return full ? full : w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
+        return full ? full : w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : SVP_C_NOT_SAVED;
     }
+    const SVP_C_NOT_SAVED = 'This was not saved. Please try again.';
     // They approved it, now or on an earlier visit, and it is not out: what they still want goes to the team as a message.
     const svpCAfter = (p, part, st = svpCState(p, part)) => st === 'ok' && !svpOut(p) && (_svpC.acted.has(p.id + '|' + part) || !!p['client_' + part + '_approved_at']);
     // Those words, kept on this phone: they stand on the part until the team moves it.
@@ -403,13 +404,26 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
        the first answer leaves alone and the others follow in one save, so words the team changed meanwhile hold back the
        caption and nothing else. One message for the lot, and it names the parts when not every one was taken. */
     async function svpCApproveAll(pid, parts) {
-        const order = [...parts].sort((a, b) => (b === 'caption') - (a === 'caption')), out = {}, why = await Promise.all(order.map(part => svpCApprove(pid, part, true)));
+        const order = [...parts].sort((a, b) => (b === 'caption') - (a === 'caption')), out = {};
+        const shown = part => String(svpPost(pid)?.[SVP_C_SHOWS[part]] || '').trim() + '|' + (svpPost(pid)?.[part + '_status_at'] || ''), had = order.map(shown);
+        const why = await Promise.all(order.map(part => svpCApprove(pid, part, true)));
         order.forEach((part, i) => { out[part] = why[i]; });
-        const p = svpPost(pid), signed = p ? parts.filter(part => !out[part] && svpUndoOn(p, part)) : [];
+        let p = svpPost(pid);
+        /* Parts saved together are refused together. When one of them had been answered or changed meanwhile, the others, still
+           waiting with what was on the screen, go again by themselves: one press is one press. */
+        if (svpCNext() && p && order.some(part => out[part] && out[part] !== SVP_C_NOT_SAVED)) {
+            const again = order.filter((part, i) => out[part] === SVP_C_NOT_SAVED && svpCState(p, part) === 'wait' && shown(part) === had[i]);
+            (await Promise.all(again.map(part => svpCApprove(pid, part, true)))).forEach((x, i) => { out[again[i]] = x; });
+            p = svpPost(pid);
+        }
+        const asked = svpCNext() && p ? order.filter(part => out[part]?.calm) : [];
+        const also = asked.length ? 'A change was already asked on the ' + asked.map(part => svpCNoun(p, part)).join(' and ') : '';
+        const signed = p ? parts.filter(part => !out[part] && svpUndoOn(p, part)) : [];
+        asked.forEach(part => { out[part] = { calm: also, said: !!signed.length }; });
         if (!signed.length) return out;
         const names = signed.map(part => svpCNext() ? svpCNoun(p, part) : part === 'graphic' ? 'cover picture' : part).join(' and ').replace(svpCNext() ? / and (?=.* and )/g : /$^/, ', ');
         const what = signed.length === parts.length && svpCParts(p).every(x => x[1] === 'ok') ? 'Approved' : names[0].toUpperCase() + names.slice(1) + ' approved';
-        svpSay(what + svpCWhich(pid), 'Undo', () => svpCUndoAll(pid, signed), 7000);
+        svpSay((also && also + '. ') + what + svpCWhich(pid), 'Undo', () => svpCUndoAll(pid, signed), also ? 9000 : 7000);
         return out;
     }
     // An Undo from before the page was opened again that never went through: said once, with the button. Only when the

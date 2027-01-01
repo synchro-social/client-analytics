@@ -4219,6 +4219,22 @@ async function newcuttyping(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(newcuttyping);
+// The other asked for a change on the cover: one press here still approves the rest, and says plainly what was not.
+async function askedall(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true });
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await press(b, '[data-r=no]'); await sleep(900);
+  await b.page.locator('.svp-askc [data-about=graphic]').tap(); await b.page.locator('.svp-askc textarea').fill('Brighter cover, please.');
+  await b.page.locator('.svp-askc .svp-main1').tap(); await settles(() => row(a, 'rs1').graphic_status === 'Tweaks Needed'); await sleep(1500);
+  await press(a, '[data-r=yes]'); await settles(() => row(a, 'rs1').video_status === 'Approved', 8000); await sleep(1200);
+  const said = await a.page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map(n => n.innerText).join(' | ').replace(/\s+/g, ' '));
+  ok(signs(a, 'rs1') === 'Approved/Tweaks Needed/Approved', `one press approves the video and the caption (${signs(a, 'rs1')})`);
+  ok(/change was already asked on the cover/.test(said) && /Video and caption approved/.test(said) && /Undo/.test(said) && !/not saved/i.test(said), `and says what was approved and what was not (${said})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(askedall);
+
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */

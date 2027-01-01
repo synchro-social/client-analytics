@@ -891,7 +891,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 d.landed = true;
                 const { tell } = why;                          // it brings its own message, with the way out
                 if (tell) why = why.why;
-                if (why.calm) { S.did.delete(at); if (S.open) paint(); return svpSay(why.calm, '', null, 5000); }         // answered already by someone else: nothing went wrong
+                if (why.calm) { S.did.delete(at); if (S.open) paint(); return why.said || svpSay(why.calm, '', null, 5000); }         // answered already by someone else: nothing went wrong
                 if (!why) return S.open && paint();
                 if (S.cur?.id === id && (post || S.part === k)) clearTimeout(S.timer);     // stay with what went wrong
                 S.did.delete(at); read(); S.why.set(at, { why, st: partOf(id, k)?.st });
