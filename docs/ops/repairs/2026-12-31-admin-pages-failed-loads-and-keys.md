@@ -8,3 +8,5 @@
 - Hub page: grey bars while the numbers are on their way, instead of the word "Loading".
 - **Known and left:** on a computer, the browser Back button leaves an open Client Credentials box over the previous page. The client profile email box accepts words that are not an email.
 - Guards: `test/failed-loads-stop-browser.js`, `test/credentials-notes-hidden-browser.js`, `test/credentials-modal-client-switch-browser.js`, `test/ads-hub-page-browser.js`. Undo: revert the merge.
+
+2027-01-01: on Leads, a next step overdue since last year shows its year ("Overdue, Dec 30, 2026") and was wider than the Due column, so the list scrolled sideways. The column is wider now (156px, 150px in a half window). The Leads test caught it on New Year's Day.
