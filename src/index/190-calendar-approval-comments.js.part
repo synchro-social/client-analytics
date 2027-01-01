@@ -2,7 +2,7 @@ import { svUsageDecision } from './042-core-usage-log.js';
 import { svFocusKeep, svLayerReturningFocus, svLayerLocate, svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svAboutSync, svAboutThisPostHtml, svCarouselChanged, svCarouselBigHtml, svCarouselLook, svCarouselStageMount, svCarouselStageUnmount } from './191-carousel-preview.js';
 import { dismissConfirm, showConfirm, showNotify, showToast, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
-import { svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
+import { _fvMarkAutoplay, svFrameExitFullscreen, svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFrameStageFor, svFrameStageMount, svFrameWarm, svFrameStageUnmount, svFrameTileAttrs, svFrameTileLabelHtml, svFrameTime } from './187-frame-viewer.js';
 import { _svPhoneNotesPresentation } from './095-shared-client.js';
 import {
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiReviewEvent,
@@ -59,7 +59,7 @@ import { _prodOpenRowId } from './220-production-attribution-views.js';
 import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
-import { svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svClientViewerOn, svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialNotesPost, svTrialTabPost, svTrialTabReset, svTrialNotesSwitchHtml, svTrialSkipsClient, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
@@ -1818,14 +1818,26 @@ import { svWhoPaint } from './199-who-has-it.js';
         if (window.svpTell?.('open', { pid: id })) return;   // the new phone interface (470) opens it itself
         if (calState.view !== 'organizer') svTrialTabReset(id);   // the tile shows the card's own version, so the window opens on it
         _calNotesOrderRead(id);
+        calState.viewer = false;
         _calPreviewShow(id);
         document.querySelector('#calPreview .cal-preview-close')?.focus({ preventScroll: true });
+    }
+
+    // The client's player on the Sheet: the video and its conversation, nothing to answer (188 svClientViewerOn, 195 _rsViewer).
+    function openCalViewer(id, play) {
+        const post = calState.posts.find(p => p.id === id);
+        if (!post || _calClientThumbLocked(post)) return;
+        _calNotesOrderRead(id);
+        calState.viewer = true;
+        if (play) _fvMarkAutoplay(id);
+        _calPreviewShow(id);
     }
 
     function closeCalPreview() {
         _calPreviewLeaveField();
         _calPreviewStop();
         calState.previewId = null;
+        calState.viewer = false;
         svCalOpened('');
         const box = document.getElementById('calPreview');
         if (box) { box.parentElement.classList.remove('open'); box.innerHTML = ''; }
@@ -3290,6 +3302,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         if (!post) return;
         // On Month, Week and Trials a client has one window for a post, whichever part of it they press.
         if (svRsOneOn(pid)) { openCalPreview(pid); return; }
+        if (svClientViewerOn(pid)) { openCalViewer(pid); return; }
         /* A switched-on client link opens the Notes view with the player, but only once the player's switch has been
            read. Opened before that, the old dialog painted for a moment and then turned into the new view (owner
            feedback 2026-10-17, session Curtain Nine), so the open waits for the switch (up to the switch read's 4 s cut-off). Only a client the new page is on for waits:
@@ -5247,11 +5260,11 @@ function _calCaptionEditBodyHtml(c) {
         _calSubmitComposer, _calToggleCommentDone, _calToggleComposeAudience, _calToggleSendMenu,
         _calToggleShowResolved, _calToggleThreadCollapse, _noteOutboxDiscard, _noteOutboxRetry,
         _noteOutboxRetryRequest, closeCalComments, closeCalPreview, openCalComments, openCalPreview,
-        svCalNotesStep, svCardNotesIntent
+        openCalViewer, svCalNotesStep, svCardNotesIntent
     });
 export {
   _calStaffNameById, _calAskChange,
-  closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
+  closeCalComments, closeCalPreview, openCalViewer, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calOpenCommentCount, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,

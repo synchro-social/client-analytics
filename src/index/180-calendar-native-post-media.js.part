@@ -34,7 +34,7 @@ import {
   calClientSlug, calState, _calAltCapDraftPlat, _calYtTitleCanAdd
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftNoteHtml } from './131-core-html.js';
-import { svCalSamplesOn, SV_EDITOR_BOT_ID, svCaptionHistoryOn, svRsHeadSize } from './188-review-stage-switch.js';
+import { svClientImage, svPlainOn, svCalSamplesOn, SV_EDITOR_BOT_ID, svCaptionHistoryOn, svRsHeadSize } from './188-review-stage-switch.js';
 import {
   _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calMonthDays, _calParseIso
 } from './132-calendar-dates-ids.js';
@@ -4415,9 +4415,12 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
             : info.frame
                 ? _calMiniLinkBadgeHtml(cls, info.frameKind, info)
                 : `<span class="${cls} is-fallback">${_calThumbIconSvg()}</span>`;
-        const door = _calClientThumbDoor(thumb, p);
+        const door = _calClientThumbDoor(thumb, p), plain = svPlainOn();
+        // The simpler card: a picture of another shape stands on a soft copy of itself, so every picture has one shape.
+        const soft = plain && !week && info.url ? (/ src="[^"]+"/.exec(thumb) || [''])[0] : '';
+        const glow = soft ? `<img class="cal-tile-glow"${soft} alt="" aria-hidden="true" loading="lazy" draggable="false">` : '';
         const beside = _calTileTagBeside(p, still);
-        const lock = _calClientThumbLocked(p) && !beside ? `<span class="cal-tile-lock">${CAL_CLIENT_LOCKED_WORD}</span>` : '';
+        const lock = _calClientThumbLocked(p) && !beside && !(plain && info.url) ? `<span class="cal-tile-lock">${CAL_CLIENT_LOCKED_WORD}</span>` : '';
         // A client's press on the picture opens the post itself, so there the icon only says that it has a video to watch.
         const play = !_isClientLink ? svFramePlayIconHtml(p.asset_url, p.name, p.client, p.id)
             : !lock && (info.url || info.frame) && / data-fv-tile/.test(door) ? `<span class="cal-thumb-play is-sign" aria-hidden="true">${FV_PLAY_ICO}</span>` : '';
@@ -4430,7 +4433,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const colorAttr = color ? ` data-color="${color}"` + (_isClientLink ? ' data-tip="Color tag. Shows which batch this card is in."' : '') : '';
         const warn = (!_isClientLink && _calSmmMissingMedia(p)) ? _calSmmWarnDotHtml(p) : '';
         const failed = p._saveError && !p._writeUiRetrySourceAt ? ' is-error' : '';
-        return `<div class="cal-tile ${week ? 'cal-week-card' : 'cal-month-pill'}${failed}"${colorAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')"><span class="cal-tile-pic">${grip}${door}${_isClientLink && !beside ? svTrialClientTagHtml(p, true) : ''}${lock}${play}${warn}${_calClientScrapMiniHtml(p)}</span><span class="cal-tile-side"><button type="button" class="cal-tile-name ${week ? 'cal-week-card-name' : 'cal-month-pill-name'}" data-tip="${_calEscAttr(name)}">${_calEsc(name)}</button>${_calTileBarsHtml(p, info, still)}<span class="cal-tile-foot">${svTileStatsHtml(p, week)}${_calTileNotesHtml(p)}<span onclick="event.stopPropagation()">${_calSaveChipHtml(p)}</span></span></span></div>`;
+        return `<div class="cal-tile ${week ? 'cal-week-card' : 'cal-month-pill'}${failed}"${colorAttr}${drag}${_calClientThumbLockAttr(p)} data-preview-post="${id}" onclick="if(!svFrameKeyDoor(event,this))openCalPreview('${id}')"><span class="cal-tile-pic">${grip}${door}${glow}${_isClientLink && !beside ? svTrialClientTagHtml(p, true) : ''}${lock}${play}${warn}${plain ? '' : _calClientScrapMiniHtml(p)}</span><span class="cal-tile-side"><button type="button" class="cal-tile-name ${week ? 'cal-week-card-name' : 'cal-month-pill-name'}" data-tip="${_calEscAttr(name)}">${_calEsc(name)}</button>${_calTileBarsHtml(p, info, still)}<span class="cal-tile-foot">${svTileStatsHtml(p, week)}${_calTileNotesHtml(p)}<span onclick="event.stopPropagation()">${_calSaveChipHtml(p)}</span></span></span></div>`;
     }
 
     /* ── Placeholders (planned content slots) ─────────────────────────
@@ -4785,10 +4788,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const monthRuns = _calPhoneEmptyRuns(cells, iso => inMonth(iso) && iso !== todayISO && !(byDate.get(iso) || []).length && !(phByDate.get(iso) || []).length);
         return `<div class="cal-month-wrap">
             <div class="cal-month-header">
-                <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
-                <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
-                <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
-                <div class="cal-month-label">${_calEsc(monthLabel)}${_isClientLink ? _calElsewhereHtml(cells.filter(inMonth), 'month') : _calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}</div>${_calTrayBtnHtml(unsched)}${_calMonthSumHtml(firstISO.slice(0, 7))}
+                ${_calPeriodBarHtml('Month', `${_calPeriodHtml(_calEsc(monthLabel))}${_isClientLink ? _calElsewhereHtml(cells.filter(inMonth), 'month') : _calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}`)}${_calTrayBtnHtml(unsched)}${_calMonthSumHtml(firstISO.slice(0, 7))}
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
             <div class="cal-month-heads" aria-hidden="true">${headers.map(h => `<div class="cal-month-head">${h}</div>`).join('')}</div>
@@ -5042,13 +5042,21 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
     }
 
     /* ── Week view (read-only) ──────────────────────────────────────── */
+    /* Month's and Week's top bar. The simpler pages (188 svPlainOn) put the arrows around the name and Today after them,
+       without frames (Sidney, 1 Jan 2027); the order here is the order of the Tab key too. */
+    const _calPeriodHtml = words => svPlainOn() ? `<span class="cal-period">${words}</span>` : words;
+    function _calPeriodBarHtml(unit, label) {
+        const word = unit.toLowerCase(), go = (n, says, sign) => `<button class="cal-nav-btn" onclick="cal${unit}Shift(${n})" data-tip="${says} ${word}" aria-label="${says} ${word}">${sign}</button>`;
+        const today = `<button class="cal-today-btn" onclick="cal${unit}Today()">Today</button>`, prev = go(-1, 'Previous', '‹'), next = go(1, 'Next', '›'), name = `<div class="cal-month-label">${label}</div>`;
+        return svPlainOn() ? prev + name + next + today : today + prev + next + name;
+    }
     function _calWeekDatesHtml(start) {
         const end = _calParseIso(_calAddDaysISO(start, 6));
         const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
         const from = _calParseIso(start), year = d => `<span class="cal-week-year"> ${d.getFullYear()}</span>`;
         // A week across New Year says both years, or its first day reads as a year later than it is.
         // The first year carries its own space before the dash: as a flex item beside it, the dash loses its ("2026– 3 Jan").
-        return `${_calEsc(dayMonth(from))}${from.getFullYear() === end.getFullYear() ? '' : year(from).replace('</', ' </')} – ${_calEsc(dayMonth(end))}${year(end)}`;
+        return _calPeriodHtml(`${_calEsc(dayMonth(from))}${from.getFullYear() === end.getFullYear() ? '' : year(from).replace('</', ' </')} – ${_calEsc(dayMonth(end))}${year(end)}`);
     }
     function renderCalWeek() {
         const start = calState.weekCursor;
@@ -5080,10 +5088,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const { unsched, undated } = _calUndatedStrips(hideUnready);
         return `<div class="cal-week-wrap">
             <div class="cal-month-header">
-                <button class="cal-today-btn" onclick="calWeekToday()">Today</button>
-                <button class="cal-nav-btn" onclick="calWeekShift(-1)" data-tip="Previous week" aria-label="Previous week">‹</button>
-                <button class="cal-nav-btn" onclick="calWeekShift(1)" data-tip="Next week" aria-label="Next week">›</button>
-                <div class="cal-month-label">${_calWeekDatesHtml(start)}${_isClientLink ? _calElsewhereHtml(shown, 'week') : _calNothingHereHtml(shown, byDate, phByDate, 'week')}</div>${_calTrayBtnHtml(unsched)}
+                ${_calPeriodBarHtml('Week', `${_calWeekDatesHtml(start)}${_isClientLink ? _calElsewhereHtml(shown, 'week') : _calNothingHereHtml(shown, byDate, phByDate, 'week')}`)}${_calTrayBtnHtml(unsched)}
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
             <div class="cal-week-viewport">
@@ -5121,8 +5126,8 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
        client link reviews at "Client Approval" (approve → Approved), and the
        SMM's own Review tab reviews at "For SMM Approval" (approve → Kasper
        Approval, and posts with no media are hidden). */
-    // A client reads "Visual" everywhere, as on their review page (Sidney, 10 and 26 Dec 2026); the team reads "Thumbnail".
-    const COMP_LABELS = { video: 'Video', get graphic() { return _isClientLink ? 'Visual' : 'Thumbnail'; }, caption: 'Caption', title: 'Title' };
+    // A client reads "Image" everywhere (Sidney, 1 Jan 2027; "Visual" until the switch is on for them); the team reads "Thumbnail".
+    const COMP_LABELS = { video: 'Video', get graphic() { return _isClientLink ? svClientImage() : 'Thumbnail'; }, caption: 'Caption', title: 'Title' };
     const COMP_PILL_COLORS = { video: 'var(--cal-comp-video-dot)', graphic: 'var(--cal-comp-graphic-dot)', caption: 'var(--cal-comp-caption-dot)', title: 'var(--cal-comp-title-dot)' };
     const _calReviewState = {
         expanded: new Set(),
@@ -5677,8 +5682,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         _calResetYtTitlePromptToDefault, _calSaveCaptionPrompt, _calSaveThumbTitlePrompt,
         _calSaveYtTitlePrompt, _calSubmitCaptionTranscript, _calSubmitNativePost, _calSubmitRedo,
         _calToggleSelectMode, _calTrayToggle, _calTrayWheel, _calYtGenerate, _calYtPick, _calYtPicksClose,
-        addCalBlankCard, archiveCalPost, calGoWaiting, calMonthShift, calMonthToday, calWeekShift,
-        calWeekToday
+        addCalBlankCard, archiveCalPost, calGoWaiting
     });
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
