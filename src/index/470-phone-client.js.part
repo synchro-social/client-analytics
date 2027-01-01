@@ -589,7 +589,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                 };
                 ta.oninput = () => { svpCWords(key, ta.value); off.hidden = true; size(); };
                 go.onmousedown = e => e.preventDefault();                 // the keyboard stays up
-                go.onclick = () => { const words = ta.value.trim(); if (!words) return; if (!svpPost(pid)) { off.hidden = false; return; } ta.value = ''; svpCWords(key, ''); size(); svpCNote(pid, part, words); svpCThreadPaint(true); };
+                go.onclick = () => { const words = ta.value.trim(); if (!words) return; if (!svpPost(pid)) { off.hidden = false; return; } ta.value = ''; svpCWords(key, ''); size(); svpCNote(pid, part, words); svpCThreadPaint(true); svpCShut(pid).then(how => { if (how === 'gone') { off.textContent = 'Your team took this post off your calendar, so they may not see this message.'; off.hidden = false; } }); };
                 // The newest message stays in view while the keyboard or a longer text takes room, unless they scrolled up.
                 scroll.addEventListener('scroll', () => { T.low = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80; if (T.low) T.down.hidden = true; }, { passive: true });
                 new ResizeObserver(() => { if (T.low) scroll.scrollTop = scroll.scrollHeight; }).observe(scroll);

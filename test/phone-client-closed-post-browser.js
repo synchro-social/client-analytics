@@ -66,6 +66,13 @@ async function remove(t) {
   const yes = t.page.getByRole('button', { name: /^Yes/ }).last();
   if (await yes.isVisible().catch(() => false)) await yes.tap();
 }
+async function message(t) {
+  await t.page.locator(CARD + '[data-r=more]').tap(); await sleep(700);
+  await t.page.locator('[data-a=msg]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-talk textarea').fill('Love the music on this.');
+  await t.page.locator('.svp-c-box .svp-main1').tap();
+}
+
 // One press on a page that has not heard: the status stays, and this is what they read.
 async function press(browser, origin, how, act, want, words) {
   const t = await client(browser, origin);
@@ -90,6 +97,7 @@ const captionposted = (b, o) => press(b, o, 'Posted', caption, /already posted\.
 const captionremoved = (b, o) => press(b, o, 'Archived', caption, /took this post off your calendar, so this was not sent/);
 const removescheduled = (b, o) => press(b, o, 'Scheduled', remove, /already scheduled, so it was not removed/);
 const removeremoved = (b, o) => press(b, o, 'Archived', remove, /already took this post off your calendar/);
+const messageremoved = (b, o) => press(b, o, 'Archived', message, /they may not see this message/);
 
 // The same for an answer that waited for the internet while the team scheduled the post.
 async function held(browser, origin, act, want, words) {
@@ -117,7 +125,7 @@ const heldask = (b, o) => held(b, o, ask, /already scheduled .*Your words went t
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
   const browser = await playwright[engine].launch();
   try {
-    for (const run of [approveposted, approvescheduled, approveremoved, askscheduled, askremoved, captionposted, captionremoved, removescheduled, removeremoved, heldapprove, heldask].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const run of [approveposted, approvescheduled, approveremoved, askscheduled, askremoved, captionposted, captionremoved, removescheduled, removeremoved, messageremoved, heldapprove, heldask].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       console.log('— ' + run.name);
       await run(browser, origin).catch(e => ok(false, run.name + ' stopped: ' + String(e.message).split('\n')[0]));
     }
