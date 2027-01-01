@@ -1883,6 +1883,22 @@ async function onescroll(browser, origin) {
   }
 }
 MORE.push(onescroll);
+// A part they had approved already, changed by the team while the post is open, is news like any other: said, and a press
+// that was already on its way signs nothing.
+async function resent(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { caption_status: 'Approved' }));
+  await watch(t, 'rs1');
+  Object.assign(row(t, 'rs1'), { caption: 'Free for a week, no card.', caption_status: 'Client Approval', caption_status_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(100);
+  await press(t, '[data-r=yes]'); await sleep(2500);
+  const m = await seen(t);
+  ok(signs(t, 'rs1') === unsigned && /The caption was just changed\. Read it again\./.test(m.say), `a caption sent again is said, and the press on its way signs nothing (${signs(t, 'rs1')} | ${m.say})`);
+  await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and the next press, with it on screen, approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(resent);
 // end of area 2.
 
 

@@ -433,9 +433,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpOne('.svp-rvi', c).hidden = !here && o.has?.(id) === false;
             if (more) { more.classList.toggle('has-news', !!it.notes); more.classList.toggle('is-bad', /lost/.test(it.notes || '')); more.setAttribute('aria-label', it.notes ? 'More, you have a message' : 'More'); }
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
-            // Every part an Approve would answer counts as seen only as it stands now, and so does what is on the stage.
+            // Every part an Approve would answer counts as seen only as it stands now, and so does what is on the stage. One
+            // they approved already is noted too: if the team changes it and sends it back, that is news like any other change.
             if (on) for (const p of it.parts) {
-                if (p.key !== k && (st(id, p) !== 'wait' || p.hold)) continue;
+                if (p.key !== k && p.hold) continue;
                 const fresh = looked(card, p.key), shut = p.key === k && !!p.hold !== c.classList.contains('is-shut');
                 if (p.key === k && (fresh || shut)) { const was = card.player.playing; card.player.stop(); if (stage(card, k) && was && !el.inert && !document.hidden) card.player.toggle(film(id)); }
             }
