@@ -3502,6 +3502,30 @@ async function goneidea(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(goneidea);
+// A caption they rewrote that waited longer than an answer is kept for: not saved, but their words are back in the box.
+async function oldcaption(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  const before = row(t, 'rs1').caption;
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill('My own words, written with no internet.');
+  t.state.writeOffline = true;
+  await t.page.locator('.svp-write .svp-main1').tap(); await sleep(4000);
+  const aged = await t.page.evaluate(() => { const k = 'sv-client-review-queue-v1', all = JSON.parse(localStorage.getItem(k) || '{}'); let n = 0; for (const e of Object.values(all)) if (e.comp === 'caption') { e.at -= 8 * 864e5; n++; } localStorage.setItem(k, JSON.stringify(all)); return n; });
+  ok(aged === 1, `the answer is waiting on the phone (${aged})`);
+  t.state.writeOffline = false;
+  await comeBack(t);
+  ok(row(t, 'rs1').caption === before && row(t, 'rs1').caption_status === 'Client Approval', `a week later nothing is saved (${row(t, 'rs1').caption_status})`);
+  if (!await t.page.locator(CARD).count()) await opened(t, 'rs1');
+  const say = (await seen(t)).say;
+  await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  const box = await t.page.locator('.svp-write textarea').inputValue();
+  ok(box === 'My own words, written with no internet.', `the caption box still has their words (${box} | the post said: ${say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oldcaption);
+
 // end of words the client typed.
 
 (async () => {
