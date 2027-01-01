@@ -28,12 +28,13 @@ const asked = () => ({ ok: true, can_tick: true, versions: 2,
 
 // The mocked function: what it was asked, and what it answers.
 async function notes(t, data) {
-  const f = { calls: [], data, postFail: 0, postRefuse: false };
-  await t.ctx.route('**/functions/v1/frame-notes', route => {
+  const f = { calls: [], data, postFail: 0, postRefuse: false, hold: null };
+  await t.ctx.route('**/functions/v1/frame-notes', async route => {
     const r = route.request(), head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: head });
     const b = JSON.parse(r.postData() || '{}'); f.calls.push(b);
     const json = (body, status) => route.fulfill({ status: status || 200, headers: head, contentType: 'application/json', body: JSON.stringify(body) });
+    if (b.action === 'asked' && f.hold) await f.hold;
     if (b.action === 'asked') return json(f.data || { ok: true, can_tick: true, versions: 1, current: { version: 1, file_id: 'f1', comments: [] }, previous: null, ticks: {} });
     if (f.postRefuse) return json({ ok: false, error: 'wrong_file' }, 409);
     if (f.postFail > 0) { f.postFail--; return json({ ok: false, error: 'frame_unavailable' }, 502); }
@@ -67,6 +68,23 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
   const browser = await chromium.launch();
   let t;
   try {
+    // ---- the notes take a moment: a skeleton, never "no messages", and the next post's are read ahead
+    {
+      let free; const held = new Promise(r => { free = r; });
+      const w = await open(browser, origin, { stage: 'kasper', flags: 'on', staff: STAFF, linkedParts: true, mergeComments: true, nativeReceipts: true, layout2: true, width: 1500 });
+      w.fn = await notes(w, asked()); w.fn.hold = held;
+      for (const c of w.state.cards) for (const k of ['comments', 'graphic_comments', 'caption_comments']) c[k] = [];
+      w.state.cards[1].asset_url = 'https://f.io/FixtureClip2';
+      await kasper(w, origin);
+      await until(async () => await inS(w.page, '#tscroll .fv-ask-sk').count() > 0);
+      expect(await inS(w.page, '#tscroll .fv-ask-sk').count() === 1 && !/No messages/.test(await text(w, '#tscroll')), 'while the notes are on their way there is a skeleton and no "No messages" line');
+      await shot(w, '0-notes-on-their-way');
+      free(); w.fn.hold = null;
+      expect(await until(async () => await inS(w.page, '#tscroll .fv-ask').count() > 0) && !await inS(w.page, '#tscroll .fv-ask-sk').count(), 'and the list takes its place');
+      expect(await until(async () => w.fn.calls.some(b => b.action === 'asked' && /FixtureClip2$/.test(b.link))), 'the next post\u2019s notes are read before it is opened');
+      await w.ctx.close();
+    }
+
     // ---- what was asked last time
     t = await openKasper(browser, origin, {}, asked());
     await until(async () => await inS(t.page, '#tscroll .fv-ask').count() > 0);
