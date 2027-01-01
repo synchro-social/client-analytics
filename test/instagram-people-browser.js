@@ -100,6 +100,9 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
       await page.fill('#igCollabs', 'not-a-name'); await page.press('#igCollabs', 'Tab');
       ok(/"not-a-name" is not an Instagram username/.test(await page.innerText('#igCollabsHint')), 'said under the box');
       await press(page); await says(page, 'not an Instagram username');
+      await page.fill('#igCollabs', 'John Smith'); await page.press('#igCollabs', 'Tab');
+      ok(/"John Smith" looks like a name/.test(await page.innerText('#igCollabsHint')), 'a name is not read as two usernames');
+      await press(page); await says(page, 'looks like a name');
       await page.fill('#igCollabs', 'a, b, c, d'); await press(page); await says(page, 'at most 3 collabs');
       for (const link of ['https://www.instagram.com/reel/DAbc_1/?igsh=x', 'instagram.com/p/DAbc/', 'https://instagram.com/stories/friend/123/', 'https://m.instagram.com/share/reel/x', 'https://www.instagram.com/explore/tags/art/', 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE3?story_media_id=1']) {
         await page.fill('#igTags', link); await page.press('#igTags', 'Tab');
