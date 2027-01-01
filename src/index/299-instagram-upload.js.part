@@ -737,6 +737,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         }
         return String(text).replace(/ upload to storage failed| to storage(?=\. )/g, m => m.endsWith('failed') ? ' upload failed' : '').replace(/(Press|Try) Submit again/g, 'Tap the button again').replace(/press Submit again/g, 'tap the button again')
             .replace(/and submit again/g, 'and tap the button again').replace(/on the right/g, 'below')
+            .replace(/drop it here/g, 'choose it here').replace(/to drop the file/g, 'to pick the file')       // nothing is dragged on a phone
             .replace(/Check the n8n workflow\./g, 'Try again in a minute.').replace(/\bn8n\b/g, 'the server');
     }
 
@@ -934,9 +935,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const j = res && res.json;
         if (j && j.message) return String(j.message);
         if (res && (res.status === 401 || res.status === 403)) return 'Your staff sign-in was not accepted for this. Sign in again and retry.';
-        if (res && res.aborted) return 'Copying from Frame took too long. Try again, or download the video from Frame and drop it here.';
+        if (res && res.aborted) return svPostPlainError('Copying from Frame took too long. Try again, or download the video from Frame and drop it here.');
         if (res && !res.status) return 'The copy could not start. Check your connection and try again.';
-        return 'The copy from Frame did not finish. Try again, or download the video from Frame and drop it here.';
+        return svPostPlainError('The copy from Frame did not finish. Try again, or download the video from Frame and drop it here.');
     }
     // One copy: { ok, data } or { ok:false, message }. Nothing is changed on the card.
     async function svPostSourceCopy(client, cardId, side) {
@@ -1019,9 +1020,9 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             if (read && read.state === 'loading') return `<div class="tk-step-note" id="${prefix}SrcLoading">${_svWait("Loading the Calendar's cards", ["64%", "48%"])}</div>`;
             if (read && read.state === 'failed') {
                 const again = (read.tries || 0) < SV_CARD_READ_TRIES ? 'This tries again on its own in a few seconds. ' : '';
-                return `<div class="tk-step-note" id="${prefix}SrcFailed" role="status">The Calendar's cards could not be read just now. ${again}Choose From files to drop the file instead.</div>`;
+                return `<div class="tk-step-note" id="${prefix}SrcFailed" role="status">The Calendar's cards could not be read just now. ${again}${svPostPlainError('Choose From files to drop the file instead.')}</div>`;
             }
-            return `<div class="tk-step-note" id="${prefix}SrcEmpty">No Approved, Scheduled or Posted cards. Choose From files to drop the file instead.</div>`;
+            return `<div class="tk-step-note" id="${prefix}SrcEmpty">No Approved, Scheduled or Posted cards. ${svPostPlainError('Choose From files to drop the file instead.')}</div>`;
         }
         // A card found by search is not in the list, so it stands on top of it once picked.
         const found = !cards.some(c => c.id === src.cardId) && _igCardById(client, src.cardId);

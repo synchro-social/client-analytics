@@ -249,10 +249,22 @@ async function postLostNet(browser, origin) {
   await t.ctx.close();
 }
 
+// Publish a post: nothing is dragged on a phone, so a copy from Frame that fails does not say "drop it here".
+async function frameWords(browser, origin) {
+  const t = await publish(browser, origin);
+  const said = await t.page.evaluate(() => {
+    const cards = state => { _igCardSource('Made-up client'); Object.assign(_igCardSource('Made-up client').read, { state, tries: 9, at: Date.now() }); return svPostSourceCardHtml('tk', { mode: 'card' }, 'Made-up client', false, ''); };
+    return [_svPostSourceFail({ status: 500, json: null }), _svPostSourceFail({ status: 0, aborted: true, json: null }), cards('failed'), cards('done')].join(' | ').replace(/<[^>]+>/g, ' ');
+  });
+  ok(!/\bdrop/i.test(said) && /choose it here/.test(said) && (said.match(/pick the file/g) || []).length === 2, `Publish a post: nothing says to drop a file (${said})`);
+  ok(!t.errors.length, `Publish a post: no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText])) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of (process.env.ONLY ? [{ leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords }[process.env.ONLY]] : [leadBoxes, submitHalfName, postTabs, postLostNet, todayLargeText, frameWords])) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
