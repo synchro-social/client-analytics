@@ -195,7 +195,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Filming Plans
 
-- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
+- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes). If the list cannot load it asks once, says so and offers **Try again**.
 - **Kasper › Filming Plans** (Admin; **switched off 16 Dec 2026**, the code is kept to bring back): which clients need a new plan. Pills **need a plan** (10 or fewer pieces of upcoming content, no Doc, or an overdue plan), **soon** (11 to 20, or a plan due within 14 days), **covered** (21 or more). Content counts every active card that is undated or dated today or later. Each row has Open Doc and Calendar links, and a month grid.
 
 #### Caption prompts
