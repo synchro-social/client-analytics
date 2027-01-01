@@ -1775,6 +1775,28 @@ async function toolong(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(toolong);
+// A long change with the keyboard up: one thing scrolls, the words, and they get all the room there is.
+async function onescroll(browser, origin) {
+  for (const [width, height, keys, least] of [[375, 667, 300, 165], [320, 568, 250, 125]]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width, height });
+    await opened(t, 'rs1');
+    await press(t, '[data-r=no]'); await sleep(900);
+    const box = t.page.locator('.svp-askc textarea');
+    await box.focus();
+    // The keyboard as an iPhone has it: what can be seen gets lower, the page does not.
+    await t.page.evaluate(k => { const left = innerHeight - k; Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => left }); visualViewport.dispatchEvent(new Event('resize')); }, keys);
+    await box.fill('Please start the video faster and use a brighter picture on the cover. '.repeat(14)); await box.press('End'); await box.pressSequentially(' Thanks.'); await sleep(900);
+    const m = await t.page.evaluate(k => {
+      const sheet = document.querySelector('.svp-askc'), ta = sheet.querySelector('textarea'), outer = sheet.querySelector('.svp-box'), a = ta.getBoundingClientRect(), b = outer.getBoundingClientRect(), floor = innerHeight - k;
+      return { shown: Math.round(Math.min(a.bottom, b.bottom, floor) - Math.max(a.top, b.top, 0)), twice: outer.scrollHeight > outer.clientHeight + 2, atEnd: ta.scrollHeight - ta.scrollTop - ta.clientHeight < 30, send: Math.round(sheet.querySelector('.svp-main1').getBoundingClientRect().bottom - floor) };
+    }, keys);
+    ok(!m.twice && m.shown >= least && m.send <= 0, `${width}x${height}: one scroll, ${m.shown}px of the words shown, Send above the keyboard (${JSON.stringify(m)})`);
+    ok(m.atEnd, `and the line being typed is in sight (${JSON.stringify(m)})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(onescroll);
 // end of area 2.
 
 

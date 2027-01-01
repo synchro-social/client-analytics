@@ -151,6 +151,17 @@
         html.sv-phone-new.sv-client-next #svp .svp-about button { min-width: min-content; padding: 0 10px; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); }
         @media (max-width: 359px) { html.sv-phone-new.sv-client-next #svp .svp-askc > .svp-sh { font-size: var(--svp-t2); } }
+        /* One thing scrolls, the words: they take all the room the sheet has, and with the keyboard up the sheet has all that is left. */
+        html.sv-phone-new.sv-client-next #svp .svp-askc .svp-box { display: flex; flex-direction: column; }
+        html.sv-phone-new.sv-client-next #svp .svp-askc .svp-box > * { flex: none; }
+        html.sv-phone-new.sv-client-next #svp .svp-askc .svp-box > textarea { flex: 0 1 auto; min-height: 66px; }
+        @media (min-height: 501px) {      /* upright: sideways has its own below */
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc { max-height: calc(100% - 16px); padding-bottom: 8px; }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc > .svp-ask { padding-top: 6px; }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-about { padding-bottom: 6px; }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc > .svp-grab { display: none; }
+            html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc > .svp-sh { padding-top: 10px; padding-bottom: 4px; font-size: var(--svp-t3); }
+        }
         /* Turned sideways with the keyboard up: the words box takes only the room left under the choices, so the line being typed is never half under the edge. */
         @media (min-width: 560px) and (max-height: 500px) {
             html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-box { display: flex; flex-direction: column; max-height: calc(var(--svp-h, 100dvh) - 16px); }
