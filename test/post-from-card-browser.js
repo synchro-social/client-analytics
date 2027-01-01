@@ -123,7 +123,7 @@ async function newPage(browser, opts) {
         if (!log.firstCalendarReadAt) log.firstCalendarReadAt = Date.now();
         if (Date.now() - log.firstCalendarReadAt < o.calendarRead.failForMs) return reply(503, { message: 'unavailable' });
       }
-      return reply(200, POSTS);
+      return reply(200, o.calendarRead.posts || POSTS);
     }
     if (/functions\/v1\/tiktok-upload-cancel\b/.test(url)) return reply(200, { ok: true, code: 'cancelled' });
     if (/write-diagnostics/.test(url)) return reply(200, { ok: true });
@@ -192,6 +192,25 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       ok(log.sent.length === 1 && /^tiktok:./.test(log.sent[0]) && log.sent[0] === 'tiktok:' + c.idempotencyKey, 'and its card is moved to Scheduled, once (' + log.sent + ')');
       ok(log.mints === 0 && log.puts.length === 0, 'TikTok: no storage address asked for, nothing uploaded from the browser');
       ok(await page.evaluate(() => !tkState.source.cardId), 'after the post the card is cleared');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- the card's video is replaced while the Post page is open: the new one is copied and shown, and nothing goes yet
+    {
+      const read = {};
+      const { context, page, log, errors } = await newPage(browser, { calendarRead: read });
+      await openTikTok(page, base);
+      await page.waitForSelector('#tkSrcCardBtn');
+      await pickSv(page, 'tkSrcCard', 'p_card_a');
+      await page.waitForSelector('#tkSrcReady');
+      read.posts = POSTS.map(p => p.id === 'p_card_a' ? Object.assign({}, p, { asset_url: 'https://f.io/cardA-v2' }) : p);
+      await page.click('#tkSubmit');
+      await page.waitForFunction(() => !tkState.submitting && /just replaced/.test(tkState.error || ''));
+      ok(!log.creates.length && log.copies.length === 2, 'nothing is posted, and the new video is copied (' + log.copies.length + ')');
+      await page.click('#tkSubmit');
+      await page.waitForFunction(() => !tkState.submitting && !tkState.error && !tkState.source.cardId);
+      ok(log.creates.length === 1 && log.creates[0].mediaUrl === 'https://data.postforme.dev/v/2' && log.copies.length === 2, 'the next press posts the new video (' + (log.creates[0] || {}).mediaUrl + ')');
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }

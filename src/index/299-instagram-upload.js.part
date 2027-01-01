@@ -887,7 +887,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     const SV_POST_SOURCE_RENDITIONS = { original: "Frame's original file", high_quality: "Frame's full-size copy", efficient: "Frame's small copy" };
     function svPostSourceNew() {
         // "From Content Calendar" is where a post starts (OPEN_REPAIRS 687); "From files" is the second choice.
-        return { mode: 'card', cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0, seq: 0 };
+        return { mode: 'card', cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0, seq: 0, link: '' };
     }
     // Is "From a card" offered here? The switch, a client, and a single video (not a carousel or photos).
     function svPostSourceOffered(client, singleVideo) {
@@ -938,7 +938,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     async function svPostSourcePick(src, opts) {
         const card = _igCardById(opts.client, opts.cardId);
         const seq = ++src.seq;
-        Object.assign(src, { cardId: card ? card.id : '', cardName: card ? card.name : '', client: opts.client || '', data: null, message: '', previewUrl: '', copiedAt: 0, state: card ? 'copying' : '' });
+        Object.assign(src, { cardId: card ? card.id : '', cardName: card ? card.name : '', client: opts.client || '', data: null, message: '', previewUrl: '', copiedAt: 0, state: card ? 'copying' : '', link: card ? card.link : '' });
         opts.rerender();
         if (!card) return;
         // A later pick, Remove, a client change or a switch back to "From files" retires this one (Codex P2 on #2555):
@@ -960,9 +960,26 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (out.ok && typeof opts.onDone === 'function') opts.onDone(card, out.data);
         opts.rerender();
     }
-    // At the press: the copy, made again first when it is old enough that Post for Me may have deleted it.
+    const SV_VIDEO_MOVED = "This card's video was just replaced in the Calendar. The new one is here now: look at it, then press again.";
+    // The card's video link as the Calendar holds it now; '' when it cannot be read, which never stops a post.
+    async function _svCardLinkNow(src) {
+        try {
+            const j = await _calV2FetchPosts(calClientSlug(src.client), null);
+            const row = ((j && j.posts) || []).find(p => p && String(p.id) === src.cardId);
+            return row ? String(row.asset_url || '').trim() : '';
+        } catch (e) { return ''; }
+    }
+    // At the press: the copy, made again first when the card's video was replaced since it was picked, or when it is
+    // old enough that Post for Me may have deleted it.
     async function svPostSourceFresh(src, side) {
         if (!svPostSourceReady(src)) throw new Error('Pick a card and wait for its video to be copied.');
+        const link = await _svCardLinkNow(src);
+        if (link && src.link && link !== src.link) {
+            const moved = await svPostSourceCopy(src.client, src.cardId, side);
+            if (!moved.ok) throw new Error(moved.message);
+            Object.assign(src, { data: moved.data, copiedAt: Date.now(), link, previewUrl: '' });
+            throw new Error(SV_VIDEO_MOVED);
+        }
         if (svPostSourceYoung(src)) return src.data;
         const out = await svPostSourceCopy(src.client, src.cardId, side);
         if (!out.ok) throw new Error(out.message);
@@ -971,7 +988,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
     function svPostSourceClear(src) {
         src.seq++;
-        Object.assign(src, { cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0 });
+        Object.assign(src, { cardId: '', cardName: '', client: '', state: '', data: null, message: '', previewUrl: '', copiedAt: 0, link: '' });
     }
     // The line under the video: what goes, in plain words.
     function svPostSourceFacts(d) {
