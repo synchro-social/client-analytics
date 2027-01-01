@@ -5836,11 +5836,40 @@ async function wantq(browser, origin) {
     ok(await wqComment(t, 'video', 'Love it') && row(t, 'rs1').video_status === 'Client Approval' && !await wqAsks(t), `and the message was a comment from that press on (${signs(t, 'rs1')})`);
   });
   await run('two parts', async t => {
-    await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'And the caption has a typo');
-    ok(await wqChange(t, 'video', 'Make the intro shorter'), `moving on to the caption sends the video one (${signs(t, 'rs1')})`);
-    ok(/Should we change the caption\?/.test(await flat(t, '#svp .svp-c-want')) && row(t, 'rs1').caption_status === 'Client Approval', `and the caption is asked about by itself (${await flat(t, '#svp .svp-c-want')})`);
-    await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
-    ok(await wqChange(t, 'caption', 'And the caption has a typo'), `which changes the caption (${signs(t, 'rs1')})`);
+    await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'Love the cover');
+    const both = await flat(t, '#svp .svp-c-says');
+    ok(await wqAsks(t) === 2 && /change the video\?/.test(both) && /change the cover\?/.test(both), `a message about another part gets its own question (${both})`);
+    ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && !wqNotes(t, 'video', 'Make the intro shorter').length, `and the first is not taken as a yes (${signs(t, 'rs1')})`);
+    await t.page.locator('#svp .svp-c-want [data-want=no][data-part=graphic]').tap();
+    ok(await wqComment(t, 'graphic', 'Love the cover') && await t.page.locator('#svp .svp-c-want').count() === 1, 'No on the cover: a comment on the cover, and the video is still asked');
+    await t.page.locator('#svp .svp-c-want [data-want=yes][data-part=video]').tap();
+    ok(await wqChange(t, 'video', 'Make the intro shorter') && row(t, 'rs1').graphic_status === 'Client Approval', `Yes on the video changes that alone (${signs(t, 'rs1')})`);
+  });
+  await run('removed by them', async t => {
+    await wqOpen(t); await wqSay(t, 'The offer has ended');
+    await t.page.evaluate(() => history.back()); await sleep(900);
+    await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=scrap]').tap(); await sleep(1500);
+    await t.page.getByRole('button', { name: /^Yes/ }).last().tap(); await sleep(2500);
+    ok(await wqComment(t, 'video', 'The offer has ended') && !/was not sent/.test(await sheetSays(t)), `removing the post sends what they said first (${await sheetSays(t)})`);
+  });
+  await run('no, on a kept copy', async t => {
+    await wqOpen(t); await wqSay(t, 'Just saying hi');
+    await t.page.evaluate(() => { calState.fromCache = true; });
+    await t.page.locator('#svp .svp-c-want [data-want=no]').tap();
+    ok(await wqComment(t, 'video', 'Just saying hi') && !await wqAsks(t), 'No works while the posts are still the kept copy');
+    await t.page.evaluate(() => { calState.fromCache = false; });
+  });
+  await run('rewriting the caption', async t => {
+    await wqOpen(t); await wqSay(t, 'The caption needs the new date');
+    await t.page.evaluate(() => history.back()); await sleep(900);
+    await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+    await t.page.locator('.svp-write textarea').fill('Doors open on the ninth.');
+    await t.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await sleep(2500);
+    ok(row(t, 'rs1').caption_status === 'Client Approval', `swapping apps mid rewrite changes nothing (${signs(t, 'rs1')})`);
+    await t.page.evaluate(() => Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }));
+    await t.page.locator('.svp-write .svp-main1').tap();
+    ok(await settles(() => row(t, 'rs1').caption_status === 'Approved' && row(t, 'rs1').caption === 'Doors open on the ninth.', 12000) && await wqComment(t, 'caption', 'The caption needs the new date'), `and saving it approves the rewrite (${signs(t, 'rs1')} | ${await toasts(t)})`);
   });
   await run('then a change', async t => {
     await wqOpen(t); await wqSay(t, 'The music is too loud');
