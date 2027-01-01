@@ -339,7 +339,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             c.classList.toggle('is-shut', !!p?.hold);
             const old = !post && k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post);       // the other looks, as they were
             const page = k !== 'graphic' ? '' : post ? pageOf(card.id) : old.frameKind === 'frame' && !old.url ? _calFrameOpenUrl(old.frame) : '';
-            none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>${p.said ? `<q>${svpEsc(p.said)}</q>` : ''}` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
+            // The next look: with the team, and nothing of it to show (never their unfinished work): a plain place for the picture,
+            // and what happens next under the sentence that says who has it.
+            const later = !post || !p?.hold || off(card.id) ? '' : it.parts.every(x => x.st === 'make') ? 'When it is ready, it shows here for you to approve.' : it.parts.every(x => x.st === 'chg') ? 'It comes back here when it is ready.' : '';
+            none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `${later ? `<i>${svpIcon('graphic', 30)}</i>` : ''}<b>${svpEsc(p.hold)}</b>${p.said ? `<q>${svpEsc(p.said)}</q>` : ''}${later ? `<span class="svp-rvlater">${later}</span>` : ''}` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
             if (p?.hold) { svpAll('.svp-slides, .svp-count, .svp-gone', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
             else if (film_ || k === 'graphic') slides(card, it);

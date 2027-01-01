@@ -4922,6 +4922,26 @@ async function elbowroom(browser, origin) {
 }
 MORE.push(elbowroom);
 
+// A post the team is still working on, opened from the calendar: not a black screen with one line. A place for the
+// picture, who has it and what happens next; nothing of the unfinished work.
+async function stillmaking(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards.find(c => c.id === 'rs2'), { video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', status: 'In Progress' }); });
+  await t.page.evaluate(() => { _calIsCollabOn = () => true; });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-row[data-id=rs2]').first().tap(); await sleep(1800);
+  const m = await t.page.evaluate(q => {
+    const c = document.querySelector(q), tall = s => Math.round(c.querySelector(s)?.getBoundingClientRect().height || 0);
+    return { id: c.dataset.id, place: tall('.svp-rvn > i svg'), words: c.querySelector('.svp-rvs').innerText.replace(/\s+/g, ' '), name: c.querySelector('h2').innerText, day: c.querySelector('.svp-rvh p').innerText,
+      pics: [...c.querySelectorAll('.svp-rvs img, .svp-rvs video')].filter(x => x.getBoundingClientRect().height > 40 && x.checkVisibility({ opacityProperty: true })).length };
+  }, CARD);
+  ok(m.id === 'rs2' && m.place > 0, `a place for the picture stands there (${m.id}, ${m.place}px)`);
+  ok(/still working on/.test(m.words) && /When it is ready, it shows here for you to approve\./.test(m.words), `who has it and what happens next (${m.words})`);
+  ok(!!m.name && !!m.day && !m.pics, `with its name and day, and nothing of the unfinished work (${m.name} | ${m.day} | ${m.pics})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(stillmaking);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
