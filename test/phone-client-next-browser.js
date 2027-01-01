@@ -3158,6 +3158,17 @@ async function corners(browser, origin) {
 }
 MORE.push(corners);
 
+// Large letters on a small phone: the message line shows whole lines only, and a long button keeps its words off its edges.
+async function bigfit(browser, origin) {
+  const t = await small(browser, origin, cards => { cards.forEach(c => { c.video_tweaks = '[]'; }); teamNote(cards, 'rs3', 'We moved this one a day later.'); });
+  const m = await t.page.evaluate(() => { const s = document.querySelector('#svp .svp-c-mail span'), q = getComputedStyle(s); return { cut: s.scrollHeight > s.clientHeight + 1, under: parseFloat(q.paddingBottom), bottom: Math.round(s.getBoundingClientRect().bottom), pic: Math.round(document.querySelector('#svp .svp-c-card .svp-pic').getBoundingClientRect().top) }; });
+  ok(!(m.cut && m.under) && m.bottom <= m.pic, `the message line shows whole lines and stays off the picture (${JSON.stringify(m)})`);
+  const air = await t.page.evaluate(() => { const o = document.querySelector('#svp .svp-c-over'), b = document.createElement('button'); b.type = 'button'; b.className = 'svp-main1'; b.textContent = "Read your team's new message"; o.hidden = false; o.append(b); const r = document.createRange(); r.selectNodeContents(b); const w = r.getBoundingClientRect(), k = b.getBoundingClientRect(); b.remove(); o.hidden = true; return { lines: Math.round(w.height), above: Math.round(w.top - k.top), below: Math.round(k.bottom - w.bottom) }; });
+  ok(air.above >= 6 && air.below >= 6 && !t.errors.length, `a button of two lines has room above and below them (${JSON.stringify(air)})`);
+  await t.ctx.close();
+}
+MORE.push(bigfit);
+
 
 MORE.push(todaysame);
 
