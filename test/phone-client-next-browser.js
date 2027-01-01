@@ -2014,6 +2014,14 @@ async function pinch(browser, origin) {
   };
   await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
   await bigger(CARD + '.svp-rvct', 'on the caption');
+  if (cdp) {
+    // Made bigger on the post, one finger moves about it: it does not go to another post.
+    const where = () => t.page.evaluate(q => [document.querySelector(q + '.svp-rvh h2').textContent, Math.round(visualViewport.offsetLeft) + ',' + Math.round(visualViewport.offsetTop)], CARD);
+    const b = await t.page.locator(CARD + '.svp-rvct').boundingBox(), y = b.y + Math.min(b.height / 2, 60), was = await where();
+    for (const way of [[330, 270, 200, 130, 60], [60, 130, 200, 270, 330], [330, 270, 200, 130, 60]]) { await fingers(way.map(x => [[x, y]])); if ((await where())[1] !== was[1]) break; }
+    const now = await where();
+    ok(now[0] === was[0] && now[1] !== was[1], `made bigger, one finger moves about the post and does not swipe it away (${was[1]} to ${now[1]}, ${now[0]})`);
+  }
   await reload(t); if (await t.page.locator('#svp .svp-rv [data-svp=back]').count()) { await t.page.locator('#svp .svp-rv [data-svp=back]').first().tap(); await sleep(900); }
   await clientCalendar(t);
   await bigger('#svp .svp-c-rows [data-id]', 'on the calendar');
