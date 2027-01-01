@@ -3218,6 +3218,23 @@ async function bigfit(browser, origin) {
 }
 MORE.push(bigfit);
 
+// While an approval is on its way the words under the picture stand still, and it says it is sending until it is saved.
+async function stillsend(browser, origin) {
+  for (const big of [false, true]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width: 320, height: 568 }); await sleep(600);
+    if (big) await large(t);
+    await watch(t, 'rs1'); await sleep(600);
+    t.state.writeDelay = 900;
+    await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { if (window.__at !== at) return; const c = document.querySelector(q.trim()); if (c && c.dataset.id === 'rs1') { const w = c.querySelector('.svp-rvw'), row = [Math.round(c.querySelector('.svp-rvh h2').getBoundingClientRect().top), w.hidden ? '' : w.firstChild?.textContent || '']; if (String(at.at(-1)) !== String(row)) at.push(row); } requestAnimationFrame(tick); }; tick(); }, CARD);
+    await press(t, '[data-r=yes]'); await sleep(2600);
+    const at = await t.page.evaluate(() => window.__at.splice(0)), sent = at.filter(x => /^(Sending|Approved)/.test(x[1])), tops = sent.map(x => x[0]);
+    ok(sent.some(x => /^Sending/.test(x[1])) && Math.max(...tops) - Math.min(...tops) <= 1 && signs(t, 'rs1') === 'Approved/Approved/Approved' && !t.errors.length, `the words stand still while an approval is sent${big ? ', large letters too' : ''} (${sent.map(x => x.join(' ')).join(' | ')})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(stillsend);
+
 
 MORE.push(todaysame);
 
