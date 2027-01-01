@@ -3447,6 +3447,38 @@ async function playingsaid(browser, origin) {
 MORE.push(playingsaid);
 
 
+/* ---- words the client typed are not lost ---- */
+const sheetSays = t => t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet:not([data-gone])')].map(s => s.innerText.replace(/\s+/g, ' ')).join(' | '));
+const archive = (t, id) => Object.assign(row(t, id), { status: 'Archived', updated_at: new Date(Date.now() + 2000).toISOString() });
+const comeBack = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(3000); };
+// A message that never went out, about a post the team has removed by the next visit, is given back, once.
+async function gonenote(browser, origin) {
+  const t = await client(browser, origin);
+  await t.ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await opened(t, 'rs1');
+  t.state.writeOffline = true;
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-talk textarea').fill('Please use the other song on this one.');
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(3000);
+  await comeBack(t);        // still there: nothing to give back
+  ok(!/was not sent\. You wrote/.test(await sheetSays(t)), `while the post is there it is not called removed (${await sheetSays(t)})`);
+  archive(t, 'rs1');
+  // The page's own retry of the message still fails: it never reached the team before the post went.
+  await comeBack(t);
+  const said = await sheetSays(t);
+  ok(/took a post off your calendar/.test(said) && /was not sent/.test(said) && said.includes('Please use the other song on this one.'), `the next visit says the message was not sent and shows the words (${said})`);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(900);
+  const copied = await t.page.evaluate(() => navigator.clipboard.readText().catch(() => null));
+  ok(copied === null || copied === 'Please use the other song on this one.', `and they can be copied (${copied})`);
+  await comeBack(t);
+  ok(!/took a post off/.test(await sheetSays(t)), `it is said once (${await sheetSays(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(gonenote);
+// end of words the client typed.
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';

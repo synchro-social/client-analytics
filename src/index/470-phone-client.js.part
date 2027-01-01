@@ -12,7 +12,7 @@ import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitin
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqMine, _calCrqVersion } from './185-client-review-queue.js';
 import { svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
-import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
+import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, _noteOutboxSet, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientIdeaRemove, _calClientIdeaStray, _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -844,6 +844,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
        the unsent message of that post, where "Finish your message" shows them. */
     function svpCTidy() {
         if (!svpCNext() || calState.fromCache || calState.loading) return;
+        svpCGoneWords();
         for (const p of svpCMine()) {
             if (_calNewPostGone(p.id)) { _calClientIdeaStray(p); continue; }
             const key = 'idea|' + p.id, held = _calNewPostTakeHeld(p.id);
@@ -859,6 +860,22 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             svpSay('Your words are kept as a message to your team', 'Show', () => svpCThread(p.id), 9000);
             svpCPaint();
         }
+    }
+    /* A post the server no longer sends (only after a read from it, never from the copy kept on the phone). */
+    const svpCRemoved = pid => { const p = svpPost(pid); return (!p || p.status === 'Archived') && !_calNewPostUnmade(String(pid)) && !_calNewPostGone(String(pid)); };
+    /* Words of theirs about such a post cannot be sent on it any more: they are shown to them, to take with them. */
+    function svpCHandBack(title, why, words, seen) {
+        svpAsk({ title, text: `${why} You wrote: \u201c${words}\u201d`, yes: 'Copy my words', no: 'Close', or: seen,
+            act() { try { navigator.clipboard.writeText(words).then(() => { seen(); svpSay('Copied'); }, () => svpSay('Could not copy', '', null, 4000)); } catch (e) { svpSay('Could not copy', '', null, 4000); } } });
+    }
+    // Messages that did not reach the team before the post went: nothing sends them now, and no screen shows them.
+    function svpCGoneWords() {
+        if (!calState.client || calState.postsClient !== calState.client || calState.error) return;
+        const lost = _noteOutboxFor('*').filter(e => e.state === 'failed' && !e.server_id && !e.told && !_svpC.lost.has('gone|' + e.id) && svpCRemoved(e.pid));
+        if (!lost.length) return;
+        if (document.querySelector('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])')) return void (_svpC.tidy = setTimeout(svpCTidy, 2000));       // not over what they are doing
+        lost.forEach(e => _svpC.lost.add('gone|' + e.id));
+        svpCHandBack('Your message was not sent', 'Your team took a post off your calendar, so your message about it was not sent.', lost.map(e => e.body).join('\n\n'), () => lost.forEach(e => _noteOutboxSet(e.id, { told: 1 })));
     }
     function svpCPaint() {
         clearTimeout(_svpC.soon);

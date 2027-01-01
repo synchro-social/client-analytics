@@ -2670,11 +2670,12 @@ import { svWhoPaint } from './199-who-has-it.js';
     /* This sender's waiting notes on one card, oldest first. An entry that says
        "sending" while no send runs in this tab was cut off mid-send: it reads
        as not sent, so the person can send it again (same id, no double). */
+    // pid '*': over every card, for words about one that is no longer there (470).
     function _noteOutboxFor(pid, filter) {
         const owner = _noteOutboxOwner();
         return Object.values(_noteOutboxRead())
             // A confirmed Messages reply or SyncLinear comment waits only for the thread to be read again.
-            .filter(e => e && e.pid === pid && e.owner === owner && (!filter || filter(e))
+            .filter(e => e && (pid === '*' || e.pid === pid) && e.owner === owner && (!filter || filter(e))
                 && !(e.state === 'sent' && !_noteOutboxLive.has(e.id) && Date.now() - Number(e.sent_at || e.at || 0) > 60000))
             .map(e => (e.state === 'sending' && !_noteOutboxLive.has(e.id))
                 ? Object.assign({}, e, e.server_id ? { state: 'sent' }   // the server has it; only the card's own copy waits
