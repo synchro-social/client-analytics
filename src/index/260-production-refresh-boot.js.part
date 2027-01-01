@@ -17,10 +17,7 @@ import {
   loadTemplates, render
 } from './050-market-briefs.js';
 import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, _syncviewSetCurrentNav, currentNav } from './065-core-nav-intake-state.js';
-import {
-  WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlLearnClientIds,
-  wlNormalizeClient
-} from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlLearnClientIds, wlNormalizeClient, _svFold } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { tdySetClientsInfoReady } from './097-today.js';
 import {
@@ -1140,10 +1137,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const inp = pop.querySelector('[data-prod-search]');
             if (inp) {
                 inp.addEventListener('input', () => {
-                    const q = inp.value.trim().toLowerCase();
+                    const q = _svFold(inp.value).trim();
                     let shown = 0;
                     rows.forEach(el => {
-                        const label = (el.getAttribute('data-prod-bulk-label') || el.textContent || '').toLowerCase();
+                        const label = _svFold(el.getAttribute('data-prod-bulk-label') || el.textContent);
                         const match = !q || label.includes(q);
                         el.style.display = match ? '' : 'none';
                         if (match) shown++;

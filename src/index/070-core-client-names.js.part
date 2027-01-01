@@ -1,4 +1,7 @@
-    // Active clients as listed in SYNCVIEW's "Clients Info" sheet. Anything
+     /* What every search box compares with: typed with or without accents, capitals or not, a name is found. */
+    function _svFold(v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+   // Active clients as listed in SYNCVIEW's "Clients Info" sheet. Anything
     // else (former clients, mismatched Linear project names, internal/test
     // projects) is filtered out everywhere clients are read. Names are
     // normalised so "Dr. Erica Matluck" / "Dr Erica Matluck" / "Erica
@@ -201,6 +204,6 @@
     function wlRosterReady() { return _wlRosterReadyPromise; }
 
 export {
-  WL_CLIENT_CANONICAL, WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient,
+  WL_CLIENT_CANONICAL, WL_CLIENT_NAMES, _svFold, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlClientIdsKnown, wlIsAllowedClient,
   wlLearnClientIds, wlMergeClientsFromSheet, wlNormalizeClient, wlRosterIsReady, wlRosterReady, wlShortName
 };

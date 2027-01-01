@@ -10,7 +10,7 @@ import {
   _tplSetPinsEditMode, _tplViewColor, _tplViewProse, _tplViewText, templatesLoadError, tplEnsure
 } from './050-market-briefs.js';
 import { FP_SAVED_KEY, currentNav } from './065-core-nav-intake-state.js';
-import { getClientRoster, wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
+import { getClientRoster, wlCanonicalClient, wlNormalizeClient, _svFold } from './070-core-client-names.js';
 import { _linearInvalidatePlanMap, navTo, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import {
@@ -969,7 +969,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const contains = allNames.filter(n => !n.toLowerCase().startsWith(q2) && n.toLowerCase().includes(q2));
         return [...starts, ...contains];
     }
-    function _tplHighlight(name, q) { if (!q) return _tplEsc(name); const idx = name.toLowerCase().indexOf(q.toLowerCase()); if (idx < 0) return _tplEsc(name); return _tplEsc(name.slice(0,idx)) + '<span class="s-match">' + _tplEsc(name.slice(idx, idx + q.length)) + '</span>' + _tplEsc(name.slice(idx + q.length)); }
+    function _tplHighlight(name, q) { if (!q) return _tplEsc(name); const idx = _svFold(name).indexOf(_svFold(q)); if (idx < 0) return _tplEsc(name); return _tplEsc(name.slice(0,idx)) + '<span class="s-match">' + _tplEsc(name.slice(idx, idx + q.length)) + '</span>' + _tplEsc(name.slice(idx + q.length)); }
     function _tplOpenSearchDropdown() {
         const box = document.getElementById('tplSearchBox');
         if (!box || box.classList.contains('open')) return;
@@ -2554,10 +2554,10 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         </div>`;
     }
     function _fpFilteredRows() {
-        const q = (window.svpOldOf?.()?.name || _fpQuery).trim().toLowerCase();   // the new phone interface: the client in its header
+        const q = _svFold(window.svpOldOf?.()?.name || _fpQuery).trim();   // the new phone interface: the client in its header
         const rows = _fpRows();
         if (!q) return rows;
-        return rows.filter(r => (r.clientName + ' ' + r.docUrl + ' ' + r.notes).toLowerCase().includes(q));
+        return rows.filter(r => _svFold(r.clientName + ' ' + r.docUrl + ' ' + r.notes).includes(q));
     }
     function _fpAddCardHtml() {
         if (!_fpAddOpen) return '';

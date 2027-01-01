@@ -23,3 +23,5 @@ Hiring: picking an application, a role or a filter from the keyboard drew the bu
 2027-01-01: Hub, Ads, sorting by "Lowest cost per result" dropped every ad with no result yet, without saying so. They stay now, after the ones with a cost. Test in ads-hub-page-browser.
 
 2027-01-01: the search on Onboarding and the "which won lead" pick list on Clients did not find a name with an accent when typed without it. Both ignore accents now. Tests in staff-onboarding-page-browser and crm-leads-browser.
+
+2027-01-01: every search box and client pick list (Submit, the client picker, Calendar, Workload, weekly reports, Filming plans, SyncLinear, Messages, Kasper credentials and client profiles) finds an accented name typed without the accents. One shared fold, _svFold in 070. Test: test/search-accents.js.
