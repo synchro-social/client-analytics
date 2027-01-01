@@ -147,7 +147,7 @@ const SPLIT_ROW = {
       assert.equal(calls.creates.filter(x => x.title === 'Both caption').length, 1, 'one create, not one per network'); checks++;
       assert.match(await page.innerText('#igFormCol'), /Sent to Instagram and Facebook/, 'the message names both'); checks++;
       const newRow = page.locator('#igQueueCol .tk-queue-item', { hasText: 'Both caption' });
-      assert.match(await newRow.innerText(), /Instagram and Facebook[\s\S]*Instagram[\s\S]*Posting[\s\S]*Facebook[\s\S]*Posting/, 'the new row shows each network on its own line'); checks++;
+      assert.match(await newRow.innerText(), /Reel\nInstagram\nPosting\nFacebook\nPosting/, 'the new row shows each network on its own line'); checks++;
 
       // --- the queue keeps a Facebook failure next to an Instagram success
       await page.click('[data-ig-tab="failed"]');

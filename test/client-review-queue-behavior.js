@@ -404,7 +404,7 @@ const DAY = 24 * 60 * 60 * 1000;
         deaf.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved' }, serverStatus: { caption: 'Client Approval' } });
         t(await deaf.api._calCrqArchivedStop('p1') === false && deaf.api._crqMine().length === 1, 'server unreachable: the save goes on and the answer stays held');
         const read = f => require('fs').readFileSync(require('path').join(__dirname, '..', 'src/index', f), 'utf8');
-        t(/_isClientLink && !isBlank && !_calPageGoing && await _calCrqArchivedStop\(pid\)/.test(read('170-calendar-links-status.js.part'))
+        t(/_isClientLink && !isBlank && !_calPageGoing && _calCrqQueued\(pid\) && await _calCrqArchivedStop\(pid\)/.test(read('170-calendar-links-status.js.part'))
             && /_calCrqGuardRequest\(surface, pid, comp, callback\)/.test(read('140-calendar-legacy-outbox.js.part')), 'the card save and the change request both ask first');
     }
     // 3c. The team moves the part in the same second: the refused request's words still go on it.
