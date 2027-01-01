@@ -287,6 +287,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 if (!post || S.cur !== card || i !== at || !m?.naturalWidth) return;
                 card.slid.add(i); saw(card.id, part, picKey(card.id, m));
                 if ([...box.children].every(x => seenIt(card.id, picKey(card.id, x)))) saw(card.id, part, allKey(card.id));
+                card.el.classList.toggle('is-unswiped', unswipedPics(card));
             };
             box.addEventListener('load', e => { e.target.removeAttribute('data-wait'); if (e.target.hasAttribute('data-bad')) marked(e, false); had([...box.children].indexOf(e.target)); }, true);
             if (post) box.addEventListener('click', e => again(e.target));
@@ -296,6 +297,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // The phone is turned: the same picture stays on show.
             new ResizeObserver(() => { if (!box.clientWidth || box.clientWidth === wide) return; wide = box.clientWidth; box.scrollTo({ left: at * wide, behavior: 'instant' }); see(); }).observe(box);
         }
+        // Pictures an Approve would answer and not all looked at yet: Approve stays quiet, as it does over an unwatched video.
+        const unswipedPics = card => { const id = card.id, pic = item(id).pic || item(id).post;
+            return !!post && !!svCarouselFolderOf(pic) && !seenIt(id, allKey(id)) && toSign(id).some(p => (p.key === 'graphic' || p.key === 'video' && !svpHasVideo(film(id))) && !blind(card, p.key)); };
         // What a part shows. looked(): is it another one than the person had on screen? Then that is said, and an approval waits a moment.
         const looks = (it, k) => k === 'video' ? String((it.film || it.post).asset_url || '').trim() : k === 'graphic' ? ['thumbnail_url', 'thumb_rev'].map(x => (it.pic || it.post)[x] || '').concat(svCarouselFolderOf(it.pic || it.post)).join('|') : words(it, k);
         // The button that answers is faint for as long as a press on it does nothing yet, so nobody thinks it was taken.
@@ -587,6 +591,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 : o.stay ? ['notes', o.stay] : ['skip', nextId(id) ? 'Next post' : 'Done'];
             put(svpOne('.svp-pair', c), (asks.length ? '<button type="button" class="svp-main2" data-r="no">Ask for a change</button>' : '') + `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>`);
             pair.classList.toggle('is-one', !asks.length);
+            if (post) c.classList.toggle('is-unswiped', unswipedPics(card));
             if (at && !c.contains(document.activeElement)) { const to = had && svpOne(`[data-r="${had}"]`, at) || svpOne('.svp-rvh h2', c); if (to.tagName === 'H2') to.tabIndex = -1; to.focus({ preventScroll: true }); }
             if (on) o.painted?.(id, c.dataset.part, it.parts.some(p => p.key === 'caption' && S.did.get(key(id, 'caption'))?.st === 'ok'));      // what the page hangs under the words changes in this same frame, or they twitch
         }

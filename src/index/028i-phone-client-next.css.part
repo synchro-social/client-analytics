@@ -122,7 +122,8 @@
         #svp .is-post .svp-rvx > .svp-rvp > span { display: inline; }
         /* A video they have not watched: Play is the solid button, and Approve is the quieter one until they have. */
         #svp .is-post .svp-rvc.is-first .svp-rvx > .svp-rvp:not([hidden]), #svp .is-post .svp-rvc.is-first .svp-rvs > .svp-rvp { background: var(--svp-main); color: var(--svp-onmain); box-shadow: none; }
-        #svp .is-post .svp-rvc.is-first .svp-rvl .svp-pair .svp-main1 { background: var(--svp-second); color: var(--svp-ink); }
+        #svp .is-post .svp-rvc.is-first .svp-rvl .svp-pair .svp-main1,
+        #svp .is-post .svp-rvc.is-unswiped .svp-rvl .svp-pair .svp-main1[data-r=yes] { background: var(--svp-second); color: var(--svp-ink); }
         #svp .is-post .svp-rvx > .svp-rvp svg { width: 18px; height: 18px; margin: 0; }
         #svp .is-post .svp-rvx > .svp-rvp.svp-spin::after { inset: 10px auto auto 16px; width: 24px; height: 24px; }
         /* Large letters on a small phone: while the cover waits it gets the room, two lines of the caption are enough
