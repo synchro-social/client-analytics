@@ -809,7 +809,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     if (done) return;
                     if (edit) {
                         // Taken off altogether: nothing of it goes anywhere. The words stay, and are given back after Back.
-                        if (svpCRemoved(edit)) { say.textContent = 'This was taken off your calendar, so it was not sent.'; say.hidden = false; return; }
+                        if (svpCRemoved(edit)) { say.textContent = svpCNext() ? 'This was taken off your calendar, so it was not sent.' : 'Your team took this off your calendar, so it was not sent.'; say.hidden = false; return; }
                         // The team may have begun on it since this was opened: then it is no longer theirs to write over.
                         if (!svpCIdeaOpen(svpPost(edit))) { say.textContent = 'Your team has started on this, so it was not saved. Your words are kept as a message to them.'; say.hidden = false; return; }
                         done = true; draw();
@@ -1066,7 +1066,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     function svpCGoneWords() {
         if (!calState.client || calState.postsClient !== calState.client || calState.error) return;
         const due = [], lost = _noteOutboxFor('*').filter(e => e.state === 'failed' && !e.server_id && !e.told && !_svpC.lost.has('gone|' + e.id) && svpCRemoved(e.pid));
-        if (lost.length) due.push([lost.map(e => 'gone|' + e.id), 'Your message was not sent', 'A post was taken off your calendar, so your message about it was not sent.', lost.map(e => e.body).join('\n\n'), () => lost.forEach(e => _noteOutboxSet(e.id, { told: 1 }))]);
+        if (lost.length) due.push([lost.map(e => 'gone|' + e.id), 'Your message was not sent', svpCNext() ? 'A post was taken off your calendar, so your message about it was not sent.' : 'Your team took a post off your calendar, so your message about it was not sent.', lost.map(e => e.body).join('\n\n'), () => lost.forEach(e => _noteOutboxSet(e.id, { told: 1 }))]);
         const at = calClientSlug(calState.client) + '|idea|';
         svpCWords('new');                                   // the store is read
         for (const k in _svpCKept) {
@@ -1075,7 +1075,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             let v = {};
             try { v = JSON.parse(_svpCKept[k].t) || {}; } catch (e) {}
             const lines = svpCIdeaLines(v);
-            if (lines.length) due.push([['idea|' + id], 'Your changes were not sent', 'Your suggestion was taken off your calendar, so your changes to it were not sent.', lines.join('\n'), () => svpCWords('idea|' + id, '')]);
+            if (lines.length) due.push([['idea|' + id], 'Your changes were not sent', svpCNext() ? 'Your suggestion was taken off your calendar, so your changes to it were not sent.' : 'Your team took your suggestion off your calendar, so your changes to it were not sent.', lines.join('\n'), () => svpCWords('idea|' + id, '')]);
         }
         if (!due.length) return;
         const busy = document.querySelector('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])');
