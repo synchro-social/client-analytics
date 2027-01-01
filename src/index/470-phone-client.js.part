@@ -368,7 +368,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     const SVP_C_GONE = 'Your team changed this post';
     // Not theirs to answer any more: approved already is what they wanted, and a change that was asked meanwhile stands.
-    const svpCOver = (p, part) => ({ ok: '', chg: { calm: 'A change was already asked here' } })[svpCState(p, part)];
+    const SVP_C_ASKED = 'A change was already asked here';
+    const svpCOver = (p, part) => ({ ok: '', chg: { calm: SVP_C_ASKED } })[svpCState(p, part)];
     // What the team changed just before this answer went, as the server has it (185): on screen now, words and status together, so what is not theirs stays shut.
     function svpCFresh(pid, part) {
         const row = _calCrqMoved(pid, part), p = row && svpPost(pid);
@@ -497,14 +498,15 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const why = await Promise.all(order.map(part => svpCApprove(pid, part, true)));
         order.forEach((part, i) => { out[part] = why[i]; });
         let p = svpPost(pid);
-        /* Parts saved together are refused together. When one of them had been answered or changed meanwhile, the others, still
-           waiting with what was on the screen, go again by themselves: one press is one press. */
-        if (svpCNext() && p && order.some(part => out[part] && out[part] !== SVP_C_NOT_SAVED)) {
+        /* Parts saved together are refused together. When one of them had been answered meanwhile, the others, still waiting with
+           what was on the screen, go again by themselves: one press is one press. Not when one only holds something new (a new cut
+           under the same link): nothing goes then, and they look again. */
+        if (svpCNext() && p && order.some(part => out[part] && out[part] !== SVP_C_NOT_SAVED && svpCState(p, part) !== 'wait')) {
             const again = order.filter((part, i) => out[part] === SVP_C_NOT_SAVED && svpCState(p, part) === 'wait' && shown(part) === had[i]);
             (await Promise.all(again.map(part => svpCApprove(pid, part, true)))).forEach((x, i) => { out[again[i]] = x; });
             p = svpPost(pid);
         }
-        const asked = svpCNext() && p ? parts.filter(part => out[part]?.calm) : [];
+        const asked = svpCNext() && p ? parts.filter(part => out[part]?.calm === SVP_C_ASKED) : [];       // a post that closed keeps its own words
         const also = asked.length ? 'A change was already asked on the ' + svpCListed(asked.map(part => svpCNoun(p, part))) : '';
         const signed = p ? parts.filter(part => !out[part] && svpUndoOn(p, part)) : [];
         asked.forEach(part => { out[part] = { calm: also, said: !!signed.length }; });
