@@ -643,6 +643,8 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
                         const fields = changed();
                         fields.forEach(fld => _calOnFieldInput({ dataset: { pid: edit, fld }, value: v[fld] || '' }));
                         svpCWords(key, '');                              // from here on the app keeps it (175)
+                        // Moved to another day: the calendar goes with it, so it is not left on a day that now says nothing.
+                        if (svpCNext() && fields.includes('scheduled_date') && _svpC.picked && _svpC.picked === have.scheduled_date) { if (v.scheduled_date) svpCMonth(v.scheduled_date.slice(0, 7) + '-01'); _svpC.picked = v.scheduled_date || ''; }
                         layer.close();
                         await _calFlushCardSave(edit);
                         const now = svpPost(edit);
@@ -658,7 +660,9 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
                     await _calFlushCardSave(pid);
                     const day = v.scheduled_date || svpIso(new Date());
                     svpCMonth(day.slice(0, 7) + '-01'); _svpC.picked = v.scheduled_date || ''; svpCPaint();
-                    svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid)?.scrollIntoView({ block: 'center' });
+                    const made = svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid);
+                    // Already in sight (above the bar at the bottom): the calendar stays where it was.
+                    if (made && !(svpCNext() && made.getBoundingClientRect().bottom < innerHeight - 96 && made.getBoundingClientRect().top >= made.closest('.svp-scroll').getBoundingClientRect().top)) made.scrollIntoView({ block: 'center' });
                     if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
@@ -737,6 +741,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         const v = svpOne('.svp-c-cal', _svpC.root), C = calState, all = svpCSeen(), plans0 = day => _calPhRows().filter(r => String(r.scheduled_date || '').startsWith(day || month)), month = String(C.monthCursor || svpIso(new Date())).slice(0, 7), grid = C.view === 'month';
         const wait = !all.length && (C.loading || C.postsClient !== C.client) && !C.error, d = svpAt(month + '-01'), today = svpIso(new Date());
         const h1 = svpOne('h1', v), year = d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '';
+        const now_ = svpOne('[data-c=now]', v); if (now_) now_.hidden = month === today.slice(0, 7);      // first: the name measures what is left beside it
         h1.textContent = SVP_MON[d.getMonth()] + year;
         if (h1.scrollWidth > h1.clientWidth) h1.textContent = SVP_MON[d.getMonth()].slice(0, 3) + year;      // a small phone, large letters
         svpAll('.svp-tabs button', v).forEach(b => { const on = (b.dataset.view === 'month') === grid; if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
@@ -1106,7 +1111,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         svpView('calendar', {
             make(v) {
                 _svpC.root = v;
-                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden>${svpCNext() ? SVP_C_ID : ''}<header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><button type="button" class="svp-c-else" data-c="else" hidden></button>${svpCNext() ? '<p class="svp-c-week" hidden></p>' : ''}<div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
+                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden>${svpCNext() ? SVP_C_ID : ''}<header class="svp-c-top"><h1></h1>${svpCNext() ? '<button type="button" data-c="now" hidden>Today</button>' : ''}<button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><button type="button" class="svp-c-else" data-c="else" hidden></button>${svpCNext() ? '<p class="svp-c-week" hidden></p>' : ''}<div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
                 document.documentElement.classList.add('svp-client');
                 svpCSlide(v);
             },
@@ -1163,6 +1168,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             }
             if (view) { _svpC.last = view; calState.view = view; _calSavePrefs(); svpCTop(); return svpCPaint(); }
             if (a === 'prev' || a === 'next') svpCTo(svpCShift(a === 'next' ? 1 : -1));
+            else if (a === 'now') svpCTo(svpIso(new Date()).slice(0, 7) + '-01');
             else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'newday') svpCSuggest(b.dataset.day); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'idea') svpCSuggest('', b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id); else if (a === 'msg') svpCThread(b.dataset.id); else if (a === 'words') svpCWordsGo(b.dataset.id, b.dataset.part);
             else if (a === 'day') { _svpC.day = _svpC.picked = b.dataset.day; svpCPaint(); }
             else if (a === 'else') {      // to the month where posts wait, on the first of them

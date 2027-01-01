@@ -3252,6 +3252,52 @@ async function talkpic(browser, origin) {
 }
 MORE.push(talkpic);
 
+// Someone who lives in the calendar: a way back to this month on every other one, a suggestion they move is followed to its
+// new day, and sending one does not scroll the month away when its row is already in sight.
+async function planner(browser, origin) {
+  const t = await client(browser, origin, shared);
+  const p = t.page, cal = () => p.evaluate(() => { const v = document.querySelector('#svp .svp-c-cal'), now = v.querySelector('[data-c=now]'), h1 = v.querySelector('h1'); return { h1: h1.textContent, whole: h1.scrollWidth <= h1.clientWidth, now: !!now && now.getClientRects().length > 0, picked: v.querySelector('.svp-c-days button[data-on]')?.dataset.day || '', top: Math.round(v.querySelector('.svp-scroll').scrollTop), idea: [...v.querySelectorAll('.svp-c-rows [data-id]')].filter(r => /Slow morning/.test(r.innerText)).map(r => r.innerText.replace(/\s+/g, ' '))[0] || '' }; });
+  await p.setViewportSize({ width: 320, height: 568 }); await sleep(500);
+  await large(t);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);      // again: this month, whatever the made-up posts' month is
+  const here = await cal();
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const away = await cal();
+  await p.locator('#svp .svp-c-top [data-c=now]').tap({ timeout: 3000 }).catch(() => {}); await sleep(900);
+  const back = await cal();
+  ok(!here.now && away.now && away.whole && back.h1 === here.h1 && !back.now && !t.errors.length, `another month has a Today button that brings this one back, the month's name whole beside it (${[here, away, back].map(x => x.h1 + ' ' + x.now + ' ' + x.whole).join(' | ')})`);
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const day = await p.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day), other = day.slice(0, 8) + '20';
+  await p.locator(`#svp .svp-c-days button[data-day="${day}"]`).tap(); await sleep(700);
+  await p.locator('#svp [data-c=newday]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-new textarea').first().fill('Slow morning at the counter');
+  await p.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2500);
+  await p.locator('#svp .svp-c-rows [data-id]', { hasText: 'Slow morning' }).first().tap(); await sleep(1800);
+  await press(t, '[data-r=more]'); await sleep(700);
+  await p.locator('#svp .svp-sheet [data-a=idea]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-new [data-a=day]').tap(); await sleep(900);
+  await p.locator(`#svp .svp-sheet .svp-days button[data-d="${other}"]`).tap(); await sleep(900);
+  await p.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2200);
+  await p.locator('#svp .is-post > .svp-rb').tap(); await sleep(1000);
+  const moved = await cal();
+  ok(moved.picked === other && /Slow morning/.test(moved.idea) && !t.errors.length, `a suggestion moved to another day takes the calendar there (${moved.picked} for ${other} | ${moved.idea})`);
+  await t.ctx.close();
+  const u = await client(browser, origin, shared);
+  await u.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await u.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await u.page.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const free = await u.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day);
+  await u.page.locator(`#svp .svp-c-days button[data-day="${free}"]`).tap(); await sleep(700);
+  await u.page.locator('#svp [data-c=newday]').tap(); await sleep(900);
+  await u.page.locator('#svp .svp-c-new textarea').first().fill('Slow morning at the counter');
+  await u.page.locator('#svp .svp-c-new .svp-main1').tap(); await sleep(2500);
+  const kept = await u.page.evaluate(() => { const v = document.querySelector('#svp .svp-c-cal'), row = [...v.querySelectorAll('.svp-c-rows [data-id]')].find(r => /Slow morning/.test(r.innerText)); return { top: Math.round(v.querySelector('.svp-scroll').scrollTop), seen: !!row && row.getBoundingClientRect().bottom < innerHeight - 40 }; });
+  ok(kept.seen && kept.top === 0 && !u.errors.length, `a new suggestion in sight leaves the month where it was (${JSON.stringify(kept)})`);
+  await u.ctx.close();
+}
+MORE.push(planner);
+
 
 MORE.push(todaysame);
 
