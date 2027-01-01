@@ -3298,6 +3298,32 @@ async function planner(browser, origin) {
 }
 MORE.push(planner);
 
+// A day that already has a post is looked at, then "Suggest a post": that day is filled in. The Calendar tab starts over.
+async function plannerday(browser, origin) {
+  const t = await client(browser, origin, shared);
+  const p = t.page;
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-top [data-c=next]').tap(); await sleep(900);
+  const day = await p.evaluate(() => [...document.querySelectorAll('#svp .svp-c-grid:not(.is-side) button[data-day]')][9].dataset.day);
+  const card = t.state.cards.find(c => c.id === 'rs1'); card.scheduled_date = day;
+  await readAgain(p, 'client'); await sleep(900);
+  await p.locator(`#svp .svp-c-days button[data-day="${day}"]`).tap(); await sleep(700);
+  const one = await p.locator('#svp [data-c=newday]').count();
+  await p.locator('#svp [data-c=new]').tap(); await sleep(900);
+  const said = await p.locator('#svp .svp-c-new [data-a=day]').innerText();
+  ok(!one && said.includes(String(Number(day.slice(8)))) && !/Any day/.test(said) && !t.errors.length, `"Suggest a post" on a day with a post fills that day in (${day}: ${said.trim()})`);
+  await p.locator('#svp .svp-c-new [data-svp=back]').tap(); await sleep(900);
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);      // back to this month
+  await p.locator('#svp .svp-c-grid:not(.is-side) button[data-day]').nth(9).tap(); await sleep(700);
+  const picked = await p.locator('#svp .svp-c-days button[data-on]').count();
+  await p.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  const after = await p.evaluate(() => ({ on: document.querySelectorAll('#svp .svp-c-days button[data-on]').length, head: document.querySelector('#svp .svp-c-rows .svp-c-head h2')?.textContent || '' }));
+  ok(picked === 1 && !after.on && !/day \d/.test(after.head) && !t.errors.length, `the Calendar tab, tapped again, lets go of the picked day (${picked} -> ${JSON.stringify(after)})`);
+  await t.ctx.close();
+}
+MORE.push(plannerday);
+
 
 MORE.push(todaysame);
 

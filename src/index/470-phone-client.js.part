@@ -1163,13 +1163,13 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             if (to && _svpC.root) {
                 if (to === 'review') svpCGo('review');
                 else if (svpCOnReview()) svpCGo(_svpC.last);
-                else svpCTo(svpIso(new Date()).slice(0, 7) + '-01');     // again: back to this month
+                else { if (svpCNext()) _svpC.picked = ''; svpCTo(svpIso(new Date()).slice(0, 7) + '-01'); }     // again: back to this month, no day picked
                 return;
             }
             if (view) { _svpC.last = view; calState.view = view; _calSavePrefs(); svpCTop(); return svpCPaint(); }
             if (a === 'prev' || a === 'next') svpCTo(svpCShift(a === 'next' ? 1 : -1));
             else if (a === 'now') svpCTo(svpIso(new Date()).slice(0, 7) + '-01');
-            else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'newday') svpCSuggest(b.dataset.day); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'idea') svpCSuggest('', b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id); else if (a === 'msg') svpCThread(b.dataset.id); else if (a === 'words') svpCWordsGo(b.dataset.id, b.dataset.part);
+            else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(svpCNext() && _svpC.picked >= svpIso(new Date()) ? _svpC.picked : ''); else if (a === 'newday') svpCSuggest(b.dataset.day); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'idea') svpCSuggest('', b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id); else if (a === 'watch') svpCWatch(b.dataset.id); else if (a === 'msg') svpCThread(b.dataset.id); else if (a === 'words') svpCWordsGo(b.dataset.id, b.dataset.part);
             else if (a === 'day') { _svpC.day = _svpC.picked = b.dataset.day; svpCPaint(); }
             else if (a === 'else') {      // to the month where posts wait, on the first of them
                 const at = b.dataset.day;
