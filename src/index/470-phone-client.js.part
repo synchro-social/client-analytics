@@ -1315,7 +1315,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         // Typed and never sent: the button says there is one to finish, or it looks as if nothing was ever written.
         if (_calIsCollabOn() && !items.some(x => x[0] === 'newday')) items.push(['new', `<button type="button" class="svp-main2" data-c="new">${svpCWords('new') ? 'Finish your suggestion' : 'Suggest a post'}</button>`]);        // one such button is enough
         if (say._was !== none) { say._was = none; say.innerHTML = none; }
-        svpCRows(rows, items);
+        svpCRows(rows, items, 44);      // the row's picture is small: a small file for it
         if (_svpC.top) { _svpC.top = false; rows.parentElement.scrollTop = 0; }
     }
 

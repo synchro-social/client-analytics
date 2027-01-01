@@ -4947,6 +4947,18 @@ async function oldwords(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(oldwords);
+// The calendar's rows ask for small pictures: there are many of them, on lines that may be slow.
+async function smallrows(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.evaluate(() => { const p = window.svpPics.put; window.__wide = []; window.svpPics.put = function (box, key, url, wide) { if (box.closest('.svp-c-rows')) window.__wide.push(wide); return p.apply(this, arguments); }; });
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.evaluate(() => document.querySelector('#svp .svp-c-days:not([hidden]) button.has')?.click()); await sleep(900);
+  const wide = await t.page.evaluate(() => window.__wide);
+  ok(wide.length > 0 && wide.every(w => w <= 44), `asked for at the row's own size (${[...new Set(wide)]} x${wide.length})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(smallrows);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
