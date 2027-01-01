@@ -5493,6 +5493,75 @@ async function sidesend(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(sidesend);
+// A post the team is still working on, opened from the calendar: not a black screen with one line. A place for the
+// picture, who has it and what happens next; nothing of the unfinished work.
+async function stillmaking(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards.find(c => c.id === 'rs2'), { video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', status: 'In Progress' }); });
+  await t.page.evaluate(() => { _calIsCollabOn = () => true; });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-row[data-id=rs2]').first().tap(); await sleep(1800);
+  const m = await t.page.evaluate(q => {
+    const c = document.querySelector(q), tall = s => Math.round(c.querySelector(s)?.getBoundingClientRect().height || 0);
+    return { id: c.dataset.id, place: tall('.svp-rvn > i svg'), words: c.querySelector('.svp-rvs').innerText.replace(/\s+/g, ' '), name: c.querySelector('h2').innerText, day: c.querySelector('.svp-rvh p').innerText,
+      pics: [...c.querySelectorAll('.svp-rvs img, .svp-rvs video')].filter(x => x.getBoundingClientRect().height > 40 && x.checkVisibility({ opacityProperty: true })).length };
+  }, CARD);
+  ok(m.id === 'rs2' && m.place > 0, `a place for the picture stands there (${m.id}, ${m.place}px)`);
+  ok(/still working on/.test(m.words) && /When it is ready, it shows here for you to approve\./.test(m.words), `who has it and what happens next (${m.words})`);
+  ok(!!m.name && !!m.day && !m.pics, `with its name and day, and nothing of the unfinished work (${m.name} | ${m.day} | ${m.pics})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(stillmaking);
+
+// Several pictures: Approve is the quiet button until every one has been on show, and then the solid one.
+async function quietpics(browser, origin) {
+  const folder = 'https://drive.google.com/drive/folders/FOLDERONE_abcdefgh123', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { thumbnail_url: '', asset_url: folder });
+  await t.page.route(/thumbnail-folder-resolve/, r => { const ids = [1, 2, 3].map(i => 'AAAAAAAAAAAAAAAA' + i);
+    return r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }); });
+  await t.page.route(/drive\.google\.com\/thumbnail/, r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture }));
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  t.page.setDefaultTimeout(10000);
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await watch(t, 'rs1'); await sleep(900);
+  const solid = () => t.page.evaluate(q => getComputedStyle(document.querySelector(q + '.svp-pair [data-r=yes]')).backgroundColor === 'rgb(255, 255, 255)', CARD);
+  const to = async i => { await t.page.evaluate(([q, i]) => { const b = document.querySelector(q + '.svp-slides'); b.scrollTo({ left: i * b.clientWidth, behavior: 'instant' }); }, [CARD, i]); await sleep(500); };
+  ok(!await solid(), 'with pictures not seen yet, Approve is not the solid button');
+  await to(1);
+  ok(!await solid(), 'nor with one still to come');
+  await to(2);
+  ok(await solid(), 'all seen, it is');
+  ok(row(t, 'rs1').video_status === 'Client Approval', `and swiping approved nothing (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(quietpics);
+
+// After asking for a change: one calm block (who has it, their words), and not the team's older message under it again.
+// A newer message from the team is shown.
+async function onecalm(browser, origin) {
+  const note = (id, role, body, ago) => ({ id, parent_id: '', author: role === 'client' ? 'Client' : 'Team', role, audience: 'client', is_tweak: role === 'client', body, created_at: new Date(Date.now() - ago).toISOString(), updated_at: new Date(Date.now() - ago).toISOString(), done: false });
+  const at = () => t.page.evaluate(q => { const w = document.querySelector(q + '.svp-rvw'); return { kids: [...w.children].map(n => n.className), one: w.querySelector('.svp-rvone')?.innerText.replace(/\s+/g, ' ') || '', news: w.querySelector('.svp-rvnew')?.innerText.replace(/\s+/g, ' ') || '' }; }, CARD);
+  let t = await client(browser, origin, cards => teamNote(cards, 'rs1', 'The intro is two seconds shorter now.'));
+  await opened(t, 'rs1');
+  ok(/two seconds shorter/.test((await at()).news), 'the message is on the post before they answer');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+  await t.page.locator('.svp-askc textarea').fill('Start faster, please.'); await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  let m = await at();
+  ok(m.kids.join() === 'svp-rvone' && /You asked for a change to the video/.test(m.one) && /Start faster, please/.test(m.one) && /still wait/.test(m.one), `one block says it all (${m.kids} | ${m.one})`);
+  ok(!m.news, `the older message is not shown under it (${m.news})`);
+  await t.ctx.close();
+  t = await client(browser, origin, cards => Object.assign(cards.find(c => c.id === 'rs1'), { video_status: 'Tweaks Needed', status: 'Tweaks Needed', video_tweaks: JSON.stringify([note('c1', 'client', 'Start faster, please.', 36e5), note('n1', 'smm', 'Which part do you mean?', 6e4)]) }));
+  await opened(t, 'rs1');
+  m = await at();
+  ok(/Which part do you mean/.test(m.news), `a newer message from the team is shown (${m.news})`);
+  await t.ctx.close();
+}
+MORE.push(onecalm);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;

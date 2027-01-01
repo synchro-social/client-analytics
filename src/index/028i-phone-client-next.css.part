@@ -28,6 +28,8 @@
         #svp .is-post .svp-rvc.is-shut .svp-rvn, #svp .is-post .svp-rvn { padding-bottom: 40px; }
         #svp .is-post .svp-rvc.is-shut .svp-rvn { color: var(--svp-soft); }
         #svp .is-post .svp-rvn > b { padding: 8px 14px; border-radius: var(--svp-r2); background: var(--svp-card); }       /* legible on a dark picture's glass */
+        #svp .is-post .svp-rvn > i { display: grid; place-items: center; width: 88px; height: 88px; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-soft); }
+        #svp .is-post .svp-rvlater { max-width: 280px; font-size: var(--svp-t5); line-height: 1.4; font-weight: 500; text-wrap: balance; }
         #svp .is-post .svp-rvn q { display: block; margin-top: 10px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .is-near .svp-rvs > .svp-pic img, #svp .is-post .is-near .svp-vid video, #svp .is-post .is-near .svp-still { object-fit: cover; }
         /* Pictures sent as the "video" are swiped with a finger: the empty place of a player does not lie over them. */
@@ -96,6 +98,9 @@
         /* The message preview keeps its distance: from Play under it, and from an Undo above it (a finger's height of its own). */
         #svp .is-post .svp-rvc.is-vid:has(.svp-rvx > .svp-rvp:not([hidden])) .svp-rvw:not([hidden]) { padding-bottom: 8px; }
         #svp .is-post .svp-rvw > [data-r=act]::after { inset: -22px -14px -2px; }      /* its finger room is all upward: a gap under it would move the words back after Approve */
+        #svp .is-post .svp-rvw > .svp-rvone ~ .svp-rvnew { margin-top: 10px; }
+        #svp .is-post .svp-rvone { margin-top: 2px; padding: 10px 14px; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-soft); }
+        #svp .is-post .svp-rvone > b { display: block; font-weight: 600; color: var(--svp-ink); }
         #svp .is-post .svp-rvl .svp-pair { flex: none; padding: 10px 16px 0; }
         @media (max-width: 350px) { #svp .is-post .svp-rvl .svp-pair:not(.is-one) { grid-template-columns: 4fr 5fr; } }      /* the words of Approve are the longer ones */
         #svp .is-post .svp-rvl .svp-pair button { min-height: 48px; padding-block: 6px; line-height: 1.2; text-wrap: balance; }      /* "Approve the video, cover and caption" stands on two or three lines */
@@ -124,7 +129,8 @@
         #svp .is-post .svp-rvx > .svp-rvp > span { display: inline; }
         /* A video they have not watched: Play is the solid button, and Approve is the quieter one until they have. */
         #svp .is-post .svp-rvc.is-first .svp-rvx > .svp-rvp:not([hidden]), #svp .is-post .svp-rvc.is-first .svp-rvs > .svp-rvp { background: var(--svp-main); color: var(--svp-onmain); box-shadow: none; }
-        #svp .is-post .svp-rvc.is-first .svp-rvl .svp-pair .svp-main1 { background: var(--svp-second); color: var(--svp-ink); }
+        #svp .is-post .svp-rvc.is-first .svp-rvl .svp-pair .svp-main1,
+        #svp .is-post .svp-rvc.is-unswiped .svp-rvl .svp-pair .svp-main1[data-r=yes] { background: var(--svp-second); color: var(--svp-ink); }
         #svp .is-post .svp-rvx > .svp-rvp svg { width: 18px; height: 18px; margin: 0; }
         #svp .is-post .svp-rvx > .svp-rvp.svp-spin::after { inset: 10px auto auto 16px; width: 24px; height: 24px; }
         /* Large letters on a small phone: while the cover waits it gets the room, two lines of the caption are enough
@@ -164,7 +170,8 @@
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words:not(.is-bad) { color: var(--svp-ink); }
             /* A fault is red, and red cannot be read over light footage: it has its solid backing from the start. */
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvw.is-bad { position: relative; z-index: 2; margin: 0 12px; padding: 8px 12px; border-radius: var(--svp-r2); background: var(--svp-stage); }
-            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words > :is(.svp-rvnew, .svp-rvsaid) { display: none; }
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words > :is(.svp-rvnew, .svp-rvsaid), #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words .svp-rvsaid { display: none; }
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvone { margin: 0; padding: 0; background: none; }
         }
 
         /* ---- what the words are about ---- */
