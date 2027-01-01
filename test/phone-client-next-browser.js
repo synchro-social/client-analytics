@@ -3154,6 +3154,20 @@ async function nocoveryet(browser, origin) {
 }
 MORE.push(nocoveryet);
 
+// A caption nobody wrote is not offered for approval: the video and cover are.
+async function nocaptionyet(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].caption = ''; cards[0].caption_alt = ''; });
+  await opened(t, 'rs1'); await watched(t);
+  const m = await seen(t);
+  ok(/There is no caption here yet/.test(m.say) && /\/Approve the video and cover$/.test(m.buttons), `it says so and offers the rest only (${m.say} | ${m.buttons})`);
+  await press(t, '[data-r=yes]'); await sleep(1600);
+  if (row(t, 'rs1').video_status !== 'Approved') await press(t, '[data-r=yes]');        // the cover is shown first
+  await settles(() => row(t, 'rs1').video_status === 'Approved');
+  ok(row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').caption_status === 'Client Approval', `the empty caption stays unanswered (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(nocaptionyet);
+
 // end of fresh eyes.
 
 
