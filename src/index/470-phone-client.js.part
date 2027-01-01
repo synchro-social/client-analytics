@@ -1003,7 +1003,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
     }
     // Posts that do not wait for them and hold words from the team they have not read (next look).
-    const svpCTold = () => svpCNext() ? svpCSeen().filter(p => !svpCWaits(p) && _calHasUnreadNotes(p)) : [];
+    // Only words of the last month: on a new phone nothing is marked read yet, and every old post would be listed as news.
+    const svpCRecent = p => ['video', 'graphic', 'caption', 'title'].some(k => _calCommentsForView(p, k)?.some(m => m && !m.deleted && m.role !== 'client' && Date.now() - Date.parse(m.updated_at || m.created_at) < 2592e6));
+    const svpCTold = () => svpCNext() ? svpCSeen().filter(p => !svpCWaits(p) && _calHasUnreadNotes(p) && svpCRecent(p)) : [];
     const svpCHeld = () => [..._svpC.acted].filter(k => { const i = k.lastIndexOf('|'); return _calCrqHeld(k.slice(0, i), k.slice(i + 1)); }).length;
 
     // Posts with an answer of theirs that is still only on this phone, also one from before the page was opened again (next look).

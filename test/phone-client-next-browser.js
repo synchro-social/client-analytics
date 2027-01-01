@@ -4930,6 +4930,23 @@ async function monthtop(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(monthtop);
+// On a new phone an old word from the team is not "new": only the last month's are listed.
+async function oldwords(browser, origin) {
+  const t = await client(browser, origin, cards => {
+    const note = (id, days, body) => { const at = new Date(Date.now() - days * 864e5).toISOString(); return JSON.stringify([{ id, parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body, created_at: at, updated_at: at }]); };
+    for (const c of cards) { for (const k of ['video', 'graphic', 'caption']) if (c[k + '_status']) c[k + '_status'] = 'Approved'; c.status = 'Approved'; }
+    cards.find(c => c.id === 'rs1').video_tweaks = note('o1', 70, 'From long ago.');
+    cards.find(c => c.id === 'rs2').video_tweaks = note('o2', 2, 'From this week.');
+  }, 'next', '#svp .svp-c-over');
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(1200);
+  const told = await t.page.evaluate(() => { const rows = [...document.querySelector('#svp .svp-c-cal .svp-c-rows').children], i = rows.findIndex(x => x.dataset.k === 'hm2'), out = []; for (let k = i + 1; i >= 0 && k < rows.length && rows[k].dataset.id; k++) out.push(rows[k].dataset.id); const all = rows.map(x => x.dataset.k); return { out, all }; });
+  const first = await t.page.evaluate(() => document.querySelector('#svp').textContent.match(/New messages? (on|from)[^.]{0,30}/)?.[0] || '');
+  ok(!told.out.includes('rs1') && !/2 posts/.test(first), `the old one is not listed as new (${told.out} | ${told.all} | ${first})`);
+  ok(await t.page.locator('.svp-c-bar button.has-news').count() === 1, 'the one from this week still is');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oldwords);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
