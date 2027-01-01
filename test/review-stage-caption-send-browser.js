@@ -51,6 +51,7 @@ const approvals = (t, n0) => t.state.upserts.slice(n0).filter(u => u.id === 'rs1
       console.log('--- ' + w + ' wide: edit, send, move on ---');
       let t = await openReview(browser, origin, { width: w, height: h });
       await openEditor(t);
+      expect(/^Sending /.test(await inS(t.page, '.cap-edit .hint').textContent()), w + ': the hint under the box speaks of sending, like its button');
       await inS(t.page, '#capTa').fill(NEW_CAPTION);
       let n0 = t.state.upserts.length;
       await inS(t.page, '#capSave').click();
