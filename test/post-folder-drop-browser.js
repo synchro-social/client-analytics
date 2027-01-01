@@ -89,7 +89,9 @@ async function openInstagram(page, base, files = true) {
    A key without `files` is a loose file. The entries answer as a browser's do (readEntries in batches, then []). */
 async function dropTree(page, selector, tree) {
   await page.evaluate(({ selector, tree }) => {
-    const mkFile = (name, f) => new File([f.text != null ? f.text : 'x'.repeat(f.size || 16)], name, { type: f.type || '' });
+    // A picture must really open: a cover that cannot is refused. This is a real 1x1 PNG.
+    const png = () => Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpJ9wAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+    const mkFile = (name, f) => new File([f.text != null ? f.text : /^image\//.test(f.type || '') ? png() : 'x'.repeat(f.size || 16)], name, { type: f.type || '' });
     const mkEntry = (name, node) => node.files
       ? { isFile: false, isDirectory: true, name, createReader() { let left = Object.entries(node.files); return { readEntries(ok) { const batch = left.slice(0, 2); left = left.slice(2); setTimeout(() => ok(batch.map(([n, c]) => mkEntry(n, c))), 0); } }; } }
       : { isFile: true, isDirectory: false, name, file(ok) { setTimeout(() => ok(mkFile(name, node)), 0); } };

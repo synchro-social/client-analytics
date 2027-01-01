@@ -21,6 +21,7 @@ import {
   _noteOutboxGet, _noteOutboxSend
 } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* Client review send queue: a client's Approve or Request changes is
        never lost.
 
@@ -728,6 +729,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { await svRsFlagsReady(); if (svTrialReelsOn(_crqSlug())) return await svArea('reviewstage'); } catch (e) {}
         return null;
     }
+    /* The team archived the post while the answer waited: sending it would put the post back on the calendar. */
+    function _crqEndArchived(entry, post) {
+        const approval = entry.kind === 'approve';
+        _crqDrop(entry.pid, entry.comp);
+        if (approval) _crqUnapply(entry, null);
+        else _crqSaving(entry, false);
+        _crqTellGone(entry);
+        loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
+        return 'gone';
+    }
     async function _crqResendApprove(entry, post) {
         const key = entry.pid + '|' + entry.comp;
         const comps = _crqComps(entry);
@@ -753,6 +764,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         try {
             row = await _crqReadServerRow(entry);
+            if (row && _crqNorm(row.status) === 'archived') { _crqRun.inflight.delete(key); return _crqEndArchived(entry, post); }
             if (row && (entry.keepStatus || comps.every(c => _crqNorm(row[c + '_status']) === _crqNorm(target[c + '_status'])))
                 && (!entry.note || _crqHasEdit(entry, row))) {
                 // Already on the server: its answer was lost, or the page was closed on it. Then only the sign-off time can be
@@ -832,6 +844,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try {
             row = await _crqReadServerRow(entry);
             if (!row) { _crqDrop(entry.pid, entry.comp); _crqSaving(entry, false); _crqTellGone(entry); return 'gone'; }
+            if (_crqNorm(row.status) === 'archived') return _crqEndArchived(entry, post);
             // This page's copy can be older than the row: the part's state and its notes come from the server.
             const notes = _crqRowNotes(row, comp);
             _calSetCommentsFor(post, comp, _calMergeCommentLists(_calCommentsFor(post, comp), notes));
