@@ -1943,6 +1943,18 @@ async function owncut(browser, origin) {
   }
 }
 MORE.push(owncut);
+// A cover that had not arrived when the video began: the way to it is there at once, not at the next drawing.
+async function coverdoor(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = origin + '/slowcover2.png'; });
+  await t.ctx.route(/slowcover2/, () => {});
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+  const swap = t.page.locator(CARD + '.svp-rvsw');
+  ok(await swap.isVisible() && /See the cover/.test(await swap.textContent()), 'the video is running: "See the cover" is on the screen');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(coverdoor);
 // end of area 2.
 
 

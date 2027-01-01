@@ -171,6 +171,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                     const small = !rest && c.classList.contains('is-unseen') && filmBox(card);
                     if (!rest) sawFilm(card.id);
                     stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
+                    if (post && !rest && S.cur === card) svpOne('.svp-rvsw', c).hidden = !swaps(card, S.part);      // the cover was not seen as the poster: the way to it comes now
                 } });
             return card;
         }
@@ -441,6 +442,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             card.gliding = [...moved.map(([x, y]) => svpMove(x, [{ transform: `translateY(${y}px)` }, { transform: 'none' }], 240)), svpMove(pic, [{ transform: `translateY(${a.mid - b.mid}px) scale(${a.tall / b.tall})` }, { transform: 'none' }], 240)];
             card.gliding.forEach(x => x.finished.then(() => x.cancel(), () => {}));
         }
+        // The way to the cover from the video (and back): approved or waiting, theirs to look at, when one was sent.
+        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
             if (card.cover && !it.parts.some(p => p.key === 'graphic' && !p.hold)) card.cover = false;
@@ -450,7 +453,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (on) arrived(card);
             turnedPics(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
-            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim());      // approved or waiting: theirs to look at, when one was sent
+            swap.hidden = !swaps(card, k);
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) (?!to)/, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
