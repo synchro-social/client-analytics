@@ -1780,6 +1780,47 @@ async function earlydark(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(earlydark);
+// One word for each thing, a button that says what it covers, and nothing of the board's own words.
+async function wording(browser, origin) {
+  let t = await small(browser, origin);
+  await opened(t, 'rs1');
+  const at = await t.page.evaluate(q => {
+    const b = document.querySelector(q + '[data-r=yes]'), cap = document.querySelector(q + '.svp-rvct'), r = b.getBoundingClientRect(), x = document.createRange(); x.selectNodeContents(b);
+    const words = x.getBoundingClientRect();
+    return { text: b.textContent, inside: words.top >= r.top && words.bottom <= r.bottom && words.left >= r.left && words.right <= r.right && r.bottom <= innerHeight, caption: Math.round(cap.getBoundingClientRect().height) };
+  }, CARD);
+  ok(at.text === 'Approve the video, cover and caption', `the button says what it approves (${at.text})`);
+  ok(at.inside && at.caption > 30, `and whole on the smallest phone with large letters, the caption still there (${JSON.stringify(at)})`);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Start faster.'); await t.page.locator('.svp-askc .svp-cancel').tap(); await sleep(900);
+  await watched(t); await press(t, '[data-r=yes]'); await sleep(900);
+  const asked = await inSheet(t);
+  ok(/Your change is not sent yet/.test(asked) && /See my words/.test(asked), `words not sent are asked about in plain words (${asked.replace(/\s+/g, ' ')})`);
+  await t.ctx.close();
+
+  t = await client(browser, origin, null, '');
+  await t.page.locator('#svp .svp-rvc:not([inert]) [data-r=more]').tap(); await sleep(900);
+  const old = await inSheet(t), parts = await t.page.evaluate(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-tabs').textContent);
+  ok(/Scrap this clip/.test(old) && /Visual/.test(parts), `today's page keeps its own words (${parts} | ${old.replace(/\s+/g, ' ')})`);
+  await t.ctx.close();
+}
+MORE.push(wording);
+// To take a post off the calendar, in plain words: never the board's "clip", "scrap" or "N/A".
+async function removing(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(900);
+  const rows = await inSheet(t);
+  ok(/Remove this post/.test(rows) && !/clip|scrap/i.test(rows), `More says "Remove this post" (${rows.replace(/\s+/g, ' ')})`);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  const ask = await inSheet(t);
+  ok(/Remove this post\?/.test(ask) && /Yes, remove it/.test(ask) && !/clip|scrap|N\/A/i.test(ask), `and the question too (${ask.replace(/\s+/g, ' ')})`);
+  await t.page.locator('.svp-sheet .svp-main1').tap(); await sleep(2500);
+  const told = await toasts(t);
+  ok(/Post removed/.test(told), `and what is said after (${told})`);
+  await t.ctx.close();
+}
+MORE.push(removing);
 // An address the team wrote in a message is pressed, not copied by hand, and a pasted picture is not shown as code.
 async function teamlinks(browser, origin) {
   const at = new Date().toISOString(), note = (id, role, body) => ({ id, parent_id: '', author: 'Team', role, audience: 'client', is_tweak: false, body, created_at: at, updated_at: at, done: false });
@@ -1885,6 +1926,43 @@ async function removing(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(removing);
+// A part they had approved already, changed by the team while the post is open, is news like any other: said, and a press
+// that was already on its way signs nothing.
+async function resent(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { caption_status: 'Approved' }));
+  await watch(t, 'rs1');
+  Object.assign(row(t, 'rs1'), { caption: 'Free for a week, no card.', caption_status: 'Client Approval', caption_status_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(100);
+  await press(t, '[data-r=yes]'); await sleep(2500);
+  const m = await seen(t);
+  ok(signs(t, 'rs1') === unsigned && /The caption was just changed\. Read it again\./.test(m.say), `a caption sent again is said, and the press on its way signs nothing (${signs(t, 'rs1')} | ${m.say})`);
+  await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and the next press, with it on screen, approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(resent);
+// A cover they went to and left while its place was still blank has not been seen: it may arrive a moment later.
+async function blankcover(browser, origin) {
+  const held = [], picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = origin + '/slowcover.png'; });
+  await t.ctx.route(/slowcover/, r => void held.push(() => r.fulfill({ contentType: 'image/png', body: picture })));
+  await opened(t, 'rs1');
+  await watched(t); await readAgain(t.page, 'client'); await sleep(800);
+  const swap = t.page.locator(CARD + '.svp-rvsw');
+  await swap.tap(); await sleep(1000);
+  await swap.tap(); await sleep(600);
+  for (const go of held.splice(0)) go();
+  await sleep(1500);
+  await press(t, '[data-r=yes]'); await sleep(2500);
+  const m = await seen(t);
+  ok(signs(t, 'rs1') === unsigned && m.part === 'graphic' && /Here is the cover/.test(m.say), `the cover is shown before it is approved (${signs(t, 'rs1')} | ${m.part} | ${m.say})`);
+  await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved');
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `seen, one press approves (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(blankcover);
 // end of area 2.
 
 

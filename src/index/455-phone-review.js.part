@@ -150,7 +150,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             fits.observe(stage); stage._svpCard = card;
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
-            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card && (card.tries || svpOne('.svp-pic .svp-none', card.el))) draw(); });      // its shape is often known after the picture itself
+            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card) seeCover(card); if (post && S.cur === card && (card.tries || svpOne('.svp-pic .svp-none', card.el))) draw(); });      // its shape is often known after the picture itself
             // A picture that does not open tells nobody (410): the buttons are drawn again, so none offers to approve it.
             // Twice it is asked for again by itself (a line that dropped for a moment); after that they tap Try again.
             if (post) svpOne('.svp-pic', c).addEventListener('error', () => setTimeout(() => {
@@ -455,9 +455,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpOne('.svp-rvi', c).hidden = !here && o.has?.(id) === false;
             if (more) { more.classList.toggle('has-news', !!it.notes); more.classList.toggle('is-bad', /lost/.test(it.notes || '')); more.setAttribute('aria-label', it.notes ? 'More, you have a message' : 'More'); }
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
-            // Every part an Approve would answer counts as seen only as it stands now, and so does what is on the stage.
+            // Every part an Approve would answer counts as seen only as it stands now, and so does what is on the stage. One
+            // they approved already is noted too: if the team changes it and sends it back, that is news like any other change.
             if (on) for (const p of it.parts) {
-                if (p.key !== k && (st(id, p) !== 'wait' || p.hold)) continue;
+                if (p.key !== k && p.hold) continue;
                 const fresh = looked(card, p.key), shut = p.key === k && !!p.hold !== c.classList.contains('is-shut');
                 if (p.key === k && (fresh || shut)) { const was = card.player.playing; card.player.stop(); if (stage(card, k) && was && !el.inert && !document.hidden) card.player.toggle(film(id)); }
             }
@@ -535,8 +536,16 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         }
         function cover(on, asked) {
             const card = S.cur, k = on ? 'graphic' : media(card.id);
-            card.cover = on; card.asked = asked; if (on) { card.seen = true; saw(card.id, 'graphic', coverKey(card.id)); }
-            card.player.stop(); clear(card, false); S.part = k; card.el.dataset.part = k; looked(card, k); stage(card, k); draw();
+            card.cover = on; card.asked = asked;
+            card.player.stop(); clear(card, false); S.part = k; card.el.dataset.part = k; looked(card, k); stage(card, k); draw(); seeCover(card);
+        }
+        // The cover they went to counts once it is there: not while its place is still blank (it may arrive after they have
+        // gone back). One with no picture here, or of several (swiped one by one), has its own test.
+        function seeCover(card) {
+            if (!card.cover) return;
+            const pic = item(card.id).pic || item(card.id).post;
+            if (svpPicUrl(pic) && !svCarouselFolderOf(pic) && !svpOne('.svp-pic img.ok', card.el)) return;
+            card.seen = true; saw(card.id, 'graphic', coverKey(card.id));
         }
         const unwritten = (id, k) => { const p = item(id).post; return (k === 'title' ? [p.youtube_title, p.name] : [p.caption, p.caption_alt]).every(x => !String(x || '').trim()); };
         // A part with nothing to see cannot be approved: no video at all, or a picture that did not open.
