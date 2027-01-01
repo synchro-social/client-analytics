@@ -3056,7 +3056,7 @@ async function coverhangs(browser, origin) {
   await opened(t, 'rs1'); await sleep(22000);
   let m = await seen(t);
   const retry = t.page.locator(CARD + '[data-r=retry]');
-  ok(/cover picture did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
+  ok(/The cover did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
   ok(/video and caption/.test(await t.page.locator(CARD + '.svp-pair').innerText()), `the cover is not offered for approval (${await t.page.locator(CARD + '.svp-pair').innerText()})`);
   stuck = false;
   await retry.tap(); await sleep(2500);
