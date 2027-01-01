@@ -3134,6 +3134,16 @@ async function watchgrows(browser, origin) {
 }
 MORE.push(watchgrows);
 
+// The buttons stacked under a post have the same corners, as everywhere else in the app.
+async function corners(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  const r = await t.page.evaluate(q => ['.svp-rvx > .svp-rvp', '.svp-rvnew', '.svp-pair .svp-main1'].map(s => { const e = document.querySelector(q + s); return e && e.getClientRects().length ? getComputedStyle(e).borderTopLeftRadius : null; }), CARD);
+  ok(r[0] && r[2] && r.filter(Boolean).every(x => x === r[2]) && !t.errors.length, `"Play the video", the message and the two buttons have one corner (${r})`);
+  await t.ctx.close();
+}
+MORE.push(corners);
+
 
 MORE.push(todaysame);
 
