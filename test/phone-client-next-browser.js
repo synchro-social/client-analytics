@@ -3487,6 +3487,26 @@ async function lostanswer(browser, origin) {
 }
 MORE.push(lostanswer);
 
+// Approved on another phone, and their change could not be saved here: it is not called sent while it is only kept.
+async function queuedchange(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { c.video_tweaks = '[]'; }));
+  await watch(t, 'rs1');
+  const at = new Date().toISOString();
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', client_video_approved_at: at, video_status_at: at, updated_at: at });
+  t.state.writeOffline = true;
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('Cut the first two seconds.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2500);
+  let said = (await body(t)).replace(/\s+/g, ' ');
+  ok(row(t, 'rs1').video_status === 'Approved' && !/was sent|not approved now/.test(said) && /already approved[^]*not sent yet/i.test(said), `kept, it is not called sent and the approval is not called gone (${(/This (was|had been)[^.]*\.[^.]*\./.exec(said) || [said.slice(0, 300)])[0]})`);
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => /two seconds/.test(row(t, 'rs1').video_tweaks), 25000);
+  ok(/two seconds/.test(row(t, 'rs1').video_tweaks) && row(t, 'rs1').video_status === 'Approved' && !t.errors.length, `and then reaches the team as a note (${row(t, 'rs1').video_status}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(queuedchange);
+
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;

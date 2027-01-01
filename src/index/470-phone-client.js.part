@@ -356,6 +356,8 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         const row = !why && there && await Promise.race([there, svpCWait(3000)]), over = !!row && ['Approved', 'Scheduled', 'Posted'].includes(_calNormStatus(row[part + '_status']));
         if (!why) { for (const k of svpCNext() ? ['video', 'graphic', 'caption', 'title'] : [part]) { const at = pid + '|' + k + version, left = svpCWords(at); if ((svpCNext() ? left.trim() : left) === text) svpCWords(at, ''); } }
         else if (!svpCWords(key)) svpCWords(key, text);
+        // Only kept on this phone so far: nothing was sent, and the approval stands.
+        if (over && _calCrqEntry(pid, part)) return { calm: 'This was already approved. Your change is not sent yet. It is kept and goes by itself.' };
         if (over) return { calm: svpCNext() ? 'This was already approved. Your change was sent, so it is not approved now.' : 'This had been approved already. Your change request was sent and takes its place.' };
         return why && /was not saved\. Please try again\.$/.test(why) ? `Your ${svpCNext() ? 'change' : 'request'} was not sent. Your words are kept, please send it again.` : why;
     }
