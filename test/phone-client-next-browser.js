@@ -2596,6 +2596,17 @@ async function nowords(browser, origin) {
 }
 MORE.push(nowords);
 
+// On a tall phone the first screen's card reaches down to the thumb, its cover no taller than a video is.
+async function tallhome(browser, origin) {
+  for (const [width, height] of [[430, 932], [390, 844]]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width, height }); await sleep(900);
+    const m = await t.page.evaluate(() => { const c = document.querySelector('#svp .svp-c-card'), b = c.querySelector('.svp-main1').getBoundingClientRect(), p = c.querySelector('.svp-pic').getBoundingClientRect(); return { low: b.bottom / innerHeight, shape: p.height / p.width, gap: document.querySelector('#svp .svp-c-bar').getBoundingClientRect().top - c.getBoundingClientRect().bottom }; });
+    ok(m.low > .8 && m.gap < 45 && m.shape <= 1.85 && !t.errors.length, `${width}x${height}: the button is low (${m.low.toFixed(2)} down, ${Math.round(m.gap)} above the bar, cover 1:${m.shape.toFixed(2)}; ${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(tallhome);
 
 // An opened caption with large letters on a small phone: it scrolls in its box, the two buttons stay on the screen.
 async function capfits(browser, origin) {
