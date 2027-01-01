@@ -3507,6 +3507,45 @@ async function queuedchange(browser, origin) {
 }
 MORE.push(queuedchange);
 
+// A message about an approved part that failed is not shown on the post as one the team has, and deleted it is gone.
+async function notedgone(browser, origin) {
+  const t = await client(browser, origin, cards => { cards.forEach(c => { c.video_tweaks = '[]'; }); const at = '2026-10-12T10:00:00.000Z'; Object.assign(cards[0], { video_status: 'Approved', client_video_approved_at: at, video_status_at: at }); });
+  await watch(t, 'rs1');
+  let refuse = true;
+  await t.page.route(/calendar-upsert|calendar-card-write|production-write/, r => !refuse || r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"fixture_refused"}' }));
+  const post = async () => (await flat(t, CARD.trim()));
+  const ask = async words => {
+    await press(t, '[data-r=no]'); await sleep(700);
+    const about = t.page.locator('.svp-askc [data-about=video]');
+    if (await about.count()) await about.tap();
+    await t.page.locator('.svp-askc textarea').fill(words);
+    await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  };
+  const talk = async () => { await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('.svp-sheet:not([data-gone]) [data-a=msg]').tap(); await sleep(900); };
+  const back = async () => { await t.page.evaluate(() => history.back()); await sleep(1200); };
+  await ask('Cut the first two seconds.');
+  let m = await post();
+  ok(/not sent yet: .Cut the first two seconds/.test(m) && !/Your message: /.test(m), `failed, the post says it is not sent (${m})`);
+  await talk();
+  await t.page.locator('.svp-c-says [data-k=fail]').tap(); await sleep(700);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main2').tap(); await sleep(700);
+  await back();
+  m = await post();
+  ok(!/Cut the first two seconds/.test(m), `deleted, the post does not show it (${m})`);
+  refuse = false;
+  await ask('Make the ending shorter.');
+  m = await post();
+  ok(/Your message: .Make the ending shorter/.test(m) && !/not sent/.test(m), `sent, it stands on the post (${m})`);
+  await talk();
+  await t.page.locator('.svp-c-says [data-k=mine]').last().tap(); await sleep(700);
+  await t.page.locator('.svp-sheet:not([data-gone]) .svp-main1').tap(); await sleep(2500);
+  await back();
+  m = await post();
+  ok(!/Make the ending shorter/.test(m) && !t.errors.length, `taken back by them, it leaves the post too (${m}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(notedgone);
+
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
