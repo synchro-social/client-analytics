@@ -1534,8 +1534,21 @@ import { _prodRender } from './260-production-refresh-boot.js';
           const sel = window.getSelection();
           if (!sel || !sel.rangeCount || !root.contains(sel.focusNode)) return false;
           const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+          /* Delete a selection the way typing over it does, and make sure the caret sits inside a line: after select
+             all, or in an empty box, only the first pasted line was kept. */
+          if (!sel.getRangeAt(0).collapsed) document.execCommand('delete');
+          _prodDescRichNormalize(root);
+          if (!root.children.length) root.appendChild(_prodDescRichMakeBlock('p'));
           let range = sel.getRangeAt(0);
-          if (!range.collapsed) range.deleteContents();
+          if (!_prodDescRichBlockOf(root, range.startContainer)) {
+            const at = range.startContainer === root ? range.startOffset : root.children.length;
+            const block = root.children[Math.min(at, root.children.length - 1)];
+            const line = _prodDescRichContainer(block);
+            if (line) sel.collapse(line, at < root.children.length ? 0 : line.textContent ? line.childNodes.length : 0);
+          }
+          // On an empty line, paste in front of the placeholder break, not under it.
+          const here = _prodDescRichBlockOf(root, sel.getRangeAt(0).startContainer);
+          if (here && _prodDescRichContainer(here) && !_prodDescRichContainer(here).textContent && !_prodDescRichContainer(here).querySelector('img,[data-md-placeholder]')) sel.collapse(_prodDescRichContainer(here), 0);
           const put = value => {
             if (!value) return;
             const node = document.createTextNode(value);

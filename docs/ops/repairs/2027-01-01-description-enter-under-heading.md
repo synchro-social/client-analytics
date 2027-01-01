@@ -9,4 +9,7 @@ heading opens a line above it and the words stay a heading.
 
 Also (`230-production-create-comments.js.part`): the red "Write a comment first." goes away as soon as words are typed.
 
+Also: pasting over selected text, or into an emptied box, kept only the first pasted line. The selection is now
+deleted the way typing does it and the caret is put inside a line before pasting.
+
 Guards: section 9 of `test/synclinear-big-check-browser.js`, `test/prod-comment-empty-note-clears.js`.

@@ -204,6 +204,12 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     ok((await lines()).join('|') === 'h:Title|p:under', 'the next line goes under the heading (' + (await lines()).join('|') + ')');
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('Home'); await page.keyboard.press('Enter'); await page.keyboard.type('above');
     ok((await lines()).join('|') === 'p:above|h:Title|p:under', 'Enter before the heading opens a line above it (' + (await lines()).join('|') + ')');
+    const paste = text => page.evaluate(value => { const data = new DataTransfer(); data.setData('text/plain', value); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+    await page.keyboard.press('Control+a'); await paste('one\ntwo');
+    ok((await lines()).join('|') === 'p:one|p:two', 'pasting over everything keeps every line (' + (await lines()).join('|') + ')');
+    await page.keyboard.press('Control+a'); await page.keyboard.press('Delete'); await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
+    await paste('a\nb\nc');
+    ok((await lines()).join('|') === 'p:a|p:b|p:c', 'pasting into an emptied box keeps every line (' + (await lines()).join('|') + ')');
     await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
