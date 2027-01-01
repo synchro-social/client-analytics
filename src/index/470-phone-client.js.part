@@ -9,7 +9,7 @@ import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calen
 import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientPartLocked, _calClientUnsent, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
-import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqHeldNotes, _crqInMemory, _crqMine, _calCrqVersion, _calCrqSetShut } from './185-client-review-queue.js';
+import { _calCrqClientWords, _calCrqEntry, _calCrqWithdraw, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqHeldNotes, _crqInMemory, _crqMine, _calCrqVersion, _calCrqSetShut } from './185-client-review-queue.js';
 import { svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, _noteOutboxSet, closeCalPreview } from './190-calendar-approval-comments.js';
@@ -75,7 +75,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const key = svpCKey(pid, part), was = svpCWords(key) && _svpCKept[calClientSlug(calState.client) + '|' + key].v, now = svpCAbout(pid, part);
         // Words given back (svpCGiveBack) know only when they were written: earlier if the part has moved since.
         if (was && was[0] === '\u0001') return Date.parse(svpPost(pid)?.[part + '_status_at']) > Number(was.slice(1)) + 6e4;
-        return !!was && now !== undefined && was !== now;
+        // A new cut or cover under the same link: only the part's time says so.
+        const e = (part === 'video' || part === 'graphic') && now !== undefined && svpCEntry(pid, part);
+        return !!was && now !== undefined && (was !== now || !!e && svpCNewer(svpPost(pid), part, e));
     }
 
     // Words for a change, typed and not sent (455 keeps them at every letter). A newer version of the part is a new question.
@@ -237,7 +239,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held || svpCNext() && _calCrqEntry(pid, part) ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
             const entry = svpCNext() && _calCrqEntry(pid, part), sending = entry ? held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : 'Sending. Keep this page open.' : '';      // one line on the narrowest phone: a second one pushed the words up and down
-            parts.push({ key: part, sending, draft: svpCNext() && st === 'wait' && !no && !held && !S.errors[K] && !!svpCDraft(p, part), label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
+            parts.push({ key: part, sending, unsent: !!held && entry?.kind === 'approve', draft: svpCNext() && st === 'wait' && !no && !held && !S.errors[K] && !!svpCDraft(p, part), label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (out ? (svpOut(p) ? '' : 'Still approved. ') + 'Your message is not sent yet: “' : svpCNext() && !svpOut(p) ? 'Still approved' + (_calIsSample(p) ? '. ' : ', so it goes out unless your team changes it. ') + 'Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' && svpCNext() && svpUndoLeft(p, part) ? (_svpUndoSure.has(pid + '|' + part) ? 'Your Undo did not go through. It is still approved.' : 'We could not confirm your Undo.') : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept + open_ });
         }
         // Their own suggestion: not "your team is still working on the caption", which they wrote.
@@ -483,7 +485,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             if (done.length) { svpSawOwn(pid, done, 'undid'); (_svpC.one || _svpC.r)?.undone(pid, done); svpCPaint(); }
             const p = svpPost(pid);
             if (lost.length && p) svpSay(`Not undone: “${svpName(p)}” is still approved`, 'Undo', () => svpCUndoAll(pid, lost), 12000);
-            else if (done.length && !left.length) svpSay('Your Undo went through. Not approved any more', '', null, 5000);
+            else if (done.length && !left.length) svpSay('Your Undo went through. ' + svpCUndone(pid, done), '', null, 8000);
             if (left.length && tries < 8) svpCUndoCheck(pid, left, tries + 1);
         };
         addEventListener('online', ask);
@@ -554,13 +556,21 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             const why = svpCNext() && refused.length ? await svpCWhyLate(pid, refused) : '';
             svpSay(done.length ? 'Only part of it could be undone. ' + (why || 'Ask for a change for the rest') : why || 'Too late to undo. Ask for a change instead', '', null, 6000);
         }
-        else if (done.length) svpSay('Not approved any more', '', null, 4000);
+        else if (done.length) svpSay(svpCUndone(pid, done), '', null, 8000);
+    }
+    // Undo takes back what reached the server. An approval of another part still waiting on this phone goes out later: said.
+    function svpCUndone(pid, done) {
+        const p = svpCNext() && svpPost(pid), going = p ? svpCParts(p).map(x => x[0]).filter(part => !done.includes(part) && _calCrqEntry(String(pid), part)?.kind === 'approve') : [];
+        if (!going.length) return 'Not approved any more';
+        const names = list => svpCListed(list.map(part => svpCNoun(p, part)));
+        return `The ${names(done)} ${done.length > 1 ? 'are' : 'is'} not approved any more. Your approval of the ${names(going)} is still being sent.`;
     }
     // The server's word on a post before something of theirs about it is sent (null: no internet, or no answer in three seconds),
     // and whether it was taken off the calendar meanwhile, here or by someone else with the link.
     const svpCThere = pid => navigator.onLine === false ? null : Promise.race([_calReadFreshCardStamp(calClientSlug(calState.client), pid, ['status', 'video_status', 'graphic_status', 'caption_status', 'title_status']).catch(() => null), svpCWait(3000).then(() => null)]);
     const svpCOffRow = row => !!row && (_calNormStatus(row.status) === 'Archived' || ['video', 'graphic', 'caption'].every(k => _calNormStatus(row[k + '_status']) === 'N/A'));
     async function svpCChange(pid, part, text) {
+        if (svpCNext()) _calCrqWithdraw(pid, part);
         const was = svpPost(pid), after = !!was && svpCAfter(was, part), key = svpCKey(pid, part);      // the version they wrote about
         // What they said about this part while the question was open belongs to this change, and goes in front of it.
         const held = svpCWantOf(pid, part);
@@ -596,7 +606,10 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             svpCWords(key, text); loadCalendarPosts({ background: true, skipCache: true });
             return { why: why.calm, tell: () => svpCHandBack('Your change was not sent', 'This post was taken off your calendar.', text, () => svpCWords(key, '')) };
         }
-        if (why && !svpPost(pid)) { svpCWords(key, text); return 'Your team took this post off your calendar, so this was not sent.'; }
+        if (why && !svpPost(pid)) {      // removed while they wrote: nothing on screen holds the words any more
+            svpCWords(key, text);
+            return { why: 'Your team took this post off your calendar, so this was not sent.', tell: () => svpCHandBack('Your change was not sent', 'Your team took this post off your calendar.', text, () => svpCWords(key, '')) };
+        }
         if (svpCNext()) { _svpC.looked.delete(String(pid)); setTimeout(svpCLookAgain, 1500, pid); }      // the other parts, as they are now
         // The box is kept letter by letter and the words are sent trimmed: a space the keyboard left behind is the same words.
         // In the next look the same words left under another choice go too, of the version they wrote about.
@@ -673,6 +686,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         // In the next look one Approve answers the whole post, so this button says it is the caption only.
         const both = svpCState(p, 'caption') === 'wait', label = !both ? 'Save' : svpCNext() && svpCParts(p).some(x => x[0] !== 'caption' && x[1] === 'wait') ? 'Save and approve caption' : 'Save and approve', from = String(p.caption || ''), key = pid + '|caption-words';
         let sent = false, tried = null;
+        const beside = x => JSON.stringify([x.cta, x.caption_alt].map(v => String(v || '').replace(/\r\n?/g, '\n').trim())), had = beside(p);
         // What stays as it is, said before they save: only the caption's own words are theirs to write here.
         const alt = String(p.caption_alt || '').trim(), cta = String(p.cta || '').trim(), stays = alt && cta ? 'The second caption and the call to action stay as they are.' : alt ? 'The second caption stays as it is.' : cta ? 'The call to action stays as it is.' : '';
         const hint = svpCNext() ? (stays ? stays + ' ' : '') + (navigator.onLine === false ? 'No internet right now. Your words are kept on this phone.' : 'Your team sees your new words right away.') : '';
@@ -709,6 +723,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     // Back with the team first: its new words are not theirs to see, so there is nothing to look at.
                     if (both ? svpCState(now, 'caption') !== 'wait' : !svpCMayWrite(now)) return moved(now);
                     if (![from, tried].includes(String(now.caption || ''))) { layer.close(); return svpAsk({ title: 'Your team changed the caption too', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at theirs', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
+                    // Approving the caption approves what stands beside it too, and the box said that stays as it is.
+                    if (both && beside(now) !== had) { layer.close(); return svpAsk({ title: 'Your team changed the text beside the caption', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at it', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
                     let off = null;
                     sent = true; tried = words; draw(); go.textContent = 'Saving'; ta.readOnly = true;
                     if (both) svpCWantEnd(pid, 'caption', false);      // approved as rewritten: what they said was a comment

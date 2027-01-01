@@ -430,6 +430,19 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         return _crqActive() && _crqIsConnectionFailure(_writeUiFailureSentence(error)) && _crqMine().some(e => !_crqExpired(e));
     }
 
+    /* The new client page: they ask for a change while their approval of that part still waits on this phone. The screen
+       must not go on calling it approved, so it is taken back here and the change goes in its place (a request replaces a
+       held approve anyway, above). Had the server got it without this phone hearing, the request still follows it. */
+    function _calCrqWithdraw(pid, comp) {
+        const entry = _calCrqEntry(pid, comp);
+        if (!entry || entry.kind !== 'approve' || entry.note || entry.trial || !_calCrqHeld(pid, comp) || _crqApprovalSourcePending(entry)) return false;
+        const post = _crqPost(entry);
+        if (post) { delete post._saveError; delete post._calFailedIntent; delete post._calFailedIntentLabel; }
+        _crqDrop(pid, comp);
+        _crqUnapply(entry, null);
+        return true;
+    }
+
     // This part's own action while it is on its way or held for a re-send; null when there is none (or it is too old).
     function _calCrqEntry(pid, comp) {
         const entry = _crqActive() ? _crqGet(pid, comp) : null;
@@ -1104,6 +1117,6 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqSetShut, _crqInMemory,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWithdraw, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqSetShut, _crqInMemory,
   calCrqSetTrial
 };

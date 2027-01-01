@@ -5906,6 +5906,76 @@ async function wantq(browser, origin) {
 }
 MORE.push(wantq);
 
+/* A held approval, a half-sent one, and what changes behind an open box (a review, 1 Jan 2027). */
+async function behind(browser, origin) {
+  const run = async (name, fn, change) => {
+    const t = await client(browser, origin, change);
+    try { await fn(t); ok(!t.errors.length, `${name}: no page errors (${t.errors})`); } finally { await t.ctx.close(); }
+  };
+  const box = t => t.page.locator('.svp-askc textarea'), send = t => t.page.locator('.svp-askc .svp-main1').tap();
+  // Only the saves that name the video or the cover fail: the caption's approval gets through.
+  const onlyCaption = async t => {
+    let off = true;
+    await t.page.route(/\/functions\/v1\/(calendar-upsert|calendar-card-write|production-write)$/, route => off && /video|graphic/.test(route.request().postData() || '') ? route.abort('internetdisconnected') : route.fallback());
+    return () => { off = false; };
+  };
+  await run('half approved, then Undo', async t => {
+    await watch(t, 'rs1'); await onlyCaption(t);
+    await press(t, '[data-r=yes]');
+    await settles(() => row(t, 'rs1').caption_status === 'Approved'); await sleep(2500);
+    ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Approved', `only the caption got through (${signs(t, 'rs1')})`);
+    await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap();
+    await settles(() => row(t, 'rs1').caption_status === 'Client Approval'); await sleep(900);
+    const said = await toasts(t);
+    ok(/caption is not approved any more.*video and cover is still being sent/i.test(said), `Undo says what still goes (${said})`);
+  });
+  await run('a change over a held approval', async t => {
+    await watch(t, 'rs1');
+    t.state.writeOffline = true;
+    await press(t, '[data-r=yes]'); await sleep(3000);
+    // The screen has moved on. Back to that post the way a client would: the calendar, its day.
+    await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200);
+    await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+    await t.page.locator('#svp .svp-c-days button[data-day="2026-10-23"]').tap(); await sleep(800);
+    await t.page.locator('#svp .svp-c-row[data-id=rs1]').tap(); await sleep(1800);
+    await press(t, '[data-r=no]'); await sleep(900);
+    await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+    const says = await flat(t, '.svp-askc .svp-ask p');
+    ok(/has not reached your team yet/.test(says), `the box says the approval has not gone (${says})`);
+    await box(t).fill('Cut the first two seconds.'); await send(t); await sleep(1500);
+    t.state.writeOffline = false; await t.page.evaluate(() => dispatchEvent(new Event('online')));
+    await settles(() => signs(t, 'rs1') === 'Tweaks Needed/Approved/Approved', 30000);
+    ok(signs(t, 'rs1') === 'Tweaks Needed/Approved/Approved' && wqNotes(t, 'video', 'Cut the first two seconds.').some(n => n.is_tweak), `the change goes in place of the video's approval (${signs(t, 'rs1')} | ${await toasts(t)})`);
+  });
+  await run('the text beside the caption', async t => {
+    await watch(t, 'rs1');
+    await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+    await t.page.locator('.svp-write textarea').fill('Doors open on the ninth.');
+    Object.assign(row(t, 'rs1'), { cta: 'Call us today.', updated_at: new Date(Date.now() + 2000).toISOString() });
+    await readAgain(t.page, 'client'); await sleep(2000);
+    await t.page.locator('.svp-write .svp-main1').tap(); await sleep(2500);
+    ok(/changed the text beside the caption/.test(await sheetSays(t)) && row(t, 'rs1').caption_status === 'Client Approval' && row(t, 'rs1').caption !== 'Doors open on the ninth.', `a new call to action is not approved unseen (${signs(t, 'rs1')} | ${await sheetSays(t)})`);
+  }, cards => Object.assign(cards[0], { cta: 'Book a visit.' }));
+  await run('removed under the box', async t => {
+    await opened(t, 'rs1'); await press(t, '[data-r=no]'); await sleep(900);
+    await box(t).fill('Please make the music softer.');
+    archive(t, 'rs1'); await readAgain(t.page, 'client'); await sleep(2500);
+    await send(t); await sleep(3000);
+    const said = await sheetSays(t);
+    ok(/was not sent/.test(said) && said.includes('Please make the music softer.') && /Copy/.test(said), `the typed words are handed back (${said})`);
+  });
+  await run('a new cut under the box', async t => {
+    await opened(t, 'rs1'); await press(t, '[data-r=no]'); await sleep(900);
+    await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+    await box(t).fill('Cut the first two seconds.');
+    Object.assign(row(t, 'rs1'), { video_status_at: new Date(Date.now() + 1000).toISOString(), updated_at: new Date(Date.now() + 1000).toISOString() });
+    await readAgain(t.page, 'client'); await sleep(2500);
+    await send(t); await sleep(2000);
+    ok(/changed while you were writing/.test(await sheetSays(t)) && row(t, 'rs1').video_status === 'Client Approval', `a new cut under the same link is said first (${await sheetSays(t)})`);
+  });
+}
+MORE.push(behind);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
