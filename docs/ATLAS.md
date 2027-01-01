@@ -185,6 +185,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - The vault for client social logins: account menu › Client Credentials, or the Calendar's ⋯ menu for one client. Admin and SMM.
 - Per client: **Add credential**, **Reveal password**, **Copy password**, copy handle, **Edit**, **Archive**, **History**, **Mark reviewed**. Unmatched or imported rows can be assigned to a client. **Import from onboarding** brings in logins from forms. **Refresh**.
+- Escape closes the login boxes, and the lists in them can be walked with the arrow keys. If the logins cannot be read, the page says so and offers **Try again**.
 
 #### Templates
 
@@ -1127,6 +1128,7 @@ Double click the video to fill the screen. Double click again to return to the s
 - People are split into **Cold leads** (Dream 100, people we picked to reach out to) and **Warm leads** (ad leads, past calls, email list, referrals). Each section folds.
 - An **All / Cold / Warm** toggle shows one or both.
 - Overdue next steps are marked.
+- Someone whose booked call was cancelled reads **Call cancelled**, not Call 1 booked (the stage itself is unchanged).
 - Test entries are held back; **Show N test entries** beside the count shows them. A client who is in Leads twice shows once, with "2 entries" beside the name; open them to see or merge the other.
 - A note or a change you typed but did not save is still there after a refresh, marked as not saved.
 
