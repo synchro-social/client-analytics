@@ -24,3 +24,7 @@ Guard: test/review-stage-frame-notes-browser.js.
 
 Also: a refused save on a card with no work item said "Reloading will not change that" and then "Reload the card and
 decide again". The second sentence is no longer added for that one refusal. Guard: test/kasper-never-lose-decision.js.
+
+Also: when Kasper's very first queue read failed, the old page's "Couldn't load the queue" stood above the Review
+Session's own "Couldn't load every card", two messages and two Try again buttons. Only the Review Session's shows now.
+Guard: test/kasper-page-shell-browser.js.

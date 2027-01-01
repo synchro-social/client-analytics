@@ -294,6 +294,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             const body2 = document.getElementById('kasperReviewBody');
             // The cards on screen stay, under a line that says they could not be read again.
             if (_kasperState.lastLoaded || _kasperState.firstCards) _kasperPaintReview();
+            // The Review Session says it itself, with its own Try again: never a second message above it.
+            else if (body2 && svRsKasperPaint(Object.assign(_kasperSamplePartition(), { fresh: false }))) body2.innerHTML = _kasperRenderSaveAlerts();
             else if (body2) body2.innerHTML = `<div class="kasper-empty"><div class="kasper-empty-title">Couldn't load the queue</div><div class="kasper-empty-sub">${_calEsc(_kasperState.error)} <button type="button" class="cal-link" onclick="_kasperLoadReview()">Try again</button></div></div>`;
         } finally {
             end();
