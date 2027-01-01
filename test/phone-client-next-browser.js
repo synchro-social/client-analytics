@@ -2641,6 +2641,23 @@ async function sentagain(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(sentagain);
+// A sample is never posted, so nothing says an approved one goes out.
+async function samplewords(browser, origin) {
+  const at = new Date().toISOString();
+  const t = await client(browser, origin, cards => { Object.assign(cards.find(x => x.id === 'rs1'), { sample: '1', video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', title_status: 'N/A', client_video_approved_at: at, client_graphic_approved_at: at, client_caption_approved_at: at }); });
+  await clientCalendar(t);
+  await openRow(t, row(t, 'rs1').name);
+  await press(t, '[data-r=no]'); await sleep(900);
+  let text = (await t.page.locator('.svp-askc').innerText()).replace(/\s+/g, ' ');
+  ok(/stays approved/.test(text) && !/goes out|go out/i.test(text), `the change box of an approved sample does not say it goes out (${text.slice(0, 160)})`);
+  await t.page.locator('.svp-askc textarea').fill('Shorter, please.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3500);
+  text = (await t.page.locator('#svp .svp-rv.is-post').innerText()).replace(/\s+/g, ' ');
+  ok(/Still approved\. Your message/.test(text) && /Shorter, please/.test(text) && !/goes out|go out/i.test(text), `nor what stands on it after (${text.slice(0, 220)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(samplewords);
 
 // Someone who comes back the next day sees at once what is new, new first, and what they approved is one tap away.
 async function comeback(browser, origin) {
