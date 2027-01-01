@@ -21,7 +21,7 @@ import { SVP_ROOM_YES, _svpShort, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetr
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
-import { svpShort } from './435-phone-notes.js';
+import { svpLinks, svpShort } from './435-phone-notes.js';
 import { svpChanged, svpReview, svpSawOwn } from './455-phone-review.js';
 import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
@@ -411,7 +411,10 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
         // What stays as it is, said before they save: only the caption's own words are theirs to write here.
         const alt = String(p.caption_alt || '').trim(), cta = String(p.cta || '').trim(), stays = alt && cta ? 'The second caption and the call to action stay as they are.' : alt ? 'The second caption stays as it is.' : cta ? 'The call to action stays as it is.' : '';
         const hint = svpCNext() ? (stays ? stays + ' ' : '') + 'Your team sees your new words right away.' : '';
-        svpPage({ label: 'Caption', title: 'Caption', from: 'up', cls: 'svp-write', html: '<div class="svp-fog"></div><textarea aria-label="Caption" placeholder="Write the caption"></textarea><div class="svp-c-send"><p role="status" hidden></p><button type="button" class="svp-main1">' + label + '</button></div>',
+        // Words kept from an earlier visit, written over a caption the team has changed since: theirs is shown beside them,
+        // or saving would put these in the place of words the client never read.
+        const theirs = svpCNext() && svpCWords(key) && svpCWords(key).trim() !== from.trim() && (b => b !== undefined && b !== from)(_svpCKept[calClientSlug(calState.client) + '|' + key]?.v) ? from : '';
+        svpPage({ label: 'Caption', title: 'Caption', from: 'up', cls: 'svp-write', html: '<div class="svp-fog"></div>' + (theirs.trim() ? `<div class="svp-c-theirs"><b>Your team changed the caption since you wrote yours. Theirs now:</b><div tabindex="0">${svpEsc(theirs)}</div></div>` : '') + '<textarea aria-label="Caption" placeholder="Write the caption"></textarea><div class="svp-c-send"><p role="status" hidden></p><button type="button" class="svp-main1">' + label + '</button></div>',
             onClose() { _svpC.pen = null; svpCPaint(); },        // words left in it are said on the part
             wire(el, layer) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), say = svpOne('p', el), rest = () => { say.textContent = hint; say.hidden = !hint; say.className = 'is-quiet'; };
@@ -422,7 +425,7 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
                 const max = Math.max(2200, from.trim().length), long = () => svpCNext() && ta.value.trim().length > max;
                 const count = () => { const n = ta.value.trim().length, words = !svpCNext() ? '' : long() ? `${n - max} too long. A caption can be up to 2,200 characters.` : n > 2000 && ta.value !== from ? `${max - n} characters left` : !n && from.trim() ? 'A caption cannot be empty. If you want no caption, message your team.' : ''; if (words) { say.textContent = words; say.hidden = false; say.className = long() ? '' : 'is-quiet'; } };
                 const draw = () => { go.disabled = sent || !ta.value.trim() || long() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
-                ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); rest(); count(); draw(); };
+                ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value, svpCWords(key) ? undefined : from); rest(); count(); draw(); };
                 count();
                 const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(false), 420); };
                 // Nothing waits for them any more, so there is nothing to save their words on.
@@ -454,7 +457,7 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
                     sent = false; ta.readOnly = false; go.textContent = label; draw();
                     if (off) moved(off); else tell(why);
                 };
-                draw(); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollTop = 0;
+                draw(); if (!theirs.trim()) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } ta.scrollTop = 0;        // the keyboard would cover theirs
             } });
     }
 
@@ -575,7 +578,7 @@ import { svpUndo, svpUndoLeft, svpUndoNote, svpUndoOn } from './465-phone-undo.j
             const words = _calCaptionEditOf(n) ? 'I changed the caption.' : svTrialClientWords(p, n), about = n.is_tweak ? `<small>Change on the ${svpCName(p, c).toLowerCase()}</small>` : '';
             const wait = waits.get(n.id), going = wait !== undefined || st === 'sending';
             const foot = wait !== undefined ? `<em>${navigator.onLine === false ? 'Waiting for your internet' : wait ? 'Not sent yet' : 'Sending'}</em>` : st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
-            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${going ? ' is-going' : ''}">${mine && !going ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && !going ? '</button>' : '</div>'}${foot}</div>`;
+            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${going ? ' is-going' : ''}">${mine && !going ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${mine || !svpCNext() ? svpEsc(words) : svpLinks(svpEsc(words))}</span>${mine && !going ? '</button>' : '</div>'}${foot}</div>`;
         }).join('') || '<div class="svp-say"><b>Say anything about this post</b>Your team reads it and answers here.</div>';
         if (down) T.low = true;
         if (T.was !== html) {
