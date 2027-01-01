@@ -5156,6 +5156,20 @@ async function bigtoday(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(bigtoday);
+// A very long client name at 320 with large letters is shown whole, and a name that begins with an emoji keeps it whole.
+async function longclient(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 320, height: 568 }); await large(t); await sleep(600);
+  const put = name => t.page.evaluate(name => { const was = calState.client, head = document.querySelector('#svp .svp-c-id'); calState.client = name; svpCHeadName(head); calState.client = was;
+    const n = head.querySelector(':scope > span'), a = n.getBoundingClientRect(), m = head.querySelector('.svp-c-me b').getBoundingClientRect(), watch = document.querySelector('#svp .svp-c-card .svp-main1').getBoundingClientRect(), bar = document.querySelector('.svp-c-bar').getBoundingClientRect();
+    return { whole: n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1, clear: a.left >= m.right - 1 && a.right <= innerWidth + 1, head: Math.round(head.getBoundingClientRect().height), reach: watch.bottom <= bar.top + 1, letter: head.querySelector('.svp-c-me b').textContent }; }, name);
+  const long = await put('Wilhelmina Featherstonehaugh Wellness Collective Of Here');
+  ok(long.whole && long.clear && long.reach && !t.errors.length, `a very long client name is whole, beside the letter, and the button is still in reach (${JSON.stringify(long)})`);
+  const cake = await put('\u{1F382} Cakes');
+  ok(cake.letter === '\u{1F382}' && cake.whole && cake.head <= 60, `a name that begins with an emoji has the whole emoji as its letter (${JSON.stringify(cake)})`);
+  await t.ctx.close();
+}
+MORE.push(longclient);
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';

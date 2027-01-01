@@ -1203,7 +1203,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     function svpCHeadName(head) {
         const name = String(calState.client || '').trim(), span = svpOne('span', head), b = svpOne('b', head);
         if (!b) return;       // still the grey one (030)
-        if (span.textContent !== name) { span.textContent = name; b.textContent = name.slice(0, 1).toUpperCase(); }
+        if (span.textContent !== name) { span.textContent = name; b.textContent = (Array.from(name)[0] || '').toUpperCase(); head.classList.toggle('is-long', name.length > 28); }
     }
     // The post on a screen of its own, the others that wait behind it.
     function svpCWatch(pid) {
