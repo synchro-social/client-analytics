@@ -75,7 +75,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     // held: the entries whose part this page shows as waiting.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), ver: new Map(), refused: [], changed: [] };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), ver: new Map(), refused: [], told: new Map() };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -228,23 +228,30 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqTell('Your ' + _crqWhat(entry) + ' was not saved',
             'We could not reach SyncView for ' + (entry.seen ? 'a week' : 'a while') + ' after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
     }
+    /* The next look has them on the next post at once, so 'this post' would be the wrong one: what was not saved is named,
+       and several found together are told in one message. */
+    function _crqTellNamed(title, item, extra, say) {
+        const up = document.querySelector('.svp-sheet[aria-label="' + title + '"]:not([data-gone]) .svp-ask p');
+        const all = up && _crqRun.told.get(title) || { items: [], extra: [] };
+        _crqRun.told.set(title, all);
+        if (!all.items.includes(item)) all.items.push(item);
+        if (extra && !all.extra.includes(extra)) all.extra.push(extra);
+        const msg = say(all.items) + all.extra.join('');
+        return up ? void (up.textContent = msg) : _crqTell(title, msg);
+    }
+    const _crqNext = () => !!globalThis.document?.documentElement.classList.contains('sv-client-next');
     function _crqTellChanged(entry) {
-        /* The next look has them moving to the next post at once, so 'this post' would be the wrong one: it is named, with
-           what of it was not saved. Several found together are told together. */
-        const name = globalThis.document?.documentElement.classList.contains('sv-client-next') && (_crqPost(entry) || {}).name;
+        const name = _crqNext() && (_crqPost(entry) || {}).name;
         if (name) {
-            const title = 'Please look again', up = document.querySelector('.svp-sheet[aria-label="' + title + '"]:not([data-gone]) .svp-ask p');
-            if (!up) _crqRun.changed = [];
             const what = 'your ' + _crqWhat(entry) + (entry.kind === 'approve' && !entry.note && entry.comp !== 'caption' ? ' of the ' + (entry.comp === 'graphic' ? 'cover picture' : entry.comp) : '') + ' for "' + name + '"';
-            if (!_crqRun.changed.includes(what)) _crqRun.changed.push(what);
-            const all = _crqRun.changed;
-            const msg = 'Your team made changes before your answer arrived, so this was not saved: ' + all.join(', ') + '. Please look again.';
-            return up ? void (up.textContent = msg) : _crqTell(title, msg);
+            return _crqTellNamed('Please look again', what, '', all => 'Your team made changes before your answer arrived, so this was not saved: ' + all.join(', ') + '. Please look again.');
         }
         _crqTell('This post changed while your ' + _crqWhat(entry) + ' was waiting',
             'Your ' + _crqWhat(entry) + ' was not saved, so it does not overwrite the newer update. Please look at the post again.');
     }
     function _crqTellGone(entry) {
+        const name = _crqNext() && ((_crqPost(entry) || {}).name || entry.name);
+        if (name) return _crqTellNamed('Not sent', '"' + name + '"', _crqWords(entry), all => 'Your team took ' + all.join(' and ') + ' off your calendar, so your answer for ' + (all.length > 1 ? 'them' : 'it') + ' was not sent.');
         _crqTell('This post is no longer on your calendar',
             'Your team took it off while your ' + _crqWhat(entry) + ' was waiting, so it was not sent.' + _crqWords(entry));
     }
@@ -337,6 +344,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         if (ver) data.ver = ver;
         const entry = Object.assign({ kind, pid, comp, diag, at: replay && prior && prior.at || Date.now(),
             seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev) }, data);
+        if (_crqNext()) entry.name = ((calState.posts || []).find(p => p.id === pid) || {}).name || '';
         _crqPut(entry);
         _crqRun.inflight.add(key);
         _crqRun.left.delete(diag);
@@ -782,6 +790,15 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
                 return 'done';
             }
         } catch (e) { _crqRun.inflight.delete(key); return 'wait'; }   // still offline: keep holding
+        // Taken off the calendar meanwhile, its parts untouched: the save would only be refused, and said on a post that is gone.
+        if (_crqNext() && !entry.note && row && _crqNorm(row.status) === 'archived') {
+            _crqDrop(entry.pid, entry.comp);
+            _crqUnapply(entry, row);
+            _crqTellGone(entry);
+            post.status = row.status;
+            try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            return 'changed';
+        }
         if (!row || !comps.every(c => c in (entry.serverStatus || {})) || !_crqUnmoved(entry, row)) {
             // Someone (on this device or another) moved the post on while the
             // approval waited. The newer state wins; say so.

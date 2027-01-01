@@ -12,6 +12,7 @@
         #svp .svp-rv.is-post.is-page { background: var(--svp-lift); }
         /* The post is a viewer, as on the team's phone: dark in both themes, so the picture can be everything. The end page keeps the theme. */
         #svp .svp-rv.is-post.is-page:not(.is-end) { background: var(--svp-stage); }
+        #svp .svp-rv.is-post.is-page.is-fly:not(.is-end) { background: none; }       /* while the row's picture grows into the post, the calendar is still there under it (455) */
         #svp .is-post .svp-rvc, #svp .is-post:not(.is-end) > .svp-rb {
             --svp-ink: #ffffff; --svp-soft: rgba(255,255,255,.76); --svp-main: #ffffff; --svp-onmain: #111215; --svp-second: rgba(255,255,255,.14); --svp-lift: var(--svp-stage); --svp-card: var(--svp-stage); --svp-press: rgba(255,255,255,.08); --svp-line: rgba(255,255,255,.12); --svp-round: var(--svp-picbtn); --svp-roundline: var(--svp-picline); --svp-dot: #1d9bf0; --svp-bad: #ff8a80;
             color: var(--svp-ink);
@@ -29,6 +30,8 @@
         #svp .is-post .svp-rvn > b { padding: 8px 14px; border-radius: var(--svp-r2); background: var(--svp-card); }       /* legible on a dark picture's glass */
         #svp .is-post .svp-rvn q { display: block; margin-top: 10px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
         #svp .is-post .is-near .svp-rvs > .svp-pic img, #svp .is-post .is-near .svp-vid video, #svp .is-post .is-near .svp-still { object-fit: cover; }
+        /* Pictures sent as the "video" are swiped with a finger: the empty place of a player does not lie over them. */
+        #svp .is-post .svp-vid:empty { pointer-events: none; }
         /* Which picture of how many: at the top between Back and the post count, where no message ever lies over it. */
         #svp .is-post .svp-rvs > .svp-count { top: calc(19px + env(safe-area-inset-top, 0px)); bottom: auto; }
         /* A picture of several that did not arrive: said where it would be, on a plain ground. A tap on it asks again. */
@@ -136,7 +139,11 @@
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvp { top: max(104px, calc((100% - var(--rv-low, 0px) + var(--rv-btns, 58px)) / 2)); }
             #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvh, #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvcap, #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvnew { transition: opacity .25s; }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvs::after, #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvnew { opacity: 0; pointer-events: none; }
-            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvh > :not(.svp-rvi), #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvcap { opacity: 0; pointer-events: none; }
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvh > *, #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvcap { opacity: 0; pointer-events: none; }
+            /* What the page still has to say over a playing video stands on a solid backing: light footage would swallow it. */
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words { margin: 0 12px; padding: 8px 12px; border-radius: var(--svp-r2); background: var(--svp-stage); }
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words:not(.is-bad) { color: var(--svp-ink); }
+            #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words > :is(.svp-rvnew, .svp-rvsaid) { display: none; }
         }
 
         /* ---- what the words are about ---- */
@@ -207,6 +214,7 @@
         #svp .svp-c-lead[hidden] { display: none; }
         #svp .svp-c-lead h1 { font-size: var(--svp-t1); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
         #svp .svp-c-lead p { margin-top: 2px; font-size: var(--svp-t5); color: var(--svp-soft); }
+        #svp .svp-c-lead p.is-off { color: var(--svp-ink); font-weight: 600; }
         #svp .svp-c-strip { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 12px; padding: 12px 11.5% 2px; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         #svp .svp-c-strip::-webkit-scrollbar { display: none; }
         #svp .svp-c-strip[hidden] { display: none; }
@@ -247,6 +255,17 @@
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc h2 { grid-column: 1; grid-row: 1; }
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh p { grid-column: 1; grid-row: 2; }
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvi { grid-column: 2; grid-row: 1 / span 2; }
+        /* Large letters on a short phone, with a line saying what is left to look at: the buttons stay on the screen and the
+           pictures keep room for a finger. The message preview waits (its dot is on the three dots) and the caption scrolls. */
+        /* On the shortest phones with large letters the cover and the two buttons come first: the message preview waits
+           (its dot is on the three dots). */
+        @media (max-height: 600px) { html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvnew { display: none; } }
+        /* On a narrow phone with large letters the button that says what it covers gets the wider share, so it stays short. */
+        @media (max-width: 359px) { html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvl .svp-pair:not(.is-one) { grid-template-columns: 2fr 3fr; } }
+        @media (max-height: 700px) {
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvw.is-hint > .svp-rvnew { display: none; }
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc.is-cap .svp-rvct { max-height: 24vh; max-height: round(down, 24vh, 1lh); }
+        }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta { flex-wrap: wrap; row-gap: 0; }
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-meta b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
         /* The finish: the words stand above the place where the message with Undo comes, which would otherwise lie on a button. */
