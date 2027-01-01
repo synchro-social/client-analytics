@@ -602,4 +602,4 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     document.addEventListener('visibilitychange', () => { if (_svpNt?.read) _svpNtSeen(); });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNotePart, svpNoteTap, svpNoteUp, svpNoteWords, svpNotes, svpNotesAsked, svpNotesGoOn, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpInSight, svpLinks, svpNoteHtml, svpNoteMenu, svpNotePart, svpNoteTap, svpNoteUp, svpNoteWords, svpNotes, svpNotesAsked, svpNotesGoOn, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };

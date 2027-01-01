@@ -465,16 +465,17 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const retry_ = none_ && svpOne('.svp-pic .svp-none', c) && svpPicUrl(it.pic || it.post) ? '<button type="button" data-r="retry">Try again</button>' : '';
             w.hidden = !news_ && !none_ && (!say || !why && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
             // A screen reader hears the sentence alone, once: not the buttons and the message that share its box.
-            const heard = w.hidden ? '' : none_ + (none_ && say ? ' ' : '') + say, sr = svpOne('.sr-only[role=status]', c);
+            const heard = w.hidden || /^(Approved|The .+ (is|are) approved\.)$/.test(say) ? none_ : none_ + (none_ && say ? ' ' : '') + say, sr = svpOne('.sr-only[role=status]', c);
             if (on && sr.textContent !== heard) sr.textContent = heard;
-            // A button that had the keyboard and is drawn anew keeps it.
-            const pair = svpOne('.svp-pair', c), had = pair.contains(document.activeElement) ? document.activeElement.dataset.r : w.contains(document.activeElement) ? 'yes' : '';
+            // A button that had the keyboard and is drawn anew keeps it. One that is gone leaves it on the post's name, never on
+            // another button: the next Enter would approve, or approve again what was just taken back.
+            const pair = svpOne('.svp-pair', c), at = [pair, w].find(x => x.contains(document.activeElement)), had = at && document.activeElement.dataset.r;
             put(w, svpEsc(none_) + retry_ + (none_ && say ? '<br>' : '') + svpEsc(say) + (back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '') + quotes + (done && !why && it.result || '') + news_);
             const right = !here ? [nextId(id) ? 'next' : 'skip', nextId(id) ? 'Next post' : 'Done'] : signs.length ? ['yes', cant.length ? `Approve the ${listed(id, signs)}` : it.parts.some(p => st(id, p) === 'chg') ? 'Approve the rest' : 'Approve']
                 : o.stay ? ['notes', o.stay] : ['next', nextId(id) ? 'Next post' : 'Done'];
             put(svpOne('.svp-pair', c), (asks.length ? '<button type="button" class="svp-main2" data-r="no">Ask for a change</button>' : '') + `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>`);
             pair.classList.toggle('is-one', !asks.length);
-            if (had && !c.contains(document.activeElement)) (svpOne(`[data-r="${had}"]`, pair) || svpOne('.svp-main1', pair))?.focus({ preventScroll: true });
+            if (at && !c.contains(document.activeElement)) { const to = had && svpOne(`[data-r="${had}"]`, at) || svpOne('.svp-rvh h2', c); if (to.tagName === 'H2') to.tabIndex = -1; to.focus({ preventScroll: true }); }
         }
         // A part that was not there when the post was first on screen is news, like one the team changed. So is one the team
         // took back while it waited for them: it goes from the screen, and an Approve pressed just then would mean it too.
@@ -824,7 +825,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         const down = e => {
             S.drag = false;
             const t = e.target;
-            if (!S.cur || !e.isPrimary || !full && t.closest('.svp-slides, input')) return;
+            // Made bigger with two fingers, one finger moves about the post; it is not a push to another one.
+            if (!S.cur || !e.isPrimary || !full && t.closest('.svp-slides, input') || post && (window.visualViewport?.scale || 1) > 1.01) return;
             // On a button it may still be a tap: nothing is stopped, and it is a push only when the browser sees no tap in it any more.
             const bar = t.closest('input'), btn = !!t.closest('button:not(.svp-rvp, .sv-toast *)');
             if (!btn) S.nxt?.come?.cancel();

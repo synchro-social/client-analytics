@@ -311,7 +311,7 @@ async function meanwhile(browser, origin) {
   ok(/video went back to your team/.test(m.say) && row(t, 'rs1').graphic_status !== 'Approved', `a video the team takes back is said, and the same press signs nothing (${signs(t, 'rs1')} | ${m.say})`);
   await sleep(1200); await press(t, '[data-r=yes]');
   await settles(() => signs(t, 'rs1') === 'In Progress/Approved/Approved');
-  const said = await toasts(t);
+  const said = await allText(t);
   ok(/Cover picture and caption approved|Caption and cover picture approved/.test(said), `and the message names what was approved (${said})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
@@ -1637,6 +1637,33 @@ async function asked(browser, origin) {
   await c.ctx.close();
 }
 MORE.push(asked);
+// A caption of theirs left in the box, and the team rewrites theirs meanwhile: it is read before theirs can take its place.
+async function staledraft(browser, origin) {
+  const t = await client(browser, origin);
+  const post = async () => { if (!await t.page.locator(CARD.trim()).count()) { await t.page.locator('#svp .svp-c-card [data-id="rs1"][data-c=watch].svp-main1').first().tap(); await sleep(1500); } };
+  const editor = async () => { await t.page.locator(CARD + '.svp-c-pen, ' + CARD + 'button:has-text("Change the caption")').first().tap(); await sleep(900); };
+  const box = () => t.page.locator('#svp .svp-write textarea');
+  await post(); await editor();
+  ok(await t.page.locator('#svp .svp-c-theirs').count() === 0, 'nothing extra over a box with no words of theirs');
+  await box().fill('My own words from yesterday.');
+  await t.page.locator('#svp .svp-write [data-svp=back]').tap(); await sleep(900);
+  await editor();
+  ok(await t.page.locator('#svp .svp-c-theirs').count() === 0 && await box().inputValue() === 'My own words from yesterday.', 'opened again with the team\'s caption as it was: only their words');
+  await t.page.locator('#svp .svp-write [data-svp=back]').tap(); await sleep(900);
+  Object.assign(row(t, 'rs1'), { caption: 'The team rewrote this overnight.', updated_at: new Date(Date.now() + 1000).toISOString() });
+  await reload(t); await post(); await editor();
+  const theirs = await t.page.locator('#svp .svp-c-theirs').innerText().catch(() => '');
+  const focused = await box().evaluate(el => document.activeElement === el);
+  ok(/The team rewrote this overnight\./.test(theirs) && await box().inputValue() === 'My own words from yesterday.', `theirs is shown over their own words (${theirs.replace(/\s+/g, ' ').slice(0, 100)})`);
+  ok(!focused, 'and the keyboard does not come up over it');
+  await box().fill('My own words, read against theirs.');
+  await t.page.locator('#svp .svp-write .svp-main1').tap(); await sleep(2500);
+  ok(row(t, 'rs1').caption === 'My own words, read against theirs.', `their choice is saved (${row(t, 'rs1').caption})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(staledraft);
+
 // On a slow line, what is not looked at yet is not fetched in front of what is.
 async function lightopen(browser, origin) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
@@ -1704,6 +1731,21 @@ async function earlydark(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(earlydark);
+// An address the team wrote in a message is pressed, not copied by hand, and a pasted picture is not shown as code.
+async function teamlinks(browser, origin) {
+  const at = new Date().toISOString(), note = (id, role, body) => ({ id, parent_id: '', author: 'Team', role, audience: 'client', is_tweak: false, body, created_at: at, updated_at: at, done: false });
+  const t = await client(browser, origin, cards => { cards[0].video_tweaks = JSON.stringify([note('n1', 'smm', 'Like this one: https://example.invalid/reel?a=1&b=2. ![image](https://example.invalid/p.png)'), note('n2', 'client', 'See https://example.invalid/mine')]); });
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '[data-r=more]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1500);
+  const m = await t.page.evaluate(() => ({ links: [...document.querySelectorAll('#svp .svp-c-says a')].map(a => a.getAttribute('href')), words: document.querySelector('#svp .svp-c-says').innerText.replace(/\s+/g, ' '), nested: document.querySelectorAll('#svp .svp-c-says button a').length }));
+  ok(m.links.includes('https://example.invalid/reel?a=1&b=2') && m.links.includes('https://example.invalid/p.png'), `the team's address and picture are links (${m.links.join(' ')})`);
+  ok(!/!\[|\]\(/.test(m.words) && !m.nested, `no code is shown, and no link sits inside a button (${m.words.slice(0, 120)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(teamlinks);
+
 // end of area 2.
 
 
@@ -2097,6 +2139,14 @@ async function pinch(browser, origin) {
   };
   await t.page.locator('#svp .svp-c-card [data-c=watch].svp-main1').first().tap(); await sleep(2000);
   await bigger(CARD + '.svp-rvct', 'on the caption');
+  if (cdp) {
+    // Made bigger on the post, one finger moves about it: it does not go to another post.
+    const where = () => t.page.evaluate(q => [document.querySelector(q + '.svp-rvh h2').textContent, Math.round(visualViewport.offsetLeft) + ',' + Math.round(visualViewport.offsetTop)], CARD);
+    const b = await t.page.locator(CARD + '.svp-rvct').boundingBox(), y = b.y + Math.min(b.height / 2, 60), was = await where();
+    for (const way of [[330, 270, 200, 130, 60], [60, 130, 200, 270, 330], [330, 270, 200, 130, 60]]) { await fingers(way.map(x => [[x, y]])); if ((await where())[1] !== was[1]) break; }
+    const now = await where();
+    ok(now[0] === was[0] && now[1] !== was[1], `made bigger, one finger moves about the post and does not swipe it away (${was[1]} to ${now[1]}, ${now[0]})`);
+  }
   await reload(t); if (await t.page.locator('#svp .svp-rv [data-svp=back]').count()) { await t.page.locator('#svp .svp-rv [data-svp=back]').first().tap(); await sleep(900); }
   await clientCalendar(t);
   await bigger('#svp .svp-c-rows [data-id]', 'on the calendar');
@@ -2123,12 +2173,16 @@ async function heard(browser, origin) {
   const name = () => t.page.locator(CARD + '.svp-rvh h2').innerText();
   await watched(t);
   const was = await name();
-  await t.page.evaluate(() => { window.__said = []; new MutationObserver(all => all.forEach(m => { const n = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('#svp .svp-rv [role=status], #svp .svp-rv [role=alert]'); if (n && n.textContent.trim()) window.__said.push(n.textContent.trim()); })).observe(document.getElementById('svp'), { subtree: true, childList: true, characterData: true }); });
+  // What is read out: new words in a line that was there already. A box that arrives filled is counted apart.
+  await t.page.evaluate(() => { window.__said = []; window.__filled = []; const there = new Set(document.querySelectorAll('[role=status], [role=alert], [aria-live]')); const live = '[role=status], [role=alert], [aria-live]'; new MutationObserver(all => all.forEach(m => { const n = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest(live); if (n && n.textContent.trim()) window.__said.push(n.textContent.trim()); m.addedNodes.forEach(a => { if (a.nodeType === 1) [a, ...a.querySelectorAll(live)].forEach(x => { if (x.matches(live) && x.textContent.trim() && !there.has(x)) window.__filled.push(x.className + ': ' + x.textContent.trim()); }); }); })).observe(document.body, { subtree: true, childList: true, characterData: true }); });
   await t.page.locator(CARD + '.svp-pair .svp-main1').focus(); await t.page.keyboard.press('Enter'); await sleep(3000);
   const on = await t.page.evaluate(() => { const f = document.activeElement; return { tag: f.tagName, text: f.textContent.trim(), under: !!f.closest('[inert]') }; });
   ok(await name() !== was && on.tag === 'H2' && on.text === await name() && !on.under, `after approving with the keyboard, it is on the next post's name (${on.tag} ${on.text.slice(0, 40)})`);
   const said = await t.page.evaluate(() => window.__said);
   ok(said.length && !said.some(x => /New message|Undo|intro is two/.test(x)), `only the sentence is read out, not the buttons and messages beside it (${said.join(' / ').slice(0, 120)})`);
+  ok(said.some(x => x === 'Approved: ' + was) && said.filter(x => /^Approved/.test(x)).length === 1, `the approval is read out once, by name (${said.join(' / ').slice(0, 160)})`);
+  const filled = await t.page.evaluate(() => window.__filled.filter(x => /sv-toast/.test(x)));
+  ok(!filled.length, `the small message is not left to a box that arrives filled (${filled})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
@@ -2171,6 +2225,7 @@ async function readable(browser, origin) {
   }
 }
 MORE.push(readable);
+
 // A change to a suggestion the server already has, made with the line down: never "your team has it", never turned into a
 // message about a caption that "moved on", and it goes when the line is back, also after the page is opened again.
 async function ideachange(browser, origin) {
@@ -2261,6 +2316,33 @@ async function ideatoday(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(ideatoday);
+// A button that had the keyboard and is drawn away never hands it to Approve: a second Enter would approve unasked.
+async function noapprove(browser, origin) {
+  const at = t => t.page.evaluate(() => { const f = document.activeElement; return { tag: f.tagName, r: f.dataset.r || '', name: !!f.closest('.svp-rvh') && f.tagName === 'H2' }; });
+  const enter = async (t, sel) => { await t.page.locator(CARD + sel).focus(); await t.page.keyboard.press('Enter'); await sleep(3000); };
+  const u = await client(browser, origin);
+  await u.page.route(/media\.fixture\.test\/flaky/, r => r.abort());
+  Object.assign(row(u, 'rs1'), { thumbnail_url: 'https://media.fixture.test/flaky-l.png', updated_at: new Date().toISOString() });
+  await readAgain(u.page, 'client'); await sleep(1500);
+  await watch(u, 'rs1'); await sleep(8000);
+  await enter(u, '.svp-rvw [data-r=retry]');
+  const a = await at(u);
+  ok(a.r === 'retry' || a.name, `Try again pressed with the keyboard leaves it on Try again or the post's name, not on Approve (${a.tag} ${a.r})`);
+  await u.page.keyboard.press('Enter'); await sleep(3000);
+  ok(row(u, 'rs1').video_status !== 'Approved', `a second Enter approves nothing (video ${row(u, 'rs1').video_status})`);
+  await u.ctx.close();
+
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { caption_status: 'Approved', client_caption_approved_at: new Date().toISOString() }));
+  await watch(t, 'rs1');
+  await enter(t, '.svp-rvw [data-r=act]');
+  const b = await at(t);
+  ok(row(t, 'rs1').caption_status !== 'Approved' && b.r !== 'yes' && b.tag !== 'BODY', `after Undo approval by keyboard it is not on Approve (${b.tag} ${b.r}, caption ${row(t, 'rs1').caption_status})`);
+  await t.page.keyboard.press('Enter'); await sleep(3000);
+  ok(row(t, 'rs1').caption_status !== 'Approved', `and a second Enter does not approve again what was just taken back (caption ${row(t, 'rs1').caption_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(noapprove);
 
 // end of area 3.
 
