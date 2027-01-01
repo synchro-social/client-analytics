@@ -122,6 +122,14 @@ async function open(browser, origin, o) {
       await page.waitForFunction(() => !document.querySelector('#calStrip .cal-card[data-pid="c3"].cal-card-notout'), null, { timeout: 5000 });
       expect((await line(page, 'c3')).text === 'Posted today, 11:30 AM', 'after a retry the red is gone by itself');
 
+      // A new date on a card whose post is scheduled does not move the post, and the page says so.
+      await page.evaluate(() => { const el = document.querySelector('#calStrip .cal-card[data-pid="c2"] .cal-fld-date-input'); el.value = '2027-01-20'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page.waitForFunction(() => /still goes out/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
+      expect(await page.evaluate(() => /The post still goes out/.test(document.body.innerText)), 'a moved card says its post still goes out');
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: '/tmp/shots/moved-still-goes.png' });
+
+
       expect(!errors.length, 'no page errors (' + errors.join(' | ') + ')');
       await ctx.close();
     }
