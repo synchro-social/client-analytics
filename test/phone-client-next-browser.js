@@ -4096,6 +4096,54 @@ async function videoexample(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(videoexample);
+// Two people share one link: a second phone on the same practice data. The server refuses a save made over a newer card.
+const theirPhone = { stage: 'client', linkedParts: true, staleGuard: true, mergeComments: true, creates: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } };
+async function twoPhones(browser, origin, change, first = '#svp .svp-c-card') {
+  const go = async state => {
+    const t = await open(browser, origin, Object.assign({ state }, theirPhone));
+    if (!state && change) change(t.state.cards);
+    t.page.setDefaultTimeout(10000);
+    await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForSelector(first, { timeout: 30000 }); await sleep(1200);
+    return t;
+  };
+  const a = await go();
+  return [a, await go(a.state)];
+}
+const watchOn = async (t, id) => { await opened(t, id); await watched(t); };
+const rewriteOn = async (t, words) => {
+  await press(t, '.svp-rvcap .svp-c-pen'); await sleep(900);
+  await t.page.locator('.svp-write textarea').fill(words);
+};
+
+// The other rewrote the caption and approved it: Approve here is not called done as if these words had been seen.
+async function twocaption(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await rewriteOn(b, 'The assistant wrote this.');
+  await b.page.locator('.svp-write .svp-main1').tap(); await settles(() => row(a, 'rs1').caption_status === 'Approved'); await sleep(1500);
+  await press(a, '[data-r=yes]'); await sleep(4000);
+  const m = await seen(a);
+  ok(m.id === 'rs1' && /had been changed and approved already/.test(m.say) && /The assistant wrote this/.test(m.words), `the post stays and says so, with the new words (${m.id} | ${m.say} | ${m.words})`);
+  ok(row(a, 'rs1').video_status === 'Approved' && row(a, 'rs1').caption === 'The assistant wrote this.', `the video they watched is approved, the words stand (${signs(a, 'rs1')})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(twocaption);
+
+// Both rewrite it: the second is told the caption was changed, and nothing is written over.
+async function twowriters(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await rewriteOn(a, 'Owner words.'); await rewriteOn(b, 'Assistant words.');
+  await a.page.locator('.svp-write .svp-main1').tap(); await settles(() => row(a, 'rs1').caption_status === 'Approved'); await sleep(1500);
+  await b.page.locator('.svp-write .svp-main1').tap(); await sleep(4000);
+  const said = await inSheet(b);
+  ok(/changed and approved already/.test(said) && row(a, 'rs1').caption === 'Owner words.', `told it changed, the first words stand (${row(a, 'rs1').caption} | ${said})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(twowriters);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */

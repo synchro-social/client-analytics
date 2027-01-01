@@ -333,12 +333,18 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         return row;
     }
     // Approved for what they saw, and nothing newer.
+    // What a part was on this page's screen when Approve was pressed: its words, or which file.
+    const SVP_C_SHOWS = { caption: 'caption', video: 'asset_url', graphic: 'thumbnail_url' };
     async function svpCApprove(pid, part, quiet) {
         if (svpCNext()) svpCStamp(pid, part, { fresh: svpCWasFresh(pid, part) });
+        const had = String(svpPost(pid)?.[SVP_C_SHOWS[part]] || '').trim();
         const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
         if (!why) { svpSawOwn(pid, [part], 'ok'); svpUndoNote(pid, part, false); }
         if (!row) { if (!why && quiet !== true && svpUndoOn(p, part)) svpCSaidYes(p, part); return why; }
         if (!p) return SVP_C_GONE;
+        // Someone else with their link approved another one while this page showed the old: never "Approved" as if they had seen it.
+        const other = svpCNext() && row.status !== 'Archived' && SVP_C_SHOWS[part] in row && String(row[SVP_C_SHOWS[part]] || '').trim() !== had && svpCState(p, part) === 'ok';
+        if (other) return { why: `The ${svpCNoun(p, part)} had been changed and approved already. This is the new one.`, tell: () => {} };      // the post stays, with it on show
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
     /* Their way back (465): on the message after an approval, and for ten minutes beside the word "Approved" on the part itself. */
@@ -492,7 +498,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (may && !svpOne('.svp-c-pen', box)) (under || svpOne('.svp-rvs', box)).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="${act}" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}${idea ? 'Change it' : 'Change the caption'}</button>`);
     }
     const svpCMayWrite = p => !_calIsSample(p) && svpCTrial()?.turn(p)?.main !== false && (svpCState(p, 'caption') === 'wait' || !svpCOnReview() && !(svpCNext() && svpOut(p)) && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
-    const svpCMoved = (p, words, over, gone) => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(p.id)) return gone(); svpCNote(p.id, 'caption', 'I would write the caption like this:\n\n' + words().trim(), true); over('Your words go to your team as a message'); } });
+    const svpCMoved = (p, words, over, gone, from) => svpAsk({ title: svpCState(p, 'caption') !== 'ok' ? 'Your team changed this post' : svpCNext() && from !== undefined && String(p.caption || '').trim() !== from.trim() ? 'This caption was changed and approved already' : 'This caption is approved already', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(p.id)) return gone(); svpCNote(p.id, 'caption', 'I would write the caption like this:\n\n' + words().trim(), true); over('Your words go to your team as a message'); } });
     // The same for one that had waited for the internet (413). Their words stay in the box they were written in.
     function svpCTaken(pid, words) {
         const p = svpPost(pid), key = pid + '|caption-words';
@@ -554,7 +560,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                 count();
                 const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(false), 420); };
                 // Nothing waits for them any more, so there is nothing to save their words on.
-                const moved = p => svpCMoved(p, () => ta.value, over, gone);
+                const moved = p => svpCMoved(p, () => ta.value, over, gone, from);
                 const tell = why => { say.textContent = why; say.hidden = false; say.className = ''; };
                 const gone = () => tell('Your team took this post off your calendar, so this was not saved. Your words are kept here.');
                 // A plain edit that waited for the internet can arrive by itself (170).
