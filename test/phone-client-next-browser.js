@@ -944,6 +944,30 @@ async function nowords(browser, origin) {
 MORE.push(nowords);
 
 
+// An opened caption with large letters on a small phone: it scrolls in its box, the two buttons stay on the screen.
+async function capfits(browser, origin) {
+  const t = await small(browser, origin, cards => { cards[0].name = 'Why the first second matters more than anything after it'; cards[0].caption = 'Most people decide in the first second. '.repeat(30); });
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(800);
+  const measure = () => t.page.evaluate(q => { const c = document.querySelector(q.trim()), n = c.querySelector('.svp-rvct'), b = c.querySelector('.svp-pair').getBoundingClientRect(); const y = x => c.querySelector(x).getBoundingClientRect(); return { open: c.classList.contains('is-cap'), over: Math.round(Math.max(y('.svp-rvh').bottom - y('.svp-rvct').top, y('.svp-rvct').bottom - y('.svp-c-pen').top)), low: Math.round(b.bottom - innerHeight), scrolls: n.scrollHeight > n.clientHeight + 2, box: n.clientHeight }; }, CARD);
+  let m = await measure();
+  ok(m.open && m.low <= 0 && m.over <= 0 && m.scrolls && m.box >= 60, `an opened caption leaves the buttons on the screen (${JSON.stringify(m)})`);
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  m = await measure();
+  ok(m.low <= 0 && m.over <= 0 && signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && !t.errors.length, `also with the line about what is left to do (${JSON.stringify(m)}; ${(await seen(t)).say}; ${t.errors})`);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc textarea').fill('Please start with the second sentence and cut the pause after the hook, it feels slow.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  m = await measure();
+  ok(m.low <= 0, `and after asking for a change, with their words under the post (${JSON.stringify(m)}; ${(await seen(t)).say})`);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(1200);
+  m = await measure();
+  ok(!m.open && m.low <= 0, `and with the caption closed again (${JSON.stringify(m)}; ${(await seen(t)).say})`);
+  await t.ctx.close();
+}
+MORE.push(capfits);
+
+
 // end of area 5.
 
 
