@@ -2634,6 +2634,29 @@ async function msglater(browser, origin) {
 MORE.push(msglater);
 
 
+// A cover whose server never answers is not a black box for ever: it is said, with a Try again, and cannot be approved.
+async function coverhangs(browser, origin) {
+  let stuck = true;
+  const t = await client(browser, origin);
+  let asked = 0;      // the first request is never answered, whatever comes after
+  await t.page.route(/media\.fixture\.test\/stuck/, r => stuck && ++asked ? undefined : r.fallback());
+  Object.assign(row(t, 'rs1'), { thumbnail_url: 'https://media.fixture.test/stuck-l.png', updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(1500);
+  await opened(t, 'rs1'); await sleep(22000);
+  let m = await seen(t);
+  const retry = t.page.locator(CARD + '[data-r=retry]');
+  ok(/cover picture did not open/.test(m.say) && await retry.count() === 1, `after a while it is said, with Try again (${m.say})`);
+  ok(/video and caption/.test(await t.page.locator(CARD + '.svp-pair').innerText()), `the cover is not offered for approval (${await t.page.locator(CARD + '.svp-pair').innerText()})`);
+  stuck = false;
+  await retry.tap(); await sleep(2500);
+  m = await seen(t);
+  ok(!/did not open/.test(m.say) && await t.page.locator(CARD + '.svp-pic img.ok').count() === 1, `Try again brings it (${m.say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(coverhangs);
+
+
 // end of area 4.
 
 

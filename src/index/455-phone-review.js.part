@@ -312,7 +312,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         }
         const retryPic = card => {
             const box = svpOne('.svp-pic', card.el), pic = item(card.id).pic || item(card.id).post;
-            if (svpOne('.svp-none', box) && svpPicUrl(pic)) { box._svpKey = ''; svpPicIn(box, pic, 390); }
+            if (!svpOne('.svp-none', box) || !svpPicUrl(pic)) return;
+            box._svpKey = ''; svpPicIn(box, pic, 390);
+            // One that never answered: asked for under another address, or the browser only joins the request that hangs.
+            const img = card.stuck && svpOne('img', box);
+            if (img) img.src += (img.src.includes('?') ? '&' : '?') + 'again=' + Date.now();
         };
         // Shows one part of the post on screen.
         function show(k) {
@@ -413,8 +417,21 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             }
             card.picTurn = turn;
         }
+        // A picture whose server never answers says nothing at all: after a while it counts as one that did not open, so
+        // there is something to say and a Try again (the next look only). It is not asked for again by itself: they press.
+        function stalls(img, card) {
+            if (img._svpStall || !img.getAttribute('src') || img.complete) return;
+            img._svpStall = setTimeout(() => {
+                img._svpStall = 0;
+                if (!img.isConnected || img.complete && img.naturalWidth || img.hasAttribute('data-bad')) return;
+                if (img.closest('.svp-pic')) { card.tries = 9; card.stuck = true; }
+                img.dispatchEvent(new Event('error'));
+                if (img.isConnected) stalls(img, card);
+            }, 15000);
+        }
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
+            if (on) svpAll('.svp-pic img, .svp-slides img', c).forEach(img => stalls(img, card));
             if (card.cover && !it.parts.some(p => p.key === 'graphic' && !p.hold)) card.cover = false;
             if (on && S.part && m !== S.part && !card.cover && !S.did.has(key(id, S.part))) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
             if (on) arrived(card);
