@@ -40,6 +40,8 @@
         #svp .is-post .svp-gone b { color: var(--svp-ink); font-size: var(--svp-t4); }
         #svp .is-post .svp-gone[hidden], #svp .is-post .svp-rvc:not(.is-pics) .svp-gone, #svp .is-post .svp-rvc.is-shut .svp-gone { display: none; }
         #svp .is-post .svp-rvs > .svp-count { z-index: 3; }
+        /* Pictures sent as the "video": the empty video box lay over them, so a finger swipe turned the post, not the picture. */
+        #svp .is-post .svp-rvc.is-pics .svp-vid { visibility: hidden; }
         #svp .is-post .svp-rvsw { position: absolute; z-index: 3; left: 12px; top: calc(64px + env(safe-area-inset-top, 0px)); min-height: 44px; padding: 0 14px; border-radius: var(--svp-r2); color: var(--svp-onpic); background: var(--svp-picbtn); font-size: var(--svp-t5); font-weight: 700; }
         #svp .is-post .svp-rvsw[hidden] { display: none; }
         #svp .is-post .svp-rvp { top: calc(50% - 12px); color: var(--svp-onpic); background: var(--svp-picbtn); box-shadow: inset 0 0 0 1px var(--svp-picline); }
@@ -107,6 +109,7 @@
         #svp .is-post .svp-rvc.is-vid .svp-pair { order: 2; }
         #svp .is-post .svp-rvc.is-vid .svp-rvx .svp-scrub { bottom: auto; top: 10px; }
         #svp .is-post .svp-rvp > span { display: none; }
+        #svp .is-post .svp-rvc.is-playing .svp-rvp:focus-visible { opacity: 1; }      /* a keyboard that lands on Pause sees it */
         #svp .is-post .svp-rvc .svp-rvx > .svp-rvp:not([hidden]) { position: relative; left: auto; top: auto; width: 100%; height: 44px; margin: 2px 0 0; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: var(--svp-r); background: none; box-shadow: inset 0 0 0 1.5px var(--svp-picline); color: var(--svp-ink); font-size: var(--svp-t4); font-weight: 700; }
         #svp .is-post .svp-rvx > .svp-rvp > span { display: inline; }
         #svp .is-post .svp-rvx > .svp-rvp svg { width: 18px; height: 18px; margin: 0; }
@@ -146,6 +149,8 @@
             /* What the page still has to say over a playing video stands on a solid backing: light footage would swallow it. */
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words { position: relative; z-index: 2; margin: 0 12px; padding: 8px 12px; border-radius: var(--svp-r2); background: var(--svp-stage); }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words:not(.is-bad) { color: var(--svp-ink); }
+            /* A fault is red, and red cannot be read over light footage: it has its solid backing from the start. */
+            #svp .is-post .svp-rvc.is-over:not(.is-cap) .svp-rvw.is-bad { position: relative; z-index: 2; margin: 0 12px; padding: 8px 12px; border-radius: var(--svp-r2); background: var(--svp-stage); }
             #svp .is-post .svp-rvc.is-over:not(.is-cap).is-clear .svp-rvw.is-words > :is(.svp-rvnew, .svp-rvsaid) { display: none; }
         }
 
@@ -193,6 +198,8 @@
         #svp .svp-c-theirs b { display: block; margin-bottom: 4px; font-weight: 700; }
         #svp .svp-c-theirs > div { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--svp-soft); }
         html.svp-typing #svp .svp-write > .svp-c-theirs { display: none; }
+        /* Their own words given back, in the same box inside a question. */
+        #svp .svp-ask > .svp-c-theirs { margin: 0; }
         /* A question with two things to say keeps them apart: run together they read as one long sentence. */
         html.sv-phone-new.sv-client-next #svp .svp-ask p { white-space: pre-line; }
         #svp .svp-askc .svp-askwas { padding: 0 2px 8px; font-size: var(--svp-t5); font-weight: 600; color: var(--svp-ink); }
@@ -236,7 +243,7 @@
         #svp .svp-c-mail[hidden] { display: none; }
         #svp .svp-c-lead.has-line { display: grid; grid-template-columns: minmax(0, 1fr); }
         #svp .svp-c-lead.has-line p { grid-area: 2 / 1; visibility: hidden; }
-        #svp .svp-c-lead.has-line .svp-c-mail { grid-area: 2 / 1; align-self: center; margin: -13px 0; padding: 0; background: none; }      /* 44px to press, one line to look at */
+        #svp .svp-c-lead.has-line .svp-c-mail { position: relative; z-index: 1; grid-area: 2 / 1; align-self: center; margin: -13px 0; padding: 0; background: none; }      /* 44px to press, one line to look at */
         #svp .svp-c-lead.has-line .svp-c-mail span { -webkit-line-clamp: 1; padding: 0; }      /* padding would show the top of the line that is cut */
         html.sv-phone-new.sv-client-next.svp-big #svp .svp-c-lead.has-line .svp-c-mail span { -webkit-line-clamp: 2; }
         #svp .svp-c-over .svp-main1 { padding-block: 8px; line-height: 1.25; }      /* two lines of large letters keep clear of the edges */
@@ -247,17 +254,17 @@
         #svp .svp-c-card em.is-mine, html.sv-phone-new.sv-client-next #svp .svp-c-row em.is-mine { color: var(--svp-soft); font-weight: 500; }
 
         /* Their post, tapped before the app is here (030): to look at and read, until its buttons can answer. */
-        html.sv-phone-new.sv-client-next #svp .svp-c-peek { position: absolute; inset: 0; z-index: 30; pointer-events: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px var(--svp-side) calc(env(safe-area-inset-bottom, 0px) + 12px); background: var(--svp-page); }
-        #svp .svp-c-peek header { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
-        #svp .svp-c-peek header button { grid-row: span 2; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--svp-r); background: var(--svp-second); }
-        #svp .svp-c-peek header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--svp-t3); font-weight: 700; }
-        #svp .svp-c-peek header span { font-size: var(--svp-t6); color: var(--svp-soft); }
-        #svp .svp-c-peekpic { flex: 1; min-height: 0; overflow: hidden; border-radius: 24px; background: var(--svp-second); }
-        #svp .svp-c-peekpic img { display: block; width: 100%; height: 100%; object-fit: contain; }
-        #svp .svp-c-peekpic .svp-skel { border-radius: 24px; }
-        #svp .svp-c-peekcap { flex: none; max-height: 7em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: var(--svp-t4); line-height: 1.4; }
-        #svp .svp-c-peekwait { flex: none; text-align: center; font-size: var(--svp-t6); color: var(--svp-soft); }
-        #svp .svp-c-peekbtns { flex: none; display: flex; gap: 10px; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-peek { position: absolute; inset: 0; z-index: 30; pointer-events: auto; background: var(--svp-stage); }
+        /* The app's post look, not yet alive (030 peek): grey shapes the size of its buttons, which come in their places. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-peek .svp-rvc .svp-skel { display: flex; align-items: center; justify-content: center; border-radius: var(--svp-r); background: var(--svp-second); box-shadow: none; animation: none; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-peek .svp-rvc span.svp-skel { position: absolute; border-radius: 0; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-peek .svp-rvc .svp-skel:active { opacity: .6; }
+        #svp .svp-c-peek .svp-rvc span.svp-c-hid { visibility: hidden; display: contents; }
+        #svp .svp-c-peek .svp-rvc .svp-rvi button { height: 44px; visibility: hidden; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-peek .svp-rvc .svp-rvnew.svp-skel { display: block; }
+        #svp .svp-c-peek .svp-rvct { -webkit-mask-image: none; mask-image: none; }
+        /* Said over the foot of the picture, so nothing moves when it goes. */
+        #svp .svp-c-peekwait { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--rv-low, 240px) + 10px); transform: translateX(-50%); width: max-content; max-width: 92%; padding: 4px 10px; border-radius: var(--svp-r2); background: var(--svp-round); color: var(--svp-ink); text-align: center; font-size: var(--svp-t6); }
         #svp .svp-c-card > .svp-main1 { flex: none; width: auto; min-height: 48px; margin: 10px 12px 12px; }
         /* Large letters: the date goes under the name, so the name has the whole width and is not cut to a few letters. */
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh { grid-template-columns: minmax(0, 1fr) auto; }
@@ -338,6 +345,8 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-days [data-on] { box-shadow: inset 0 0 0 2px var(--svp-ink); }
         /* Today, also on a day with a post that waits: a round blue number, unlike every other day's. */
         html.sv-phone-new.sv-client-next #svp .svp-c-days .is-now.is-now > i { min-width: 24px; height: 24px; line-height: 24px; padding: 0; border-radius: 50%; color: var(--svp-onpic); background: var(--svp-dot); box-shadow: 0 0 0 2px var(--svp-page); }
+        /* The narrowest phones: seven days of a full finger each. */
+        @media (max-width: 359px) { html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-c-grid { column-gap: 0; padding-inline: 6px; } }
         /* A small phone: the pictures give up a little, so two waiting days side by side keep their own rings. */
         @media (max-width: 360px) {
             html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-pic, html.sv-phone-new.sv-client-next #svp .svp-c-days button.is-plan::before { left: calc(50% - 17px); width: 34px; height: 34px; }
@@ -383,3 +392,5 @@
         html.sv-phone-new.sv-client-next #svp :is(.svp-rv.is-post .svp-rvc, .svp-rv.is-post .svp-rvt, .svp-rv.is-post .is-cap .svp-rvct, .svp-c-cal .svp-scroll) { touch-action: pan-y pinch-zoom; }
         html.sv-phone-new.sv-client-next #svp .svp-c-bar { touch-action: pan-x pinch-zoom; }
         html.sv-phone-new.sv-client-next.sv-zoomed, html.sv-phone-new.sv-client-next.sv-zoomed :is(#svp, #svp *:not(input, .svp-scrub, .svp-scrub *)) { touch-action: auto !important; }
+        /* Stillness asked for: the small message comes where it stands, without sliding. */
+        @media (prefers-reduced-motion: reduce) { html.sv-phone-new.sv-client-next body .sv-toast { transition: opacity .18s !important; } }
