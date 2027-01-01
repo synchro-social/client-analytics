@@ -5041,7 +5041,9 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
     function _calWeekDatesHtml(start) {
         const end = _calParseIso(_calAddDaysISO(start, 6));
         const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-        return `${_calEsc(`${dayMonth(_calParseIso(start))} – ${dayMonth(end)}`)}<span class="cal-week-year"> ${end.getFullYear()}</span>`;
+        const from = _calParseIso(start), year = d => `<span class="cal-week-year"> ${d.getFullYear()}</span>`;
+        // A week across New Year says both years, or its first day reads as a year later than it is.
+        return `${_calEsc(dayMonth(from))}${from.getFullYear() === end.getFullYear() ? '' : year(from)} – ${_calEsc(dayMonth(end))}${year(end)}`;
     }
     function renderCalWeek() {
         const start = calState.weekCursor;
