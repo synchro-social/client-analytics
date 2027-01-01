@@ -1748,6 +1748,33 @@ async function peekearly(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(peekearly);
+// Before the app is here their post is already a step of the phone's Back: it leads to their posts, not off the link.
+async function peekback(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  let go; const gate = new Promise(done => { go = done; });
+  await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"] .svp-main1', { timeout: 20000 });
+  const url = t.page.url(), card = () => t.page.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1'), peek = () => t.page.locator('#svp .svp-c-peek').count();
+  const phoneBack = async () => { await t.page.evaluate(() => history.back()); await sleep(1200); };
+  await card().tap(); await sleep(600);
+  await phoneBack();
+  ok(t.page.url() === url && !await peek() && await card().isVisible(), `the phone's Back closes their post and leaves them on their posts (${t.page.url() === url ? 'same page' : 'off the link'})`);
+  if (t.page.url() !== url) return void await t.ctx.close();
+  await card().tap(); await sleep(600);
+  await t.page.locator('#svp .svp-c-peek header button').tap(); await sleep(900);
+  ok(!await peek() && !await t.page.evaluate(() => history.state?.svp || 0), 'the arrow does the same, and leaves no step behind');
+  await card().tap(); await sleep(600);
+  go();
+  const m = await until(t, x => x.id === 'rs1', 20000);
+  await sleep(1500);
+  await phoneBack();
+  const after = await seen(t);
+  ok(m.id === 'rs1' && t.page.url() === url && !await peek() && !after.id && await card().isVisible(), `once the app has taken over, one Back is their posts again (open: ${after.id || 'nothing'})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(peekback);
 // On a slow line the first picture is the wait: it goes ahead of the next card's, and a post tapped meanwhile shows its soft copy, not a grey box.
 async function firstcover(browser, origin) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
