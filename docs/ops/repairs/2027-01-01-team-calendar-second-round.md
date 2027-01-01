@@ -10,3 +10,4 @@
   The window now says so.
 
 Added 2027-01-01: a stray bracket or quote copied along in front of a pasted thumbnail or video link is taken off when the box is left (the card said "not a link"). Text already on a card is not changed until someone types or pastes in that box. Test: test/calendar-link-not-a-link-browser.js.
+Added 2027-01-01: a client's templates opened by address now make that client the current one (top chip and "Back to calendar" named the previous client). Test: test/templates-address-client-browser.js.
