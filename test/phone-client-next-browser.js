@@ -1823,7 +1823,11 @@ MORE.push(peekfail);
 // Dark chosen on this phone: the first screen is dark before the app is here, not white for half a minute.
 async function earlydark(browser, origin) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
-  await t.page.addInitScript(() => { try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {} });
+  await t.page.addInitScript(() => {
+    try { localStorage.setItem('syncview_theme', 'dark'); } catch (e) {}
+    window.__lit = 0; let was = false;
+    new MutationObserver(() => { const d = document.documentElement?.getAttribute('data-theme') === 'dark'; if (was && !d) window.__lit++; was = d; }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-theme'] });
+  });
   let go; const gate = new Promise(done => { go = done; });
   await t.page.route(/\/js\/sv-(?!phone-start)[\w.-]+\.js/, async r => { await gate; await r.fallback().catch(() => {}); });
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN, phone: 'next' }), { waitUntil: 'commit' });
@@ -1832,6 +1836,9 @@ async function earlydark(browser, origin) {
   ok(shade === 'dark', `the list drawn before the app is dark for who chose dark (${shade})`);
   go();
   await t.page.waitForFunction(() => typeof svpReview === 'function', null, { timeout: 30000 });
+  await sleep(2500);
+  const after = await t.page.evaluate(() => [document.documentElement.getAttribute('data-theme') || 'light', window.__lit]);
+  ok(after[0] === 'dark' && after[1] === 0, `and it stays dark once the app is here, on a first visit too (${after[0]}, turned light ${after[1]} times)`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }

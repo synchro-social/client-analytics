@@ -258,7 +258,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             const de = document.documentElement;
             // A first-visit guess (sv-rs-paint-guess, set by the head script) paints the page's shape only; the saved
             // theme waits for the switch read like any link nothing remembers.
-            return !q.get('c') || window.__svRsThemeOk === true || (de.classList.contains('sv-rs-paint') && !de.classList.contains('sv-rs-paint-guess'));
+            // The client page's next look keeps the chosen theme on a first visit too, as its head script paints it.
+            return !q.get('c') || window.__svRsThemeOk === true || (de.classList.contains('sv-rs-paint') && !de.classList.contains('sv-rs-paint-guess')) || (de.classList.contains('sv-client-next') && !!window.svPhoneNew?.());
         } catch (e) { return false; }
     }
     function _syncviewStoredTheme() {
