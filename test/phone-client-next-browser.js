@@ -5190,6 +5190,23 @@ async function newmonth(browser, origin) {
   ok(old.startsWith(name(-1).slice(0, 3)), `with only old ones waiting, it still opens where they are (${old}, wanted ${name(-1)})`);
 }
 MORE.push(newmonth);
+// Words from weeks ago on a finished post are not news: the first screen and the calendar speak of the last month only.
+async function oldmail(browser, origin) {
+  const ago = days => new Date(Date.now() - days * 864e5).toISOString();
+  const t = await client(browser, origin, cards => [['rs2', 45], ['rs3', 3]].forEach(([id, days]) => {
+    const c = cards.find(x => x.id === id);
+    for (const k of ['video', 'graphic', 'caption']) c[k + '_status'] = 'Posted';
+    c.status = 'Posted';
+    c.video_tweaks = JSON.stringify([{ id: 'old_' + id, parent_id: '', author: 'Team Member', role: 'smm', audience: 'client', is_tweak: false, body: 'Words on this one.', created_at: ago(days), updated_at: ago(days) }]);
+  }));
+  const line = await t.page.locator('#svp .svp-c-mail').innerText().catch(() => '');
+  ok(/New message: The question nobody asks/.test(line) && !t.errors.length, `the first screen names only the recent one (${line})`);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  const rows = await t.page.evaluate(() => ['rs2', 'rs3'].map(id => document.querySelector(`#svp .svp-c-rows [data-id=${id}]`)?.innerText.replace(/\s+/g, ' ') || 'no row'));
+  ok(!/New message|no row/.test(rows[0]) && /New message/.test(rows[1]), `and so does the calendar (${rows.join(' | ')})`);
+  await t.ctx.close();
+}
+MORE.push(oldmail);
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
