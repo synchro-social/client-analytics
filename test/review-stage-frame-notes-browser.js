@@ -238,14 +238,14 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
 
     // ---- the SMM reads the list; a client link never asks for it
     t = await open(browser, origin, { stage: 'smm', flags: 'on', staff: STAFF, width: 1500 });
-    t.fn = await notes(t, Object.assign(asked(), { previous: Object.assign(asked().previous, { comments: [C('c1', 'Shorter.', 1, 'Other Reviewer')] }) }));
+    t.fn = await notes(t, Object.assign(asked(), { previous: Object.assign(asked().previous, { comments: [C('c1', 'OTHER: Shorter.', 1, 'Other Reviewer')] }) }));
     await t.page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
     await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
     await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} _calSavePins([name]); calState.client = name; navTo('calendar'); }, CLIENT);
     await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
     await t.page.evaluate(() => onCalViewChange('smmreview'));
     const smm = await until(async () => await inS(t.page, '#tscroll .fv-ask').count() > 0, 12000);
-    expect(smm && /What was asked last time/.test(await text(t, '#tscroll .fv-ask')) && /Other Reviewer Shorter/.test(await text(t, '#tscroll .fv-ask')), 'the account manager sees what was asked, and who asked');
+    expect(smm && /What was asked last time/.test(await text(t, '#tscroll .fv-ask')) && /Other Reviewer Shorter/.test(await text(t, '#tscroll .fv-ask')), 'the account manager sees what was asked, and who asked, once (a note that starts with its writer\u2019s name does not say it twice)');
     await t.ctx.close();
 
     t = await openClient(browser, origin, { flags: 'on', tab: 'review' });

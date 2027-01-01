@@ -20,6 +20,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const SV_FN_WAIT_MS = 45000;
     const _svFnMe = () => ((_syncviewStaffIdentityForHeaders() || {}).member) || {};
     const _svFnFirst = name => String(name || '').trim().split(/\s+/)[0].toLowerCase();
+    // Alfred's bot starts its notes with its own name, which already stands in front of them ("ALFRED ALFRED: ...").
+    const _svFnUnsigned = c => {
+        const text = String(c.text || ''), m = /^\s*([^\s:]+)\s*:\s*(?=\S)/.exec(text);
+        return m && m[1].toLowerCase() === _svFnFirst(c.author) ? text.slice(m[0].length) : text;
+    };
 
     async function _svFnAsk(body) {
         const ident = _syncviewStaffIdentityForHeaders();
@@ -77,7 +82,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const mark = state === 'done' ? '<span class="fv-ask-m is-done" role="img" aria-label="Done">' + SV_FN_CHECK + '</span>' : state === 'not_done' ? '<span class="fv-ask-m is-not" role="img" aria-label="Not done">' + SV_FN_DASH + '</span>' : '<span class="fv-ask-m"></span>';
         const act = !opt.tick ? mark : '<span class="fv-ask-acts"><button type="button" class="fv-ask-b' + (state === 'done' ? ' is-done' : '') + '" aria-pressed="' + (state === 'done') + '" onclick="svFnTick(' + link + ',' + id + ',' + (state === 'done' ? "''" : "'done'") + ')">' + SV_FN_CHECK + 'Done</button>'
             + '<button type="button" class="fv-ask-b' + (state === 'not_done' ? ' is-not' : '') + '" aria-pressed="' + (state === 'not_done') + '" aria-expanded="' + (_svFnAsking.id === c.id) + '" onclick="svFnWhy(' + link + ',' + id + ')">Can’t do it</button></span>';
-        return '<li class="fv-ask-r" data-fn-note="' + _calEscAttr(c.id) + '"' + (opt.play && t != null ? ' data-fn-at="' + t + '"' + (opt.tick ? '' : ' onclick="svFnGo(this)"') : '') + '>' + when + '<span class="fv-ask-w">' + who + _calEsc(c.text) + why + '</span>' + act + (opt.tick ? _svFnWhyHtml(opt.link, c.id, tick) : '') + '</li>';
+        return '<li class="fv-ask-r" data-fn-note="' + _calEscAttr(c.id) + '"' + (opt.play && t != null ? ' data-fn-at="' + t + '"' + (opt.tick ? '' : ' onclick="svFnGo(this)"') : '') + '>' + when + '<span class="fv-ask-w">' + who + _calEsc(who ? _svFnUnsigned(c) : c.text) + why + '</span>' + act + (opt.tick ? _svFnWhyHtml(opt.link, c.id, tick) : '') + '</li>';
     }
     /* The list, '' when there is nothing to show. opt: { title, version (one of the answer's two), play (rows move the
        player; with tick, only the time does), tick (Done / Can't do it) } */
