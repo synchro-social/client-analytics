@@ -51,6 +51,13 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     }
 
     function onLinearSearchKey(e) {
+        if (e.key === 'Tab') {
+            // Moving on to the next box closes the list; it used to stay open over the form.
+            document.getElementById('linearSearchDropdown')?.classList.remove('open');
+            const ghost = document.getElementById('linearSearchGhost');
+            if (ghost) ghost.innerHTML = '';
+            return;
+        }
         if (e.key === 'Escape') {
             const box = document.getElementById('linearSearchDropdown');
             const ghost = document.getElementById('linearSearchGhost');
