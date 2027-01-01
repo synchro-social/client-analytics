@@ -2623,6 +2623,31 @@ async function smallpictures(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(smallpictures);
+// A finger, as the phone itself sends it (Chromium only: the other engine cannot be given one from here).
+async function finger(t) {
+  const cdp = await t.ctx.newCDPSession(t.page), send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const drag = async (x0, y0, x1, y1, ms = 160) => { await send('touchStart', [{ x: x0, y: y0, id: 1 }]); for (let i = 1; i <= 10; i++) { await send('touchMove', [{ x: x0 + (x1 - x0) * i / 10, y: y0 + (y1 - y0) * i / 10, id: 1 }]); await sleep(ms / 10); } await send('touchEnd', []); };
+  const pinch = async (x, y, from, to) => { const two = d => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }]; await send('touchStart', two(from)); for (let i = 1; i <= 8; i++) { await send('touchMove', two(from + (to - from) * i / 8)); await sleep(25); } await send('touchEnd', []); };
+  return { drag, pinch };
+}
+const chromium = t => t.page.context().browser().browserType().name() === 'chromium';
+// Pinched in to read, a finger moves about the page: it does not turn to another post. Pinched out again, it does.
+async function zoomswipe(browser, origin) {
+  const t = await client(browser, origin);
+  if (!chromium(t)) { ok(true, 'zoomed swipe: fingers are sent in Chromium only'); return t.ctx.close(); }
+  await t.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(2000);
+  const f = await finger(t), at = () => t.page.evaluate(q => document.querySelector(q).dataset.id, CARD);
+  await f.pinch(195, 420, 30, 100); await sleep(700);
+  const scale = await t.page.evaluate(() => visualViewport.scale);
+  await f.drag(280, 200, 60, 205); await sleep(1300);
+  ok(scale > 1.5 && await at() === 'rs1', `zoomed in, the post stays (zoom ${scale.toFixed(1)}, on ${await at()})`);
+  await f.pinch(195, 420, 150, 20); await sleep(700);
+  await f.drag(330, 300, 60, 305); await sleep(1500);
+  ok(await at() === 'rs2', `zoomed out again, the swipe goes on (${await at()})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(zoomswipe);
 
 
 // end of area 4.
