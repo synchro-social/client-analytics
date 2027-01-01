@@ -781,6 +781,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         if (!mine.length) return false;
         let row;
         try { row = await _crqReadServerRow(mine[0]); } catch (e) { return false; }
+        if (!row && !_crqNext()) return false;      // today's page: a read that finds no card is not a removed post
         if (row && _crqNorm(row.status) !== 'archived') return _crqStopOut(mine, row);
         mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
         return true;

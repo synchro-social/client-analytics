@@ -2404,7 +2404,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
            late to save. Fields it holds leave `edits`; when nothing is left to
            save there is nothing to send. */
         const clientAnswer = _isClientLink && !isBlank && (edits.caption_status === 'Approved' || ('caption' in edits && 'caption_tweaks' in edits));
-        if (_isClientLink && !isBlank && 'caption' in edits && !clientAnswer && !_calPageGoing && await _calClientCaptionShut(_saveSlug, realId, edits.caption)) {
+        // (Asked on the next look only, and not even waited for elsewhere: a step put in here moves the save after what follows it.)
+        if (_isClientLink && !isBlank && 'caption' in edits && !clientAnswer && !_calPageGoing && document.documentElement.classList.contains('sv-client-next') && await _calClientCaptionShut(_saveSlug, realId, edits.caption)) {
             delete edits.caption;
             if (!Object.keys(edits).length) return;
         }
