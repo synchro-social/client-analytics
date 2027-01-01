@@ -2341,6 +2341,26 @@ async function captionhome(browser, origin) {
 }
 MORE.push(captionhome);
 
+// While a video plays only the buttons and the bar stay: the three dots are gone until it stops.
+async function playingline(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '.svp-rvp'); await sleep(2600);
+  row(t, 'rs1').caption = 'The team rewrote these words while the video was playing.';
+  await readAgain(t.page, 'client'); await sleep(900);
+  const look = () => t.page.evaluate(q => {
+    const c = document.querySelector(q), w = c.querySelector('.svp-rvw'), i = c.querySelector('.svp-rvi');
+    return { playing: c.classList.contains('is-clear'), say: w.hidden ? '' : w.textContent, tall: Math.round(w.getBoundingClientRect().height), back: getComputedStyle(w).backgroundColor, dots: getComputedStyle(i).opacity + ' ' + getComputedStyle(i).pointerEvents };
+  }, CARD);
+  let m = await look();
+  ok(m.playing && /just changed/.test(m.say), `the line is said over the playing video (${JSON.stringify(m)})`);
+  ok(m.dots === '0 none', `and no three dots float over the video (${m.dots})`);
+  await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+  m = await look();
+  ok(!m.playing && m.dots === '1 auto', `stopped, the three dots are back (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(playingline);
 // end of fresh eyes.
 
 
