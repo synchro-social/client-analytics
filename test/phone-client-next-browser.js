@@ -3150,6 +3150,7 @@ async function nocoveryet(browser, origin) {
   await opened(t, 'rs1'); await watched(t);
   const m = await seen(t);
   ok(/There is no cover here yet/.test(m.say) && !/did not open/.test(m.say), `it says there is none (${m.say})`);
+  ok(!await t.page.locator(CARD + '[data-r=cover]').isVisible(), 'and no button offers to show it');
   await t.ctx.close();
 }
 MORE.push(nocoveryet);

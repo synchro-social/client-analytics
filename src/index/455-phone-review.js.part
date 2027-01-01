@@ -422,7 +422,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             if (on) arrived(card);
             turnedPics(card);
             const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
-            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics'));      // approved or waiting: theirs to look at
+            swap.hidden = !(card.cover || on && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && !covered(card) && !c.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim());      // approved or waiting: theirs to look at, when one was sent
             put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) (?!to)/, '')));
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
