@@ -2787,6 +2787,8 @@ import { svWhoPaint } from './199-who-has-it.js';
     function _noteOutboxSend(id) {
         const first = _noteOutboxGet(id);
         if (!first || _noteOutboxLive.has(id)) return Promise.resolve(false);
+        // Words that did not go the first time, or were cut off by a closed page: the page says when they do (470).
+        const late = first.state === 'failed' || Date.now() - Number(first.at || 0) > 8000;
         _noteOutboxLive.add(id);
         _noteOutboxSet(id, { state: 'sending', error: '', cut: 0 });
         const pid = first.pid;
@@ -2852,6 +2854,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             if (ok) {
                 if (entry.surface === 'msg' || entry.surface === 'prod') _noteOutboxSet(id, { state: 'sent', error: '', sent_at: Date.now() });
                 else _noteOutboxDrop(id);
+                if (late && entry.kind === 'review-comment') try { window.dispatchEvent(new CustomEvent('sv-note-late', { detail: { pid } })); } catch (e) {}
             } else {
                 _noteOutboxSet(id, { state: 'failed', error: String(error || '').slice(0, 300) });
                 // A plain review comment's card save does not go through the

@@ -17,7 +17,7 @@ import { _calReviewState } from './180-calendar-native-post-media.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { svRsClientPolishOn, svRsFlagsReady, svRsOneOn, svRsStageOn, svTrialReelsOn } from './188-review-stage-switch.js';
 import {
-  _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
+  _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calNotesWarm, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
   _noteOutboxGet, _noteOutboxSend
 } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -619,11 +619,17 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 
     /* A comment whose send was cut off (a closed page, no connection, a server down for a moment) goes again on its own,
        under its own id. One the server refused keeps its "Tap to retry" (190). */
+    // The new client page: words sent while the post's thread could not be read (a page opened on a dead line) wait for
+    // the line like any other, and the thread is read again before they go.
+    const _crqNextPage = () => !!globalThis.document?.documentElement.classList.contains('sv-client-next');
     const _crqHeldNotes = pid => _noteOutboxFor(pid, e => Date.now() - Number(e.at || 0) < CLIENT_REVIEW_QUEUE_MAX_AGE_MS)
-        .filter(e => e.state === 'failed' && (_crqIsConnectionFailure(e.error) || (_noteOutboxGet(e.id) || {}).state === 'sending'));
+        .filter(e => e.state === 'failed' && (_crqIsConnectionFailure(e.error) || (_crqNextPage() && /notes could not be read/i.test(e.error || '')) || (_noteOutboxGet(e.id) || {}).state === 'sending'));
     function _crqResendNotes() {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => { _noteOutboxSend(e.id); }));
+        (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => {
+            if (_crqNextPage()) Promise.resolve(_calNotesWarm(p.id)).finally(() => _noteOutboxSend(e.id));
+            else _noteOutboxSend(e.id);
+        }));
     }
 
     /* The same link open in two pages shares one list of waiting answers. When the other page took an answer out of it,

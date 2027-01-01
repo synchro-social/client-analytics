@@ -9,7 +9,7 @@ import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calen
 import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientPartLocked, _calClientUnsent, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
-import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqMine, _calCrqVersion } from './185-client-review-queue.js';
+import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqHeldNotes, _crqMine, _calCrqVersion } from './185-client-review-queue.js';
 import { svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
@@ -545,13 +545,15 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             if (e.state !== 'failed' || _svpC.lost.has(e.id)) continue;
             _svpC.lost.add(e.id);
             if (_svpC.thread?.pid === pid || !svpPost(pid)) continue;
-            if (navigator.onLine === false) svpSay('No internet. Your message is kept.', '', null, 3000);
-            else svpSay('Your message was not sent', 'Show', () => { _svpC.thread?.layer.close(); svpCThread(pid); }, 12000);
+            const goes = _crqHeldNotes(pid).some(x => x.id === e.id);      // 185 sends it again by itself
+            if (navigator.onLine === false) svpSay('No internet. Your message is kept' + (goes ? ' and goes by itself.' : '.'), '', null, 3000);
+            else svpSay(goes ? 'Your message is not sent yet. It goes by itself' : 'Your message was not sent', 'Show', () => { _svpC.thread?.layer.close(); svpCThread(pid); }, 12000);
         }
     }
     function svpCThreadPaint(down) {
         const T = _svpC.thread, p = T && svpPost(T.pid);
         if (!p) return;
+        const held = new Set(svpCNext() ? _crqHeldNotes(p.id).map(e => e.id) : []);
         const out = new Map(_noteOutboxFor(p.id).map(e => [e.id, e.state])), all = new Map(), box = svpOne('.svp-c-says', T.el), scroll = box.parentElement;
         // Words in the review queue (185: a change asked for, a rewritten caption) are only on this phone until the server
         // has them. id: waiting for a re-send (true) or on their way (false). Never "Sent", and nothing to delete yet.
@@ -575,7 +577,7 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
             if (head) day = when;
             const words = _calCaptionEditOf(n) ? 'I changed the caption.' : svTrialClientWords(p, n), about = n.is_tweak ? `<small>Change on the ${svpCName(p, c).toLowerCase()}</small>` : '';
             const wait = waits.get(n.id), going = wait !== undefined || st === 'sending';
-            const foot = wait !== undefined ? `<em>${navigator.onLine === false ? 'Waiting for your internet' : wait ? 'Not sent yet' : 'Sending'}</em>` : st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
+            const foot = wait !== undefined ? `<em>${navigator.onLine === false ? 'Waiting for your internet' : wait ? 'Not sent yet' : 'Sending'}</em>` : st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? (held.has(n.id) ? '<em>Not sent yet. It goes by itself.</em>' : '<em class="is-bad">Not sent. Tap to try again.</em>') : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
             return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${going ? ' is-going' : ''}">${mine && !going ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && !going ? '</button>' : '</div>'}${foot}</div>`;
         }).join('') || '<div class="svp-say"><b>Say anything about this post</b>Your team reads it and answers here.</div>';
         if (down) T.low = true;
@@ -1113,6 +1115,8 @@ import { svpUndo, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn } from './465
         });
         for (const n of ['sv-note-outbox', 'sv-carousel-preview', 'sv-frame-switch', 'online', 'offline']) addEventListener(n, () => { if (svpHere() === 'calendar') svpCPaint(); });
         addEventListener('sv-note-outbox', e => { if (svpHere() === 'calendar') svpCNotesLost(e.detail.pid); });
+        // Words that had not gone, gone now (190): said once. In their thread the words show it themselves.
+        addEventListener('sv-note-late', e => { if (svpHere() === 'calendar' && svpCNext() && _svpC.thread?.pid !== e.detail.pid) svpSay('Your message was sent', '', null, 4000); });
         /* The second tap of a double tap on a button that closed something is not meant for what lies there now (410). A client's answer
            is told to the team at once, so here also when the finger is slow about it; what opens a box is 410's alone. */
         svpRoot().addEventListener('click', e => {

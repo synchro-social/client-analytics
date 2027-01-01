@@ -2571,6 +2571,41 @@ async function lookagain(browser, origin) {
 MORE.push(lookagain);
 
 
+// A message that did not go on a dead line goes by itself when the line returns, once, and says so; after the page was
+// closed and opened again with the line still down, too.
+async function msglater(browser, origin) {
+  const clean = c => Object.assign(c, { comments: [], graphic_comments: [], caption_comments: [], video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]' });
+  const t = await client(browser, origin, cards => clean(cards[0]));
+  const kept = () => t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sv-note-outbox-v1') || '{}')));
+  const sent = () => (row(t, 'rs1').video_tweaks + row(t, 'rs1').graphic_tweaks + row(t, 'rs1').caption_tweaks).split('On the train now.').length - 1;
+  await watch(t, 'rs1');
+  await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1100);
+  t.state.writeFail = 999;
+  await t.page.locator('.svp-c-talk textarea').fill('On the train now.');
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(14000);
+  const says = (await t.page.locator('.svp-c-talk .svp-c-says').innerText()).replace(/\s+/g, ' ');
+  ok(/Not sent yet\. It goes by itself\./.test(says) && !sent(), `the line down: not sent yet, and it says it goes by itself (${says.slice(-90)})`);
+  await t.page.locator('.svp-c-talk [aria-label=Back], .svp-c-talk .svp-back').first().tap().catch(() => t.page.goBack()); await sleep(900);
+  const first = (await kept())[0];
+  t.state.writeFail = 0;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => sent() > 0, 25000); await sleep(1500);
+  const toast = await toasts(t);
+  ok(sent() === 1 && !(await kept()).length, `the line back: it went by itself, once (${sent()} | ${JSON.stringify((await kept()).map(e => [e.state, e.error]))})`);
+  ok(/Your message was sent/.test(toast), `and it says so (${toast})`);
+  // Words that met a post whose thread could not be read (a page opened on a dead line) go by themselves too.
+  await t.page.evaluate(e => {
+    localStorage.setItem('sv-note-outbox-v1', JSON.stringify({ [e.id + 'x']: Object.assign(e, { id: e.id + 'x', body: 'From the tunnel.', state: 'failed', error: 'The notes could not be read.', at: Date.now() - 20000 }) }));
+    dispatchEvent(new Event('online'));
+  }, first);
+  await settles(() => /From the tunnel/.test(row(t, 'rs1').video_tweaks), 25000); await sleep(1500);
+  ok(row(t, 'rs1').video_tweaks.split('From the tunnel.').length === 2 && !(await kept()).length, `words a thread could not be read for go too (${JSON.stringify((await kept()).map(e => [e.state, e.error]))})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(msglater);
+
+
 // end of area 4.
 
 
