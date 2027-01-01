@@ -2173,7 +2173,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The video finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the video (that part is not saved between attempts).';
+            tkState.error = 'The video finished uploading to storage, but the server could not be reached to finish creating the post. Press the button again. This re-uploads the video (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2297,7 +2297,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.submitting = false;
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = 'The images finished uploading to storage, but the server could not be reached to finish creating the post. Try Submit again. This re-uploads the images (that part is not saved between attempts).';
+            tkState.error = 'The images finished uploading to storage, but the server could not be reached to finish creating the post. Press the button again. This re-uploads the images (that part is not saved between attempts).';
             _tkRenderForm();
         };
         xhr.onabort = () => {
@@ -2329,7 +2329,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // answer. A 5xx, no JSON, and also HTTP 200 with a failed row: the
     // function stores a Post For Me timeout or 5xx as a failed row and answers
     // 200, though Post For Me may have taken the post. Before 2026-10-10 that
-    // answer dropped the key, so pressing Submit again could post twice; the
+    // answer dropped the key, so pressing again could post twice; the
     // Instagram twin was corrected for the same answer on 2026-10-08
     // (OPEN_REPAIRS 384 item 2; this one is 404). Line comments on purpose:
     // test/comment-strip-is-honest.js measures a region of this file.
@@ -2371,13 +2371,13 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 // know, and a changed re-submit then made a second post.
                 // (Line comments on purpose: test/comment-strip-is-honest.js
                 // measures a region of this file that a block comment here would end early.)
-                tkState.error = 'Cancelled while the post was being created, so it may already exist. Check the queue on the right before posting again. To finish this same post, press Submit again without changing anything: it cannot post twice.';
+                tkState.error = 'Cancelled while the post was being created, so it may already exist. Check the queue on the right before posting again. To finish this same post, press the button again without changing anything: it cannot post twice.';
                 _tkRenderForm();
                 try { Promise.resolve(_tkFetchQueue()).catch(() => {}); } catch (err) {}
                 return;
             }
             _tkRecordFailure('tiktok_upload', 0, true);
-            tkState.error = `The ${what} finished uploading to storage, but the server could not be reached to finish creating the post. Press Submit again without changing anything: it finishes this same post and cannot post it twice.`;
+            tkState.error = `The ${what} finished uploading to storage, but the server could not be reached to finish creating the post. Press the button again without changing anything: it finishes this same post and cannot post it twice.`;
             _tkRenderForm();
             return;
         }
@@ -2406,9 +2406,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 // names), or a timeout the function stored the same way (the
                 // post may exist). The page cannot tell which, so say both.
                 tkState.error = (err ? `Upload failed: ${String(err).replace(/[\s.]+$/, '')}.` : 'Post For Me did not take this post.')
-                    + ' If that names something to change, change it and submit again. If not, press Submit again without changing anything: that finishes this same post and cannot post it twice.';
+                    + ' If that names something to change, change it and press the button again. If not, press the button again without changing anything: that finishes this same post and cannot post it twice.';
             } else if (tkState.retryCreate) {
-                tkState.error += ' Press Submit again without changing anything: it finishes this same post and cannot post it twice.';
+                tkState.error += ' Press the button again without changing anything: it finishes this same post and cannot post it twice.';
             }
             _tkRenderForm();
             return;

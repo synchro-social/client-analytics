@@ -209,7 +209,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     loseNextCreateAnswer = true;
     await submitVideo('Answer lost on the way back');
     await page.waitForSelector('.tk-error', { timeout: 15000 });
-    assert.match(await page.locator('.tk-error').innerText(), /Press Submit again without changing anything/, 'the person is told a second press is safe'); checks++;
+    assert.match(await page.locator('.tk-error').innerText(), /Press the button again without changing anything/, 'the person is told a second press is safe'); checks++;
     await page.waitForFunction(() => !document.getElementById('tkSubmit').disabled, null, { timeout: 10000 });
     await page.click('#tkSubmit');
     await page.waitForFunction(() => document.getElementById('tkTitle').value === '', null, { timeout: 15000 });
