@@ -4235,6 +4235,30 @@ async function askedall(browser, origin) {
 }
 MORE.push(askedall);
 
+// They approved, then the team moved the post: Undo says what happened, not only that it is too late.
+async function undomoved(browser, origin) {
+  for (const [to, native, want] of [
+    ['Scheduled', null, /already scheduled, so send your team a message/],
+    ['Tweaks Needed', 'tweak', /Nothing to undo\. A change was already asked on the video, cover and caption/],
+    ['In Progress', 'in_progress', /Nothing to undo\. Your team is working on the video, cover and caption again/],
+  ]) {
+    const t = await open(browser, origin, Object.assign({}, theirPhone, { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true }));
+    t.page.setDefaultTimeout(10000);
+    await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
+    await watchOn(t, 'rs1');
+    await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').graphic_status === 'Approved'); await sleep(1200);
+    Object.assign(row(t, 'rs1'), { video_status: to, graphic_status: to, caption_status: to, status: to, updated_at: new Date().toISOString() });
+    if (native) for (const id of ['del_rs1', 'fixture_graphic_rs1']) t.state.nativeRows[id].status = native;
+    await t.page.locator('.sv-toast button', { hasText: 'Undo' }).tap(); await sleep(4000);
+    const said = await t.page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map(n => n.innerText).join(' | ').replace(/\s+/g, ' '));
+    ok(want.test(said) && !/Ask for a change/.test(said) && row(t, 'rs1').video_status === to, `${to}: Undo says so (${said})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(undomoved);
+
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */

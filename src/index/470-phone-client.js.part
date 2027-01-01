@@ -372,7 +372,26 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             svpSay(name + ' is not approved any more', '', null, 4000);
         } else if (how === 'lost') svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndo(pid, part), 12000);
         else if (how === 'unsure') svpCUndoUnsure(pid, [part]);
-        else { loadCalendarPosts({ background: true, skipCache: true }); const on = (_svpC.one || _svpC.r)?.id === pid; svpSay(`Too late to undo${on ? '' : ' “' + svpName(svpPost(pid) || {}) + '”'}. Ask for a change${on ? ' instead' : ' there'}`, '', null, 6000); }
+        else {
+            loadCalendarPosts({ background: true, skipCache: true });
+            const why = svpCNext() ? await svpCWhyLate(pid, [part]) : '', on = (_svpC.one || _svpC.r)?.id === pid, named = on ? '' : ' “' + svpName(svpPost(pid) || {}) + '”';
+            svpSay(why ? why + (on ? '' : ':' + named) : `Too late to undo${named}. Ask for a change${on ? ' instead' : ' there'}`, '', null, 6000);
+        }
+    }
+    const svpCListed = names => names.join(' and ').replace(/ and (?=.* and )/g, ', ');
+    /* Why it could not be undone, by what the server holds now. '': the ten minutes are over, or no answer, and asking for a
+       change is still the way. */
+    async function svpCWhyLate(pid, parts) {
+        const p = svpPost(pid), row = p && await svpCThere(pid);
+        if (!row) return '';
+        const is = part => _calNormStatus(row[part + '_status'] || row.status), on = list => svpCListed(list.map(part => svpCNoun(p, part)));
+        if (is('overall') === 'Archived') return 'Not undone. This post was taken off your calendar';
+        const out = ['Posted', 'Scheduled'].find(x => is('overall') === x || parts.some(part => is(part) === x));
+        if (out) return `Too late to undo. It is already ${out.toLowerCase()}, so send your team a message`;
+        const asked = parts.filter(part => is(part) === 'Tweaks Needed');
+        if (asked.length) return 'Nothing to undo. A change was already asked on the ' + on(asked);
+        const back = parts.filter(part => !['Approved', 'Client Approval'].includes(is(part)));
+        return back.length ? 'Nothing to undo. Your team is working on the ' + on(back) + ' again' : '';
     }
     // The request may have reached the server and only the answer been lost: nothing is claimed until the server says.
     function svpCUndoUnsure(pid, parts) {
@@ -416,8 +435,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             (await Promise.all(again.map(part => svpCApprove(pid, part, true)))).forEach((x, i) => { out[again[i]] = x; });
             p = svpPost(pid);
         }
-        const asked = svpCNext() && p ? order.filter(part => out[part]?.calm) : [];
-        const also = asked.length ? 'A change was already asked on the ' + asked.map(part => svpCNoun(p, part)).join(' and ') : '';
+        const asked = svpCNext() && p ? parts.filter(part => out[part]?.calm) : [];
+        const also = asked.length ? 'A change was already asked on the ' + svpCListed(asked.map(part => svpCNoun(p, part))) : '';
         const signed = p ? parts.filter(part => !out[part] && svpUndoOn(p, part)) : [];
         asked.forEach(part => { out[part] = { calm: also, said: !!signed.length }; });
         if (!signed.length) return out;
@@ -443,14 +462,14 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         }
     }
     async function svpCUndoAll(pid, parts, late = false) {          // late: a part was already too late on an earlier try
-        const slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), done = [], lost = [], unsure = [];
+        const slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), done = [], lost = [], unsure = [], refused = [];
         parts.forEach(part => svpUndoNote(pid, part, true));        // all of them now: a reload in the middle forgets none
         for (const part of parts) {
             const fresh = svpCNext() && svpCWasFresh(pid, part), how = await svpUndo(pid, part);
             if (how === 'done') { done.push(part); _svpC.acted.delete(pid + '|' + part); if (fresh) svpCStamp(pid, part, { own: Date.now() }); }
             else if (how === 'lost') lost.push(part);
             else if (how === 'unsure') unsure.push(part);
-            else if (how === 'late') late = true;
+            else if (how === 'late') { late = true; refused.push(part); }
         }
         clearTimeout(slow);
         svpSawOwn(pid, done, 'undid'); svpCPin(pid, done);
@@ -458,7 +477,11 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpCPaint();
         if (unsure.length) svpCUndoUnsure(pid, unsure.concat(lost));
         else if (lost.length) svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndoAll(pid, lost, late), 12000);
-        else if (late) { loadCalendarPosts({ background: true, skipCache: true }); svpSay(done.length ? 'Only part of it could be undone. Ask for a change for the rest' : 'Too late to undo. Ask for a change instead', '', null, 6000); }
+        else if (late) {
+            loadCalendarPosts({ background: true, skipCache: true });
+            const why = svpCNext() && refused.length ? await svpCWhyLate(pid, refused) : '';
+            svpSay(done.length ? 'Only part of it could be undone. ' + (why || 'Ask for a change for the rest') : why || 'Too late to undo. Ask for a change instead', '', null, 6000);
+        }
         else if (done.length) svpSay('Not approved any more', '', null, 4000);
     }
     // The server's word on a post before something of theirs about it is sent (null: no internet, or no answer in three seconds),
