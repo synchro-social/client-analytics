@@ -183,6 +183,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 </button>${beside}
             </div>`;
     }
+    /* The tip on that button read "HTTP 401" (1 Jan 2027). The stored words stay as they are: the resend rules read them. */
+    function _calSaveErrorWords(error) {
+        const said = typeof error === 'string' && error ? error : 'Save failed';
+        const http = /^HTTP (\d{3})$/.exec(said);
+        if (!http) return said;
+        return http[1] === '401' || http[1] === '403'
+            ? (_isClientLink ? 'This link could not save' : 'Your sign-in was not accepted. Sign in again')
+            : 'The server did not answer properly';
+    }
     // The way back from a save that did not finish, beside the card's notes and in the video window (198).
     function _calSaveChipHtml(p) {
         const pid = _calEscAttr(p.id);
@@ -191,7 +200,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             : p._saveError && _calClientUnsent(p.id)?.network
             ? `<button type="button" class="cal-card-saving is-syncing" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="Your ${_calClientOwnNew.has(p.id) ? 'post' : 'caption'} is kept in this browser and saves by itself as soon as it can. Click to try now.">Waiting to save</button>`
             : p._saveError
-            ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(typeof p._saveError === 'string' ? p._saveError : 'Save failed')}. Click to retry">Save failed · Retry</button>`
+            ? `<button type="button" class="cal-card-saving is-error" data-saving="${pid}" onclick="_calRetrySave('${pid}')" data-tip="${_calEscAttr(_calSaveErrorWords(p._saveError))}. Click to retry">Save failed · Retry</button>`
             : `<span class="cal-card-saving" data-saving="${pid}" hidden></span>`;
     }
     function _calRenderInlineCard(p, isBlank, isCurrent, mountedCard, separateSelection) {

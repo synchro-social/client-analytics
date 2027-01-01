@@ -13,3 +13,4 @@
 - 2027-01-01: when Messages could not load, "Try again" was a grey word that read as switched off. It is a button. Samples' Review and Sheet switch was still fully round. It has the Calendar's corners now.
 - 2027-01-01, read every message in one list: two dozen failure and status lines lost their long dashes, two said "n8n" (a tool name nobody in the team uses) and now say what happened, and "loading" left the carousel badge and the Workload note.
 - 2027-01-01: Month and Week opened this month again after a trip to another page. The team now keeps the month and week they went to for the visit, as a client link does.
+- 2027-01-01: the tip on "Save failed" read "HTTP 401". It now says the sign-in was not accepted, or that the server did not answer properly.
