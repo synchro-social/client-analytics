@@ -14,7 +14,7 @@ import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calPendingEdits,
 import { _calClientScrapped, _calDeriveThumb, _calDeriveThumbInfo } from './160-calendar-organize-ui.js';
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _fvLinkOf, svFrameMarks, svFrameNow, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameTime, svFrameWarm } from './187-frame-viewer.js';
-import { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnState, svFnToFrame } from './188-frame-notes.js';
+import { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnToFrame, svFnWaiting } from './188-frame-notes.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsToolsEl } from './188-review-stage-switch.js';
 import { _writeUiRefreshAuthority, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiWatchErrors } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
@@ -188,6 +188,7 @@ svg{display:block;flex-shrink:0}
 .chipp.cur{background:var(--deck);box-shadow:0 0 0 1px var(--deck-line),var(--shadow-sm)}
 .chipp.cur .cn{color:var(--text-primary)}
 .chipp.done .cn{color:var(--text-secondary);font-weight:600}
+.chipp.done:not(.k){width:258px}
 .chipp.done:not(:hover){opacity:.55}
 .chipp .dk{margin-left:auto;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--tl-ok);color:var(--tl-ok-fg);flex-shrink:0}
 .chipp .dk.chg{background:var(--tl-chg);color:var(--tl-chg-fg)}
@@ -893,7 +894,6 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .sk-lab{height:auto;flex-direction:row;gap:6px;padding:4px 6px}
 .rs-fv{width:min(100%,calc(46vh * var(--fv-ar,.5625)))}
 }
-.fv-ask-sk{display:flex;flex-direction:column;gap:9px;padding:4px 0 16px}.fv-ask-sk .sk-b:first-of-type{width:55%}.fv-ask-sk .sk-b:last-of-type{width:75%}
 @media (prefers-reduced-motion:reduce){.stp.hint{animation:none}.spin{animation:rsBreathe 1.6s ease-in-out infinite!important;border-right-color:currentColor}.sk-b{animation:none;background-image:none}.bigthumb.loading{animation:none;background-position:50% 0}}
 :host([hidden]){display:none!important}
 .rs.client{background:transparent}
@@ -5632,18 +5632,15 @@ ${RS_CORNERS}
         // older, finished notes fold away; the newest four always show
         const cut = all.length > 6 ? all.length - 4 : 0;
         const fold = all.slice(0, cut), live = all.slice(cut);
-        const url = _rsAskedUrl(m);
-        let asked = url ? svFnReviewHtml(url) : '';
-        // What was asked last time takes a moment to arrive: never say there is nothing while it is still on its way.
-        const state = url && !asked ? svFnState(url) : '';
-        if (state === 'wait') asked = '<div class="fv-ask-sk"><span class="rs-say" role="status">Checking what was asked last time</span><i class="sk-b" aria-hidden="true"></i><i class="sk-b" aria-hidden="true"></i><i class="sk-b" aria-hidden="true"></i></div>';
-        else if (state === 'fail') asked = '<p class="ch-empty">Could not check what was asked last time.</p>';
+        const asked = _rsAskedUrl(m) ? svFnReviewHtml(_rsAskedUrl(m)) : '';
         let th = '';
         const rows = (list, old) => R.cp ? _rsCpRows(list, old) : list.map(t => _rsBubble(t, old)).join('');
         if (fold.length) th += '<button class="fold first" type="button" id="foldBtn" aria-expanded="' + S.fold + '">' + (S.fold ? 'Hide earlier notes' : fold.length + ' earlier notes') + '</button><div class="folded' + (S.fold ? ' open' : '') + '">' + rows(fold, true) + '</div>';
         // with the earlier notes open, the newer ones carry on from them (no second line for the same day)
         th += R.cp ? _rsCpRows(live, false, fold.length && S.fold ? fold[fold.length - 1] : null, fold.length && S.fold ? fold.slice().reverse().find(x => !x.rep) : null) : rows(live, false);
-        if (!all.length) th = asked ? '' : '<p class="ch-empty">No messages on this post yet. Anything you send shows up here.</p>';
+        // While what was asked last time is still being read, say nothing yet: "No messages" reads as an answer.
+        const waiting = !all.length && !asked && svFnWaiting(_rsAskedUrl(m));
+        if (!all.length) th = asked ? '' : waiting ? '<div class="sk-bub" aria-hidden="true"><span class="sk-b" style="width:26px;height:26px;border-radius:50%"></span><span class="sk-b" style="width:62%;height:58px"></span></div>' : '<p class="ch-empty">No messages on this post yet. Anything you send shows up here.</p>';
         return asked + th;
     }
     /* A side board drops a part the moment a change is asked on it, so its box is no longer drawn: let go of it, or
@@ -5677,7 +5674,7 @@ ${RS_CORNERS}
         _rsBindThread(c, m);
         if (!dk) _rsBindComposer(c);
         // What was asked last time is read first: the thread opens on it, and stays where it was until a new message.
-        const ts = _rsQ('tscroll'), asked = ts && !!ts.querySelector('.fv-ask, .fv-ask-sk');
+        const ts = _rsQ('tscroll'), asked = ts && !!ts.querySelector('.fv-ask');
         if (ts) ts.scrollTop = !asked ? ts.scrollHeight : !c.__rsAt || c.__rsAt.id !== m.id || !c.__rsAt.asked ? 0 : was === null ? ts.scrollHeight : was;
         c.__rsAt = { id: m.id, n: m.thread.length, asked };
     }

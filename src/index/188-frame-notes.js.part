@@ -66,12 +66,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         return r.data;
     }
-    // 'wait' while no answer has come for a link, 'fail' when the read could not be made, '' otherwise.
-    function svFnState(url) {
-        if (svFnAsked(url)) return '';
-        const r = _svFnReads.get(_isClientLink ? '' : _fvLinkOf(url));
-        return !r ? '' : r.at ? 'fail' : 'wait';
-    }
     function _svFnRow(c, tick, opt) {
         const t = c.time_seconds == null ? null : Math.max(0, c.time_seconds), state = tick ? tick.state : c.done ? 'done' : '';
         const when = t == null ? '<span class="fv-ask-t">All</span>' : opt.play
@@ -284,4 +278,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svFnGo, svFnTick, svFnWhy, svFnWhyDrop, svFnWhyKey, svFnWhySave, svFnWhyText
     });
-export { svFnAsked, svFnLanded, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnState, svFnTaskHas, svFnTaskHtml, svFnToFrame, svFnWaiting };
+export { svFnAsked, svFnLanded, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnTaskHas, svFnTaskHtml, svFnToFrame, svFnWaiting };

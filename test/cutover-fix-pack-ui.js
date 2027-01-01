@@ -152,7 +152,7 @@ const addPost = extract('addCalBlankCard');
 assert(addPost.indexOf("const clientName = String(calState.client || '').trim()")
   < addPost.indexOf('await _writeUiRerouteUseGatewayWhenReady(clientSlug)'));
 assert(addPost.includes('calClientSlug(calState.client) !== clientSlug'));
-assert(addPost.includes('_calOpenNativePost(clientName, clientSlug)'));
+assert(addPost.includes('_calOpenNativePost(clientName, clientSlug, undefined, false, day)'));
 assert(extract('_linearOutboxFlushRun').includes('await _writeUiPrimeRerouteFlag()'));
 assert(extract('_sxrLinearOutboxFlushRun').includes('await _writeUiPrimeRerouteFlag()'));
 /* REWRITTEN 2026-09-22 (OPEN_REPAIRS 239). Each legacy sender had to freeze

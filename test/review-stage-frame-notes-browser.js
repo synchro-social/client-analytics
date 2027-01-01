@@ -68,19 +68,18 @@ const text = async (t, sel) => (await inS(t.page, sel).allInnerTexts()).join(' |
   const browser = await chromium.launch();
   let t;
   try {
-    // ---- the notes take a moment: a skeleton, never "no messages", and the next post's are read ahead
+    // ---- while it is read, the conversation does not claim there is nothing
     {
-      let free; const held = new Promise(r => { free = r; });
+      let letGo; const held = new Promise(r => { letGo = r; });
       const w = await open(browser, origin, { stage: 'kasper', flags: 'on', staff: STAFF, linkedParts: true, mergeComments: true, nativeReceipts: true, layout2: true, width: 1500 });
-      w.fn = await notes(w, asked()); w.fn.hold = held;
-      for (const c of w.state.cards) for (const k of ['comments', 'graphic_comments', 'caption_comments']) c[k] = [];
+      w.fn = await notes(w, asked());
+      await w.ctx.route('**/functions/v1/frame-notes', async route => { await held; await route.fallback(); });
+      w.state.cards.forEach(c => { c.video_tweaks = '[]'; c.graphic_tweaks = '[]'; c.caption_tweaks = '[]'; });
       w.state.cards[1].asset_url = 'https://f.io/FixtureClip2';
       await kasper(w, origin);
-      await until(async () => await inS(w.page, '#tscroll .fv-ask-sk').count() > 0);
-      expect(await inS(w.page, '#tscroll .fv-ask-sk').count() === 1 && !/No messages/.test(await text(w, '#tscroll')), 'while the notes are on their way there is a skeleton and no "No messages" line');
-      await shot(w, '0-notes-on-their-way');
-      free(); w.fn.hold = null;
-      expect(await until(async () => await inS(w.page, '#tscroll .fv-ask').count() > 0) && !await inS(w.page, '#tscroll .fv-ask-sk').count(), 'and the list takes its place');
+      expect(!/No messages on this post/.test(await text(w, '#tscroll')) && await inS(w.page, '#tscroll .sk-bub').count() === 1, 'a grey shape stands where the last notes are still being read: ' + (await text(w, '#tscroll')).slice(0, 80));
+      letGo();
+      expect(await until(async () => await inS(w.page, '#tscroll .fv-ask').count() > 0) && !await inS(w.page, '#tscroll .sk-bub').count(), 'and the list takes its place');
       expect(await until(async () => w.fn.calls.some(b => b.action === 'asked' && /FixtureClip2$/.test(b.link))), 'the next post\u2019s notes are read before it is opened');
       await w.ctx.close();
     }
