@@ -253,6 +253,22 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await context.close();
     }
 
+    // ---- a file let go beside the drop box stays on the page
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      const held = await page.evaluate(() => ['dragover', 'drop'].map((type) => {
+        const dt = new DataTransfer(); dt.items.add(new File(['x'], 'video.mp4', { type: 'video/mp4' }));
+        const ev = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt });
+        document.querySelector('.tk-page').dispatchEvent(ev);
+        return ev.defaultPrevented;
+      }));
+      assert.deepEqual(held, [true, true], 'a missed file drop does not open the file'); checks++;
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
     // ---- New Year's night: a computer already in January can still schedule for 31 December in the client's zone
     {
       const { context, page, errors } = await newPage(browser, { timezoneId: 'Europe/Madrid' });

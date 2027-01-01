@@ -25,7 +25,7 @@ const posted = { status: 'Posted', video_status: 'Posted', graphic_status: 'Post
 // c1 is on both networks, c2 on Instagram without a view count, c3 was not found, c4 has an address that is neither.
 const RESULT = {
   ok: true,
-  live: { c1: { instagram: IG, tiktok: TT }, c2: { instagram: IG }, c4: { instagram: 'https://example.invalid/x' } },
+  live: { c1: { tiktok: TT, instagram: IG }, c2: { instagram: IG }, c4: { instagram: 'https://example.invalid/x' } },
   stats: { c1: { instagram: { views: 12430, likes: 832, comments: 41, day: '2027-01-04' }, tiktok: { views: 8120, likes: 604, comments: 17, day: '2027-01-03' } }, c2: { instagram: { likes: 468, comments: 0 } }, c4: { instagram: { views: 5 } } },
 };
 const NAMES = ['The first one', 'Three habits that keep you stuck', 'What nobody tells you about rest', 'The question I ask every morning', 'A letter to my younger self'];

@@ -1114,6 +1114,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_isClientLink || !FV_STAGE.host || FV_STAGE.pid !== pid) return null;
         return _fvFeedOf(FV_STAGE.frio);
     }
+    /* A note sent from SyncView goes into Frame.io through Kasper's account and starts with "[Name] " (supabase/functions/
+       frame-notes/logic.mjs, signed). It is shown under the person who wrote it, without the bracket. */
+    function _fvWho(c) {
+        const author = String(c.author || ''), text = String(c.text || '');
+        const m = /^kasper\b/i.test(author) ? /^\[([^\[\]]{1,40})\] ([\s\S]+)$/.exec(text) : null;
+        return m ? { author: m[1], text: m[2] } : { author, text };
+    }
     function _fvFeedOf(f) {
         if (!f) return { state: 'loading', comments: [] };
         if (!f.ok) return { state: 'error', comments: [] };
@@ -1121,9 +1128,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return {
             state: 'ok',
             comments: (d.comments || []).map((c) => ({
-                id: String(c.id || ''), author: String(c.author || ''), text: String(c.text || ''), created_at: String(c.created_at || ''),
+                id: String(c.id || ''), ..._fvWho(c), created_at: String(c.created_at || ''),
                 time: c.time_seconds == null ? null : Number(c.time_seconds), done: !!c.done,
-                replies: (c.replies || []).map((r) => ({ id: String(r.id || ''), author: String(r.author || ''), text: String(r.text || ''), created_at: String(r.created_at || '') })),
+                replies: (c.replies || []).map((r) => ({ id: String(r.id || ''), ..._fvWho(r), created_at: String(r.created_at || '') })),
             })),
             partial: !!d.comments_error, truncated: !!d.comments_truncated, namesPartial: !!d.reply_names_partial,
         };

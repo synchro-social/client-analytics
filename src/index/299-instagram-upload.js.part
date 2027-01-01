@@ -726,6 +726,20 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
         return svPostButtonLabel(_igNet(), igState.schedule.postNow);
     }
 
+    /* What went wrong, in plain words, on the new phone interface only (a computer keeps the words it had). A lost
+       connection arrives as the browser's own "Failed to fetch" or "Load failed", always before the post is asked for, so
+       nothing was sent by that press (an earlier one may have been). Other messages name a "Submit" button and a column
+       on the right that a phone does not have. */
+    function svPostPlainError(text) {
+        if (!globalThis.svPhoneNew?.()) return text;
+        if (/^(failed to fetch|load failed|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|the internet connection appears to be offline\.?|signal timed out\.?|the operation timed out\.?)$/i.test(text)) {
+            return 'The internet did not answer, so nothing was sent this time. What you picked and typed is still here. Tap the button again.';
+        }
+        return String(text).replace(/ upload to storage failed| to storage(?=\. )/g, m => m.endsWith('failed') ? ' upload failed' : '').replace(/(Press|Try) Submit again/g, 'Tap the button again').replace(/press Submit again/g, 'tap the button again')
+            .replace(/and submit again/g, 'and tap the button again').replace(/on the right/g, 'below')
+            .replace(/Check the n8n workflow\./g, 'Try again in a minute.').replace(/\bn8n\b/g, 'the server');
+    }
+
     function _igRecordFailure(operation, status, network) {
         const shape = { message: status ? 'HTTP ' + status : (network ? 'network error' : 'upload rejected') };
         if (status) shape.status = status;
@@ -1772,7 +1786,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
                 ${igState.submitting
                     ? `<div class="tk-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="tk-progress-bar" id="igProgress" style="width:${igState.progress}%"></div></div>${igState.phase === 'creating' ? '<span class="tk-step-note">Finishing…</span>' : '<button type="button" class="tk-mini-btn" id="igAbort">Cancel</button>'}`
                     : ''}
-                ${igState.error ? `<div class="tk-error" role="alert">${_igEsc(igState.error)}${igState.error === IG_NO_ACCOUNT_MSG ? svPostForMeLinkHtml() : ''}</div>` : (igState.notice ? `<div class="tk-step-note" role="status">${_igEsc(igState.notice)}</div>` : '')}
+                ${igState.error ? `<div class="tk-error" role="alert">${_igEsc(svPostPlainError(igState.error))}${igState.error === IG_NO_ACCOUNT_MSG ? svPostForMeLinkHtml() : ''}</div>` : (igState.notice ? `<div class="tk-step-note" role="status">${_igEsc(igState.notice)}</div>` : '')}
             </div>
         `;
         _igWireForm();
@@ -2535,6 +2549,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
         return out;
     }
 
+    // A file let go beside a drop box used to open in the browser, which took the Post page and the chosen video with it.
+    ['dragover', 'drop'].forEach(type => document.addEventListener(type, (e) => {
+        if (e.defaultPrevented || e.target?.type === 'file' || !document.querySelector('.tk-page')?.offsetParent) return;
+        if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+        e.preventDefault();
+        if (type === 'dragover') e.dataTransfer.dropEffect = 'none';
+    }));
+
     /* A drop that holds a folder (plan row P2, OPEN_REPAIRS 654), behind post_sources_v1. Returns null when the
        switch is off for this client or the drop holds no folder (the zone then does what it did before), else a
        promise of [{ path, file }], two levels deep. The drop's entries are taken before the first await: a browser
@@ -2612,7 +2634,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
     };
     const IG_NAME_RE = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
     // Instagram's own page addresses, so nobody's username: a pasted post link must never tag "@reel" (people.mjs has the same list).
-    const IG_NOT_A_PERSON = ['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 'direct', 'accounts'];
+    const IG_NOT_A_PERSON = ['reel', 'reels', 'p', 'tv', 'stories', 'explore', 'share', 's', 'direct', 'accounts'];
     const _igPeopleKnown = new Map();        // names looked up on this page: 'ok', 'missing', 'private'
     // "@one, two https://www.instagram.com/three/" is one, two and three.
     function _igNames(text) {
@@ -2705,7 +2727,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
 
 export {
   instagramResumePolling, instagramUnsent, svFileKeptHtml, svPostSignInWords, _igTodayIso, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostPlainError, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus

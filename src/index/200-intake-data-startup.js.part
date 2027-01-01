@@ -2114,7 +2114,8 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             const returnedTitle = String(video && video.row && video.row.title || graphic && graphic.row && graphic.row.title || '').trim();
             const post = {
                 id: cardId, order_index: baseOrder + number, name: returnedTitle || 'Video ' + number,
-                scheduled_date: '', status: 'In Progress', video_status: 'In Progress',
+                // Opened from a day's +: on that day from its first save, so a creation finished after a refresh keeps it.
+                scheduled_date: job.context && job.context.day || '', status: 'In Progress', video_status: 'In Progress',
                 graphic_status: 'In Progress', caption_status: 'In Progress', asset_url: '',
                 thumbnail_url: '', caption: '', cta: '', tweaks: '', video_tweaks: '',
                 graphic_tweaks: '', caption_tweaks: '',

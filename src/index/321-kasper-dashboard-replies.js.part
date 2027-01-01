@@ -187,7 +187,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             const count = t.showCount === false ? '' : `<span class="kasper-tab-count" data-kasper-count="${t.key}"${t.hideZero ? ' data-kasper-hide-zero' : ''}>·</span>`;
             const shortLabel = KASPER_PRIMARY_SHORT_LABELS[t.key] || t.label;
             return `
-            <button type="button" class="kasper-subtab ${inMore ? 'kasper-more-item' : 'kasper-primary-tab'}${active ? ' active' : ''}" data-kasper-tab="${t.key}"${gated}${inMore ? ' role="menuitem" tabindex="-1"' : ''}${active ? ' aria-current="page"' : ''} data-tip="${_calEsc(t.label)}" onclick="_kasperGotoTab('${t.key}')">
+            <button type="button" class="kasper-subtab ${inMore ? 'kasper-more-item' : 'kasper-primary-tab'}${active ? ' active' : ''}" data-kasper-tab="${t.key}"${gated}${inMore ? ' role="menuitem" tabindex="-1"' : ''}${active ? ' aria-current="page"' : ''}${inMore ? '' : ` data-tip="${_calEsc(t.label)}"`} onclick="_kasperGotoTab('${t.key}')">
                 ${t.icon}<span class="kasper-tab-label-full">${_calEsc(t.label)}</span><span class="kasper-tab-label-short">${_calEsc(shortLabel)}</span>${count}${t.key === 'leads' ? KASPER_NEW_TAB_ICON : ''}
             </button>`;
         };
@@ -1271,6 +1271,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const def = SV_STAFF_PAGES[page];
         const el = document.getElementById('kasperContent');
         if (!def || !el) return;
+        // The page's own look (320's tabs set the same mark): without it /client-credentials drew half styled.
+        el.setAttribute('data-kasper-page', page === 'staff-onboarding' ? 'onboarding' : page);
         if (_syncviewStaffCan(def.capability)) { def.render(); return; }
         const pending = typeof _kasperStaffCheckPending === 'function' && _kasperStaffCheckPending();
         el.innerHTML = pending ? _svLoadingSkeletonHtml('kasper', { label: 'Checking your sign-in' }) : '<div class="kasper-empty">This page needs an SMM or Admin sign-in.</div>';
@@ -1316,7 +1318,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             _ccState.kasper.credentials = Array.isArray(json.credentials) ? json.credentials : [];
             _ccState.kasper.loaded = true;
         } catch (e) {
-            _ccState.kasper.error = e && e.message ? e.message : String(e);
+            _ccState.kasper.error = /fetch|NetworkError|Load failed|request failed|server_error/i.test(e && e.message || e) ? 'Check your internet, then try again.' : e && e.message ? e.message : String(e);
         } finally {
             _ccState.kasper.loading = false;
             _ccPaintKasper();
@@ -1345,7 +1347,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const body = document.getElementById('ccKasperBody');
         if (!body) return;
         if (_ccState.kasper.loading && !_ccState.kasper.loaded) { body.innerHTML = _calLoaderHtml('Loading credentials…'); return; }
-        if (_ccState.kasper.error && !_ccState.kasper.loaded) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadKasper()">Try again</button></div>`; return; }
+        if (_ccState.kasper.error && !_ccState.kasper.loaded) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty" style="color:var(--text-secondary)"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadKasper()">Try again</button></div>`; return; }
         const stale = _ccStaleHtml(_ccState.kasper.error, '_ccLoadKasper(true)');
         const rows = _ccFilteredKasperRows();
         if (!rows.length) { body.innerHTML = stale + `<div class="cc-empty">${window.svPhoneNew?.() ? (_ccState.kasper.search ? 'Nothing found.' : 'No logins yet.') : 'No credentials found yet.'}${_ccState.kasper.search ? '<br>Try a different search.' : window.svPhoneNew?.() ? '' : '<br>Use Add credential to start.'}</div>`; return; }
@@ -1487,6 +1489,14 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         }).join('');
     }
 
+    /* Escape closes these boxes and focus goes back to the button that opened them, as with every other window (on a
+       computer; the phone has its own Back). The keyboard starts inside the box, not on the page behind it. */
+    function _ccBoxKeys(key, ov, id, close) {
+        if (window.svPhoneNew?.()) return;
+        ov.id = id;
+        svLayerOverlay(key, '#' + id, '#' + id + ' .cal-import-modal', close, { outside: false });
+        (ov.querySelector('.cal-import-body input:not([type=hidden])') || ov.querySelector('.cal-import-x'))?.focus({ preventScroll: true });
+    }
     function _ccOpenEdit(id, scope, clientSlug) {
         scope = scope || 'kasper';
         const only = !id && !clientSlug && scope === 'kasper' && window.svpOldOf?.()?.name;   // the new phone interface: for the client in its header
@@ -1527,7 +1537,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             window.svpKeep('login', keptAt, same ? null : now);
         };
         if (window.svPhoneNew?.()) for (const k of ['input', 'change']) ov.addEventListener(k, keep);
-        const close = () => { _ccCloseSelect(); ov.remove(); window.svpKeep?.('login', keptAt, null); };
+        const close = () => { _ccCloseSelect(); ov.remove(); svLayerRelease('cc-edit', { focus: true }); window.svpKeep?.('login', keptAt, null); };
         if (kept) ov.querySelector('#ccEditDiscard').onclick = () => { close(); _ccOpenEdit(id, scope, clientSlug); };
         const written = () => JSON.stringify(['ccEditClient', 'ccEditPlatform', 'ccEditHandle', 'ccEditPassword', 'ccEditNotes'].map(id => { const el = ov.querySelector('#' + id); return el ? el.value : ''; }));
         const atFirst = kept ? '' : written();
@@ -1539,6 +1549,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         };
         ov.querySelector('#ccEditClose').onclick = leave;
         ov.querySelector('#ccEditCancel').onclick = leave;
+        _ccBoxKeys('cc-edit', ov, 'ccEditOverlay', leave);   // Escape asks the same way the × does
         if (noteHidden) ov.querySelector('#ccEditNotesShow').onclick = e => {
             e.currentTarget.remove();
             const box = ov.querySelector('#ccEditNotes');
@@ -1711,7 +1722,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true"><div class="cal-import-head"><button class="cal-import-x" type="button" id="ccHistClose">×</button>${window.svPhoneNew?.() ? '<h3>History</h3>' : '<h3>Credential history</h3><p>Every change, reveal, import, and reassignment.</p>'}</div><div class="cal-import-body" id="ccHistBody">${_calLoaderHtml('Loading history…')}</div></div>`;
         document.body.appendChild(ov);
-        const close = () => ov.remove();
+        const close = () => { ov.remove(); svLayerRelease('cc-history', { focus: true }); };
+        _ccBoxKeys('cc-history', ov, 'ccHistOverlay', close);
         ov.querySelector('#ccHistClose').onclick = close;
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
         _ccApi('history', id ? { credential_id: id } : { client_slug: clientSlug })
@@ -1812,7 +1824,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             <div class="cal-import-foot"><span class="cc-ob-summary" id="ccObSummary"></span><button class="cal-import-btn-ghost" type="button" id="ccObAllBtn" disabled onclick="_ccObAll(true)">Select all</button><button class="cal-import-btn-ghost" type="button" id="ccObNoneBtn" disabled onclick="_ccObAll(false)">Select none</button><button class="cal-import-btn-primary" type="button" id="ccObImportBtn" disabled>Import selected</button></div>
         </div>`;
         document.body.appendChild(ov);
-        const close = () => ov.remove();
+        const close = () => { ov.remove(); svLayerRelease('cc-import', { focus: true }); };
+        _ccBoxKeys('cc-import', ov, 'ccObOverlay', close);
         ov.querySelector('#ccObClose').onclick = close;
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
         const body = ov.querySelector('#ccObBody');

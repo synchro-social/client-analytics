@@ -197,6 +197,16 @@ async function behaviour(browser, port) {
     }
     await context.close();
   }
+  // Tab out of the Client box closes its list.
+  {
+    const { context, page } = await harness(browser, port, { staff: true });
+    await open(page, port, 'submit');
+    await page.click('#linearClientSearch');
+    await page.waitForSelector('#linearSearchDropdown.open');
+    await page.keyboard.press('Tab');
+    check(await page.locator('#linearSearchDropdown.open').count() === 0, 'Tab out of the Client box closes the client list');
+    await context.close();
+  }
   // The upload link.
   {
     const { context, page, net, errors } = await harness(browser, port);

@@ -55,7 +55,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _cpLiveOf = (p) => {
         const all = _cpLiveKept().live;
         const mine = (p && p.id && all && Object.hasOwn(all, p.id) && all[p.id]) || {};
-        return Object.fromEntries(Object.entries(mine).filter(([n, url]) => /^https:\/\/(www\.)?(instagram|tiktok)\.com\//.test(url) && CAL_PLATFORM_BY_KEY[n]));
+        // Always Instagram then TikTok, so the icons stand in the same order on every card.
+        return Object.fromEntries(['instagram', 'tiktok'].filter(n => /^https:\/\/(www\.)?(instagram|tiktok)\.com\//.test(mine[n] || '') && CAL_PLATFORM_BY_KEY[n]).map(n => [n, mine[n]]));
     };
     /* The numbers of the posts found: views, likes and comments, the networks added up. A number a network does not give is left
        out, never shown as 0; the words on hover say each network's own. */
