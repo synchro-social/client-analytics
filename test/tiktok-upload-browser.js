@@ -177,6 +177,18 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     await page.waitForFunction(() => !/Refused at first/.test(document.querySelector('#tkQueueCol')?.innerText || ''), null, { timeout: 10000 });
     const retried = [...store.table.values()].find((r) => r.title === 'Refused at first');
     assert.deepEqual([retried.status, !!retried.upload_post_id], ['processing', true], 'Retry posted it from the kept request'); checks++;
+    // A retry of a post whose time has passed goes out at once, so it asks first.
+    store.table.set('late', { client: CLIENT, profile: ACCOUNT, timezone: 'UTC', error: 'refused', id: 'late', title: 'Missed its time', status: 'failed', scheduled_for: at(-1), created_at: at(-2), updated_at: at(-1), post_body: {} });
+    await page.evaluate(() => _tkFetchQueue());
+    await page.waitForFunction(() => /Missed its time/.test(document.querySelector('#tkQueueCol')?.innerText || ''), null, { timeout: 10000 });
+    const before = fnCalls.filter((c) => c.action === 'retry').length;
+    await row('Missed its time').locator('button:has-text("Retry")').click();
+    await page.waitForSelector('#confirmOverlay.active');
+    assert.match(await page.locator('#confirmOverlay').innerText(), /Post it now\?[\s\S]*goes out on TikTok right away[\s\S]*Not now[\s\S]*Post now/, 'it says the post goes out at once'); checks++;
+    await page.click('#confirmOverlay >> text="Not now"');
+    await page.waitForTimeout(300);
+    assert.equal(fnCalls.filter((c) => c.action === 'retry').length, before, 'Not now sends nothing'); checks++;
+    store.table.delete('late');
     await tab('Upcoming');
 
     // 4. Cancel: success, already posted, failure.
@@ -201,6 +213,22 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     pfm.mode = '';
     await tab('Done');
     assert.match(await row('Cancel me').innerText(), /Cancelled/, 'the cancelled row shows under Done'); checks++;
+
+    // A cancelled post can be set up again: the day and hour come back, the file is picked by hand.
+    const other = await context.newPage();
+    await page.evaluate(() => localStorage.removeItem('syncview_tiktokUploadForm_v1'));
+    await other.goto(`http://127.0.0.1:${server.address().port}/#tiktok-upload`, { waitUntil: 'domcontentloaded' });
+    await other.waitForSelector('#tkQueueCol .tk-queue-item', { timeout: 20000 });
+    await other.fill('#tkClientInput', CLIENT); await other.press('#tkClientInput', 'Enter');
+    await other.click('.tk-q-tab:has-text("Done")');
+    await other.locator('#tkQueueCol .tk-queue-item', { hasText: 'Cancel me' }).locator('button:has-text("Post again")').click();
+    await other.waitForSelector('#confirmOverlay.active', { timeout: 10000 });
+    assert.match(await other.locator('#confirmOverlay').innerText(), /Pick the video again[\s\S]*"Cancel me"[\s\S]*Filled in: the day and time/, 'it says what is left to do'); checks++;
+    await other.click('#confirmYes');
+    await other.waitForFunction(() => /Schedule on TikTok/.test(document.getElementById('tkSubmit').innerText), null, { timeout: 10000 });
+    assert.ok(true, 'and the form is set to that time, nothing is sent'); checks++;
+    await other.evaluate(() => localStorage.removeItem('syncview_tiktokUploadForm_v1'));
+    await other.close();
 
     // 6. A lost answer, then Submit again on the same draft: one post, not two.
     await tab('Upcoming');

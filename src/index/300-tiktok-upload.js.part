@@ -19,10 +19,10 @@ import {
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostPlainError, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSameHour, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
-  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel, svPostSignInWords, _igTodayIso
+  svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel, svPostSignInWords, _igTodayIso, svFileKeptHtml
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
+import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svPostAgain, svPostCancelNote, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
     /* ============================================================
        TIKTOK UPLOAD MODULE
@@ -342,6 +342,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         .tk-warn-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; background: var(--sv-bg-fef3c7); color: var(--sv-fg-92400e); border-radius: 6px; white-space: nowrap; font-weight: 700; font-size: 0.72rem; }
         .tk-drop { position: relative; border: 1.8px dashed var(--border); border-radius: 12px; padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.15s; background: var(--bg); }
         .tk-drop:hover, .tk-drop.tk-drag { border-color: var(--text-primary); background: var(--white); }
+        /* The file input is invisible, so the box shows where the keyboard is. */
+        .tk-drop:has(input[type="file"]:focus-visible) { outline: 2px solid var(--text-primary); outline-offset: 2px; }
         .tk-drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
         .tk-drop-icon { width: 36px; height: 36px; margin: 0 auto 10px; display: grid; place-items: center; border-radius: 50%; background: var(--white); border: 1px solid var(--border); }
         .tk-drop-title { font-size: 0.92rem; font-weight: 700; color: var(--text-primary); }
@@ -1028,6 +1030,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                             <button class="tk-mini-btn" onclick="_tkClearFile()" ${tkState.submitting ? 'disabled' : ''}>Remove</button>
                         </div>
                     </div>
+                    ${svFileKeptHtml(tkState)}
                 </div>`;
         } else {
             const reattachHint = tkState.fileMeta
@@ -1079,8 +1082,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         // doesn't silently round.
         const schedParts = _tkParseAt(tkState.schedule.at);
         // A card's day with no time yet: the day stands, and the hour waits to be picked.
-        const schedNoTime = !schedParts.date && !!tkState.schedule.day;
-        if (schedNoTime) schedParts.date = tkState.schedule.day;
+        // No time chosen yet: Hour stays blank (as on the Instagram side), so a date alone never means midnight.
+        const schedNoTime = !schedParts.hour12;
+        if (!schedParts.date && tkState.schedule.day) schedParts.date = tkState.schedule.day;
         const schedHours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         const schedMinutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
         if (schedParts.minute && !schedMinutes.includes(schedParts.minute)) schedMinutes.push(schedParts.minute);
@@ -1248,7 +1252,11 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 ${tkState.submitting
                     ? `<button class="tk-mini-btn" onclick="_tkCancelUpload()">Cancel</button>`
                     : ''}
+<<<<<<< ours
+                ${!tkState.error && !tkState.submitting && tkState.notice ? `<div class="tk-step-note" role="status">${_tkEscape(tkState.notice)}</div>` : ''}
                 ${globalThis.svPhoneNew?.() ? errorBlock : ''}
+=======
+>>>>>>> theirs
             </div>
         `;
 
@@ -2614,7 +2622,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(_tkCancelling.has(r.id)
                 ? '<button type="button" class="tk-q-btn tk-q-danger" disabled>Cancelling</button>'
                 : `<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
-            if (!readOnly && status === 'failed' && !_tkIsOverdue(r)) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" onclick="_tkRetryRow('${id}')">Retry</button>`);
+            if (!readOnly && status === 'failed' && !_tkIsOverdue(r)) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" onclick="_tkAskRetry('${id}')">Retry</button>`);
+            if (!readOnly && status === 'cancelled') actions.push(`<button type="button" class="tk-q-btn" onclick="_tkPostAgain('${id}')">Post again</button>`);
             if (r.tiktok_url) actions.push(`<a class="tk-q-btn" href="${_tkEscape(r.tiktok_url)}" target="_blank" rel="noopener">Open</a>`);
             // Not on a post still waiting to go out: Dismiss only hides the row, and it would post all the same.
             if (!readOnly && !TK_UPCOMING.includes(status)) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" data-tip="Dismiss" aria-label="Dismiss">&times;</button>`);
@@ -2656,12 +2665,13 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // Cancel takes a few seconds: the button says so and a second press sends nothing.
     const _tkCancelling = new Set();
     async function _tkCancelRow(id) {
-        showConfirm('Cancel upload?', 'This stops the post in Post For Me, so it will not go out, and marks it cancelled in your queue. The video file stays on your computer.', async () => {
+        showConfirm('Cancel this post?', 'It will not go out, and it is marked cancelled in your list. The video file stays on your computer.', async () => {
             if (_tkCancelling.has(id)) return;
             _tkCancelling.add(id);
             _tkRenderQueue();
             const settled = () => { _tkCancelling.delete(id); _tkRenderQueue(); };
             let r, j = null;
+            await svPostCancelNote((tkState.uploads.find(x => x.id === id) || {}).client, id);
             try {
                 r = await _writeUiTrackSave('tiktok', 'tiktok_cancel', {}, () => fetch(TIKTOK_UPLOAD_CANCEL_URL, {
                     method: 'POST',
@@ -2685,7 +2695,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 showNotify('Cancel failed, try again', (j && j.message && j.code !== 'cancel_failed') ? j.message : 'Post For Me did not confirm the cancel. The upload is still scheduled.');
             }
             Promise.resolve(_tkFetchQueue()).finally(() => { settled(); _tkScheduleNextPoll(); });
-        }, 'Cancel upload');
+        }, 'Cancel the post', undefined, undefined, { label: 'Keep it', run() {} });
     }
 
     function _tkDismissRow(id) {
@@ -2703,6 +2713,18 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // is out, and a second click used to send a second retry for the same row
     // (two posts from one upload when both reached the sender).
     const _tkRetrying = new Set();
+    function _tkPostAgain(id) {
+        const row = (tkState.uploads || []).find(r => r.id === id);
+        if (row) svPostAgain(row, 'tiktok', 'tiktok');
+    }
+    window._tkPostAgain = _tkPostAgain;
+    // A retry of a post whose time has passed goes out at once, so that is asked first.
+    function _tkAskRetry(id) {
+        const row = (tkState.uploads || []).find(r => r.id === id), at = Date.parse((row && row.scheduled_for) || '');
+        if (!(at < Date.now() + 60 * 1000)) return _tkRetryRow(id);
+        showConfirm('Post it now?', 'The time it was set for has passed, so it goes out on TikTok right away.', () => _tkRetryRow(id), 'Post now', undefined, undefined, { label: 'Not now', run() {} });
+    }
+    window._tkAskRetry = _tkAskRetry;
     async function _tkRetryRow(id) {
         if (_tkRetrying.has(id)) return;
         _tkRetrying.add(id);
@@ -2916,6 +2938,6 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _tkCancelRow, _tkCancelUpload, _tkClearFile, _tkDismissRow, _tkMovePhoto, _tkQueueShowMore,
-        _tkRemovePhoto, _tkReplaceFile, _tkRetryRow, _tkSetPlatform, _tkSetQueueTab
+        _tkAskRetry, _tkCancelRow, _tkCancelUpload, _tkClearFile, _tkDismissRow, _tkMovePhoto, _tkPostAgain,
+        _tkQueueShowMore, _tkRemovePhoto, _tkReplaceFile, _tkSetPlatform, _tkSetQueueTab
     });

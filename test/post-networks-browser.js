@@ -277,6 +277,19 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       ok(!errors.length, 'no accounts: no page errors');
       await context.close();
     }
+    // ---- "Post again" on a cancelled post: what was typed comes back, and it says what did not
+    {
+      const due = new Date(Date.now() + 3 * 86400000).toISOString();
+      const { context, page, errors } = await newPage(browser, { queue: [{ id: 'row_gone', client: TEST_CLIENT, title: 'Made again', status: 'cancelled', scheduled_for: due, timezone: 'America/New_York', instagram_url: '', error: '', kind: 'reel', items: 1, trial: false, network: 'instagram', collabs: ['made.up'], facebook: null, networks: { youtube: { status: 'cancelled', url: '', error: '' } } }] });
+      await openSide(page, base, 'instagram');
+      await page.click('#igQueueCol [data-ig-tab="done"]');
+      await page.click('#igQueueCol [data-ig-again]', { force: true });
+      await page.waitForSelector('#confirmOverlay.active', { timeout: 15000 });
+      const said = await textOf(page, '#confirmOverlay');
+      ok(/Filled in: the day and time and collabs\./.test(said) && /Not filled in: YouTube/.test(said), 'Post again says what it filled and what it did not (' + said + ')');
+      ok(!errors.length, 'Post again: no page errors');
+      await context.close();
+    }
     // ---- 6. each side's queue
     {
       const { context, page, errors } = await newPage(browser, { queue: QUEUE });

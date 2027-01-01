@@ -162,6 +162,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const going = (p && p.id ? _cpNets(p) : []).filter(n => n.status === 'scheduled' && Date.parse(n.due) > Date.now());
         return going.length ? _cpGoing(going) : '';
     }
+    // The newest change asked on any part of the card is not marked done: the Post page says so where the card is picked.
+    function svCardOpenAsk(p) {
+        const at = v => Date.parse(v) || 0;
+        return ['video', 'graphic', 'caption', 'title'].some(c => {
+            let list = p[c + '_comments'] ? _calCommentsForView(p, c) : p[c + '_tweaks'] || (c === 'video' ? p.tweaks : '');
+            if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = []; } }
+            const note = (Array.isArray(list) ? list : []).filter(n => _calMsgIsTweak(n) && !n.deleted && !n.parent_id).sort((a, b) => at(b.created_at) - at(a.created_at))[0];
+            return !!note && !note.done;
+        });
+    }
     // `who` asked for the changes: "You", "The client" or "Someone". `then`: after either answer.
     function _cpAskBox(f, who, then) {
         const { client: slug, id, name, nets } = f, rows = [...new Map(nets.map(n => [n.side + '|' + n.id, n])).values()], done = then || (() => {});
@@ -397,6 +407,22 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'facebook' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
         navTo('tiktok-upload');
     }
+    /* "Post again" on a cancelled post (a new time means cancel and post again). The card it came from is only known while
+       the post is live, so this browser notes it as it cancels. With the card, its video, caption and cover come back by
+       themselves; without one the video is picked again. The day and hour come back while they are still ahead. */
+    const CP_CANCELLED_KEY = 'syncview_cancelledCards_v1';
+    const _cpCancelled = () => { try { return JSON.parse(localStorage.getItem(CP_CANCELLED_KEY)) || {}; } catch (e) { return {}; } };
+    async function svPostCancelNote(client, id) {
+        const slug = calClientSlug(client), cards = slug && await svCardPostsFresh(slug);
+        const card = cards && Object.keys(cards).find(k => (cards[k] || []).some(n => n.id === id));
+        if (!card) return;
+        const all = Object.entries(_cpCancelled()).filter(([k]) => k !== id).slice(-49);
+        try { localStorage.setItem(CP_CANCELLED_KEY, JSON.stringify(Object.fromEntries(all.concat([[id, card]])))); } catch (e) {}
+    }
+    function svPostAgain(row, side, net) {
+        _cpWant = { client: row.client, cardId: _cpCancelled()[row.id] || '', side, due: Date.parse(row.scheduled_for || '') > Date.now() ? row.scheduled_for : '', tz: row.timezone || '', title: row.title || 'This post', again: row };
+        _cpGoPost(row.client, { side, name: net });
+    }
     // "Schedule" on Today, the new phone interface: the Post page as it was left (any side), with this post picked.
     function svCardPostSchedule(client, pid) {
         _cpWant = { client, cardId: pid, side: '' };
@@ -413,8 +439,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const mine = svCardPostWanted(ctx.client), same = ctx.client && calClientSlug(want.client) === calClientSlug(ctx.client);
         if (want.title && !want.cardId && same && ctx.free()) {   // made from a file
             want.done = true;
-            showNotify('Pick the video again', '"' + want.title + '" was made from a file, so choose that file here' + (want.due ? '. The day and time are filled in.' : '.'));
-            if (want.due) setTimeout(() => { ctx.onWhen(want.due, want.tz); ctx.rerender(); }, 0);
+            const more = want.again && ctx.onAgain ? ctx.onAgain(want.again) : { filled: [], left: [] };
+            const filled = (want.due ? ['the day and time'] : []).concat(more.filled);
+            showNotify('Pick the video again', '"' + want.title + '" was made from a file, so choose that file here. '
+                + (filled.length ? 'Filled in: ' + _cpList(filled) + '.' : '') + (more.left.length ? ' Not filled in: ' + _cpList(more.left) + '.' : ''));
+            setTimeout(() => { if (want.due) ctx.onWhen(want.due, want.tz); ctx.rerender(); }, 0);
             return;
         }
         if (!mine || !ctx.free()) {
@@ -429,7 +458,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         want.done = true;
         // After this draw: the pick draws the form again, and must not do so while its buttons are being wired.
-        setTimeout(() => { src.mode = 'card'; pick(mine); if (want.due) { ctx.onWhen(want.due, want.tz); ctx.rerender(); } }, 0);
+        setTimeout(() => {
+            src.mode = 'card'; pick(mine);
+            if (want.due) ctx.onWhen(want.due, want.tz);
+            const more = want.again && ctx.onAgain ? ctx.onAgain(want.again) : { filled: [], left: [] };
+            if (want.due || want.again) ctx.rerender();
+            if (want.again) showNotify('Check before you press', 'Filled in: ' + _cpList(["the card's video and caption"].concat(want.due ? ['the day and time'] : [], more.filled)) + '.'
+                + (more.left.length ? ' Not filled in: ' + _cpList(more.left) + '.' : '') + ' Nothing has been posted.');
+        }, 0);
     }
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
@@ -437,6 +473,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svCardPostAgain, svCardPostStop, svMissedAdd, svMissedSkip
     });
 export {
-  SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
-  svCardPostSent, svCardPostState, svCardStillGoing, svCardStatsHtml, svCardResultHtml, svPhoneLiveHtml, svTileStatsHtml, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
+  SV_POSTFORME_URL, svPostAgain, svPostCancelNote, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
+  svCardPostSent, svCardPostState, svCardOpenAsk, svCardStillGoing, svCardStatsHtml, svCardResultHtml, svPhoneLiveHtml, svTileStatsHtml, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svMissedHtml, svMissedLeave, svMissedLoad, svMissedSchedule, svMissedSentHtml, svMissedWords, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
 };

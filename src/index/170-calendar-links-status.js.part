@@ -1283,7 +1283,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     function _calOnCaptionInput(ta) { _calRefreshCaption(ta, document.activeElement === ta); _calOnFieldInput(ta); }
     function _calOnCaptionFocus(ta) { _calCaptionDragLock(ta, true); _calRefreshCaption(ta, true); }
-    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); _calCaptionStillGoing(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    // A caption changed here does not reach a post already scheduled. Said once per new wording.
+    function _calCaptionStillGoing(ta) {
+        const post = ta.dataset.fld === 'caption' && !window.svPhoneNew?.() && calState.posts.find(p => p.id === ta.dataset.pid);
+        const was = ta.dataset.was ?? ta.defaultValue;
+        ta.dataset.was = ta.value;
+        const going = post && ta.value.trim() !== was.trim() ? svCardStillGoing(post) : '';
+        if (going) showToast('The post still goes out ' + going + ' with the old caption.', { duration: 8000 });
+    }
     /* An open caption folds once the press that left it is over (_calAfterPress), so the button under the pointer stays
        there. A status menu opened by that press hangs on its button, and closes when the button moves: the caption then
        waits for the menu too. */
