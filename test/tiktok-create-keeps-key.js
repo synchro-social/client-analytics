@@ -38,8 +38,8 @@ assert.ok(!/out\.status >= 500 \|\| !out\.json/.test(create), 'the old rule (onl
 // so that case names both; only a 5xx or no answer says plainly to press again.
 const answeredBranch = /if \(tkState\.retryCreate && answered\) \{([\s\S]*?)\} else if \(tkState\.retryCreate\) \{([\s\S]*?)\}/.exec(extractFunction(INDEX, '_tkCreateViaFunction'));
 assert.ok(answeredBranch, 'a "failed" answer from Post For Me gets its own message');
-assert.ok(/If that names something to change, change it and submit again\. If not, press Submit again without changing anything/.test(answeredBranch[1]),
+assert.ok(/If that names something to change, change it and press the button again\. If not, press the button again without changing anything/.test(answeredBranch[1]),
   'after a "failed" answer the person is told to fix what it names, or press again unchanged if it names nothing');
-assert.ok(/Press Submit again without changing anything/.test(answeredBranch[2]), 'after a 5xx or no answer, pressing again unchanged is the advice');
+assert.ok(/Press the button again without changing anything/.test(answeredBranch[2]), 'after a 5xx or no answer, pressing again unchanged is the advice');
 
 console.log('tiktok-create-keeps-key: a possibly-made TikTok post keeps its key, so Submit again cannot post twice ✅');
