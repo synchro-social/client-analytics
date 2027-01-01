@@ -4887,6 +4887,16 @@ async function daysaid(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(daysaid);
+// Small white words on blue can be read in dark colours too.
+async function bluewords(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  const got = await t.page.evaluate(() => { const i = document.querySelector('#svp .svp-c-days .is-now > i'), chip = document.createElement('span'); chip.className = 'svp-c-chip'; document.querySelector('#svp').append(chip); const out = [getComputedStyle(i).backgroundColor, getComputedStyle(chip).backgroundColor]; chip.remove(); return out; });
+  ok(got.every(c => c === 'rgb(16, 120, 208)'), `today's number and the New mark sit on the darker blue (${got.join(' | ')})`);
+  await t.ctx.close();
+}
+MORE.push(bluewords);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
