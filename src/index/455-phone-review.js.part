@@ -68,8 +68,9 @@ import { svpShort } from './435-phone-notes.js';
    one is not counted: id|film|link, id|pic|revision|file, id|read|words, id|cover|look, id|page|link. */
 const SVP_SEEN = 'sv-phone-client-seen';
 const _svpPlayed = new Map((() => { try { return JSON.parse(sessionStorage.getItem(SVP_SEEN)) || []; } catch (e) { return []; } })());
-const svpSawKeep = (key, what = 1) => { _svpPlayed.set(key, what); svpSawSave(); };
-const svpSawSave = () => { try { sessionStorage.setItem(SVP_SEEN, JSON.stringify([..._svpPlayed].slice(-400))); } catch (e) {} };
+// Only the next look keeps this: today's pages remember nothing they did not before.
+const svpSawKeep = (key, what = 1) => { if (!document.documentElement.classList.contains('sv-client-next')) return; _svpPlayed.set(key, what); svpSawSave(); };
+const svpSawSave = () => { if (document.documentElement.classList.contains('sv-client-next')) try { sessionStorage.setItem(SVP_SEEN, JSON.stringify([..._svpPlayed].slice(-400))); } catch (e) {} };
 /* Their own Approve ('ok') and Undo ('undid') on this phone move the part's time too: what was seen before both stays
    seen. Nothing else does: any other newer time is a new turn of the team's. */
 function svpSawOwn(id, parts, how) {

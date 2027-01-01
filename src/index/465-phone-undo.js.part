@@ -21,6 +21,7 @@ import { svpParts, svpPost } from './410-phone-base.js';
     const SVP_UNDO_KEPT = 'sv-client-undo-pending-v1';
     const svpUndoKept = () => { try { return JSON.parse(localStorage.getItem(SVP_UNDO_KEPT)) || []; } catch (e) { return []; } };
     function svpUndoNote(pid, part, on) {
+        if (!document.documentElement.classList.contains('sv-client-next')) return;    // only the next look says it later
         const slug = calClientSlug(calState.client), rest = svpUndoKept().filter(x => Date.now() - x.at < 864e5 && !(x.client === slug && x.pid === String(pid) && x.part === part));
         if (on) rest.push({ client: slug, pid: String(pid), part, at: Date.now() });
         try { localStorage.setItem(SVP_UNDO_KEPT, JSON.stringify(rest)); } catch (e) {}

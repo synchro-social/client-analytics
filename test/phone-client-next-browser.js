@@ -67,6 +67,30 @@ async function choice(browser, origin) {
   await t.ctx.close();
 }
 
+// Nothing of the next look reaches anyone who did not ask for it: not a computer that once did, and not today's phone page,
+// which remembers nothing it did not before.
+async function todaysame(browser, origin) {
+  const t = await client(browser, origin);
+  const next = () => t.page.evaluate(() => document.documentElement.classList.contains('sv-client-next'));
+  await t.page.setViewportSize({ width: 1280, height: 800 }); await sleep(900);
+  ok(!await next(), 'a window made wide drops the next look\'s switch');
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await sleep(3000);
+  ok(!await next(), 'and a computer that once opened ?phone=next never has it');
+  await t.page.setViewportSize({ width: 390, height: 664 }); await sleep(900);
+  await t.page.goto(t.link + '&phone=new', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-pair button'), null, { timeout: 30000 }); await sleep(1500);
+  await t.page.evaluate(() => { sessionStorage.removeItem('sv-phone-client-seen'); localStorage.removeItem('sv-client-undo-pending-v1'); });
+  const answered = () => t.state.cards.some(c => [c.video_status, c.graphic_status, c.caption_status].includes('Approved'));
+  await t.page.locator('#svp .svp-rvc:not([inert]) .svp-rvp').tap(); await sleep(2500);
+  await t.page.locator('#svp .svp-rvc:not([inert]) .svp-pair .svp-main1').tap();
+  await settles(answered);
+  const said = answered();
+  await t.page.locator('.sv-toast button, #svp .svp-rvw [data-r=act]').first().tap().catch(() => {}); await sleep(2500);
+  const kept = await t.page.evaluate(() => [sessionStorage.getItem('sv-phone-client-seen'), localStorage.getItem('sv-client-undo-pending-v1')]);
+  ok(said && !kept[0] && !kept[1], `today's phone page plays, approves and takes back, and remembers nothing new (${said} ${!answered()} ${kept.join(' / ')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
 async function approve(browser, origin) {
   const t = await client(browser, origin);
   const home = await body(t);
@@ -2631,6 +2655,8 @@ async function capfits(browser, origin) {
 }
 MORE.push(capfits);
 
+
+MORE.push(todaysame);
 
 // end of area 5.
 
