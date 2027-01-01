@@ -2195,7 +2195,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
             const doneTag = (!isReply && c.done) ? `<span class="cal-cm-done-tag">Resolved</span>` : '';
             const compLabel = (!isReply && comp) ? `<span class="cal-cm-comp-label cal-cm-comp-${comp}">${_sxrEsc(COMP_LABELS[comp])}</span>` : '';
             const lock = (!isReply && !_isClientLink && _sxrMsgAudience(c) === 'internal') ? `<span class="cal-cm-lock" data-tip="Team only. The client can’t see this."><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="8" height="5" rx="1"/><path d="M4.75 6.5V5a2.25 2.25 0 0 1 4.5 0v1.5"/></svg></span>` : '';
-            const typeTag = (!isReply && _sxrMsgIsTweak(c)) ? `<span class="cal-cm-type-tag is-tweak" data-tip="Tweaks. Moves the sample to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>` : '';
+            const typeTag = (!isReply && _sxrMsgIsTweak(c)) ? _isClientLink ? '<span class="cal-cm-type-tag is-tweak">Change asked</span>' : `<span class="cal-cm-type-tag is-tweak" data-tip="Tweaks. Moves the sample to Tweaks Needed.">Tweak${c.round ? ' #' + c.round : ''}</span>` : '';
             const editedTag = c.edited ? '<span class="prod-comment-edited">(edited)</span>' : '';
             const attachments = Array.isArray(c.attachments) && c.attachments.length
                 ? '<div class="prod-comment-attachments">' + c.attachments.map(item =>
