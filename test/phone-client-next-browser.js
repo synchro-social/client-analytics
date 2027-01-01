@@ -3299,6 +3299,20 @@ async function startonly(browser, origin) {
   await u.ctx.close();
 }
 MORE.push(startonly);
+// A tall cover on the first screen is shown whole, and the button under it is still on the smallest phone.
+async function covershown(browser, origin) {
+  const t = await client(browser, origin);
+  for (const [width, height] of [[390, 664], [320, 568]]) {
+    await t.page.setViewportSize({ width, height }); await sleep(900);
+    const m = await t.page.evaluate(() => { const c = document.querySelector('#svp .svp-c-card'), pic = c.querySelector('.svp-pic'), img = pic.querySelector('img'), r = pic.getBoundingClientRect(), s = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight), btn = c.querySelector('.svp-main1').getBoundingClientRect(), bar = document.querySelector('#svp .svp-c-bar').getBoundingClientRect();
+      return { fit: getComputedStyle(img).objectFit, tall: img.naturalHeight / img.naturalWidth > r.height / r.width + .05, seen: Math.round(img.naturalHeight * s), box: Math.round(r.height), under: Math.round(btn.bottom - bar.top) }; });
+    ok(m.tall && m.fit === 'contain' && m.seen <= m.box + 1, `${width}: the whole of a tall cover is on the card (${JSON.stringify(m)})`);
+    ok(m.box >= 150 && m.under <= 0, `${width}: with room to see it, and the button above the bar (${JSON.stringify(m)})`);
+  }
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(covershown);
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
