@@ -1004,6 +1004,116 @@ async function undoagain(browser, origin) {
 }
 MORE.push(undoagain);
 
+// A tap on "Open the video" that does nothing (the post has only just arrived) is not an opened video.
+async function tootaptoosoon(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[1].asset_url = 'https://www.youtube.com/watch?v=fixture0002'; });
+  let tabs = 0; t.ctx.on('page', p => { tabs++; p.close().catch(() => {}); });
+  await watch(t, 'rs1');
+  await t.page.evaluate(q => {
+    const look = () => { const c = document.querySelector(q), b = c?.dataset.id === 'rs2' && c.querySelector('.svp-rvn button'); if (!b) return false; const e = new MouseEvent('click', { bubbles: true }); e.svpTap = true; b.dispatchEvent(e); window._early = true; return true; };
+    const mo = new MutationObserver(() => { if (look()) mo.disconnect(); });
+    mo.observe(document.querySelector('#svp'), { childList: true, subtree: true, attributes: true });
+  }, CARD.trim());
+  await press(t, '[data-r=yes]');
+  await until(t, x => x.id === 'rs2'); await sleep(2200);
+  ok(await t.page.evaluate(() => window._early) && !tabs, `the early tap opened nothing (${tabs} tabs)`);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const say = (await seen(t)).say;
+  ok(row(t, 'rs2').caption_status === 'Client Approval' && /open the video and watch it/.test(say), `and does not count as watched (${signs(t, 'rs2')} | ${say})`);
+  await t.ctx.close();
+}
+MORE.push(tootaptoosoon);
+
+// A change asked for while the line is down is in the messages, but never as "Sent": it is only on the phone.
+async function queuedsent(browser, origin) {
+  const clean = c => Object.assign(c, { comments: [], graphic_comments: [], caption_comments: [], video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]' });
+  const t = await client(browser, origin, cards => clean(cards[0]));
+  const talk = () => t.page.evaluate(() => { const s = document.querySelector('.svp-c-talk .svp-c-says'); return { text: (s?.innerText || '').replace(/\s+/g, ' '), del: !!s?.querySelector('[data-k=mine]') }; });
+  const thread = async () => { await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1100); };
+  await watch(t, 'rs1');
+  await t.ctx.setOffline(true); t.state.writeOffline = true; await sleep(600);
+  await press(t, '[data-r=no]'); await sleep(700);
+  await t.page.locator('.svp-askc [data-about=video]').tap();
+  await t.page.locator('.svp-askc textarea').fill('Start faster.');
+  await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  if (!await t.page.locator(CARD).count()) await opened(t, 'rs1');
+  await thread();
+  let now = await talk();
+  ok(/Start faster\./.test(now.text) && /Waiting for your internet/.test(now.text) && !/\bSent\b/.test(now.text) && !now.del, `offline, the request waits and cannot be deleted as if sent (${now.text} | delete ${now.del})`);
+  // The line is back but the server is not: after the page loads again it is still not "Sent".
+  await t.ctx.setOffline(false); await sleep(1500);
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 30000 }); await sleep(2500);
+  if (!await t.page.locator(CARD).count()) await opened(t, 'rs1');
+  await sleep(900); await thread();
+  now = await talk();
+  ok(/Start faster\./.test(now.text) && /(Not sent yet|Sending)/.test(now.text) && !/\bSent\b/.test(now.text) && !now.del, `after a reload with the server away, still not sent (${now.text} | delete ${now.del})`);
+  // The server answers: then it says Sent.
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online')));
+  await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed', 20000); await sleep(2500);
+  now = await talk();
+  ok(row(t, 'rs1').video_status === 'Tweaks Needed' && /Start faster\./.test(now.text) && !/Not sent yet|Sending|Waiting/.test(now.text), `once the server has it, no more waiting (${row(t, 'rs1').video_status} | ${now.text})`);
+  await t.ctx.close();
+
+  // A caption of their own, saved while the line is down: the same.
+  const u = await client(browser, origin, cards => clean(cards[0]));
+  await watch(u, 'rs1');
+  await u.ctx.setOffline(true); u.state.writeOffline = true; await sleep(600);
+  await u.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await u.page.locator('.svp-write textarea').fill('My own words.');
+  await u.page.locator('.svp-write .svp-main1').tap(); await sleep(3500);
+  if (!await u.page.locator(CARD).count()) await opened(u, 'rs1');
+  await press(u, '[data-r=more]'); await sleep(700); await u.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1100);
+  const m = await u.page.evaluate(() => { const s = document.querySelector('.svp-c-talk .svp-c-says'); return { text: (s?.innerText || '').replace(/\s+/g, ' '), del: !!s?.querySelector('[data-k=mine]') }; });
+  ok(!/\bSent\b/.test(m.text) && !m.del && (!/changed the caption/i.test(m.text) || /Waiting for your internet/.test(m.text)), `a caption still on the phone is not "Sent" either (${m.text} | delete ${m.del})`);
+  await u.ctx.close();
+
+  // A server that never answers: the post does not say the team is at work on it yet.
+  const w = await client(browser, origin, cards => clean(cards[0]));
+  await watch(w, 'rs1');
+  w.state.writeHang = true;
+  await press(w, '[data-r=no]'); await sleep(700);
+  await w.page.locator('.svp-askc [data-about=video]').tap();
+  await w.page.locator('.svp-askc textarea').fill('Start faster.');
+  await w.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  if (!await w.page.locator(CARD).count() || (await seen(w)).id !== 'rs1') await opened(w, 'rs1');
+  await sleep(900);
+  const said = (await w.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(!/team is making the change/i.test(said) && /Sending to your team|not with your team yet/i.test(said), `on its way, not "your team is making the change" (${said})`);
+  await w.ctx.close();
+}
+MORE.push(queuedsent);
+
+// A cover that did not arrive is asked for again by itself; one that never does has a Try again button.
+async function covertryagain(browser, origin) {
+  let n = 0;
+  const t = await client(browser, origin);
+  await t.page.route(/media\.fixture\.test\/flaky/, r => n++ < 1 ? r.abort() : r.fallback());
+  Object.assign(row(t, 'rs1'), { thumbnail_url: 'https://media.fixture.test/flaky-l.png', updated_at: new Date().toISOString() });
+  await readAgain(t.page, 'client'); await sleep(1500);
+  await opened(t, 'rs1'); await sleep(5000);
+  const m = await seen(t);
+  ok(n >= 2 && !/did not open/.test(m.say) && !await t.page.locator(CARD + '.svp-pic .svp-none').count(), `it comes by itself on the second try (${n} asked | ${m.say})`);
+  await t.ctx.close();
+
+  let dead = true, m2;
+  const u = await client(browser, origin);
+  await u.page.route(/media\.fixture\.test\/flaky/, r => dead ? r.abort() : r.fallback());
+  Object.assign(row(u, 'rs1'), { thumbnail_url: 'https://media.fixture.test/flaky-l.png', updated_at: new Date().toISOString() });
+  await readAgain(u.page, 'client'); await sleep(1500);
+  await opened(u, 'rs1'); await sleep(9000);
+  m2 = await seen(u);
+  const again = u.page.locator(CARD + '.svp-rvw [data-r=retry]');
+  ok(/The cover picture did not open\./.test(m2.say) && await again.count() === 1, `said in one sentence, with a button (${m2.say})`);
+  dead = false; await again.tap(); await sleep(1500);
+  m2 = await seen(u);
+  ok(!/did not open/.test(m2.say) && /^Ask for a change\/Approve$/.test(m2.buttons), `Try again brings it, and Approve is whole again (${m2.say} | ${m2.buttons})`);
+  ok(!u.errors.length, `no page errors (${u.errors})`);
+  await u.ctx.close();
+}
+MORE.push(covertryagain);
+
 // end of area 1.
 
 
@@ -1705,6 +1815,138 @@ async function ownidea(browser, origin) {
 }
 MORE.push(ownidea);
 
+// The month at a glance, on the smallest phone: today stands out with a post on it, two waiting days never touch, what goes
+// out in the next days is said without a tap, and an empty month says so although other months' posts are listed under it.
+async function glance(browser, origin) {
+  const d = n => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  // Two days side by side in one week, one of them today.
+  const day = new Date(), after = new Date(Date.now() + 864e5), next = day.getDay() !== 0 && after.getMonth() === day.getMonth() ? 1 : -1;
+  const t = await client(browser, origin, cards => { cards.find(c => c.id === 'rs1').scheduled_date = d(0); cards.find(c => c.id === 'rs2').scheduled_date = d(next); cards.forEach(c => { if (!['rs1', 'rs2'].includes(c.id) && c.scheduled_date) c.scheduled_date = d(40); }); });
+  await t.page.setViewportSize({ width: 320, height: 568 }); await clientCalendar(t);
+  await t.page.evaluate(iso => { calState.monthCursor = iso; svpCPaint(); }, d(0).slice(0, 8) + '01'); await sleep(900);
+  const grid = '#svp .svp-c-mons > :not(.is-side) ';
+  const measured = await t.page.evaluate(([q, a, b]) => {
+    const edge = iso => { const el = document.querySelector(q + `[data-day="${iso}"] .svp-pic`), r = el.getBoundingClientRect(), shadows = getComputedStyle(el).boxShadow.split(/,(?![^(]*\))/); const spread = Math.max(0, ...shadows.map(x => parseFloat((x.match(/-?[\d.]+px/g) || [])[3] || 0))); return [r.left - spread, r.right + spread]; };
+    const [x, y] = [edge(a), edge(b)].sort((p, n) => p[0] - n[0]);
+    const colour = iso => getComputedStyle(document.querySelector(q + `[data-day="${iso}"] > i`)).backgroundColor;
+    return { gap: y[0] - x[1], today: colour(a), other: colour(b) };
+  }, [grid, d(0), d(next)]);
+  ok(measured.gap >= 0, `two waiting days side by side do not touch at 320 (${measured.gap.toFixed(1)}px between)`);
+  ok(measured.today !== measured.other, `today is marked unlike another day with a post (${measured.today} / ${measured.other})`);
+  const rows = () => t.page.locator('#svp .svp-c-rows').innerText().then(x => x.replace(/\s+/g, ' '));
+  const line = await t.page.locator('#svp .svp-c-week').innerText().then(x => x.replace(/\s+/g, ' ')).catch(() => '');
+  ok((next > 0 ? /2 posts go out in the next 7 days\./ : /1 post goes out in the next 7 days\./).test(line) && /\d+ posts? waits? for you\./.test(line), `the first screen says what goes out this week and what waits (${line})`);
+  await t.page.locator('#svp .svp-c-week').boundingBox().then(b => ok(b && b.y + b.height < 500, `without a tap (${b && Math.round(b.y)})`)).catch(() => ok(false, 'the line is on the screen'));
+  await t.page.evaluate(iso => { calState.monthCursor = iso; svpCPaint(); }, d(75).slice(0, 8) + '01'); await sleep(900);
+  const far = await rows();
+  ok(/Nothing in [A-Z][a-z]+ yet/.test(far) && /Waiting for you/.test(far) && far.indexOf('Nothing in') < far.indexOf('Waiting for you'), `an empty month says so before the posts of other months (${far.slice(0, 90)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(glance);
+
+
+// A suggestion, sent from the calendar of a client who makes things together with their team.
+async function suggest(t, name, caption, day) {
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill(name);
+  if (caption) await t.page.locator('.svp-c-new textarea[data-f=caption]').fill(caption);
+  if (day) { await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700); await t.page.locator(`.svp-sheet [data-d="${day}"], .svp-sheet [data-day="${day}"]`).first().tap(); await sleep(700); }
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+}
+const openRow = async (t, name) => { await t.page.locator('#svp .svp-c-rows [data-id]', { hasText: name }).first().tap(); await sleep(1500); };
+const removeIt = async t => {
+  await press(t, '[data-r=more]'); await sleep(700);
+  await t.page.locator('.svp-sheet [data-a=scrap]').tap(); await sleep(900);
+  await t.page.locator('.svp-sheet .svp-main1').last().tap(); await sleep(700);
+};
+const reload = async t => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(4000); };
+const allText = t => t.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+
+// Removing a suggestion the team does not have yet: it is gone here at once, and no later send brings it back.
+async function ideaunsent(browser, origin) {
+  const t = await making(browser, origin);
+  t.state.writeOffline = true;
+  await suggest(t, 'A night bake', 'Lights on at two.');
+  await openRow(t, 'A night bake');
+  await t.page.evaluate(() => { window.__said = ''; new MutationObserver(() => { for (const e of document.querySelectorAll('.sv-toast')) if (!window.__said.includes(e.textContent)) window.__said += ' | ' + e.textContent; }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  await removeIt(t);
+  const said = await t.page.evaluate(() => window.__said) + ' ' + await allText(t);
+  ok(/\| Removed\b/.test(said) && !/It was not removed|scheduled, posted or changed/.test(said), `removing it says so (${(said.match(/Removed\b|It was not removed[^.]*/) || ['nothing'])[0]})`);
+  const rows = () => t.page.locator('#svp .svp-c-rows').innerText().catch(() => '');
+  ok(!/A night bake/.test(await rows()), 'and it is off the calendar');
+  t.state.writeOffline = false;
+  await t.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(4000);
+  await reload(t); await clientCalendar(t).catch(() => {}); await sleep(3000);
+  ok(!t.state.cards.some(c => c.name === 'A night bake' && c.status !== 'N/A' && c.caption_status !== 'N/A'), `it is never sent after all (${JSON.stringify(t.state.cards.filter(c => c.name === 'A night bake').map(c => c.status))})`);
+  ok(!/A night bake/.test(await rows()), 'and stays off after the page is opened again');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideaunsent);
+
+// The send arrived and only its answer was lost, so the server has what they removed: it is taken off there too.
+async function idealost(browser, origin) {
+  const t = await making(browser, origin);
+  t.state.writeOffline = true;
+  await suggest(t, 'A slow Sunday', 'No alarm.');
+  const id = await t.page.evaluate(() => JSON.parse(localStorage.getItem('sv-client-new-posts-v1'))[0].id);
+  await openRow(t, 'A slow Sunday');
+  await removeIt(t);
+  t.state.cards.push({ id, client: t.state.cards[0].client, name: 'A slow Sunday', caption: 'No alarm.', status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', order_index: 50, updated_at: new Date().toISOString(), scheduled_date: '', asset_url: '', thumbnail_url: '', video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]', comments: [], graphic_comments: [], caption_comments: [] });
+  t.state.writeOffline = false;
+  await reload(t);
+  await settles(() => row(t, id).caption_status === 'N/A', 15000);
+  ok(row(t, id).caption_status === 'N/A' && row(t, id).video_status === 'N/A', `what arrived after all is removed on the server (${row(t, id).video_status}/${row(t, id).caption_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(idealost);
+
+// Words typed under "Change it" and not saved: once that door shuts they wait as a message to the team, never out of reach.
+async function ideakept(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A rainy open', 'Come in and dry off.');
+  await openRow(t, 'A rainy open');
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=caption]').fill('Come in, the oven is warm.');
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  await reload(t);
+  const kept = () => t.page.evaluate(() => { const all = JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}'); return Object.entries(all).map(([k, v]) => [k.split('|').slice(1).join('|'), v.t]); });
+  const id = t.state.cards.find(c => c.name === 'A rainy open').id, words = await kept();
+  const note = (words.find(([k]) => k === id + '|note') || [])[1] || '';
+  ok(/Come in, the oven is warm\./.test(note), `after the page is opened again they are the unsent message of that post (${JSON.stringify(words)})`);
+  if (!await t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'A rainy open' }).count()) await clientCalendar(t);
+  ok(/Finish your message/.test(await t.page.locator(`#svp .svp-c-rows [data-id="${id}"]`).innerText()), 'its row says there is a message to finish');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideakept);
+
+// Only what they changed is kept and sent: what the team wrote meanwhile is not written over.
+async function ideaonly(browser, origin) {
+  const t = await making(browser, origin);
+  await suggest(t, 'A spring menu', 'First try.');
+  await openRow(t, 'A spring menu');
+  const card = () => t.state.cards.find(c => c.name === 'A spring menu');
+  const change = async () => { await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900); };
+  const pickDay = async () => { await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700); await t.page.locator('.svp-sheet button:not([disabled])').filter({ hasText: /^\d+$/ }).last().tap(); await sleep(700); };
+  await change(); await pickDay();
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  Object.assign(card(), { caption: 'The team wrote this.', updated_at: new Date(Date.now() + 60000).toISOString() });
+  // It is on this screen too (a later read brings it; put there now rather than waited for).
+  await t.page.evaluate(() => { calState.posts.find(p => p.name === 'A spring menu').caption = 'The team wrote this.'; svpCPaint(); }); await sleep(900);
+  await change();
+  const box = await t.page.locator('.svp-c-new textarea[data-f=caption]').inputValue();
+  ok(box === 'The team wrote this.', `the box shows the caption the team wrote since (${box})`);
+  await t.page.locator('.svp-c-new .svp-main1').tap();
+  await settles(() => !!card().scheduled_date, 12000); await sleep(1000);
+  ok(card().caption === 'The team wrote this.' && !!card().scheduled_date, `saving the day leaves their caption (${card().scheduled_date} | ${card().caption})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(ideaonly);
 
 // end of area 3.
 
@@ -1897,7 +2139,8 @@ async function suggestoffline(browser, origin) {
   const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
   ok(/not with your team yet/i.test(inside) && !/still working on|team has it/i.test(inside), `and so does the post (${inside})`);
   await press(t, '[data-r=more]'); await sleep(900);
-  ok(await t.page.locator('.svp-sheet [data-a=msg]').count() === 1 && await t.page.locator('.svp-sheet [data-a=scrap]').count() === 0, 'it cannot be scrapped before the team has it (that was refused as "scheduled or posted")');
+  // Never the old scrap, which was refused as "scheduled or posted": it is taken off here (the walk `ideaunsent`).
+  ok(await t.page.locator('.svp-sheet [data-a=msg]').count() === 1 && /^\s*Remove it\s*$/.test(await t.page.locator('.svp-sheet [data-a=scrap]').innerText()), 'before the team has it, it is offered as "Remove it"');
   await t.page.goBack(); await sleep(700);
   await t.page.goBack(); await sleep(900);
   t.state.writeOffline = false;
@@ -1909,6 +2152,69 @@ async function suggestoffline(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(suggestoffline);
+// A suggestion the server turns down is not said to go by itself: it says so, and one tap sends it again.
+async function suggestrefused(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('A reel about our winter menu');
+  t.state.writeRefuse = 1;
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+  const mine = t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'winter menu' });
+  const words = (await mine.innerText()).replace(/\s+/g, ' '), said = await toasts(t);
+  ok(/Not sent$/i.test(words) && !/by itself/.test(said), `its row says it was not sent, and nothing says it goes by itself (${words} | ${said})`);
+  await mine.tap(); await sleep(1400);
+  const inside = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(/was not sent/i.test(inside) && !/by itself/.test(inside), `the post says the same (${inside})`);
+  const before = t.state.upserts.length;
+  await press(t, '[data-r=more]'); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=again]').tap(); await sleep(3500);
+  const after = (await t.page.locator(CARD).innerText()).replace(/\s+/g, ' ');
+  ok(t.state.upserts.length > before && /Your team has it/.test(after), `"Send it again" sends it (${after})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggestrefused);
+// Scrolled a little (as after suggesting a post), the weekday letters are still whole.
+async function weekdays(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  const m = await t.page.evaluate(() => { const box = document.querySelector('#svp .svp-c-cal .svp-scroll'); box.scrollTop = 14; const b = box.querySelector('.svp-c-days b'), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + 3); return { moved: box.scrollTop, cut: Math.round(box.getBoundingClientRect().top - r.top), seen: !!hit && (hit === b || b.contains(hit)) }; });
+  ok(m.moved > 0 && m.cut <= 0 && m.seen, `the weekday letters are whole after a scroll (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(weekdays);
+// A caption past 2,200 characters cannot be saved and says by how much; emptied, it says why nothing can be saved.
+async function captionlimit(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await t.page.locator(CARD + '.svp-c-pen').tap(); await sleep(900);
+  const box = t.page.locator('.svp-write textarea'), go = t.page.locator('.svp-write .svp-main1'), line = async () => (await t.page.locator('.svp-write p[role=status]').innerText()).replace(/\s+/g, ' ');
+  await box.fill(('Ahora sí, ¡qué café! ☕ https://www.example.com/menu\n\n').repeat(60).slice(0, 2249) + '.'); await sleep(300);
+  ok(await go.isDisabled() && /^50 too long\. A caption can be up to 2,200/.test(await line()), `too long: says by how much and does not save (${await line()})`);
+  await box.fill(''); await sleep(300);
+  ok(await go.isDisabled() && /cannot be left empty/.test(await line()), `empty: says why (${await line()})`);
+  await box.fill('x'.repeat(2150)); await sleep(300);
+  ok(!await go.isDisabled() && /^50 characters left/.test(await line()), `near the end: counts down and saves (${await line()})`);
+  await box.fill('Up at four, bread by six.'); await sleep(300);
+  ok(!await go.isDisabled() && !/characters|empty/.test(await line()), `a short one says neither (${await line()})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(captionlimit);
+// Turned sideways with the keyboard up (a short window), the choices and the whole words box are on screen.
+async function typedsideways(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
+  await t.page.locator('.svp-askc textarea').fill('Por favor cambien el inicio: https://www.example.com/a/very/long/path/that/never/breaks?utm_source=instagram\nY la música más alegre.\nGracias');
+  await t.page.setViewportSize({ width: 568, height: 300 }); await sleep(900);
+  const m = await t.page.evaluate(() => { const s = document.querySelector('.svp-askc'), r = q => s.querySelector(q).getBoundingClientRect(), t = r('textarea'), a = r('.svp-about'); return { typing: document.documentElement.classList.contains('svp-typing'), over: Math.round(t.bottom - Math.min(innerHeight, s.getBoundingClientRect().bottom)), choices: Math.round(a.top), box: Math.round(t.height) }; });
+  ok(m.typing && m.over <= 0 && m.choices >= 0 && m.box >= 60, `sideways while typing: nothing cut off (${JSON.stringify(m)})`);
+  await t.ctx.close();
+}
+MORE.push(typedsideways);
 
 
 // end of area 4.
@@ -1984,6 +2290,103 @@ async function done(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(done);
+
+// The post screen is for seeing the post: a tall video has the screen down to the buttons, and playing moves nothing.
+async function bigpicture(browser, origin) {
+  // (No cover waits here: one that does is shown whole first, see wholecover.)
+  const t = await client(browser, origin, cards => { cards[0].caption = 'Most people decide in the first second. '.repeat(8); cards[0].graphic_status = 'Approved'; });
+  await opened(t, 'rs1');
+  const at = () => t.page.evaluate(q => {
+    const c = document.querySelector(q.trim()), box = n => n.getBoundingClientRect(), stage = box(c.querySelector('.svp-rvs'));
+    const tappable = n => { const r = box(n), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return n.contains(top) && r.bottom <= innerHeight + 1; };
+    return { stage: Math.round(stage.height), bottom: Math.round(stage.bottom), sheet: Math.round(box(c.querySelector('.svp-rvh')).top), buttons: [...c.querySelectorAll('.svp-pair button')].every(tappable),
+      words: +getComputedStyle(c.querySelector('.svp-rvcap')).opacity, screen: innerHeight, pair: Math.round(box(c.querySelector('.svp-pair')).top) };
+  }, CARD);
+  const rest = await at();
+  ok(rest.stage >= rest.screen * .8 && rest.bottom <= rest.pair + 1 && rest.buttons && rest.words === 1, `a tall video has the screen down to the buttons (${rest.stage} of ${rest.screen}, ${rest.bottom} | ${rest.pair})`);
+  await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(3600);
+  const playing = await at();
+  ok(playing.stage === rest.stage && playing.words === 0 && playing.buttons, `playing, the words step aside, the buttons stay and the picture does not move (${rest.stage} -> ${playing.stage}, words ${playing.words})`);
+  await t.page.locator(CARD + '.svp-rvs').tap({ position: { x: 60, y: 160 } }); await sleep(700);
+  const paused = await at();
+  ok(paused.words === 1 && paused.stage === rest.stage, `paused, they are back (words ${paused.words})`);
+  await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(900);
+  const read = await at();
+  ok(read.bottom <= read.sheet + 1 && read.buttons, `a caption they open takes its room under the video, not on it (video ends ${read.bottom}, words from ${read.sheet})`);
+  ok(signs(t, 'rs1') === 'Client Approval/Approved/Client Approval', 'and nothing is answered by any of it');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(bigpicture);
+
+// A cover that waits for them is approved with the video: until they press Play, nothing at all lies on it.
+async function wholecover(browser, origin) {
+  const onit = t => t.page.evaluate(q => {
+    const c = document.querySelector(q.trim()), img = c.querySelector('.svp-pic img'), b = c.querySelector('.svp-pic').getBoundingClientRect();
+    const k = Math.min(b.width / img.naturalWidth, b.height / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+    const x = b.left + (b.width - w) / 2, y = b.top + (b.height - h) / 2;
+    const meets = n => { const r = n.getBoundingClientRect(), s = getComputedStyle(n); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && +s.opacity > 0 && r.left < x + w - 1 && r.right > x + 1 && r.top < y + h - 1 && r.bottom > y + 1; };
+    const found = ['.svp-rvl', '.svp-rvh h2', '.svp-rvh p', '.svp-rvi', '.svp-rvcap', '.svp-rvw', '.svp-pair', '.svp-rvp', '.svp-rvsw', '.svp-rvo', '.svp-scrub'].filter(s => [...c.querySelectorAll(s)].some(meets));
+    if ([...document.querySelectorAll('#svp .is-post > .svp-rb, .sv-toast.show')].some(meets)) found.push('back or a message');
+    if (getComputedStyle(c.querySelector('.svp-rvs'), '::after').content !== 'none') found.push('a shade');
+    if (getComputedStyle(img).objectFit !== 'contain') found.push('cut');
+    if (x < -1 || y < -1 || x + w > innerWidth + 1 || y + h > innerHeight + 1 || h < 150) found.push('not whole on screen');
+    return { found, w: Math.round(w), h: Math.round(h) };
+  }, CARD);
+  const film = t => t.page.evaluate(q => { const n = document.querySelector(q + '.svp-vid'), v = n.querySelector('video'), r = n.getBoundingClientRect(); return v?.videoWidth ? Math.round(Math.min(r.width, r.height * v.videoWidth / v.videoHeight)) : 0; }, CARD);
+  for (const [width, height, large] of [[390, 664], [320, 568, true], [430, 932]]) {
+    const t = await client(browser, origin);
+    await t.page.setViewportSize({ width, height });
+    if (large) await t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
+    await sleep(900); await opened(t, 'rs1');
+    const rest = await onit(t), where = `${width}x${height}`;
+    ok(!rest.found.length, `${where}: nothing lies on a cover that waits (${rest.w}x${rest.h}; ${rest.found.join(', ')})`);
+    await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(3600);
+    const playing = await film(t);
+    await t.page.locator(CARD + '.svp-rvs').tap({ position: { x: 60, y: 140 } }); await sleep(800);
+    const paused = await film(t);
+    ok(playing > rest.w + 20 && paused === playing, `${where}: Play grows it, and paused it stays so (${rest.w} -> ${playing} -> ${paused})`);
+    ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && !t.errors.length, `${where}: nothing answered, no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(wholecover);
+
+// A video without a cover rests on its first picture: that is not watching it.
+async function nocover(browser, origin) {
+  const t = await client(browser, origin, cards => { cards[0].thumbnail_url = ''; cards[0].graphic_status = 'Approved'; });
+  await opened(t, 'rs1'); await sleep(2500);
+  await press(t, '[data-r=yes]'); await sleep(2000);
+  const m = await seen(t);
+  ok(row(t, 'rs1').video_status === 'Client Approval' && /watch the video/.test(m.say), `without a cover, its first picture at rest does not count as watched (${signs(t, 'rs1')} | ${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(nocover);
+
+// The caption's closed box holds whole lines, also with large letters on a small phone.
+async function wholelines(browser, origin) {
+  const t = await small(browser, origin, cards => { cards[0].caption = 'Most people decide in the first second. '.repeat(8); });
+  await opened(t, 'rs1');
+  const m = await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); return { box: n.clientHeight, line: parseFloat(getComputedStyle(n).lineHeight), all: n.scrollHeight }; }, CARD);
+  ok(m.all > m.box && Math.abs(m.box - Math.round(m.box / m.line) * m.line) <= 1.5, `with large letters the caption's box holds whole lines (${m.box} of lines ${m.line} high)`);
+  await t.ctx.close();
+}
+MORE.push(wholelines);
+
+// A cover replaced after they watched the video has not been looked at: Approve shows the new one whole first.
+async function newcover(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await t.page.locator('#svp .is-post > .svp-rb').tap(); await sleep(900);
+  const c = row(t, 'rs1'); c.thumbnail_url = c.thumbnail_url.replace('poster-p', 'poster-l');
+  await readAgain(t.page, 'client'); await sleep(600);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1800);
+  const m = await seen(t), shown = await t.page.evaluate(q => document.querySelector(q + '.svp-pic img')?.src || '', CARD);
+  ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval' && m.part === 'graphic' && /poster-l/.test(shown) && !t.errors.length, `a cover replaced after the video was watched is shown before Approve counts (${signs(t, 'rs1')} | ${m.part} | ${m.say})`);
+  await t.ctx.close();
+}
+MORE.push(newcover);
 
 
 // end of area 5.

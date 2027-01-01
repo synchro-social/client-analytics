@@ -2,13 +2,14 @@ import { showConfirm, showNotify, showToast } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { _calClearStaleApprovals, _calNormStatus, _calTitleEngaged, _calUpsertFetch, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import {
-  _calCommentsFor, _calLinearUrlFor, _calNextTweakRound, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState
+  _calCommentsFor, _calFailedNewCards, _calLinearUrlFor, _calNextTweakRound, _calPendingEdits, _calSaveInFlight, _calSaveTimers, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEscAttr } from './131-core-html.js';
 import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
-import { _calMarkLocalStatus } from './150-calendar-hydration-import.js';
+import { _calCacheWrite, _calMarkLocalStatus } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calIsBlankId, _calRenderBody } from './160-calendar-organize-ui.js';
-import { _calFlushCardSave, _calForgetUnsent } from './170-calendar-links-status.js';
+import { _calClientOwnNew, _calFlushCardSave, _calForgetUnsent } from './170-calendar-links-status.js';
+import { _calNewPostDrop, _calNewPostUnmade } from './175-client-new-posts.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
 import { _crqIsConnectionFailure } from './185-client-review-queue.js';
 import { svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow } from './189-trial-reels-card.js';
@@ -118,6 +119,37 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             }, own ? own.yes : 'Yes, scrap it');
         // From the keyboard the question is answered here, not on the page behind it.
         document.querySelector('#confirmOverlay .brief-action-btn:not(.primary)')?.focus({ preventScroll: true });
+    }
+    /* A post they suggested that the team does not have yet (470: no internet, or a failing save): there is no row to scrap.
+       It is taken off here and nothing kept of it is sent. A save already on its way is waited for first: if it arrived, the
+       post is scrapped as any other. */
+    function _calClientIdeaRemove(pid, leave, own) {
+        showConfirm(own.title, own.text, async () => {
+            if (typeof leave === 'function') leave();
+            const edits = _calPendingEdits[pid];
+            delete _calPendingEdits[pid];
+            while (_calSaveInFlight[pid]) { try { await _calSaveInFlight[pid]; } catch (e) {} }
+            if (!_calNewPostUnmade(pid)) {
+                if (edits) _calPendingEdits[pid] = Object.assign({}, edits, _calPendingEdits[pid]);
+                const cur = _cscPost(pid);
+                if (_calClientScrapOffered(cur)) _cscStart(cur, true); else _cscNotNow(pid);
+                return;
+            }
+            _calNewPostDrop(pid);
+            delete _calPendingEdits[pid];
+            clearTimeout(_calSaveTimers[pid]); delete _calSaveTimers[pid];
+            _calForgetUnsent(pid, pid, {}); _calFailedNewCards.delete(pid); _calClientOwnNew.delete(pid);
+            const i = (calState.posts || []).findIndex(p => p.id === pid);
+            if (i >= 0) calState.posts.splice(i, 1);
+            _calCacheWrite(calClientSlug(calState.client), calState.posts);
+            _cscDraw();
+            showToast('Removed.');
+        }, own.yes);
+        document.querySelector('#confirmOverlay .brief-action-btn:not(.primary)')?.focus({ preventScroll: true });
+    }
+    // One they removed here that reached the team after all: scrapped, once.
+    function _calClientIdeaStray(post) {
+        if (_calClientScrapOffered(post) && !_cscAll()[_cscKey(post.id)]) _cscStart(post, true);
     }
     function _cscStart(post, idea) {
         const key = _cscKey(post.id), held = _cscAll()[key], now = new Date().toISOString();
@@ -334,4 +366,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         _calClientScrapAsk
     });
-export { _calClientScrapAsk, _calClientScrapGoing, _calClientScrapMiniHtml, _calClientScrapOffered };
+export { _calClientIdeaRemove, _calClientIdeaStray, _calClientScrapAsk, _calClientScrapGoing, _calClientScrapMiniHtml, _calClientScrapOffered };

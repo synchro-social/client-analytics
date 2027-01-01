@@ -6,15 +6,15 @@ import { _svDraftClear } from './131-core-html.js';
 import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
-import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientPartLocked, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
-import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-new-posts.js';
+import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientPartLocked, _calClientUnsent, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
+import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostUnmade, _calNewPostsResume } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqMine, _calCrqVersion } from './185-client-review-queue.js';
 import { svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
-import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
+import { _calClientIdeaRemove, _calClientIdeaStray, _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { SVP_ROOM_YES, _svpShort, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
@@ -131,7 +131,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     const svpCMine = () => calState.postsClient && calState.client && calState.postsClient !== calState.client ? [] : calState.posts;
     const svpCByDay = (a, b) => (svpDay(a) || '9999').localeCompare(svpDay(b) || '9999') || (+a.order_index || 0) - (+b.order_index || 0);
     // What a client may see on the calendar (160). Asked for every post, so one that waited stays when they have answered it.
-    const svpCSeen = () => svpCMine().filter(p => { const mine = _calClientSees(p); return !_calClientScrapped(p) && (mine || _calIsCollabOn()); });
+    const svpCSeen = () => svpCMine().filter(p => { const mine = _calClientSees(p); return !_calClientScrapped(p) && !(svpCNext() && _calNewPostGone(p.id)) && (mine || _calIsCollabOn()); });
     /* A post they suggested themselves, with nothing made of it yet: called theirs, in plain words. From here they may change
        its caption and day as long as the computer page lets them (170: the visit it was begun in; never its name). */
     const svpCIdea = p => svpCNext() && !!p && !svpOut(p) && (_calClientOwnNew.has(p.id) || !!svpCWords('mine|' + p.id)) && !String(p.asset_url || '').trim() && !String(p.thumbnail_url || '').trim() && svpCParts(p).every(x => x[1] === 'make');
@@ -145,9 +145,11 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (svpOut(p) && day > today) return 'Already posted';        // earlier than its day
         return (svpOut(p) ? 'Went out ' : day >= today ? 'Goes out ' : 'Planned for ') + (day === today ? 'today' : day === soon ? 'tomorrow' : svpWhen(day));
     }
+    // A suggestion the server itself turned down: nothing sends it again but them (175).
+    const svpCRefused = id => { const r = _calNewPostUnmade(id) && _calClientUnsent(id); return !!r && !r.network; };
     function svpCTag(p) {
         const st = svpCParts(p).map(x => x[1]);
-        if (svpCNext() && _calNewPostUnmade(String(p.id))) return svpTag('Not sent yet', 'Tweaks Needed');     // theirs, suggested, and the server does not have it
+        if (svpCNext() && _calNewPostUnmade(String(p.id))) return svpTag(svpCRefused(String(p.id)) ? 'Not sent' : 'Not sent yet', 'Tweaks Needed');     // theirs, suggested, and the server does not have it
         if (svTrialEnded(p)) return svpTag('Trial ended', 'N/A');
         if (svTrialSkipsClient(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
         if (st.includes('wait')) return svpTag('Waiting for you', 'Client Approval');
@@ -188,14 +190,14 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const K = pid + '|' + part, noted = is === 'ok' && svpCNoted(p, part), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) || is === 'chg';        // asked for a change: from that moment it is with the team, before the status has moved too
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
             open[part] = !shut || st === 'wait';
-            const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
+            const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held || svpCNext() && _calCrqEntry(pid, part) ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
             const entry = svpCNext() && _calCrqEntry(pid, part), sending = entry ? held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : 'Sending to your team. Keep this page open.' : '';
             parts.push({ key: part, sending, draft: svpCNext() && st === 'wait' && !no && !held && !S.errors[K] && !!svpCDraft(p, part), label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : part === 'caption' && st === 'wait' && !no && !held && !S.errors[K] && svpCOwn(p) ? 'You wrote a new caption. It was not sent yet.' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? (svpCNext() && !svpOut(p) ? 'Still approved, so it goes out unless your team changes it. Your message: “' : 'Your message to your team: “') + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // Their own suggestion: not "your team is still working on the caption", which they wrote.
-        if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
+        if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: svpCRefused(pid) ? 'Your suggestion was not sent. It is kept on this phone. Tap the three dots to send it again.' : _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
         return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) ? svpCNewest(p) : '', unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
@@ -397,8 +399,12 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                 rest();
                 svpFogOn(el, svpCItem(p).pic);
                 ta.value = svpCWords(key) || from;
-                const draw = () => { go.disabled = sent || !ta.value.trim() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
-                ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); rest(); draw(); };
+                // Next look: Instagram and TikTok take 2,200 (a longer one of the team's own stays theirs to trim), and an empty box says why nothing can be saved.
+                const max = Math.max(2200, from.trim().length), long = () => svpCNext() && ta.value.trim().length > max;
+                const count = () => { const n = ta.value.trim().length, words = !svpCNext() ? '' : long() ? `${n - max} too long. A caption can be up to 2,200 characters.` : n > 2000 && ta.value !== from ? `${max - n} characters left` : !n && from.trim() ? 'A caption cannot be left empty. To have none, message your team.' : ''; if (words) { say.textContent = words; say.hidden = false; say.className = long() ? '' : 'is-quiet'; } };
+                const draw = () => { go.disabled = sent || !ta.value.trim() || long() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
+                ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); rest(); count(); draw(); };
+                count();
                 const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(false), 420); };
                 // Nothing waits for them any more, so there is nothing to save their words on.
                 const moved = p => svpCMoved(p, () => ta.value, over, gone);
@@ -451,15 +457,21 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCMore(pid, part, apart = [], approve = null) {
         const p = svpPost(pid);
         if (!p) return;
-        const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`, idea = svpCIdea(p);
-        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${apart.map(([k, words]) => row('only-' + k, 'check', `Approve only the ${words}`)).join('')}${row('msg', 'msg', svpCNote_(pid) ? 'Finish your message' : 'Message your team')}${svpCIdeaOpen(p) ? row('idea', 'pen', 'Change it') : svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) && !(svpCNext() && _calNewPostUnmade(String(pid))) ? row('scrap', 'trash', idea ? 'Remove it' : 'Scrap this clip') : ''}</div>`,
+        // One the team does not have yet is theirs, whichever screen it was begun on: nothing of it is there to scrap.
+        const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`, unmade = svpCNext() && _calNewPostUnmade(String(pid)), idea = svpCIdea(p) || unmade;
+        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${svpCNext() && svpCRefused(String(pid)) ? row('again', 'again', 'Send it again') : ''}${apart.map(([k, words]) => row('only-' + k, 'check', `Approve only the ${words}`)).join('')}${row('msg', 'msg', svpCNote_(pid) ? 'Finish your message' : 'Message your team')}${svpCIdeaOpen(p) ? row('idea', 'pen', 'Change it') : svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) || unmade ? row('scrap', 'trash', idea ? 'Remove it' : 'Scrap this clip') : ''}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const a = e.target.closest('[data-a]')?.dataset.a;
                     if (!a) return;
                     sheet.close();
-                    if (a.startsWith('only-')) approve(a.slice(5)); else if (a === 'msg') svpCThread(pid, part); else if (a === 'pen') svpCWrite(pid); else if (a === 'idea') svpCSuggest('', pid);
-                    else _calClientScrapAsk(pid, () => { _svpC.seen.delete(String(pid)); if (_svpC.one) _svpC.one.close(); _svpC.r?.drop(pid); }, idea ? { title: 'Remove your suggestion?', yes: 'Yes, remove it' } : undefined);
+                    if (a.startsWith('only-')) approve(a.slice(5)); else if (a === 'msg') svpCThread(pid, part); else if (a === 'pen') svpCWrite(pid); else if (a === 'idea') svpCSuggest('', pid); else if (a === 'again') { _calNewPostsResume(String(pid)); svpSay('Sending', '', null, 2500); }
+                    else {
+                        const leave = () => { _svpC.seen.delete(String(pid)); if (_svpC.one) _svpC.one.close(); _svpC.r?.drop(pid); }, words = idea ? { title: 'Remove your suggestion?', yes: 'Yes, remove it' } : undefined;
+                        // One the team does not have yet has nothing to scrap there: it is taken off here, and never sent.
+                        if (svpCNext() && _calNewPostUnmade(String(pid))) _calClientIdeaRemove(pid, leave, Object.assign({ text: 'Your team does not have it yet. It is removed from here, and this cannot be undone.' }, words));
+                        else _calClientScrapAsk(pid, leave, words);
+                    }
                 };
             } });
     }
@@ -521,11 +533,20 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         const T = _svpC.thread, p = T && svpPost(T.pid);
         if (!p) return;
         const out = new Map(_noteOutboxFor(p.id).map(e => [e.id, e.state])), all = new Map(), box = svpOne('.svp-c-says', T.el), scroll = box.parentElement;
+        // Words in the review queue (185: a change asked for, a rewritten caption) are only on this phone until the server
+        // has them. id: waiting for a re-send (true) or on their way (false). Never "Sent", and nothing to delete yet.
+        const waits = new Map();
+        for (const e of svpCNext() ? _crqMine() : []) if (e.pid === p.id && _calCrqEntry(p.id, e.comp)) {
+            for (const id of [e.actionId, e.note?.id]) if (id) waits.set(id, _calCrqHeld(p.id, e.comp));
+        }
         for (const c of svpCMinds(p)) {
             for (const n of _calCommentsForView(p, c)) if (!n.deleted) all.set(n.id, [n, c]);
             const now = _calReviewSendingNote(p.id, c);
             if (now && !all.has(now.id)) all.set(now.id, [now, c]);
+            if (svpCNext() && now && !now.landed && !waits.has(now.id)) waits.set(now.id, now.held);
         }
+        // A change kept from before (185 'words') stays in view even when a new read of the post does not have it.
+        for (const e of svpCNext() ? _crqMine() : []) if (e.pid === p.id && e.kind !== 'approve' && e.body && waits.has(e.actionId) && !all.has(e.actionId)) all.set(e.actionId, [{ id: e.actionId, role: 'client', is_tweak: true, body: String(e.body).trim(), created_at: new Date(Number(e.at) || Date.now()).toISOString() }, e.on || e.comp]);
         // Not in the post's own notes (a refresh, a new read): still theirs, still not with the team.
         for (const e of _noteOutboxFor(p.id, x => !_noteOutboxInList(p, x.id))) all.set(e.id, [_noteOutboxAsComment(e), e.comp || 'video']);
         let day = '';
@@ -533,8 +554,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             const mine = n.role === 'client', st = out.get(n.id), when = svpWhen(svpIso(new Date(n.created_at))), head = when !== day && !/NaN|undefined/.test(when) ? `<h3>${when === svpWhen(svpIso(new Date())) ? 'Today' : svpEsc(day = when)}</h3>` : '';
             if (head) day = when;
             const words = _calCaptionEditOf(n) ? 'I changed the caption.' : svTrialClientWords(p, n), about = n.is_tweak ? `<small>Change on the ${svpCName(p, c).toLowerCase()}</small>` : '';
-            const foot = st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
-            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${st === 'sending' ? ' is-going' : ''}">${mine && st !== 'sending' ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && st !== 'sending' ? '</button>' : '</div>'}${foot}</div>`;
+            const wait = waits.get(n.id), going = wait !== undefined || st === 'sending';
+            const foot = wait !== undefined ? `<em>${navigator.onLine === false ? 'Waiting for your internet' : wait ? 'Not sent yet' : 'Sending'}</em>` : st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : !svpCNext() || !mine || n !== newest ? '' : st === 'sending' ? '<em>Sending</em>' : '<em>Sent</em>';
+            return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${going ? ' is-going' : ''}">${mine && !going ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && !going ? '</button>' : '</div>'}${foot}</div>`;
         }).join('') || '<div class="svp-say"><b>Say anything about this post</b>Your team reads it and answers here.</div>';
         if (down) T.low = true;
         if (T.was !== html) {
@@ -562,7 +584,9 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                 const go = svpOne('.svp-main1', el), all = svpAll('textarea', el), say = svpOne('.svp-c-send p', el);
                 let done = false;
                 const draw = () => { go.disabled = done || (edit ? !changed().length : !(v.name || '').trim() && !(v.caption || '').trim()); svpOne('[data-a=day] span', el).textContent = v.scheduled_date ? svpWhen(v.scheduled_date) : 'Any day'; };
-                const keep = () => { svpCWords(key, (edit ? changed().length : Object.values(v).some(x => String(x || '').trim())) ? JSON.stringify(v) : ''); say.hidden = true; draw(); };
+                // Of a change only what they touched is kept: the rest follows what the team writes meanwhile.
+                const kept = () => edit ? changed().length && Object.fromEntries(changed().map(f => [f, v[f] || ''])) : Object.values(v).some(x => String(x || '').trim()) && v;
+                const keep = () => { const k = kept(); svpCWords(key, k ? JSON.stringify(k) : ''); say.hidden = true; draw(); };
                 // Next look: a box grows with its words, so nothing they typed is cut off in half.
                 const grow = t => { if (!svpCNext()) return; t.style.height = 'auto'; if (t.scrollHeight > t.clientHeight) t.style.height = t.scrollHeight + 'px'; };
                 all.forEach(t => { t.value = v[t.dataset.f] || ''; t.oninput = () => { v[t.dataset.f] = t.value; grow(t); keep(); }; });
@@ -571,7 +595,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                     if (done) return;
                     if (edit) {
                         // The team may have begun on it since this was opened: then it is no longer theirs to write over.
-                        if (!svpCIdeaOpen(svpPost(edit))) { say.textContent = 'Your team has started on this, so it was not saved. Your words are kept here. Message them to change it.'; say.hidden = false; return; }
+                        if (!svpCIdeaOpen(svpPost(edit))) { say.textContent = 'Your team has started on this, so it was not saved. Your words are kept as a message to them.'; say.hidden = false; return; }
                         done = true; draw();
                         const fields = changed();
                         fields.forEach(fld => _calOnFieldInput({ dataset: { pid: edit, fld }, value: v[fld] || '' }));
@@ -592,7 +616,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                     const day = v.scheduled_date || svpIso(new Date());
                     svpCMonth(day.slice(0, 7) + '-01'); _svpC.picked = v.scheduled_date || ''; svpCPaint();
                     svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid)?.scrollIntoView({ block: 'center' });
-                    if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
+                    if (svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
             } });
@@ -678,6 +702,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         days.hidden = !grid || wait;
         if (wait || (C.error && !all.length)) {
             svpOne('.svp-c-else', v).hidden = true;
+            const week = svpOne('.svp-c-week', v); if (week) week.hidden = true;
             svpCRows(rows, []);
             return put(say, wait ? window.svpCSkel() : `<div class="svp-say"><b>Your posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-c="again">Try again</button></div>`);
         }
@@ -775,8 +800,29 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     const svpCGoing = () => Object.values(_calReviewState.saving).some(Boolean);
 
     // Reading a post can ask for a paint itself (a trial's list): never one inside another.
+    /* What a suggestion of theirs can leave behind. One removed here that reached the team after all is taken off. And words
+       typed under "Change it" that can no longer be saved there (the page was opened again, or the team has begun) wait as
+       the unsent message of that post, where "Finish your message" shows them. */
+    function svpCTidy() {
+        if (!svpCNext() || calState.fromCache || calState.loading) return;
+        for (const p of svpCMine()) {
+            if (_calNewPostGone(p.id)) { _calClientIdeaStray(p); continue; }
+            const key = 'idea|' + p.id, kept = svpCWords(key);
+            if (!kept || svpCIdeaOpen(p) || _calNewPostUnmade(p.id) || document.querySelector('.svp-c-new')) continue;
+            let v = {};
+            try { v = JSON.parse(kept) || {}; } catch (e) {}
+            const lines = [v.caption !== undefined && 'Caption: ' + (v.caption || 'none'), v.scheduled_date !== undefined && 'Day: ' + (v.scheduled_date ? svpWhen(v.scheduled_date) : 'any day')].filter(Boolean);
+            const note = svpCWords(p.id + '|note');
+            if (lines.length) svpCWords(p.id + '|note', (note ? note + '\n\n' : '') + 'I wanted to change my suggestion.\n' + lines.join('\n'));
+            svpCWords(key, '');
+            svpSay('Your words are kept as a message to your team', 'Show', () => svpCThread(p.id), 9000);
+            svpCPaint();
+        }
+    }
     function svpCPaint() {
         clearTimeout(_svpC.soon);
+        clearTimeout(_svpC.tidy);
+        _svpC.tidy = setTimeout(svpCTidy, 300);
         if (!_svpC.root) return;
         if (_svpC.busy) { _svpC.busy = 2; return; }
         _svpC.busy = 1;
@@ -949,6 +995,18 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpAll('button', days).forEach(b => b.toggleAttribute('data-on', b.dataset.day === _svpC.picked));
         const head = (k, words, text) => [k, `<div class="svp-c-head${k === 'hw' ? ' is-wait' : ''}"><h2>${words}</h2>${text ? `<p>${text}</p>` : ''}</div>`], post = p => ['p' + p.id, svpCRowN(p), p];
         const items = [], waiting = all.filter(svpCWaits).sort(svpCByDay), shown = new Set();
+        // Before anything is tapped, whatever month is on show: what goes out this week, and is there something for them to do.
+        const week = svpOne('.svp-c-week', _svpC.root);
+        if (week) {
+            const until = svpAt(today); until.setDate(until.getDate() + 6);
+            const n = feed.filter(p => !_calIsSample(p) && svpDay(p) >= today && svpDay(p) <= svpIso(until) && !svpOut(p)).length, w = waiting.length;
+            const goes = n ? `${n} ${n > 1 ? 'posts go' : 'post goes'} out in the next 7 days.` : 'Nothing goes out in the next 7 days.';
+            const you = w ? `${w} ${w > 1 ? 'posts wait' : 'post waits'} for you.` : 'Nothing for you to do.';
+            week.hidden = !all.length;
+            week.classList.toggle('is-wait', !!w);
+            const line = `<span>${goes}</span> <b>${you}</b>`;
+            if (week._was !== line) { week._was = line; week.innerHTML = line; }
+        }
         if (_svpC.picked) {
             const day = svpAt(_svpC.picked), its = on(_svpC.picked, here.filter(p => svpDay(p) === _svpC.picked && !svpCWaits(p)));
             const open = waiting.filter(p => svpDay(p) === _svpC.picked);
@@ -974,7 +1032,10 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         extra('hl', 'No date yet', '', loose);
         extra('hs', 'Samples', 'You review these like a post. They are never posted.', samples);
         extra('ht', 'Trial only', 'These are shown to people who do not follow you yet. They never go on your feed.', trials);
-        const none = items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]} yet</b>Your posts show up here when they are ready.</div>`;
+        const yet = month < today.slice(0, 7) ? '' : ' yet';
+        // A month with nothing in it says so itself, above the posts of other months that wait for them.
+        if (items.length && !_svpC.picked && !on('', here).length) items.unshift(head('h0', `Nothing in ${SVP_MON[d.getMonth()]}${yet}`));
+        const none = items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]}${yet}</b>${yet ? 'Your posts show up here when they are ready.' : 'No posts went out then.'}</div>`;
         if (_calIsCollabOn() && !items.some(x => x[0] === 'newday')) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);        // one such button is enough
         if (say._was !== none) { say._was = none; say.innerHTML = none; }
         svpCRows(rows, items);
@@ -987,7 +1048,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         svpView('calendar', {
             make(v) {
                 _svpC.root = v;
-                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden>${svpCNext() ? SVP_C_ID : ''}<header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><button type="button" class="svp-c-else" data-c="else" hidden></button><div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
+                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden>${svpCNext() ? SVP_C_ID : ''}<header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><button type="button" class="svp-c-else" data-c="else" hidden></button>${svpCNext() ? '<p class="svp-c-week" hidden></p>' : ''}<div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
                 document.documentElement.classList.add('svp-client');
                 svpCSlide(v);
             },
