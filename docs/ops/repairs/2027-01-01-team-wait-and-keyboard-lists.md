@@ -13,3 +13,5 @@ Hub, Ads, found on New Year's Day: on the first day of a week or month "so far" 
 Leads: someone opened from the keyboard lost the keyboard when their history arrived (the panel is drawn again), so Tab walked the page behind it. The focus stays on the panel now.
 
 Hiring: picking an application, a role or a filter from the keyboard drew the buttons again and lost the keyboard. It stays on the one pressed now.
+
+2027-01-01: Leads, the Due heading menu opened past the right edge of a narrow screen. It now opens leftwards from its heading. Test in crm-leads-browser.

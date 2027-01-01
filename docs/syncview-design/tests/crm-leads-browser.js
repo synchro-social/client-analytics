@@ -288,6 +288,10 @@ async function run(browser, origin, viewport) {
     expect(/Contacted/i.test(await page.locator('[data-crm-col="stage"]').innerText()) && /Show everyone/.test(await page.locator('#crmSummary').innerText()), label + ': picking a stage under its column filters the list and says so');
     await page.locator('#crmSummary .crm-link').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-crm-card]').length === 4);
+    await page.click('[data-crm-col="due"]');
+    await page.waitForSelector('#crmColMenu .crm-col-opt');
+    expect(await page.evaluate(() => { const r = document.getElementById('crmColMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; }), label + ': the Due menu stays on the screen');
+    await page.keyboard.press('Escape');
     await page.click('[data-crm-col="niche"]');
     await page.waitForSelector('#crmColMenu');
     await page.keyboard.press('Escape');
