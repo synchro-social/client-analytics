@@ -7,8 +7,8 @@ export const DOCS_URL = 'https://docs.higgsfield.ai/docs/llms-full.txt';
 function category(id) {
   if (/genjutsu\/motion|motion-control/.test(id)) return 'motion-transfer';
   if (/object-swap/.test(id)) return 'object-swap';
-  if (/video-extend/.test(id)) return 'video-extend';
-  if (/video-edit/.test(id)) return 'video-edit';
+  if (/video-exten(d|sion)|muse-video-[^\/]*\/extend/.test(id)) return 'video-extend';
+  if (/video-edit|muse-video-[^\/]*\/edit/.test(id)) return 'video-edit';
   if (/first-last-frame/.test(id)) return 'first-last-frame-video';
   if (/reference-to-video|image-reference|video-reference/.test(id)) return 'reference-to-video';
   if (/image-to-video/.test(id)) return 'image-to-video';
@@ -17,7 +17,7 @@ function category(id) {
   if (/marketing-studio/.test(id)) return 'marketing-image';
   if (/ads-studio/.test(id)) return 'marketing-image';
   if (/genjutsu\/restyle/.test(id)) return 'video-restyle';
-  if (/qwen-image-3\/edit|grok-imagine-image/.test(id)) return 'image-edit';
+  if (/\/edit$|grok-imagine-image/.test(id)) return 'image-edit';
   return 'text-to-image';
 }
 
