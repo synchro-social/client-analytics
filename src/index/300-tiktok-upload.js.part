@@ -738,6 +738,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             if (d.options && typeof d.options === 'object') Object.assign(tkState.options, d.options);
             if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule, globalThis.svPhoneNew?.() && tkState.source?.active && d.schedule.day ? {} : { cardDay: '', day: '' });   // the card is not kept with the draft; in the new phone interface it is still there after a look at another page, and its day with it
             if (d.fileMeta && typeof d.fileMeta === 'object') tkState.fileMeta = d.fileMeta;
+            // A video chosen from files: back on "From files", where the line asking for it again is.
+            if (d.fromFiles && tkState.fileMeta) tkState.source = Object.assign(svPostSourceNew(), { mode: 'files' });
             if (d.mediaType === 'photo' || d.mediaType === 'video') tkState.mediaType = d.mediaType;
             if (Array.isArray(d.photosMeta)) tkState.photosMeta = d.photosMeta;
         } catch (e) { console.warn('[SyncView] TikTok draft load error:', e); }
@@ -789,6 +791,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 mediaType: tkState.mediaType,
                 photosMeta: tkState.photos.length ? tkState.photos.map(p => ({ name: p.file.name, size: p.file.size, type: p.file.type })) : tkState.photosMeta,
             };
+            payload.fromFiles = !!payload.fileMeta && !(tkState.source && tkState.source.active);
             const files = tkState.mediaType === 'photo' ? payload.photosMeta : (tkState.source && tkState.source.active) ? { card: tkState.source.cardId } : payload.fileMeta;
             _svTabFormSave(TIKTOK_FORM_KEY, JSON.stringify(payload),
                 String(tkState.title || '').trim() && JSON.stringify([tkState.client, tkState.title.trim()]), files && JSON.stringify(files));

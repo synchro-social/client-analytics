@@ -215,6 +215,19 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await context.close();
     }
 
+    // ---- a refresh with a video from files: back on "From files", which asks for it again
+    {
+      const { context, page, errors } = await newPage(browser);
+      await openTikTok(page, base);
+      await page.click('label:has(input[name="tkSrcMode"][value="files"])');
+      await page.setInputFiles('#tkFile', { name: 'my clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
+      await page.waitForTimeout(900);
+      await page.reload(); await page.waitForSelector('#tkDrop', { timeout: 15000 });
+      ok((await textOf(page, '#tkDrop')).includes('Choose the video again: my clip.mp4'), 'after a refresh the video is asked for again');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
     // ---- 2. Instagram, from a card: the thumbnail is the cover
     {
       const { context, page, log, errors } = await newPage(browser);
