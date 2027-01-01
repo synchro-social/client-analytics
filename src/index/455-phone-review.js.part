@@ -942,6 +942,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const said = e => { if (!S.open) return removeEventListener(kind, said); if (e.target.closest?.('.sv-toast') && el.clientHeight && !el.closest('[inert]')) fn(e); };
             addEventListener(kind, said);
         }
+        // The phone turned over: Approve may now lie where the thumb was about to press something else. Nothing answers for a
+        // moment, and the button is faint for as long.
+        let across = innerWidth;
+        const turned = () => { if (!S.open) return removeEventListener('resize', turned); if (!post || innerWidth === across) return; across = innerWidth; S.calm = Math.max(S.calm, performance.now() + 700); faint(); };
+        addEventListener('resize', turned);
         // The browser must not take a push on short words for a scroll of its own.
         if (full) el.addEventListener('touchmove', e => { if (g && e.cancelable && (g.on || g.text && !reads(g.text, svpFinger(e).clientY - g.y))) e.preventDefault(); }, { passive: false });
 

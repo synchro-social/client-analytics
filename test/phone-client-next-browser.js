@@ -2193,6 +2193,28 @@ async function turnedtyping(browser, origin) {
 }
 MORE.push(turnedtyping);
 
+// Turned over, Approve can arrive where the thumb was about to press something else: for a moment a press signs nothing, on
+// the post and in the sheet, and a moment later it does.
+async function turnedtap(browser, origin) {
+  const t = await client(browser, origin), p = t.page, unsigned_ = () => signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval';
+  await watch(t, 'rs1');
+  const tapAt = async sel => { const r = await p.locator(sel).first().evaluate(b => { const x = b.getBoundingClientRect(); return [x.left + x.width / 2, x.top + x.height / 2]; }); await p.touchscreen.tap(...r); };
+  await p.setViewportSize({ width: 844, height: 390 }); await sleep(150);
+  await tapAt(CARD + '.svp-pair [data-r=yes]'); await sleep(1500);
+  ok(unsigned_(), `a press on Approve as the phone turns signs nothing (${signs(t, 'rs1')})`);
+  await press(t, '[data-r=more]'); await sleep(900);
+  await p.setViewportSize({ width: 390, height: 844 }); await sleep(150);
+  await tapAt('.svp-sheet:not([data-gone]) .svp-row'); await sleep(1500);
+  ok(unsigned_() && await p.locator('.svp-sheet:not([data-gone])').count() === 1, `nor on a row of the sheet that moved (${signs(t, 'rs1')})`);
+  await p.evaluate(() => history.back()); await sleep(1100);
+  await p.setViewportSize({ width: 844, height: 390 }); await sleep(1500);
+  await tapAt(CARD + '.svp-pair [data-r=yes]'); await sleep(2500);
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and once it has come to rest, Approve signs (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(turnedtap);
+
 // end of area 2.
 
 

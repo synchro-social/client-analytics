@@ -638,7 +638,8 @@ import { svpRimSet } from './450-phone-menu.js';
         if (svpHears()) svpHearIn(document.body);
         new MutationObserver(_svpRoute).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sv-page'] });
         let wide = root.clientWidth;
-        addEventListener('resize', () => { wide = root.clientWidth; if (_svpOn) _svpViews[_svpHere]?.size?.(); });
+        // A client's phone turned over: a sheet's buttons have moved under the thumb, so a press in the next moment does nothing.
+        addEventListener('resize', () => { if (svpHears() && root.clientWidth !== wide) _svpCalmUntil = Math.max(_svpCalmUntil, performance.now() + 700); wide = root.clientWidth; if (_svpOn) _svpViews[_svpHere]?.size?.(); });
         // Android says 'resize' once while the phone is still turning: say it again when the width is really there.
         new ResizeObserver(() => { if (_svpOn && root.clientWidth !== wide) dispatchEvent(new Event('resize')); }).observe(root);
     }
