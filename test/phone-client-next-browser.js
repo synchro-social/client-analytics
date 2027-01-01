@@ -2632,6 +2632,21 @@ async function capfits(browser, origin) {
 }
 MORE.push(capfits);
 
+// Without internet the first screen says so by itself, and the line goes when the connection is back. Nothing under the thumb moves.
+async function offhome(browser, origin) {
+  const t = await client(browser, origin);
+  const look = () => t.page.evaluate(() => ({ text: document.querySelector('#svp .svp-c-lead p').textContent, at: Math.round(document.querySelector('#svp .svp-c-card .svp-main1').getBoundingClientRect().top) }));
+  const before = await look();
+  await t.ctx.setOffline(true); await sleep(700);
+  const off = await look();
+  await t.ctx.setOffline(false); await sleep(900);
+  const back = await look();
+  ok(/No internet right now\. Nothing is lost\./.test(off.text) && back.text === before.text && !t.errors.length, `the first screen says there is no internet, and stops saying it (${off.text} | ${back.text})`);
+  ok(Math.abs(off.at - before.at) <= 1 && Math.abs(back.at - before.at) <= 1, `and its button stays where it was (${before.at}, ${off.at}, ${back.at})`);
+  await t.ctx.close();
+}
+MORE.push(offhome);
+
 
 // end of area 5.
 
