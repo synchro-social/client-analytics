@@ -3,7 +3,7 @@ import { hideToast, svArea, svAreaApi, toggleSyncViewTheme } from './040-shared-
 import { _calIsSample, _calNormStatus, _calReadFreshCardStamp } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calPendingEdits, _calPostInMonthFilter, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftClear } from './131-core-html.js';
-import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
+import { _calRefreshOnReturn, _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
 import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientPartLocked, _calClientUnsent, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
@@ -29,7 +29,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
        note outbox (190), captions through 170, suggested posts through 175, scraps through 197.
        calState.view is always the place on screen: what a client may see of an unfinished post depends on it (170). */
-    const _svpC = { root: null, client: '', r: null, one: null, idea: null, since: undefined, rank: new Map(), thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), sent: false, now: new Set(), tap: null, quiet: 0, slide: null, soon: 0, back: null, landed: false, picked: '', reopened: false };
+    const _svpC = { root: null, client: '', r: null, one: null, idea: null, since: undefined, rank: new Map(), thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), sent: false, now: new Set(), tap: null, quiet: 0, slide: null, soon: 0, back: null, landed: false, picked: '', reopened: false, looked: new Map() };
     const svpCWait = ms => new Promise(done => setTimeout(done, ms));
     const svpCOnReview = () => calState.view === 'review';
     /* The next look of this page (?phone=next, a preview until it is switched on): their posts that wait as a row of cards,
@@ -333,6 +333,25 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (p) Object.assign(p, row);
         return row;
     }
+    /* Someone else on their link, or the team, may have answered since this phone read the posts: asked again for the post on
+       show, and a part that is not theirs to answer any more is not offered. */
+    async function svpCLookAgain(pid) {
+        pid = String(pid);
+        if (!svpCNext() || calState.loading || Date.now() - (_svpC.looked.get(pid) || 0) < 15000) return;
+        const waits = p => !p ? [] : svpCParts(p).filter(([part, st]) => st === 'wait' && !_svpC.acted.has(pid + '|' + part) && svpCTrial()?.state(p, part) === undefined).map(x => x[0]);
+        if (!waits(svpPost(pid)).length) return;
+        _svpC.looked.set(pid, Date.now());
+        const row = await svpCThere(pid), p = svpPost(pid);
+        const is = part => _calNormStatus(row[part + '_status'] || ''), gone = row ? waits(p).filter(part => is(part) && is(part) !== 'Client Approval') : [];
+        if (!gone.length) return;
+        if (!svpCOffRow(row)) Object.assign(p, row);
+        loadCalendarPosts({ background: true, skipCache: true });
+        svpCPaint();
+        if (svpCOffRow(row) || (_svpC.one || _svpC.r)?.id !== pid) return;
+        const named = words => svpCListed(gone.filter(part => words.includes(is(part))).map(part => svpCNoun(p, part)));
+        const signed = named(['Approved', 'Scheduled', 'Posted']), asked = named(['Tweaks Needed']);
+        svpSay([signed && 'Already approved: the ' + signed, asked && 'A change was already asked on the ' + asked].filter(Boolean).join('. ') || 'Your team is working on this post again', '', null, 5000);
+    }
     // Approved for what they saw, and nothing newer.
     // What a part was on this page's screen when Approve was pressed: its words, or which file.
     const SVP_C_SHOWS = { caption: 'caption', video: 'asset_url', graphic: 'thumbnail_url' };
@@ -511,6 +530,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             return '';
         }, text);
         if (why && !svpPost(pid)) { svpCWords(key, text); return 'Your team took this post off your calendar, so this was not sent.'; }
+        if (svpCNext()) { _svpC.looked.delete(String(pid)); setTimeout(svpCLookAgain, 1500, pid); }      // the other parts, as they are now
         // The box is kept letter by letter and the words are sent trimmed: a space the keyboard left behind is the same words.
         // In the next look the same words left under another choice go too, of the version they wrote about.
         const version = key.slice((pid + '|' + part).length);
@@ -532,7 +552,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
     const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';
-    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen, painted: svpCPen }, o));
+    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCShown, painted: svpCPen }, o));
+    const svpCShown = (id, part) => { svpCPen(id, part); svpCLookAgain(id); };
 
     // Rewriting the caption yourself: a small button under its words.
     function svpCPen(pid, part, answered) {      // answered: the screen has their yes already, before the post does
@@ -1022,7 +1043,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (html) return;
         if (_svpC.r) return _svpC.r.paint();
         const at = svTrialReviewWanted() || _svpC.want, was = at ? null : svpCWas();
-        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at: at || was?.id, part: was?.part, pre: window.svpEarly.pic, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); }, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
+        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at: at || was?.id, part: was?.part, pre: window.svpEarly.pic, moved(id, part) { svpCShown(id, part); svpCWas({ id, part }); }, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
         svpCPen(_svpC.r.id, _svpC.r.part);
         window.svpEarly.done();
         if (at && !C.loading) { _svpC.want = ''; svTrialReviewWanted(true); }
@@ -1209,7 +1230,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         // The screen stays until the last answer is in: a refused one comes back to its post, with the reason.
         const shut = () => { const r = _svpC.r; if (!r?.el.classList.contains('is-end')) return; if (_svpC.now.size || svpOne('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])', svpRoot())) return void setTimeout(shut, 150); r.close(); };
         const mine = _svpC.r = svpCCard({ at: String(pid), passing: true, from: id => svpAll('.svp-c-row', _svpC.root).find(r => r.dataset.id === id)?.firstElementChild,     // opened from a row of the calendar, it grows out of it like the others
-            list: () => svpCQueue().map(svpCItem), end: () => { setTimeout(shut); return _svpC.now.size ? '<span class="svp-c-done svp-spin"></span><b>One moment</b>Your answer is on its way to your team.' : ''; }, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); },
+            list: () => svpCQueue().map(svpCItem), end: () => { setTimeout(shut); return _svpC.now.size ? '<span class="svp-c-done svp-spin"></span><b>One moment</b>Your answer is on its way to your team.' : ''; }, moved(id, part) { svpCShown(id, part); svpCWas({ id, part }); },
             // "Show" on a refused post: this screen is on top already, only what lies over it goes. Closed by now: opened again.
             front: (then, id) => { if (_svpC.r !== mine) return svpCOpen(id); if (svpOne('.svp-sheet:not([data-gone]), .svp-page:not([data-gone])', svpRoot())) svpBack(); then(); },
             // 'leave': the page itself moves on (also while it loads again), which is not them closing the post.
@@ -1369,6 +1390,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     if (_isClientLink) {
         // Made bigger with two fingers (028i): one finger then moves about, and does not turn the month or the picture.
         if (svpCNext()) window.visualViewport?.addEventListener('resize', () => document.documentElement.classList.toggle('sv-zoomed', window.visualViewport.scale > 1.01));
+        // A phone stays on this page for long, and a live update can be lost on a poor line: read again now and then while it is looked at.
+        if (svpCNext()) setInterval(() => { if (svpHere() === 'calendar' && navigator.onLine !== false && !document.querySelector('.svp-sheet:not([data-gone])') && !document.activeElement?.matches('input, textarea')) _calRefreshOnReturn(); }, 150000);
         // After a reload on the calendar: Back leads to Review as before, and an opened post opens again. Read here, before 410 lets those steps go.
         if (history.state?.svp) _svpC.back = { post: history.state.at?.post };
         svpView('calendar', {
@@ -1388,7 +1411,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             size: svpCPaint,
             open(pid) { svpCOpen(pid); },
             ask: svpCQuestion,
-            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false, undid: false, landed: false, picked: '' }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.lost.clear(); _svpC.now.clear(); clearTimeout(_svpC.again); },
+            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false, undid: false, landed: false, picked: '' }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.lost.clear(); _svpC.now.clear(); _svpC.looked.clear(); clearTimeout(_svpC.again); },
         });
         // Their own message was taken away and the answer got lost: the server is asked first. Gone there too: nothing to say.
         const cutLook = async ({ pid, id }) => {

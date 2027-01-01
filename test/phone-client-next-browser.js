@@ -4259,6 +4259,53 @@ async function undomoved(browser, origin) {
 }
 MORE.push(undomoved);
 
+// The other approved while this phone lay open on the home: the post is read again and Approve is not offered for it.
+const lateOpts = { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true };
+const offeredOn = t => t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-rvc:not([inert]) [data-r=yes]')].filter(b => b.offsetParent).map(b => b.innerText).join(' | '));
+async function oldopen(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, lateOpts);
+  await watchOn(b, 'rs1'); await press(b, '[data-r=yes]');
+  await settles(() => signs(a, 'rs1') === 'Approved/Approved/Approved'); await sleep(500);
+  await a.page.locator('#svp .svp-c-card[data-id=rs1] .svp-main1').tap(); await sleep(3500);
+  const said = await a.page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map(n => n.innerText).join(' | ').replace(/\s+/g, ' '));
+  const offered = await offeredOn(a);
+  ok(/Already approved: the video, cover and caption/.test(said) && !/Approve/.test(offered), `it says so and offers no Approve for it (${said} | ${offered})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(oldopen);
+
+// A change sent from a page that is behind: the parts the other approved are not offered afterwards.
+async function oldchange(browser, origin) {
+  const [a, b] = await twoPhones(browser, origin, null, undefined, lateOpts);
+  await watchOn(a, 'rs1'); await watchOn(b, 'rs1');
+  await press(a, '[data-r=yes]'); await settles(() => signs(b, 'rs1') === 'Approved/Approved/Approved'); await sleep(1500);
+  await press(b, '[data-r=no]'); await sleep(900);
+  await b.page.locator('.svp-askc textarea').fill('Cut the start, please.'); await b.page.locator('.svp-askc .svp-main1').tap(); await sleep(6000);
+  const offered = await offeredOn(b);
+  ok(!/Approve/.test(offered), `no Approve is left for what is approved already (${offered})`);
+  ok(!a.errors.length && !b.errors.length, `no page errors (${a.errors} ${b.errors})`);
+  await a.ctx.close(); await b.ctx.close();
+}
+MORE.push(oldchange);
+
+// Live updates connected but nothing arrives: the home is read again after a while, and what was approved elsewhere stops waiting.
+async function oldhome(browser, origin) {
+  const t = await open(browser, origin, Object.assign({}, theirPhone));
+  t.page.setDefaultTimeout(10000);
+  await t.ctx.clock.install();
+  await t.page.route(/supabase-js/, r => r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: "window.supabase={createClient:function(){return{channel:function(){var ch={on:function(){return ch;},subscribe:function(f){if(f)setTimeout(function(){f('SUBSCRIBED');},50);return ch;}};return ch;},removeChannel:function(){}};}};" }));
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card[data-id=rs1]', { timeout: 30000 }); await sleep(3000);
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved', updated_at: new Date().toISOString() });
+  await t.ctx.clock.fastForward('02:35'); await sleep(3000);
+  const left = await t.page.locator('#svp .svp-c-card[data-id=rs1]').count();
+  ok(!left, `the post they approved elsewhere waits no longer (${left})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oldhome);
+
 // end of area 7.
 
 /* ---- fresh eyes (area 6) ---- */
