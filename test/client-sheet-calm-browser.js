@@ -154,6 +154,14 @@ async function shortCaption(browser, origin) {
       const h = await visit(browser, origin, { width, height: 800 });
       const m = await stage(h, r => { const sub = r.querySelector('.hdr-who .sub').getBoundingClientRect(), who = r.querySelector('.hdr-who').getBoundingClientRect(); return { inside: sub.right <= who.right + 1 && sub.bottom <= who.bottom + 6, under: sub.top >= who.bottom - 1 }; });
       expect(width < 1000 ? m.under || m.inside : m.inside, width + ': the words beside the name are whole or not shown (' + JSON.stringify(m) + ')');
+      // A long business name ends in dots before the Sheet's tools, never underneath them (1 Jan 2027).
+      await h.page.locator('[data-tab="organizer"]:visible').first().click();
+      await sleep(800);
+      const name = await stage(h, r => { const e = r.querySelector('#rsName'); e.textContent = 'The Fixture Institute for Integrative Wellbeing and Family Health'; return { right: Math.round(e.getBoundingClientRect().right) }; });
+      await sleep(200);
+      const organize = await h.page.locator('button:visible', { hasText: 'Organize' }).first().boundingBox();
+      const n = { tools: organize ? Math.round(organize.x) : null, name: name.right };
+      expect(n.tools !== null && n.name <= n.tools, width + ': a long name stops before the Sheet tools (' + JSON.stringify(n) + ')');
       await h.ctx.close();
     }
     for (const width of [320, 390]) await (await size(browser, origin, 'phone ' + width, { width, height: 844, context: { isMobile: true, hasTouch: true } })).ctx.close();
