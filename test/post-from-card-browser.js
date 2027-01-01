@@ -208,6 +208,18 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await context.close();
     }
 
+    // ---- the keyboard shows on the file box
+    {
+      const { context, page, errors } = await newPage(browser);
+      await openTikTok(page, base);
+      await page.click('label:has(input[name="tkSrcMode"][value="files"])');
+      await page.focus('#tkFile'); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+      ok(await page.$eval('#tkDrop', d => getComputedStyle(d).outlineStyle !== 'none' && document.activeElement.id === 'tkFile'), 'Tab onto the file box draws a ring round it');
+      await page.screenshot({ path: '/tmp/shots/keyboard-drop.png' });
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
     // ---- 2. Instagram, from a card: the thumbnail is the cover
     {
       const { context, page, log, errors } = await newPage(browser);

@@ -344,6 +344,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         .tk-warn-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; background: var(--sv-bg-fef3c7); color: var(--sv-fg-92400e); border-radius: 6px; white-space: nowrap; font-weight: 700; font-size: 0.72rem; }
         .tk-drop { position: relative; border: 1.8px dashed var(--border); border-radius: 12px; padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.15s; background: var(--bg); }
         .tk-drop:hover, .tk-drop.tk-drag { border-color: var(--text-primary); background: var(--white); }
+        /* The file input is invisible, so the box shows where the keyboard is. */
+        .tk-drop:has(input[type="file"]:focus-visible) { outline: 2px solid var(--text-primary); outline-offset: 2px; }
         .tk-drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
         .tk-drop-icon { width: 36px; height: 36px; margin: 0 auto 10px; display: grid; place-items: center; border-radius: 50%; background: var(--white); border: 1px solid var(--border); }
         .tk-drop-title { font-size: 0.92rem; font-weight: 700; color: var(--text-primary); }
