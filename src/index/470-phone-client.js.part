@@ -259,11 +259,27 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpCWords('visit', JSON.stringify({ at: Date.now(), since: _svpC.since }));
         return _svpC.since;
     }
+    // Their newest request for a change to a part ('' : none).
+    const svpCAskOf = (p, part) => { const n = _calCommentsForView(p, part).filter(n => n && n.role === 'client' && n.is_tweak && !n.parent_id && !n.deleted).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).pop(); return n ? String(n.id || n.created_at) : ''; };
+    /* While the team has it: the link, revision or words they asked about are kept on this phone, once for each request. */
+    function svpCNoteAsked() {
+        for (const p of svpCMine()) for (const [part, st] of svpCParts(p)) {
+            const ask = (st === 'chg' || st === 'make') && svpCAskOf(p, part), now = ask ? svpCAbout(String(p.id), part) : undefined;
+            if (now === undefined) continue;
+            let was = {};
+            try { was = JSON.parse(svpCWords(p.id + '|' + part + '|asked')) || {}; } catch (e) {}
+            if (was.ask !== ask) svpCWords(p.id + '|' + part + '|asked', JSON.stringify({ ask, v: now }));
+        }
+    }
     // What is new on a post that waits: a part made again as they asked, or one that has come since they were last here.
     function svpCNews(p) {
         const waits = svpCParts(p).filter(x => x[1] === 'wait').map(x => x[0]);
-        const again = waits.filter(k => _calCommentsForView(p, k).some(n => n && n.role === 'client' && n.is_tweak && !n.parent_id && !n.deleted));
-        if (again.length) return { rank: 0, words: again.length > 1 ? 'Changed as you asked' : `New ${svpCNoun(p, again[0])}, as you asked` };
+        const again = waits.filter(k => svpCAskOf(p, k));
+        if (again.length) {
+            // "New" only of a file or words that are not the ones they asked about; else it is only said to be theirs to look at.
+            const made = again.filter(k => { let was = {}; try { was = JSON.parse(svpCWords(p.id + '|' + k + '|asked')) || {}; } catch (e) {} const now = svpCAbout(String(p.id), k); return was.ask === svpCAskOf(p, k) && now !== undefined && was.v !== now; });
+            return { rank: 0, words: made.length > 1 ? 'Changed as you asked' : made.length ? `New ${svpCNoun(p, made[0])}, as you asked` : 'Back for you to check' };
+        }
         const since = svpCSince();
         return since && waits.some(k => Date.parse(p[k + '_status_at']) > since) ? { rank: 1, words: 'New' } : null;
     }
@@ -274,6 +290,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (!calState.fromCache && !calState.loading) _svpC.rank.set(id, rank);      // what the phone kept from last time may be behind
         return rank;
     }
+    // Their first time here, as far as this phone and their answers tell: they are told what this is and what Approve does.
+    const svpCNewcomer = () => svpCNext() && !svpCSince() && !svpCSigned().length;
     /* What they approved themselves in the last two weeks, the newest first. */
     const svpCSignedAt = p => Math.max(0, ...['video', 'graphic', 'caption'].filter(k => svpCState(p, k) === 'ok' && !_calCrqHeld(String(p.id), k)).map(k => Date.parse(p['client_' + k + '_approved_at']) || 0));
     const svpCSigned = () => svpCSeen().map(p => ({ p, at: svpCSignedAt(p) })).filter(x => x.at > Date.now() - 12096e5).sort((a, b) => b.at - a.at).slice(0, 30);
@@ -1023,7 +1041,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
         const unsent = held && svpCNext(), posts = unsent ? new Set([..._svpC.acted].filter(k => _calCrqHeld(k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1))).map(k => k.slice(0, k.lastIndexOf('|')))).size : 0;
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done${unsent ? ' is-held' : ''}">${svpIcon(unsent ? 'clock' : 'check', 34)}</span>`) + (going ? '<b>One moment</b>' : unsent ? '<b>Not sent yet</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
-            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : svpCNext() && off ? 'No internet right now. Nothing is lost.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
+            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : svpCNext() && off ? 'No internet right now. Nothing is lost.' : did ? (svpCNext() && [..._svpC.acted].some(k => { const i = k.lastIndexOf('|'), p = svpPost(k.slice(0, i)); return p && svpCState(p, k.slice(i + 1)) === 'ok'; }) ? 'Your team takes it from here.' : 'Your team has your answers.') : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' + (svpCNewcomer() ? ' New ones show up here for you to approve.' : '') : svpCNext() ? 'Posts from your team show up here for you to approve.' : 'New posts show up here when they are ready.')
             + (told ? `<button type="button" class="svp-main1" data-c="open" data-id="${svpEsc(told.id)}">Read your team's new message</button>` : '')
             + (left ? `<button type="button" class="${told ? 'svp-main2' : 'svp-main1'}" ${svpCLeftGo(left)}>Send what you wrote</button>` : '')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
@@ -1101,6 +1119,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     function svpCPaint() {
         clearTimeout(_svpC.soon);
         svpCIdeaDraw();
+        if (svpCNext() && calState.client && calState.postsClient === calState.client) svpCNoteAsked();
         clearTimeout(_svpC.tidy);
         _svpC.tidy = setTimeout(svpCTidy, 300);
         if (!_svpC.root) return;
@@ -1231,14 +1250,14 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const kept = svpCKept();
         // Without internet the first screen says so by itself, calmly; the line goes when the connection is back.
         const off = svpCNext() && navigator.onLine === false, sub = svpOne('p', lead);
-        sub.textContent = off ? 'No internet right now. Nothing is lost.' + (kept ? ' Keep this page open.' : '') : kept ? svpCKeptWords(kept) : (n === 1 ? 'Look at it.' : 'Look at each one.') + ' Approve it, or ask for a change.';
+        sub.textContent = off ? 'No internet right now. Nothing is lost.' + (kept ? ' Keep this page open.' : '') : kept ? svpCKeptWords(kept) : svpCNewcomer() ? `Your team made ${n === 1 ? 'this' : 'these'}. Approve, or ask for a change.` : (n === 1 ? 'Look at it.' : 'Look at each one.') + ' Approve it, or ask for a change.';
         sub.classList.toggle('is-off', off);
         const pics = [];
         svpCRows(strip, list.map(p => {
             const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold), id = svpEsc(p.id), name = svpEsc(svpName(p));
             pics.push(it.pic);
             const fresh = news.get(String(p.id));
-            return [String(p.id), `<article class="svp-c-card" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? `<em class="is-bad">${svpCLostWords(p, it)}</em>` : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : svpCNext() && it.parts.some(x => _calCrqEntry(String(p.id), x.key)) ? `${_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : ''}<em class="is-mine">${it.parts.some(x => _calCrqHeld(String(p.id), x.key)) ? 'Your answer is not sent yet. It goes by itself.' : 'Your answer is on its way. Keep this page open.'}</em>` : (_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : '') + (svpCUnfinished(p) || svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCUnfinished(p) || svpCAsked(p))}</em>` : '')}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button>${fresh ? `<strong class="svp-c-chip">${svpEsc(fresh.words)}</strong>` : ''}</article>`];
+            return [String(p.id), `<article class="svp-c-card" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? `<em class="is-bad">${svpCLostWords(p, it)}</em>` : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : svpCNext() && it.parts.some(x => _calCrqEntry(String(p.id), x.key)) ? `${_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : ''}<em class="is-mine">${it.parts.some(x => _calCrqHeld(String(p.id), x.key)) ? 'Your answer is not sent yet. It goes by itself.' : 'Your answer is on its way. Keep this page open.'}</em>` : (_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : '') + (svpCUnfinished(p) || svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCUnfinished(p) || svpCAsked(p))}</em>` : '')}${svpCNewcomer() ? '<em class="is-mine svp-c-after">After you approve, your team takes it from there.</em>' : ''}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button>${fresh ? `<strong class="svp-c-chip">${svpEsc(fresh.words)}</strong>` : ''}</article>`];
         }));
         svpCNearPics(strip, pics);
         svpCMail(lead, list);
