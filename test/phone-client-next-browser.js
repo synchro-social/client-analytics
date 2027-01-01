@@ -3372,6 +3372,22 @@ async function stillsend(browser, origin) {
 }
 MORE.push(stillsend);
 
+// The first words after a press are that it is on its way: nothing says "Approved", or that the team has it, before it is saved.
+async function noearly(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1'); await sleep(600);
+  t.state.writeDelay = 2500;
+  await t.page.evaluate(q => { const at = window.__at = []; const tick = () => { const c = document.querySelector(q.trim()); if (c && c.dataset.id === 'rs1') { const w = c.querySelector('.svp-rvw'), said = w.hidden ? '' : w.firstChild?.textContent || '', toast = [...document.querySelectorAll('.sv-toast')].map(n => n.textContent).join(' '), row = said + (toast ? ' [' + toast + ']' : ''); if (at.at(-1) !== row) at.push(row); } if (window.__at === at) requestAnimationFrame(tick); }; tick(); }, CARD);
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  const early = await t.page.evaluate(() => window.__at.splice(0)), saved = signs(t, 'rs1');
+  const first = early.findIndex(x => /^Sending\. Keep this page open\./.test(x));
+  ok(saved !== 'Approved/Approved/Approved' && first >= 0 && !early.some(x => /approved|is on it|has it/i.test(x)) && !t.errors.length, `nothing says it is approved while it is still on its way (${saved} | ${early.join(' | ')})`);
+  await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved', 12000);
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and it is saved after that (${signs(t, 'rs1')})`);
+  await t.ctx.close();
+}
+MORE.push(noearly);
+
 // The conversation says which post it is about with its picture, as the team's does, and a tap there shows the post.
 async function talkpic(browser, origin) {
   const t = await client(browser, origin);
