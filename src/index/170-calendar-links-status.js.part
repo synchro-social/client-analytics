@@ -3337,7 +3337,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     /* The next look: a caption of theirs that waited for the internet, on a post since scheduled, posted or removed, is not
        written onto it. Open: their words go to the team as a message (470). True: this save is over. */
     async function _calClientCaptionShut(slug, pid, text) {
-        if (!document.documentElement.classList.contains('sv-client-next')) return false;
+        // A post of theirs the server has not made yet is not a removed one: its caption goes with it.
+        if (!document.documentElement.classList.contains('sv-client-next') || _calNewPostUnmade(String(pid))) return false;
         const parts = ['status', 'video_status', 'graphic_status', 'caption_status'], read = await _calFreshRow(slug, pid, 'id,caption,' + parts.join());
         if (!read) return false;
         const row = read.row, how = !row || _calNormStatus(row.status) === 'Archived' ? 'gone'

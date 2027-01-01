@@ -2091,7 +2091,8 @@ MORE.push(coverdoor);
 const eyesLib = require('./helpers/phone-eyes-lib.js');
 async function eyesWalk(t, each) {
   const p = t.page, back = async () => { await p.evaluate(() => history.back()); await sleep(1100); }, sheet = async () => { if (await p.locator(sheetGone).count()) await back(); };
-  const yes = async () => { await press(t, '[data-r=yes]'); await sleep(2500); if (await p.locator(sheetGone + ' .svp-main2').count()) { await p.locator(sheetGone + ' .svp-main2').tap(); await sleep(1200); } };
+  // Approve, and answer each question that comes first (watched too little, words not sent yet) with "approve anyway".
+  const yes = async () => { await press(t, '[data-r=yes]'); await sleep(2500); for (let n = 0; n < 3 && await p.locator(sheetGone + ' .svp-main2').count(); n++) { await p.locator(sheetGone + ' .svp-main2').tap(); await sleep(1500); } };
   await each('first screen');
   await p.locator('#svp .svp-c-card[data-id="rs1"] .svp-main1').tap(); await until(t, x => x.id === 'rs1'); await sleep(1400);
   await each('a post, not played');
