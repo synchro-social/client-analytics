@@ -492,6 +492,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             card.gliding = [...moved.map(([x, y]) => svpMove(x, [{ transform: `translateY(${y}px)` }, { transform: 'none' }], 240)), svpMove(pic, [{ transform: `translateY(${a.mid - b.mid}px) scale(${a.tall / b.tall})` }, { transform: 'none' }], 240)];
             card.gliding.forEach(x => x.finished.then(() => x.cancel(), () => {}));
         }
+        // The way to the cover from the video (and back): approved or waiting, theirs to look at, when one was sent.
+        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && (!covered(card) || card.ran) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
         // A picture whose server never answers says nothing at all: after a while it counts as one that did not open, so
         // there is something to say and a Try again (the next look only). It is not asked for again by itself: they press.
         function stalls(img, card) {
@@ -505,8 +507,6 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 if (img.isConnected) stalls(img, card);
             }, 15000);
         }
-        // The way to the cover from the video (and back): approved or waiting, theirs to look at, when one was sent.
-        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && (!covered(card) || card.ran) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
         function drawPost(card) {
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
             if (on) svpAll('.svp-pic img, .svp-slides img', c).forEach(img => stalls(img, card));
@@ -779,6 +779,9 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpToastAt(() => {
                 const c = S.cur?.el;
                 if (!c) return 92;
+                // Sideways the words stand beside the picture, from the top: the message goes to the foot of the picture.
+                const beside = post && svpOne('.svp-rvl', c).getBoundingClientRect().left - c.getBoundingClientRect().left;
+                if (beside > 100) return [10, Math.round(el.getBoundingClientRect().left + beside - 10)];
                 const top = c.getBoundingClientRect().top, n = svpAll(full || post ? '.svp-rvl' : '.svp-pair, .svp-rvw:not([hidden]), .svp-c-pen', c).map(x => x.getBoundingClientRect().top - top);
                 return Math.round(innerHeight - el.getBoundingClientRect().top - c.offsetTop - Math.min(...n) + 10);
             });
@@ -1004,6 +1007,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const said = e => { if (!S.open) return removeEventListener(kind, said); if (e.target.closest?.('.sv-toast') && el.clientHeight && !el.closest('[inert]')) fn(e); };
             addEventListener(kind, said);
         }
+        // The phone turned over: Approve may now lie where the thumb was about to press something else. Nothing answers for a
+        // moment, and the button is faint for as long.
+        let across = innerWidth;
+        const turned = () => { if (!S.open) return removeEventListener('resize', turned); if (!post || innerWidth === across) return; across = innerWidth; S.calm = Math.max(S.calm, performance.now() + 700); faint(); };
+        addEventListener('resize', turned);
         // The browser must not take a push on short words for a scroll of its own.
         if (full) el.addEventListener('touchmove', e => { if (g && e.cancelable && (g.on || g.text && !reads(g.text, svpFinger(e).clientY - g.y))) e.preventDefault(); }, { passive: false });
 

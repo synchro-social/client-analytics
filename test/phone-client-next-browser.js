@@ -2114,13 +2114,15 @@ async function eyesWalk(t, each) {
   await p.locator('#svp .svp-c-mail:not([hidden])').first().waitFor({ timeout: 3000 }).catch(() => {});
   await each('the first screen afterwards');
 }
-async function eyesPage(browser, origin, width, height, motion) {
+async function eyesPage(browser, origin, width, height, motion, insets) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width, height, context: { isMobile: true, hasTouch: true } });
   const white = eyesLib.whitePng(), at = new Date().toISOString();
   await t.ctx.route(/media\.fixture\.test\/poster/, r => r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: white }));
   t.state.cards.splice(3); shared(t.state.cards);
   t.state.cards[0].video_tweaks = JSON.stringify([{ id: 'n1', parent_id: '', author: 'Team', role: 'smm', audience: 'client', is_tweak: false, body: 'The intro is two seconds shorter now.', created_at: at, updated_at: at, done: false }]);
   if (motion) await t.page.emulateMedia({ reducedMotion: motion });
+  // A notch and a home bar, as the phone reports them (Chromium only; asked for before the page is drawn).
+  if (insets) await (await t.ctx.newCDPSession(t.page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
   t.page.setDefaultTimeout(10000);
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
   await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
@@ -2128,7 +2130,8 @@ async function eyesPage(browser, origin, width, height, motion) {
   return t;
 }
 async function eyes(browser, origin) {
-  for (const [theme, width, height] of [['light', 390, 664], ['dark', 320, 568]]) {
+  // The two walks run side by side: the same screens, half the waiting.
+  await Promise.all([['light', 390, 664], ['dark', 320, 568]].map(async ([theme, width, height]) => {
     const t = await eyesPage(browser, origin, width, height);
     if (theme === 'dark') { await t.page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await large(t); await sleep(600); }
     await eyesWalk(t, async name => {
@@ -2138,9 +2141,29 @@ async function eyes(browser, origin) {
       ok(!bad.length, `${theme}, ${name}: read, pressed and found with ease${bad.length ? ' — ' + bad.slice(0, 4).join('; ') : ''}`);
     });
     await t.ctx.close();
-  }
+  }));
 }
 MORE.push(eyes);
+
+// Held sideways: every screen at four sizes, the two with a notch telling the page what to keep clear of. Nothing to press is
+// small, cut off, or under the notch or the home bar.
+async function sideways(browser, origin) {
+  await Promise.all([[667, 375, 0], [844, 390, 47], [932, 430, 59], [568, 320, 0]].map(async ([width, height, side]) => {
+    // Only Chromium can be told there is a notch; the iPhone's engine walks the same sizes without one.
+    if (browser.browserType().name() !== 'chromium') side = 0;
+    const floor = side ? 21 : 0, t = await eyesPage(browser, origin, width, height, null, side ? { top: 0, left: side, right: side, bottom: floor } : null);
+    let last = 'the start';
+    await eyesWalk(t, async name => {
+      await t.page.waitForFunction(() => !document.querySelector('#svp .is-calm'), null, { timeout: 5000 }).catch(() => {});
+      const g = await eyesLib.targets(t.page), m = await eyesLib.edges(t.page, side, floor);
+      const bad = [...g.small.map(x => 'small ' + x), ...g.close.map(x => 'close ' + x), ...g.unnamed.map(x => 'no name ' + x), ...m];
+      ok(!bad.length, `${width}x${height}, ${name}: everything in reach${bad.length ? ' — ' + bad.slice(0, 4).join('; ') : ''}`);
+      last = name;
+    }).catch(e => ok(false, `${width}x${height}: the walk stopped after "${last}" (${e.message.split('\n').slice(0, 5).join(' ')})`));
+    await t.ctx.close();
+  }));
+}
+MORE.push(sideways);
 
 // They asked their phone for stillness: nothing slides, grows or flies.
 async function eyesstill(browser, origin) {
@@ -2170,6 +2193,77 @@ async function eyesstill(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(eyesstill);
+
+// The keyboard is up and the phone is turned over and back: in every box they write in, the line they are on and the button
+// that sends it stay in sight, and nothing they typed is lost.
+const KEYS_UP = '(() => { Object.defineProperty(visualViewport, "height", { configurable: true, get: () => Math.round(innerHeight * (window.__keys || 1)) }); })()';
+async function turnedtyping(browser, origin) {
+  const long = 'Please start the video faster and use a brighter picture on the cover. '.repeat(8), more = async (t, name) => { await press(t, '[data-r=more]'); await sleep(900); await t.page.locator(`#svp .svp-sheet [data-a=${name}]`).tap(); await sleep(1500); };
+  const suggest = async t => { await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500); await t.page.locator('#svp [data-c=new], #svp [data-c=newday]').first().tap(); await sleep(900); };
+  const boxes = [
+    ['a change', async t => { await opened(t, 'rs1'); await press(t, '[data-r=no]'); await sleep(900); }, '.svp-askc textarea', '.svp-askc .svp-main1'],
+    ['a caption', async t => { await opened(t, 'rs1'); await t.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900); }, '.svp-write textarea', '.svp-write .svp-main1'],
+    ['a message', async t => { await opened(t, 'rs1'); await more(t, 'msg'); }, '.svp-c-talk textarea', '.svp-c-talk .svp-main1'],
+    ['a suggestion', suggest, '.svp-c-new textarea >> nth=1', '.svp-c-send .svp-main1'],
+  ];
+  for (const [w, h] of [[390, 844], [320, 568]]) {
+    await Promise.all(boxes.map(async ([name, open, bsel, ssel]) => {
+      const t = await eyesPage(browser, origin, w, h);
+      await t.page.evaluate(KEYS_UP);
+      await open(t);
+      const box = t.page.locator('#svp ' + bsel), said = () => t.page.evaluate(() => visualViewport.dispatchEvent(new Event('resize')));
+      await box.focus(); await t.page.evaluate(() => { window.__keys = .55; }); await said();
+      await box.fill(long); await box.press('End'); await box.pressSequentially(' Last words.'); await sleep(900);
+      for (const [how, width, height] of [['upright', w, h], ['turned sideways', h, w], ['turned back', w, h]]) {
+        if (how !== 'upright') { await t.page.setViewportSize({ width, height }); await sleep(500); await said(); await sleep(900); }
+        const m = await t.page.evaluate(ssel => {
+          const ta = document.activeElement, floor = visualViewport.height, send = [...document.querySelectorAll('#svp ' + ssel)].find(x => x.checkVisibility() && !x.closest('[inert]'));
+          if (ta?.tagName !== 'TEXTAREA' || !send) return { lost: ta?.tagName };
+          let top = 0, bot = floor;
+          for (let n = ta.parentElement; n && n.id !== 'svp'; n = n.parentElement) if (getComputedStyle(n).overflowY !== 'visible') { const r = n.getBoundingClientRect(); top = Math.max(top, r.top); bot = Math.min(bot, r.bottom); }
+          const a = ta.getBoundingClientRect(), b = send.getBoundingClientRect(), css = getComputedStyle(ta), line = parseFloat(css.lineHeight) || 20;
+          const caret = a.bottom - parseFloat(css.paddingBottom) - line / 2 - (ta.scrollHeight - ta.scrollTop - ta.clientHeight);     // they are at the end of their words
+          const on = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2).find(n => n.id !== 'svpRim');
+          return { line: caret > top - 2 && caret < bot + 2, room: Math.round(Math.min(a.bottom, bot) - Math.max(a.top, top) - line), send: b.top >= 0 && b.bottom <= floor + 1 && b.left >= 0 && b.right <= innerWidth + 1 && (on === send || send.contains(on)), letters: ta.value.length };
+        }, ssel);
+        ok(m.line && m.room >= 0 && m.send && m.letters === long.length + 12, `${w}x${h}, ${name}, keyboard up, ${how}: their line and the button in sight, nothing lost (${JSON.stringify(m)})`);
+      }
+      await t.ctx.close();
+    }));
+  }
+}
+MORE.push(turnedtyping);
+
+// Turned over, Approve can arrive where the thumb was about to press something else: for a moment a press signs nothing, on
+// the post and in the sheet, and a moment later it does.
+async function turnedtap(browser, origin) {
+  const t = await client(browser, origin), p = t.page, unsigned_ = () => signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval';
+  await watch(t, 'rs1');
+  // The video keeps its place, playing or paused, through a turn and back.
+  const film = () => p.evaluate(q => { const v = document.querySelector(q + 'video'); return { at: v.currentTime, paused: v.paused }; }, CARD), turn = async (width, height) => { await p.setViewportSize({ width, height }); await sleep(800); };
+  await p.locator(CARD + '.svp-rvp').tap(); await sleep(1800);
+  const a = await film(); await turn(844, 390); const b = await film(); await turn(390, 664); const c = await film();
+  ok(!a.paused && !b.paused && !c.paused && a.at > .5 && b.at > a.at && c.at > b.at, `a playing video goes on from where it was (${JSON.stringify([a, b, c])})`);
+  await p.evaluate(q => document.querySelector(q + 'video').pause(), CARD); await sleep(400);
+  const d = await film(); await turn(844, 390); await turn(390, 664); const e = await film();
+  ok(d.paused && e.paused && Math.abs(e.at - d.at) < .05, `a paused one stays where it was (${JSON.stringify([d, e])})`);
+  await sleep(900);
+  const tapAt = async sel => { const r = await p.locator(sel).first().evaluate(b => { const x = b.getBoundingClientRect(); return [x.left + x.width / 2, x.top + x.height / 2]; }); await p.touchscreen.tap(...r); };
+  await p.setViewportSize({ width: 844, height: 390 }); await sleep(150);
+  await tapAt(CARD + '.svp-pair [data-r=yes]'); await sleep(1500);
+  ok(unsigned_(), `a press on Approve as the phone turns signs nothing (${signs(t, 'rs1')})`);
+  await press(t, '[data-r=more]'); await sleep(900);
+  await p.setViewportSize({ width: 390, height: 844 }); await sleep(150);
+  await tapAt('.svp-sheet:not([data-gone]) .svp-row'); await sleep(1500);
+  ok(unsigned_() && await p.locator('.svp-sheet:not([data-gone])').count() === 1, `nor on a row of the sheet that moved (${signs(t, 'rs1')})`);
+  await p.evaluate(() => history.back()); await sleep(1100);
+  await p.setViewportSize({ width: 844, height: 390 }); await sleep(1500);
+  await tapAt(CARD + '.svp-pair [data-r=yes]'); await sleep(2500);
+  ok(signs(t, 'rs1') === 'Approved/Approved/Approved', `and once it has come to rest, Approve signs (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(turnedtap);
 
 // end of area 2.
 

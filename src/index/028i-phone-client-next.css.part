@@ -333,10 +333,24 @@
             #svp .svp-c-id { height: 44px; }
             #svp .svp-c-me { top: 0; }
             #svp .svp-c-strip { padding: 8px 18px 0; }
-            #svp .svp-c-card { flex-basis: 280px; }
+            #svp .svp-c-card { flex-basis: 360px; position: relative; justify-content: center; padding-left: 132px; }
+            #svp .svp-c-card > .svp-pic { position: absolute; left: 0; top: 0; bottom: 0; width: 132px; }      /* beside the words: under them there was no height for it */
+            #svp .svp-c-meta b { white-space: normal; overflow-wrap: anywhere; }
+        }
+
+        /* Sideways, a phone has a notch at one end: the whole page stands between the two sides it says to keep clear of. */
+        @media (orientation: landscape) {
+            html.sv-phone-new.sv-client-next #svp { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); }
+            html.sv-phone-new.sv-client-next #svp :is(.svp-c-rev, .svp-c-cal) { padding-left: 0; padding-right: 0; }
+            html.sv-phone-new.sv-client-next, html.sv-phone-new.sv-client-next body { background: var(--svp-page); }
         }
 
         /* ---- their calendar ---- */
+        /* Sideways the month has half the screen: never less than seven fingers of it. */
+        @media (min-width: 560px) and (max-height: 500px) {
+            html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-scroll:has(> .svp-c-days:not([hidden])) { grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr); }
+            html.sv-phone-new.sv-client-next #svp .svp-c-days .svp-c-grid { column-gap: 0; padding-inline: 6px; }
+        }
         html.sv-phone-new.sv-client-next #svp .svp-c-cal .svp-tabs, html.sv-phone-new.sv-client-next #svp .svp-c-else, html.sv-phone-new.sv-client-next #svp .svp-c-top [data-c=more] { display: none; }
         html.sv-phone-new.sv-client-next #svp .svp-c-top { padding-top: 0; }
         html.sv-phone-new.sv-client-next #svp .svp-c-top [data-c=now] { width: auto; min-width: 44px; padding: 0 10px; color: var(--svp-soft); font-size: var(--svp-t5); font-weight: 600; }
@@ -409,3 +423,7 @@
         html.sv-phone-new.sv-client-next.sv-zoomed, html.sv-phone-new.sv-client-next.sv-zoomed :is(#svp, #svp *:not(input, .svp-scrub, .svp-scrub *)) { touch-action: auto !important; }
         /* Stillness asked for: the small message comes where it stands, without sliding. */
         @media (prefers-reduced-motion: reduce) { html.sv-phone-new.sv-client-next body .sv-toast { transition: opacity .18s !important; } }
+        /* Keyboard up on a short screen (a small phone turned sideways): the message box never pushes Send under the keys,
+           and a suggestion keeps more than a line of what they write. */
+        html.sv-phone-new.sv-client-next.svp-typing #svp .svp-c-talk .svp-c-box textarea { max-height: min(132px, max(46px, var(--svp-h, 100dvh) - 90px)); }
+        @media (max-height: 500px) { html.sv-phone-new.sv-client-next.svp-typing #svp .svp-c-new .svp-c-send { padding-block: 6px; } }
