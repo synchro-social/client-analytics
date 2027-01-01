@@ -3458,7 +3458,7 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const vs = st.versions;
         if (!vs) body = '<div class="caph-wait">' + _svWait('Loading the history', ['34%', '92%', '96%', '71%']) + '</div>';
         else if (st.error && !vs.length) body = '<div class="caph-empty"><b>' + _calEsc(st.error) + '</b><button type="button" class="cal-prompt-btn" onclick="_calCapHistFetch()">Try again</button></div>';
-        else if (vs.length < 2) body = '<div class="caph-empty"><span class="caph-empty-ic">' + CAL_CAPH_ICONS.history + '</span><b>No earlier versions yet</b><p>Every change to this caption is kept here from now on.</p></div>';
+        else if (vs.length < 2) body = '<div class="caph-empty"><span class="caph-empty-ic">' + CAL_CAPH_ICONS.history + '</span><b>No earlier versions yet</b><p>A first caption, or a change put back within a few minutes, leaves nothing earlier to show.</p></div>';
         else {
             const sel = Math.max(0, Math.min(st.sel, vs.length - 1)), v = vs[sel], prev = vs[sel - 1], last = vs.length - 1;
             const kind = CAL_CAPH_KINDS[v.kind] || CAL_CAPH_KINDS.saved;
