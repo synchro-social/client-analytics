@@ -718,7 +718,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
         return 'gone';
     }
-    /* The same for an answer pressed on a page that has not heard of the archive yet (170, just before the save).
+    /* The same for an answer pressed on a page that has not heard the team closed the post: archived or removed, or
+       since scheduled or posted (170, just before the save; a change request before it posts anything).
        A server that cannot be asked lets the save go on: it fails too, and the resend above asks again. */
     // Asked first and without waiting: a save with no answer queued must start in the same breath as before.
     function _calCrqQueued(pid) { return _crqMine().some(e => e.pid === pid); }
@@ -727,9 +728,29 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         if (!mine.length) return false;
         let row;
         try { row = await _crqReadServerRow(mine[0]); } catch (e) { return false; }
-        if (!row || _crqNorm(row.status) !== 'archived') return false;
-        mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
-        return true;
+        if (!row || _crqNorm(row.status) === 'archived') {
+            mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
+            return true;
+        }
+        const closed = mine.some(e => e.kind !== 'words' && !(e.kind === 'request' && e.keepStatus)
+            && [row.status].concat(_crqComps(e).map(c => row[c + '_status'])).some(v => ['posted', 'scheduled'].includes(_crqNorm(v))));
+        if (closed) for (const e of mine) await _crqEndMoved(e, _crqPost(e));
+        return closed;
+    }
+    // Scheduled or posted meanwhile: ended like an answer that had been waiting, so their words still reach the team.
+    async function _crqEndMoved(entry, post) {
+        _crqDrop(entry.pid, entry.comp);
+        if (entry.kind === 'approve') {
+            _crqUnapply(entry, null);
+            if (entry.note) _calClientCaptionToTeam(entry.pid, entry.edits.caption);
+            else _crqTellChanged(entry);
+        } else {
+            _crqSaving(entry, false);
+            _calReviewState.drafts[entry.pid + '|' + entry.comp] = '';
+            if (post && await _crqPostWords(entry, post).catch(() => false)) _crqTellNoted();
+            else _crqTell('Your change request was not saved', 'The post had already moved on. Please tell your team directly.' + _crqWords(entry));
+        }
+        loadCalendarPosts({ background: true, quiet: true });
     }
     // A change request asks first too, before it posts anything: 'parked' is the request path's "nothing left to do".
     async function _calCrqGuardRequest(surface, pid, comp, send) {
