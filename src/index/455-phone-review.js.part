@@ -700,6 +700,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             read();
             const parts = (S.live.has(id) ? toSign(id).map(p => p.key) : []).filter(k => (!only || k === only) && !blind(card, k));
             if (parts.some(k => !card.had?.has(k))) return draw();
+            o.pressed?.(id, parts);
             // Nothing is approved unseen: a cover the video stage cannot show is shown first.
             // (A carousel sent as the "video" is on screen as its pictures already.)
             const under = S.part === 'video' && parts.includes('graphic') && !card.el.classList.contains('is-pics');

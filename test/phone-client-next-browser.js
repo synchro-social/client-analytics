@@ -1447,7 +1447,8 @@ async function halfsent(browser, origin) {
   await opened(t, 'rs1');
   await t.page.locator(banner).tap(); await sleep(900);
   ok(await t.page.locator('.svp-c-talk textarea').inputValue() === 'Can this go out a day later?', 'a tap opens the box with the words');
-  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(2000);
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(700);
+  await t.page.locator('.svp-c-talk [data-want=no]').tap(); await sleep(2000);      // the one question: a comment
   // What is on the screen: the words for a screen reader (who wrote it, how to delete) are read out, not shown.
   const shown = await t.page.evaluate(() => { const n = document.querySelector('.svp-c-says').cloneNode(true); n.querySelectorAll('.sr-only').forEach(x => x.remove()); return n.textContent.replace(/\s+/g, ' ').trim(); });
   ok(/day later\? ?Sent$/.test(shown), `sent, it says Sent (${shown})`);
@@ -3568,7 +3569,8 @@ async function msglater(browser, origin) {
   await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(1100);
   t.state.writeFail = 999;
   await t.page.locator('.svp-c-talk textarea').fill('On the train now.');
-  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(14000);
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(700);
+  await t.page.locator('.svp-c-talk [data-want=no]').tap(); await sleep(14000);
   const says = (await t.page.locator('.svp-c-talk .svp-c-says').innerText()).replace(/\s+/g, ' ');
   ok(/Not sent yet\. It goes by itself\./.test(says) && !sent(), `the line down: not sent yet, and it says it goes by itself (${says.slice(-90)})`);
   await t.page.locator('.svp-c-talk [aria-label=Back], .svp-c-talk .svp-back').first().tap().catch(() => t.page.goBack()); await sleep(900);
@@ -4928,7 +4930,8 @@ async function gonenote(browser, origin) {
   await press(t, '[data-r=more]'); await sleep(900);
   await t.page.locator('.svp-sheet [data-a=msg]').tap(); await sleep(900);
   await t.page.locator('.svp-c-talk textarea').fill('Please use the other song on this one.');
-  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(3000);
+  await t.page.locator('.svp-c-talk .svp-main1').tap(); await sleep(700);
+  await t.page.locator('.svp-c-talk [data-want=no]').tap(); await sleep(3000);
   await comeBack(t);        // still there: nothing to give back
   ok(!/was not sent\. You wrote/.test(await sheetSays(t)), `while the post is there it is not called removed (${await sheetSays(t)})`);
   archive(t, 'rs1');
@@ -5811,6 +5814,50 @@ async function wantq(browser, origin) {
     await t.page.evaluate(() => loadCalendarPosts({ background: true, skipCache: true })); await sleep(2500);
     await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
     ok(await wqComment(t, 'video', 'Too dark') && row(t, 'rs1').video_status === 'Client Approval', `the video was replaced meanwhile: a comment, not a change (${signs(t, 'rs1')} | ${await toasts(t)})`);
+  });
+  await run('held, then removed', async t => {
+    await wqOpen(t); await wqSay(t, 'Please do not post this one');
+    archive(t, 'rs1');
+    await readAgain(t.page, 'client'); await sleep(3000);
+    await t.page.evaluate(() => history.back()); await sleep(1200);
+    await settles(() => false, 4000);
+    const said = await sheetSays(t);
+    ok(/was not sent/.test(said) && said.includes('Please do not post this one'), `a removed post: the held words are handed back (${said})`);
+    ok(!await wqAsks(t), 'and nothing is still asked');
+  });
+  await run('approve before watching', async t => {
+    await opened(t, 'rs1');
+    await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1200);
+    await wqSay(t, 'Love it');
+    await t.page.evaluate(() => history.back()); await sleep(900);
+    await press(t, '[data-r=yes]'); await sleep(900);
+    ok(signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `Approve first asks them to watch (${signs(t, 'rs1')})`);
+    await wqLater(t); await sleep(3000);
+    ok(await wqComment(t, 'video', 'Love it') && row(t, 'rs1').video_status === 'Client Approval' && !await wqAsks(t), `and the message was a comment from that press on (${signs(t, 'rs1')})`);
+  });
+  await run('two parts', async t => {
+    await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'And the caption has a typo');
+    ok(await wqChange(t, 'video', 'Make the intro shorter'), `moving on to the caption sends the video one (${signs(t, 'rs1')})`);
+    ok(/Should we change the caption\?/.test(await flat(t, '#svp .svp-c-want')) && row(t, 'rs1').caption_status === 'Client Approval', `and the caption is asked about by itself (${await flat(t, '#svp .svp-c-want')})`);
+    await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
+    ok(await wqChange(t, 'caption', 'And the caption has a typo'), `which changes the caption (${signs(t, 'rs1')})`);
+  });
+  await run('then a change', async t => {
+    await wqOpen(t); await wqSay(t, 'The music is too loud');
+    await t.page.evaluate(() => history.back()); await sleep(900);
+    await press(t, '[data-r=no]'); await sleep(900);
+    await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+    await t.page.locator('.svp-askc textarea').fill('Also cut the end.'); await t.page.locator('.svp-askc .svp-main1').tap();
+    const both = 'The music is too loud\n\nAlso cut the end.';
+    ok(await wqChange(t, 'video', both), `Ask for a change takes what was said with it (${signs(t, 'rs1')} | ${await toasts(t)})`);
+    ok(!wqNotes(t, 'video', 'The music is too loud').length, 'once, in the change');
+  });
+  await run('a new cut, same link', async t => {
+    await wqOpen(t); await wqSay(t, 'Too slow');
+    Object.assign(row(t, 'rs1'), { video_status_at: new Date(Date.now() + 1000).toISOString(), updated_at: new Date(Date.now() + 1000).toISOString() });
+    await t.page.evaluate(() => loadCalendarPosts({ background: true, skipCache: true })); await sleep(2500);
+    await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
+    ok(await wqComment(t, 'video', 'Too slow') && row(t, 'rs1').video_status === 'Client Approval', `a new cut under the same link: a comment (${signs(t, 'rs1')})`);
   });
 }
 MORE.push(wantq);

@@ -561,8 +561,16 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     const svpCThere = pid => navigator.onLine === false ? null : Promise.race([_calReadFreshCardStamp(calClientSlug(calState.client), pid, ['status', 'video_status', 'graphic_status', 'caption_status', 'title_status']).catch(() => null), svpCWait(3000).then(() => null)]);
     const svpCOffRow = row => !!row && (_calNormStatus(row.status) === 'Archived' || ['video', 'graphic', 'caption'].every(k => _calNormStatus(row[k + '_status']) === 'N/A'));
     async function svpCChange(pid, part, text) {
-        if (svpCWantOf(pid)?.part === part) svpCWantEnd(pid, false);
         const was = svpPost(pid), after = !!was && svpCAfter(was, part), key = svpCKey(pid, part);      // the version they wrote about
+        // What they said about this part while the question was open belongs to this change, and goes in front of it.
+        const held = svpCWantOf(pid);
+        if (held?.part === part) {
+            const joined = [...held.items.map(n => n.body), text].join('\n\n');
+            if (was && svpCState(was, part) === 'wait' && held.saw === svpCWantSaw(was, part) && joined.length <= SVP_C_LONG) {
+                const all = svpCWants(); delete all[String(pid)]; svpCWantsKeep(all);
+                svpCWords(key, text = joined);
+            } else svpCWantEnd(pid, false);
+        }
         /* Next look: someone else on their link, or another tab, may have approved or removed this since. Asked at the press and
            not waited for: the change is written down on this phone now, and the queue looks for a removed post itself (185). */
         const read = svpCNext() ? svpCThere(pid) : null;
@@ -611,7 +619,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     // A post that waits, with words of theirs still in a box: on its card, so they see it when they come back.
     const svpCUnfinished = p => !svpCNext() ? '' : svpCParts(p).some(([k, st]) => st === 'wait' && (svpCDraft(p, k) || k === 'caption' && svpCOwn(p))) ? 'You wrote something and did not send it yet' : svpCNote_(p.id) ? 'Finish your message to your team' : '';
-    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, want: svpCWantEnd, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCShown, painted: svpCPen }, o));
+    const svpCCard = o => svpReview(Object.assign({ look: svpCNext() ? 'post' : 'card', approveAll: svpCApproveAll, undoAll: svpCUndoAll, auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, check: svpCCheck, change: svpCChange, want: svpCWantEnd, pressed: svpCWantPressed, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCShown, painted: svpCPen }, o));
     const svpCShown = (id, part) => { svpCPen(id, part); svpCLookAgain(id); };
 
     // Rewriting the caption yourself: a small button under its words.
@@ -703,6 +711,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     if (![from, tried].includes(String(now.caption || ''))) { layer.close(); return svpAsk({ title: 'Your team changed the caption too', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at theirs', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
                     let off = null;
                     sent = true; tried = words; draw(); go.textContent = 'Saving'; ta.readOnly = true;
+                    if (both && svpCWantOf(pid)?.part === 'caption') svpCWantEnd(pid, false);      // approved as rewritten: what they said was a comment
                     const why = !both ? await svpCCaption(pid, words).then(why => { if (why === SVP_C_GONE) off = svpPost(pid); return why; }) : await svpCAnswer(pid, 'caption', live => {
                         if (svpCState(live, 'caption') !== 'wait') return false;
                         if (window._calClientReviewCaptionEdit(pid, words, 'Changed the caption to:\n\n' + words + '\n\n' + (from.trim() ? 'It was:\n\n' + from : 'It was empty.'))) svTrialRouted(live) ? _calCrqSendEdit(pid) : _calReviewApprove(pid, 'caption');
@@ -877,18 +886,26 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     const svpCWantAsk = (p, part) => `Should we change the ${svpCNoun(p, part)}?`;
     const svpCWantHtml = words => `<div class="svp-c-want" role="group" aria-label="${words}"><b>${words}</b><div><button type="button" class="svp-main2" data-want="no">No, just a comment</button><button type="button" class="svp-main1" data-want="yes">Yes, change it</button></div></div>`;
     // The part the words are about: the one they name, else the one they came from, else the first that waits. '': none to change.
-    const SVP_C_NAMED = [['caption', /\bcaptions?\b/i], ['graphic', /\b(thumbnail|thumb|cover|picture|photo)s?\b/i], ['video', /\b(video|clip|cut|intro|music|audio|subtitles?)\b/i]];
+    const SVP_C_NAMED = [['caption', /\bcaptions?\b/i], ['graphic', /\b(thumbnail|thumb|cover|picture|photo)s?\b/i], ['title', /\btitles?\b/i], ['video', /\b(video|clip|intro|music|audio|subtitles?|seconds)\b/i]];
+    const svpCWantNamed = (p, words) => { const k = SVP_C_NAMED.find(x => x[1].test(words))?.[0]; return k && svpCParts(p).some(x => x[0] === k) ? k : ''; };
     function svpCWantPart(p, part, words) {
-        const has = svpCParts(p).filter(x => x[0] !== 'title'), waits = has.filter(([k, st]) => st === 'wait' && !_svpC.acted.has(p.id + '|' + k)).map(x => x[0]);
-        const named = SVP_C_NAMED.find(x => x[1].test(words))?.[0];
-        if (named && has.some(x => x[0] === named)) return waits.includes(named) ? named : '';
-        return waits.includes(part) ? part : waits[0] || '';
+        const waits = svpCParts(p).filter(([k, st]) => st === 'wait' && !_svpC.now.has(p.id + '|' + k)).map(x => x[0]), named = svpCWantNamed(p, words);
+        if (named) return waits.includes(named) ? named : '';
+        return part !== 'title' && waits.includes(part) ? part : waits.find(k => k !== 'title') || '';
     }
-    // What the part showed when they wrote: words about a cut that was replaced since never mark the new one.
-    const svpCWantSaw = (p, part) => JSON.stringify([svpCTrial()?.turn(p)?.letter || '', ...(SVP_C_SHOWS[part] || []).map(k => String(p[k] || '').trim()), part === 'graphic' ? svCarouselFolderOf(p) : '']);
+    // What the part showed when they wrote: words about a cut that was replaced since never mark the new one. A new cut under
+    // the same link moves only the part's time; a version of a trial that is not the card's own keeps its files elsewhere.
+    function svpCWantSaw(p, part) {
+        const t = svpCTrial()?.turn(p), x = t && !t.main ? Object.assign({}, p, t) : p;
+        return JSON.stringify([t?.letter || '', Date.parse(p[part + '_status_at']) || 0, ...(SVP_C_SHOWS[part] || []).map(k => String(x[k] || '').trim()), part === 'graphic' ? svCarouselFolderOf(x) : '']);
+    }
     // true: held, and the question is asked. false: an ordinary message.
     function svpCWantHold(pid, part, words) {
-        const p = svpPost(pid), all = svpCWants(), had = all[String(pid)];
+        const p = svpPost(pid);
+        let all = svpCWants(), had = all[String(pid)];
+        const other = p && had && svpCWantNamed(p, words);
+        // On to another part: that is no answer about the first, which goes, and this one is asked about on its own.
+        if (other && other !== had.part && svpCWantPart(p, had.part, words) === other) { svpCWantEnd(pid, true); all = svpCWants(); had = all[String(pid)]; }
         const k = p && (had?.part || svpCWantPart(p, part, words));
         if (!k || svpCState(p, k) !== 'wait') return false;
         const now = Date.now(), n = { id: _calMintCommentId(), body: words, at: new Date(now).toISOString() };
@@ -900,7 +917,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     async function svpCWantEnd(pid, yes) {
         pid = String(pid);
         const all = svpCWants(), q = all[pid], p = q && svpPost(pid);
-        if (!p) return;                                    // the posts are not read yet: it waits
+        // The posts are not read yet (or are the kept copy): it waits. A removed post: the words are handed back (svpCGoneWords).
+        if (!p || calState.fromCache || svpCRemoved(pid)) return;
         delete all[pid]; svpCWantsKeep(all);
         const change = yes && svpCState(p, q.part) === 'wait' && q.saw === svpCWantSaw(p, q.part) && !_calClientScrapped(p);
         let text = q.items.map(n => n.body).join('\n\n');
@@ -931,11 +949,14 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const now = Date.now(), on = leaving ? '' : svpCWantOn();
         for (const [pid, q] of Object.entries(svpCWants())) {
             if (q.tab !== SVP_C_TAB && now < q.until + SVP_C_WANT_TYPING_MS + 20000) continue;
-            const typing = !leaving && _svpC.thread?.pid === pid && !!svpOne('textarea', _svpC.thread.el)?.value.trim();
+            // Still at it: words in the box, the caption page, or a sheet over the post.
+            const typing = !leaving && (_svpC.thread?.pid === pid && !!svpOne('textarea', _svpC.thread.el)?.value.trim() || _svpC.pen?.pid === pid || !!document.querySelector('.svp-sheet:not([data-gone])'));
             if (leaving || pid !== on || now > q.until + (typing ? SVP_C_WANT_TYPING_MS : 0)) svpCWantEnd(pid, true);
         }
         if (!leaving && Object.keys(svpCWants()).length) svpCWantTick();
     }
+    // Approve was pressed, even if they are first asked to look at something: what they said was a comment.
+    const svpCWantPressed = (pid, parts) => queueMicrotask(() => { if (parts.includes(svpCWantOf(pid)?.part)) svpCWantEnd(pid, false); });
     // Swapped for another app: on a phone that may be the last this page hears, so what is held goes now (185).
     window.addEventListener('sv-client-leaving', () => { if (svpCNext() && calState.client && matchMedia('(pointer: coarse)').matches) svpCWantSweep(true); });
     // Closed or left: the client is taken off the page as it goes (260), so nothing can be sent from here. What is held is
@@ -965,7 +986,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     function svpCThreadPaint(down) {
         const T = _svpC.thread, p = T && svpPost(T.pid);
-        if (!p) return;
+        if (!p) return void T?.el.querySelector('.svp-c-want')?.remove();        // the post is gone: nothing left to ask
         const held = new Set(svpCNext() ? _crqHeldNotes(p.id).map(e => e.id) : []);
         const face = svpOne('.svp-mg-post .svp-pic', T.el);
         if (face) svpPicIn(face, p, 40);
@@ -1301,6 +1322,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (!calState.client || calState.postsClient !== calState.client || calState.error) return;
         const due = [], lost = _noteOutboxFor('*').filter(e => e.surface !== 'sxr' && e.state === 'failed' && !e.server_id && !e.told && !_svpC.lost.has('gone|' + e.id) && svpCRemoved(e.pid));
         if (lost.length) due.push([lost.map(e => 'gone|' + e.id), 'Your message was not sent', svpCNext() ? 'A post was taken off your calendar, so your message about it was not sent.' : 'Your team took a post off your calendar, so your message about it was not sent.', lost.map(e => e.body).join('\n\n'), () => lost.forEach(e => _noteOutboxSet(e.id, { told: 1 }))]);
+        // Words still held for the one question, about a post that is no longer there.
+        for (const [id, q] of svpCNext() ? Object.entries(svpCWants()) : []) if (!_svpC.lost.has('want|' + id) && svpCRemoved(id)) due.push([['want|' + id], 'Your message was not sent', 'A post was taken off your calendar, so your message about it was not sent.', q.items.map(n => n.body).join('\n\n'), () => { const all = svpCWants(); delete all[id]; svpCWantsKeep(all); }]);
         const at = calClientSlug(calState.client) + '|idea|';
         svpCWords('new');                                   // the store is read
         for (const k in _svpCKept) {
