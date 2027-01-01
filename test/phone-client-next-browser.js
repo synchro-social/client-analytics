@@ -1925,12 +1925,16 @@ async function heard(browser, origin) {
   const name = () => t.page.locator(CARD + '.svp-rvh h2').innerText();
   await watched(t);
   const was = await name();
-  await t.page.evaluate(() => { window.__said = []; new MutationObserver(all => all.forEach(m => { const n = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('#svp .svp-rv [role=status], #svp .svp-rv [role=alert]'); if (n && n.textContent.trim()) window.__said.push(n.textContent.trim()); })).observe(document.getElementById('svp'), { subtree: true, childList: true, characterData: true }); });
+  // What is read out: new words in a line that was there already. A box that arrives filled is counted apart.
+  await t.page.evaluate(() => { window.__said = []; window.__filled = []; const there = new Set(document.querySelectorAll('[role=status], [role=alert], [aria-live]')); const live = '[role=status], [role=alert], [aria-live]'; new MutationObserver(all => all.forEach(m => { const n = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest(live); if (n && n.textContent.trim()) window.__said.push(n.textContent.trim()); m.addedNodes.forEach(a => { if (a.nodeType === 1) [a, ...a.querySelectorAll(live)].forEach(x => { if (x.matches(live) && x.textContent.trim() && !there.has(x)) window.__filled.push(x.className + ': ' + x.textContent.trim()); }); }); })).observe(document.body, { subtree: true, childList: true, characterData: true }); });
   await t.page.locator(CARD + '.svp-pair .svp-main1').focus(); await t.page.keyboard.press('Enter'); await sleep(3000);
   const on = await t.page.evaluate(() => { const f = document.activeElement; return { tag: f.tagName, text: f.textContent.trim(), under: !!f.closest('[inert]') }; });
   ok(await name() !== was && on.tag === 'H2' && on.text === await name() && !on.under, `after approving with the keyboard, it is on the next post's name (${on.tag} ${on.text.slice(0, 40)})`);
   const said = await t.page.evaluate(() => window.__said);
   ok(said.length && !said.some(x => /New message|Undo|intro is two/.test(x)), `only the sentence is read out, not the buttons and messages beside it (${said.join(' / ').slice(0, 120)})`);
+  ok(said.some(x => x === 'Approved: ' + was) && said.filter(x => /^Approved/.test(x)).length === 1, `the approval is read out once, by name (${said.join(' / ').slice(0, 160)})`);
+  const filled = await t.page.evaluate(() => window.__filled.filter(x => /sv-toast/.test(x)));
+  ok(!filled.length, `the small message is not left to a box that arrives filled (${filled})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
