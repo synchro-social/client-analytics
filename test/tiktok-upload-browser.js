@@ -114,6 +114,9 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     assert.equal(await row('Result came back').locator('a[href="https://example.invalid/video/7"]').count(), 1, 'with its TikTok link'); checks++;
     assert.match(await row('Copied from the Sheet').innerText(), /Posted/, 'a row copied from the Sheet shows as history'); checks++;
     await tab('Upcoming');
+    assert.equal(await row('Cancel me').locator('[aria-label="Dismiss"]').count(), 0, 'a post still waiting to go out cannot be hidden as if it were cancelled'); checks++;
+    assert.equal(await row('Cancel me').locator('.tk-q-danger').count(), 1, 'Cancel is there'); checks++;
+    await row('Cancel me').hover(); await page.waitForTimeout(400); await page.locator('#tkQueueCol').screenshot({ path: '/tmp/shots/queue-no-dismiss.png' });
 
     // 2. Submit a small video: mint -> PUT -> create on the function, never n8n.
     await page.evaluate((name) => {

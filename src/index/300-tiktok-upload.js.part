@@ -2613,7 +2613,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             if (!readOnly && (status === 'scheduled' || status === 'queued')) actions.push(`<button type="button" class="tk-q-btn tk-q-danger" onclick="_tkCancelRow('${id}')">Cancel</button>`);
             if (!readOnly && status === 'failed' && !_tkIsOverdue(r)) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" onclick="_tkRetryRow('${id}')">Retry</button>`);
             if (r.tiktok_url) actions.push(`<a class="tk-q-btn" href="${_tkEscape(r.tiktok_url)}" target="_blank" rel="noopener">Open</a>`);
-            if (!readOnly) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" data-tip="Dismiss" aria-label="Dismiss">&times;</button>`);
+            // Not on a post still waiting to go out: Dismiss only hides the row, and it would post all the same.
+            if (!readOnly && !TK_UPCOMING.includes(status)) actions.push(`<button type="button" class="tk-q-btn tk-q-x" onclick="_tkDismissRow('${id}')" data-tip="Dismiss" aria-label="Dismiss">&times;</button>`);
             const tz = r.scheduled_for && r.timezone ? ` · ${_tkEscape(r.timezone.split('/').pop().replace(/_/g, ' '))}` : '';
             return `
                 <div class="tk-queue-item${readOnly ? ' tk-queue-item-cached' : ''}">
