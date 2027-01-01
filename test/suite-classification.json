@@ -3853,6 +3853,22 @@
       "ci": "representative"
     },
     {
+      "file": "client-phone-unsent-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. The client's phone page as it is today: a new video under the same link is not approved by a page showing the old one, and leaving at once does not send an unchecked approval.",
+      "reproduce": "node test/client-phone-unsent-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-phone-nostore-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. A client's link in a browser that keeps nothing: the phone page settles and does not reload for ever.",
+      "reproduce": "node test/client-phone-nostore-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "phone-client-review-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
