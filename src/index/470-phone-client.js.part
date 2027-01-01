@@ -893,7 +893,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     // Months beside each other, with the finger or the arrows, as on the team's Calendar (425).
     function svpCSlide(v) {
         const box = svpOne('.svp-c-mons', v), make = at => { const el = document.createElement('div'); el.className = 'svp-c-grid'; el.dataset.at = at; svpCDays(el, at); return el; };
-        _svpC.slide = _svpMonSlide(svpOne('.svp-scroll', v), box, { step: svpCShift, make, land(at) { svpCMonth(at); svpCPaint(); }, title: svpOne('h1', v), low: svpAll('.svp-c-none, .svp-c-rows', v), on: () => !svpOne('.svp-c-days', v).hidden });
+        _svpC.slide = _svpMonSlide(svpOne('.svp-scroll', v), box, { step: svpCShift, make, land(at) { svpCMonth(at); if (svpCNext()) svpCTop(); svpCPaint(); }, title: svpOne('h1', v), low: svpAll('.svp-c-none, .svp-c-rows', v), on: () => !svpOne('.svp-c-days', v).hidden });
     }
     // To another month: it slides when the days are on show.
     function svpCTo(iso) {

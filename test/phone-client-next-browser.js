@@ -4915,6 +4915,21 @@ async function refusedidle(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(refusedidle);
+// A swipe to another month begins at its top, like the arrows.
+async function monthtop(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.locator('.svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  if (!chromium(t)) { ok(true, 'month swipe: fingers are sent in Chromium only'); return t.ctx.close(); }
+  const at = () => t.page.evaluate(() => { const s = document.querySelector('#svp .svp-c-cal .svp-scroll'); return [Math.round(s.scrollTop), document.querySelector('#svp .svp-c-cal h1').textContent]; });
+  await t.page.evaluate(() => { document.querySelector('#svp .svp-c-cal .svp-scroll').scrollTop = 250; }); await sleep(500);
+  const was = await at();
+  const f = await finger(t); await f.drag(330, 520, 40, 520); await sleep(1500);
+  const now = await at();
+  ok(was[0] > 100 && now[1] !== was[1] && now[0] === 0, `the next month opens at its top (${was} -> ${now})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(monthtop);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
