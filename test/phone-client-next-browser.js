@@ -4992,6 +4992,21 @@ async function onecalm(browser, origin) {
 }
 MORE.push(onecalm);
 
+// "Message your team" once: where it is the button under the post, the three dots do not say it again.
+async function saidonce(browser, origin) {
+  const t = await client(browser, origin, cards => { Object.assign(cards.find(c => c.id === 'rs2'), { video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', status: 'In Progress' }); });
+  await t.page.evaluate(() => { _calIsCollabOn = () => true; });
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-row[data-id=rs2]').first().tap(); await sleep(1800);
+  ok((await seen(t)).buttons === 'Message your team', `it is the button under the post (${(await seen(t)).buttons})`);
+  await press(t, '[data-r=more]'); await sleep(900);
+  const rows = (await t.page.locator('#svp .svp-sheet .svp-row').allInnerTexts()).join(' / ');
+  ok(!!rows && !/Message your team/.test(rows), `and not a second time under the three dots (${rows})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(saidonce);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
