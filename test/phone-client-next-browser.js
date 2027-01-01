@@ -2665,6 +2665,21 @@ async function coverhangs(browser, origin) {
 MORE.push(coverhangs);
 
 
+// Pictures sent as the "video" are swiped with a finger like any others: the swipe turns the picture, not the post.
+async function picsasvideo(browser, origin) {
+  const t = await carousel(browser, origin);
+  await sleep(900);
+  await t.page.evaluate(q => document.querySelector(q + '.svp-slides').scrollTo({ left: 0, behavior: 'instant' }), CARD); await sleep(600);
+  const cdp = await t.ctx.newCDPSession(t.page), r = await t.page.locator(CARD + '.svp-slides').boundingBox(), y = r.y + r.height / 2;
+  for (let i = 0; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: r.x + r.width * (0.85 - i * 0.09), y, id: 1 }] }); await sleep(20); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(1200);
+  const at = await t.page.evaluate(q => [document.querySelector(q.trim())?.dataset.id, document.querySelector(q + '.svp-count')?.innerText], CARD);
+  ok(at[0] === 'rs1' && /^2 of 3/.test(at[1] || ''), `one swipe, the second picture of the same post (${at.join(' | ')})`);
+  await t.ctx.close();
+}
+MORE.push(picsasvideo);
+
+
 // end of area 4.
 
 
