@@ -93,6 +93,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     function _crqWrite(all) {
         try { localStorage.setItem(CLIENT_REVIEW_QUEUE_KEY, JSON.stringify(all)); _crqRun.memory = null; } catch (e) { _crqRun.memory = all; }
     }
+    // A phone that keeps nothing (storage blocked): the waiting answers are in this page only.
+    const _crqInMemory = () => !!_crqRun.memory && Object.keys(_crqRun.memory).length > 0;
     function _crqKey(pid, comp) { return _crqSlug() + '|' + pid + '|' + comp; }
     function _crqGet(pid, comp) { return _crqRead()[_crqKey(pid, comp)] || null; }
     function _crqPut(entry) {
@@ -1007,6 +1009,6 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     }
 export {
   _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion,
-  _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged,
+  _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqInMemory, _crqIsConnectionFailure, _crqMine, _crqTellChanged,
   calCrqSetTrial
 };

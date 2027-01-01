@@ -2680,6 +2680,21 @@ async function picsasvideo(browser, origin) {
 MORE.push(picsasvideo);
 
 
+// A phone that keeps nothing (storage blocked): an answer that waits for the line is in this page only, and says so.
+async function keepopen(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  // The one thing that cannot be written on this phone: the list of waiting answers.
+  await t.page.evaluate(() => { const raw = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('sv-client-review-queue')) throw new DOMException('blocked', 'SecurityError'); return raw.call(this, k, v); }; });
+  t.state.writeFail = 999;
+  await press(t, '[data-r=yes]'); await sleep(8000);
+  const said = (await allText(t)) + ' ' + await toasts(t);
+  ok(/Keep this page open/.test(said) && row(t, 'rs1').video_status === 'Client Approval', `not sent, and it says to keep the page open (${said.replace(/\s+/g, ' ').slice(0, 300)})`);
+  await t.ctx.close();
+}
+MORE.push(keepopen);
+
+
 // end of area 4.
 
 
