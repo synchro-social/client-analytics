@@ -285,6 +285,19 @@
         html.sv-phone-new.sv-client-next #svp .svp-c-talk .svp-mg-post span:last-child { min-width: 0; }
         html.sv-phone-new.sv-client-next #svp .svp-c-talk .svp-mg-post :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
         html.sv-phone-new.sv-client-next #svp .svp-c-talk .svp-mg-post small { color: var(--svp-soft); font-size: var(--svp-t6); font-weight: 500; }
+        /* Their own suggestion: what they wrote on top, what happens next and the buttons at the thumb. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-idea .svp-scroll { padding: 10px var(--svp-side) 16px; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-idea .svp-c-for { display: flex; align-items: center; gap: 8px; color: var(--svp-soft); font-size: var(--svp-t5); font-weight: 600; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-idea h2 { margin: 10px 0 12px; font-size: var(--svp-t1); line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-idea .svp-c-words { font-size: var(--svp-t3); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-news { display: block; width: 100%; margin-top: 18px; padding: 10px 14px; border-radius: var(--svp-r); background: var(--svp-second); text-align: left; font-size: var(--svp-t5); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-news b { display: block; font-size: var(--svp-t6); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-foot { flex: none; display: grid; gap: 10px; padding: 8px var(--svp-side) calc(14px + env(safe-area-inset-bottom, 0px)); }
+        html.sv-phone-new.sv-client-next #svp .svp-c-foot p { color: var(--svp-soft); font-size: var(--svp-t5); line-height: 1.35; text-align: center; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-foot p.is-bad { color: var(--svp-bad); font-weight: 600; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-two.is-one { grid-template-columns: 1fr; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-two > button { padding-inline: 8px; padding-block: 6px; line-height: 1.25; }
         #svp .svp-c-over { flex: 1; min-height: 0; overflow-y: auto; align-content: safe center; padding: 16px 24px 76px; }
         #svp .svp-c-over[hidden] { display: none; }
         @media (max-width: 359px) { #svp .svp-c-strip { padding-inline: 7%; } #svp .svp-c-lead h1 { font-size: var(--svp-t2); } }
