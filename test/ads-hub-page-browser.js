@@ -101,6 +101,21 @@ const text = (page, sel) => page.locator(sel).first().innerText();
       await page.evaluate(() => { location.hash = '#ads/analysis'; }); await lands('Analysis', 'analysis');
       await ctx.close();
     }
+    // ---- the first day of a month: nothing is full yet ----
+    {
+      const { ctx, page } = await open(browser, {});
+      await page.clock.setFixedTime(new Date('2027-01-01T12:00:00'));
+      await page.selectOption('#ahPeriod', 'this_month');
+      const first = await page.locator('.ah-main').innerText();
+      ok(first.includes('This month so far, Jan 1') && !first.includes('Jan 1 to 1'), 'one day reads as one day');
+      ok(!(await page.locator('.ah-main .tile .pill.bad, .ah-main .tile .pill.good').count()), 'a day with nothing in it yet is not compared with a full one');
+      await page.selectOption('#ahPeriod', 'all');
+      await page.click('.ah-nav[data-id="dashboard"]');
+      await page.selectOption('#ahPeriod', 'all');
+      await page.click('[data-act="gran"][data-g="month"]');
+      ok(/[A-Z][a-z]{2} \u2019\d\d/.test(await page.locator('.ah-main').innerText() + await page.locator('.ah-main').innerHTML()), 'a month in a chart cannot be read as a day');
+      await ctx.close();
+    }
     // ---- 1 and 2: Insights ----
     {
       const { ctx, page, errors, state } = await open(browser, {});
