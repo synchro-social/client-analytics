@@ -672,6 +672,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                 // Next look: a box grows with its words, so nothing they typed is cut off in half.
                 const grow = t => { if (!svpCNext()) return; t.style.height = 'auto'; if (t.scrollHeight > t.clientHeight) t.style.height = t.scrollHeight + 'px'; };
                 all.forEach(t => { t.value = v[t.dataset.f] || ''; t.oninput = () => { v[t.dataset.f] = t.value; grow(t); keep(); }; });
+                // Turned over: the words run to another width, so the box is sized again (or an empty gap stands under them).
+                const turned = new ResizeObserver(es => es.forEach(({ target: t }) => { if (t._wide !== t.clientWidth) { t._wide = t.clientWidth; requestAnimationFrame(() => grow(t)); } }));
+                all.forEach(t => turned.observe(t));
                 svpOne('[data-a=day]', el).onclick = () => svpDayPick({ title: 'Which day?', month, from: svpCNext() ? svpIso(new Date()) : '', day: v.scheduled_date || '', off: v.scheduled_date ? 'Any day' : '', then: iso => { v.scheduled_date = iso; keep(); } });
                 go.onclick = async () => {
                     if (done) return;
