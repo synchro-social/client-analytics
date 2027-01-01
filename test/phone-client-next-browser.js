@@ -1506,6 +1506,33 @@ async function asked(browser, origin) {
   await c.ctx.close();
 }
 MORE.push(asked);
+// A caption of theirs left in the box, and the team rewrites theirs meanwhile: it is read before theirs can take its place.
+async function staledraft(browser, origin) {
+  const t = await client(browser, origin);
+  const post = async () => { if (!await t.page.locator(CARD.trim()).count()) { await t.page.locator('#svp .svp-c-card [data-id="rs1"][data-c=watch].svp-main1').first().tap(); await sleep(1500); } };
+  const editor = async () => { await t.page.locator(CARD + '.svp-c-pen, ' + CARD + 'button:has-text("Change the caption")').first().tap(); await sleep(900); };
+  const box = () => t.page.locator('#svp .svp-write textarea');
+  await post(); await editor();
+  ok(await t.page.locator('#svp .svp-c-theirs').count() === 0, 'nothing extra over a box with no words of theirs');
+  await box().fill('My own words from yesterday.');
+  await t.page.locator('#svp .svp-write [data-svp=back]').tap(); await sleep(900);
+  await editor();
+  ok(await t.page.locator('#svp .svp-c-theirs').count() === 0 && await box().inputValue() === 'My own words from yesterday.', 'opened again with the team\'s caption as it was: only their words');
+  await t.page.locator('#svp .svp-write [data-svp=back]').tap(); await sleep(900);
+  Object.assign(row(t, 'rs1'), { caption: 'The team rewrote this overnight.', updated_at: new Date(Date.now() + 1000).toISOString() });
+  await reload(t); await post(); await editor();
+  const theirs = await t.page.locator('#svp .svp-c-theirs').innerText().catch(() => '');
+  const focused = await box().evaluate(el => document.activeElement === el);
+  ok(/The team rewrote this overnight\./.test(theirs) && await box().inputValue() === 'My own words from yesterday.', `theirs is shown over their own words (${theirs.replace(/\s+/g, ' ').slice(0, 100)})`);
+  ok(!focused, 'and the keyboard does not come up over it');
+  await box().fill('My own words, read against theirs.');
+  await t.page.locator('#svp .svp-write .svp-main1').tap(); await sleep(2500);
+  ok(row(t, 'rs1').caption === 'My own words, read against theirs.', `their choice is saved (${row(t, 'rs1').caption})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(staledraft);
+
 // end of area 2.
 
 
