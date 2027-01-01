@@ -262,6 +262,17 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
     const said = await page.evaluate(() => { const el = document.getElementById('prodToast'); return el && el.classList.contains('show') ? el.textContent : ''; });
     ok(await page.locator('#prodLayer .prod-pop').count() === 1 && !said, 'the menu stays and nothing is claimed (' + said + ')');
     await t.close();
+    console.log('16. Select all leaves a folded group alone');
+    t = await open('/?prod=1'); page = t.page;
+    await page.waitForSelector('.prod-group', { timeout: 15000 });
+    await page.locator('.prod-group').first().click();
+    await page.keyboard.press('Control+a');
+    const [picked, onScreen, hidden] = await page.evaluate(() => {
+      const on = new Set([...document.querySelectorAll('.prod-row')].map(r => r.dataset.prodRow || r.dataset.prodId || r.dataset.id));
+      return [_prodState.selected.size, on.size, [..._prodState.selected].filter(id => !on.has(id)).length];
+    });
+    ok(hidden === 0 && picked === onScreen, 'only the rows on screen are selected (' + [picked, onScreen, hidden].join(',') + ')');
+    await t.close();
     ok(!errors.length, 'no page errors (' + errors.slice(0, 3).join(' | ') + ')');
   } finally { await browser.close(); server.close(); }
   if (failures) { console.error('\n' + failures + ' failed'); process.exit(1); }

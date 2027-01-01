@@ -19,7 +19,7 @@ import {
 import { _prodSavesOver } from './235-production-save-line.js';
 import {
   PROD_MON, _prodAutoRefreshOnReturn, _prodCardClick, _prodCardFocusValid,
-  _prodCloseSub, _prodFlatOrder, _prodIsoDayNumber, _prodIsoParts, _prodIssueRows, _prodLayerPop,
+  _prodCloseSub, _prodFlatOrder, _prodIsoDayNumber, _prodIsoParts, _prodLayerPop,
   _prodLoadBriefs, _prodMouseMoved, _prodMoveCardFocus, _prodMoveFocus, _prodIsMine, _prodMyMemberId, _prodMyWorkId, _prodOpenDeliverable,
   _prodOpenPicker, _prodOpenProject, 
   _prodOpenTeamView, _prodPolicyTodayISO, _prodProjectAllRows,
@@ -2113,7 +2113,8 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                     }
                     if (typing || _prodState.paletteOpen) return;
                     if (_prodState.view !== 'board' && (e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'a') {
-                        const all = _prodState.view === 'list' || _prodState.view === 'my' ? _prodIssueRows().map(i => i.id) : _prodVisibleRowOrder();
+                        // What is on screen: a folded group's rows are not picked up unseen.
+                        const all = _prodVisibleRowOrder();
                         if (all.length) {
                             e.preventDefault();
                             _prodState.selected = new Set(all);
