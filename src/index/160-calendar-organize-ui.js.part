@@ -3736,9 +3736,11 @@ import { svDatesFollow } from './199-dates-follow.js';
     function _calMonthRevealToday(requested = false) {
         const seq = ++_calMonthRevealSeq;
         // After a refresh the browser puts the page back where it was (here: at the top) a moment after today was shown.
-        if (document.readyState !== 'complete' && history.scrollRestoration === 'auto') {
+        // A client who refreshes Month gets today again, not the old place: put back after the load and before the posts,
+        // that place read as the person's own scroll and today stayed under the bars (seen on the 1st, 1 Jan 2027).
+        if ((_isClientLink || document.readyState !== 'complete') && history.scrollRestoration === 'auto') {
             history.scrollRestoration = 'manual';
-            window.addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; }, { once: true });
+            window.addEventListener('pagehide', () => { if (!(_isClientLink && calState.view === 'month')) history.scrollRestoration = 'auto'; }, { once: true });
         }
         const month = calState.monthCursor;
         let tries = 0;
