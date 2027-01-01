@@ -4,6 +4,7 @@
  *   - a new video under the same link (only the part's own time tells) is not approved by a page that still shows the old one;
  *   - leaving the app right after Approve does not send it before the server has been asked whether the team changed it.
  *   - the finish does not count an answer that was not saved;
+ *   - a deleted message is not shown as sent;
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/client-phone-unsent-browser.js
  */
@@ -92,11 +93,30 @@ async function refused(browser, origin) {
   ok(!approvals(t) && !/Your team has your answers|thank you/.test(text), `an answer that was not saved is not counted at the finish (${text.slice(0, 200)})`);
   await t.ctx.close();
 }
+// A message that did not go, deleted by them, no longer stands on the part as their message to the team.
+async function deleted(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t); await approve(t); await sleep(4000);
+  await t.page.locator(CARD + '[data-p=video]').tap(); await sleep(1500);
+  t.state.writeRefuse = 99;
+  await t.page.locator(CARD + '[data-r=no]').tap(); await sleep(700);
+  await t.page.locator('.svp-askc textarea').fill('A bigger title after all'); await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(4000);
+  await t.page.locator(CARD + '[data-p=video]').tap(); await sleep(1500);
+  const before = await said(t);
+  await t.page.locator(CARD + '[data-r=notes]').tap(); await sleep(1500);
+  await t.page.locator('[data-k=fail]').last().tap(); await sleep(600);
+  await t.page.locator('.svp-sheet .svp-main2').last().tap(); await sleep(1500);
+  await t.page.keyboard.press('Escape'); await sleep(1500);
+  await t.page.locator(CARD + '[data-p=video]').tap().catch(() => {}); await sleep(1500);
+  const after = await t.page.evaluate(q => document.querySelector(q)?.innerText.replace(/\s+/g, ' ') || '', CARD);
+  ok(/Your message to your team/.test(before) && !/Your message to your team/.test(after), `once deleted, it is not shown as sent (before ${/Your message to your team/.test(before)}, after: ${after.slice(0, 200)})`);
+  await t.ctx.close();
+}
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium'].launch();
-  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce, refused].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
+  try { for (const run of [newCut, unchanged, leftAtOnce, closedAtOnce, refused, deleted].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) { console.log('- ' + run.name); await run(browser, origin); } }
   finally { await browser.close(); server.close(); }
   console.log(`\n${checks - failures.length}/${checks} checks pass`);
   process.exit(failures.length ? 1 : 0);

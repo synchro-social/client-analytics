@@ -130,6 +130,11 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCNoted(p, part) {
         try { const n = JSON.parse(svpCWords(p.id + '|' + part + '|noted')); return Date.parse(p[part + '_status_at']) > n.at ? '' : n.words; } catch (e) { return ''; }
     }
+    // A message they delete unsent: its words no longer stand on the part as if the team had them.
+    function svpCUnnote(pid, id) {
+        const e = _noteOutboxFor(pid, x => x.id === id)[0], K = e && pid + '|' + (e.comp || 'video') + '|noted';
+        try { if (e && String(e.body || '').includes(JSON.parse(svpCWords(K)).words)) svpCWords(K, ''); } catch (err) {}
+    }
     // What they asked for on this part, in their own words, while the team is at it.
     function svpCSaid(p, part) {
         const n = _calReviewSendingNote(p.id, part) || _calCommentsForView(p, part).filter(n => n.role === 'client' && n.is_tweak && !n.parent_id && !n.done && !n.deleted).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1);
@@ -375,7 +380,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
                     const b = e.target.closest('[data-id]');
                     if (!b) return;
                     const id = b.dataset.id;
-                    if (b.dataset.k === 'fail') return svpSheet({ label: 'Not sent', html: '<div class="svp-sh"><span>This message was not sent</span></div><div class="svp-ask"><button type="button" class="svp-main1">Send it again</button><button type="button" class="svp-main2">Delete it</button></div>', wire(x, sheet) { svpOne('.svp-main1', x).onclick = () => { sheet.close(); _svpC.lost.delete(id); _noteOutboxRetry(id); }; svpOne('.svp-main2', x).onclick = () => { sheet.close(); _noteOutboxDiscard(id); svpCThreadPaint(); }; } });
+                    if (b.dataset.k === 'fail') return svpSheet({ label: 'Not sent', html: '<div class="svp-sh"><span>This message was not sent</span></div><div class="svp-ask"><button type="button" class="svp-main1">Send it again</button><button type="button" class="svp-main2">Delete it</button></div>', wire(x, sheet) { svpOne('.svp-main1', x).onclick = () => { sheet.close(); _svpC.lost.delete(id); _noteOutboxRetry(id); }; svpOne('.svp-main2', x).onclick = () => { sheet.close(); svpCUnnote(pid, id); _noteOutboxDiscard(id); svpCThreadPaint(); svpCPaint(); }; } });
                     if (b.dataset.k === 'mine') svpAsk({ title: 'Delete this message?', text: 'Your team will not see it any more, and it can\'t be brought back.', yes: 'Delete it', no: 'Keep it', act() { _svpC.cut = { pid: String(pid), id }; _calDeleteComment(id, pid, true); svpCThreadPaint(); } });
                 };
                 size(); svpCThreadPaint(true); T.ready = true;
