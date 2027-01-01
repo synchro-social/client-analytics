@@ -271,7 +271,7 @@ async function around(browser, origin, width) {
 
 // Many posts waiting in two other months: the line stays on the month's own row and is whole (the weekday names stick under it).
 async function oneRow(browser, origin, width) {
-  const at = n => iso(new Date(new Date().getFullYear(), 8 + 12 + n, 15));
+  const at = n => iso(new Date(new Date().getFullYear(), new Date().getMonth() + 9 + n, 15));   // two months within the next year, so the line names them without a year
   const far = Array.from({ length: 12 }, (_, i) => card('w_far' + i, 10 + i, 'Far ' + i, ['Client Approval', 'Client Approval', 'Client Approval'], { scheduled_date: at(i % 2) }));
   const t = await visit(browser, origin, 'month', { width, height: 900, state: { cards: cards().concat(far), upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
   for (const view of ['month', 'week']) {
