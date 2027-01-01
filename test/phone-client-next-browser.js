@@ -2624,6 +2624,23 @@ async function ideabusy(browser, origin) {
   }
 }
 MORE.push(ideabusy);
+// Their team takes every part of an opened post back and sends the video again: the post can be played again.
+async function sentagain(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards.find(c => c.id === 'rs1'), { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', title_status: 'N/A' }));
+  await clientCalendar(t);
+  await openRow(t, row(t, 'rs1').name);
+  const play = t.page.locator('#svp .svp-rv.is-post .svp-rvp');
+  ok(await play.isVisible(), 'their approved post opens with a Play button');
+  let n = 0;
+  const set = async fields => { const at = new Date(Date.now() + 1000 * ++n).toISOString(); Object.assign(row(t, 'rs1'), ...Object.entries(fields).map(([k, v]) => ({ [k + '_status']: v, [k + '_status_at']: at })), { updated_at: at }); await readAgain(t.page, 'client'); await sleep(2500); };
+  await set({ video: 'In Progress', graphic: 'In Progress', caption: 'In Progress' });
+  ok(!await play.isVisible(), 'taken back: nothing to play');
+  await set({ video: 'Client Approval' });
+  ok(await play.isVisible() && /Approve/.test(await t.page.locator('#svp .svp-rv.is-post').innerText()), 'sent again while it is open: it asks for their answer, with the Play button');
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(sentagain);
 
 // Someone who comes back the next day sees at once what is new, new first, and what they approved is one tap away.
 async function comeback(browser, origin) {
