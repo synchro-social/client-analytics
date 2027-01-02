@@ -165,10 +165,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             fits.observe(stage); stage._svpCard = card;
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
-            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card) seeCover(card); if (post && S.cur === card && (card.tries || svpOne('.svp-pic .svp-none', card.el))) draw(); });      // its shape is often known after the picture itself
+            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card) seeCover(card); if (card.lost && svpOne('.svp-pic img.ok', card.el)) { card.lost = false; if (S.cur === card) still(SVP_RV_LOOK); } if (post && S.cur === card && (card.tries || svpOne('.svp-pic .svp-none', card.el))) draw(); });      // its shape is often known after the picture itself
             // A picture that does not open tells nobody (410): the buttons are drawn again, so none offers to approve it.
             // Twice it is asked for again by itself (a line that dropped for a moment); after that they tap Try again.
             if (post) svpOne('.svp-pic', c).addEventListener('error', () => setTimeout(() => {
+                card.lost = true;
                 if (S.open && S.cur === card) draw();
                 if (S.open && svpOne('.svp-pic .svp-none', card.el) && (card.tries = (card.tries || 0) + 1) < 3) setTimeout(() => card.el.isConnected && retryPic(card), card.tries * 2500);
             }), true);

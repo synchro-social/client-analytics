@@ -17,6 +17,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientIdeaRemove, _calClientIdeaStray, _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpBack, svpCalm, svpEsc, svpFogOn, svpHeldPics, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpHasVideo } from './412-phone-player.js';
 import { SVP_ROOM_YES, _svpShort, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
@@ -246,7 +247,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (parts.length && svpCIdea(p)) for (const x of parts) Object.assign(x, { hold: x.hold && 'Your suggestion', say: svpCRefused(pid) ? 'Your suggestion was not sent. It is kept on this phone. Tap the three dots to send it again.' : svpCChanged(pid) ? svpCChanged(pid) : _calNewPostUnmade(pid) ? 'Your suggestion is not with your team yet. It goes by itself.' : 'Your suggestion. Your team has it.' });
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: svpCNext() && open.video && !svpHeldPics(p) ? p.asset_url : '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) && !svpCAnswered(p) && !svpCWantsFor(pid).length ? svpCNewest(p) : '', want: svpCWantsFor(pid)[0] ? [svpCWantsFor(pid)[0].part, svpCWantAsk(p, svpCWantsFor(pid)[0].part)] : null, lone: svpCNext() && !svpCRefused(String(pid)) && !svpCMoreRows(p, pid), unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
+        // Pictures held back from them (sent for changes, or with the team) are held from the calendar too, where `as` changes nothing.
+        const off = { thumbnail_url: '', asset_url: svpCNext() && open.video && !svpHeldPics(p) ? p.asset_url : '' };
+        return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: svpCNext() && (open.graphic === false || !open.graphic && svpHeldPics(p)) ? { ...p, ...off } : as('graphic', off), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) && !svpCAnswered(p) && !svpCWantsFor(pid).length ? svpCNewest(p) : '', want: svpCWantsFor(pid)[0] ? [svpCWantsFor(pid)[0].part, svpCWantAsk(p, svpCWantsFor(pid)[0].part)] : null, lone: svpCNext() && !svpCRefused(String(pid)) && !svpCMoreRows(p, pid), unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -1204,6 +1207,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             if (!x || x._was !== html) {
                 const t = document.createElement('div'); t.innerHTML = html;
                 const y = t.firstElementChild, old = x && svpOne(':scope > .svp-pic', x), at = svpOne(':scope > .svp-pic', y);
+                // The picture is taken over, the play mark is the new row's own: one drawn before (030) may not be right.
+                if (old && at && svpCNext()) { svpOne(':scope > .svp-play', old)?.remove(); const mark = svpOne(':scope > .svp-play', at); if (mark) old.append(mark); }
                 if (old && at) at.replaceWith(old);
                 x = y; x._was = html; x.dataset.k = k;
             }
@@ -1551,7 +1556,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         sub.classList.toggle('is-off', off);
         const pics = [];
         svpCRows(strip, list.map(p => {
-            const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold), id = svpEsc(p.id), name = svpEsc(svpName(p));
+            const it = svpCItem(p), film = it.parts.some(x => x.key === 'video' && !x.hold) && (!svpCNext() || !!svpHasVideo(it.film)), id = svpEsc(p.id), name = svpEsc(svpName(p));
             pics.push(it.pic);
             const fresh = news.get(String(p.id));
             return [String(p.id), `<article class="svp-c-card" data-c="watch" data-id="${id}"><button type="button" class="svp-pic" data-c="watch" data-id="${id}" aria-label="Open ${name}">${film ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : ''}</button><div class="svp-c-meta"><b>${name}</b><span>${svpEsc(svpCShort(p))}</span></div>${it.parts.some(x => x.st === 'wait' && (x.bad || _calReviewState.errors[p.id + '|' + x.key])) ? `<em class="is-bad">${svpCLostWords(p, it)}</em>` : svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : svpCNext() && it.parts.some(x => _calCrqEntry(String(p.id), x.key)) ? `${_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : ''}<em class="is-mine">${it.parts.some(x => _calCrqHeld(String(p.id), x.key)) ? 'Your answer is not sent yet. It goes by itself.' : 'Your answer is on its way. Keep this page open.'}</em>` : (_calHasUnreadNotes(p) ? `<button type="button" class="svp-c-msg" data-c="msg" data-id="${id}">New message from your team</button>` : '') + (svpCUnfinished(p) || svpCNext() && svpCAsked(p) ? `<em class="is-mine">${svpEsc(svpCUnfinished(p) || svpCAsked(p))}</em>` : '')}${svpCNewcomer() ? '<em class="is-mine svp-c-after">After you approve, your team takes it from there.</em>' : ''}<button type="button" class="svp-main1" data-c="watch" data-id="${id}">${film ? 'Watch and approve' : 'Look and approve'}</button>${fresh ? `<strong class="svp-c-chip">${svpEsc(fresh.words)}</strong>` : ''}</article>`];

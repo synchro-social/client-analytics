@@ -2142,7 +2142,10 @@ async function eyesWalk(t, each) {
   await p.locator('#svp .svp-c-card .svp-main1').first().tap(); await sleep(2200);
   await watched(t); await sleep(600);
   await press(t, '[data-r=no]'); await sleep(900);
-  await p.locator('.svp-askc textarea').fill('Use the other opening.'); await p.locator('.svp-askc .svp-main1').tap(); await sleep(3500);
+  await p.locator('.svp-askc textarea').fill('Use the other opening.');
+  // Sideways, the sheet lays itself out again a moment after the box takes focus (the button moves): tapped after that.
+  await p.waitForFunction(() => innerHeight >= 520 || document.documentElement.classList.contains('svp-typing'), null, { timeout: 5000 });
+  await p.locator('.svp-askc .svp-main1').tap(); await p.locator('.svp-askc:not([data-gone])').waitFor({ state: 'detached', timeout: 5000 }); await sleep(3500);
   await each('a change sent');
   t.state.writeOffline = true; await p.context().setOffline(true); await sleep(900);
   await watched(t); await press(t, '[data-r=yes]'); await sleep(3000);
@@ -6031,6 +6034,10 @@ async function waitingpicture(browser, origin) {
     await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
     got.day = await at('#svp .svp-c-days button[data-day="2026-10-23"] .svp-pic');
     got.row = await at('#svp .svp-c-rows .svp-c-row[data-id="rs1"] .svp-pic');
+    if (post?.offered) {                 // and the same post opened from the calendar offers the same
+      await t.page.locator('#svp .svp-c-rows .svp-c-row[data-id="rs1"]').tap(); await sleep(2000);
+      post.offered.push({ slides: await t.page.locator(CARD + '.svp-slides img').count(), ...await seen(t) });
+    }
     ok(!t.errors.length, `no page errors (${t.errors})`);
     await t.ctx.close();
     return got;
@@ -6058,7 +6065,22 @@ async function waitingpicture(browser, origin) {
     const g = await look(collab, { ...sent, ...posts, graphic_status: graphic, video_status: 'Client Approval' }, post), m = post.offered[0];
     ok(all(g, x => !/AAAA|poster/.test(x)) && !m.slides, `pictures sent back (${graphic}, collab ${collab}) are not shown while the video part waits (${JSON.stringify(g)}, ${m.slides} slides)`);
     ok(m.buttons === 'Ask for a change/Approve the caption', `and they are not offered to approve as the video (${m.buttons} | ${m.say})`);
+    const c = post.offered[1];
+    ok(!c.slides && c.buttons === 'Ask for a change/Approve the caption', `nor when the post is opened from the calendar (${graphic}: ${c.buttons}, ${c.slides} slides)`);
   }
+  // What the empty box says, and no play button where there is no video to play.
+  const card = async change => {
+    const t = await client(browser, origin, cards => { Object.assign(cards[0], change); collab(cards); });
+    const got = await t.page.evaluate(() => { const c = document.querySelector('#svp .svp-c-card[data-id="rs1"]'); return { box: c.querySelector('.svp-pic').textContent.trim(), play: !!c.querySelector('.svp-play'), button: c.querySelector('.svp-main1')?.textContent.trim() }; });
+    await t.ctx.close();
+    return got;
+  };
+  const words = await card({ video_status: 'N/A', graphic_status: 'N/A', asset_url: '', thumbnail_url: '' });
+  ok(words.box === 'Words only' && !words.play && words.button === 'Look and approve', `a post of words only says so (${JSON.stringify(words)})`);
+  const changing = await card({ ...sent, asset_url: 'https://f.io/abcdefgh', video_status: 'Client Approval', thumbnail_url: '' });
+  ok(changing.box === 'Your team is changing it', `a picture they asked to have changed says so, not "No picture yet" (${JSON.stringify(changing)})`);
+  const stills = await card({ ...posts, video_status: 'Client Approval', graphic_status: 'N/A' });
+  ok(!stills.play && stills.button === 'Look and approve', `pictures waiting in the video's field have no play button and say "Look" (${JSON.stringify(stills)})`);
   // With no picture part, or one nothing was ever asked of, the pictures in the video's field are what waits.
   for (const graphic of ['N/A', 'In Progress']) {
     const post = { offered: [] };
@@ -6067,6 +6089,32 @@ async function waitingpicture(browser, origin) {
   }
 }
 MORE.push(waitingpicture);
+
+// A picture that arrives late (the first try failed) turns "Approve the caption" into "Approve the picture and caption":
+// a press that was on its way to the first must not count for the second.
+async function latepicture(browser, origin) {
+  let lets = false;
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const cors = { 'access-control-allow-origin': '*' };
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { video_status: 'N/A', video_deliverable_id: '', asset_url: '', thumbnail_url: 'https://drive.google.com/file/d/COVERFILE_abcdefgh12345/view' });
+  await t.page.route(/COVERFILE/, r => lets ? r.fulfill({ headers: cors, contentType: 'image/png', body: picture }) : r.abort());
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  t.page.setDefaultTimeout(10000);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await opened(t, 'rs1');
+  const button = CARD + '[data-r=yes]';
+  await t.page.waitForFunction(q => /^Approve the caption$/.test(document.querySelector(q)?.textContent.trim() || ''), button, { timeout: 15000 });
+  lets = true;
+  await t.page.waitForFunction(q => /picture/i.test(document.querySelector(q)?.textContent || ''), button, { timeout: 20000 });
+  await t.page.locator(button).tap({ force: true }); await sleep(2500);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && row(t, 'rs1').caption_status === 'Client Approval', `a press as the picture arrives approves nothing (${signs(t, 'rs1')})`);
+  await sleep(1200); await t.page.locator(button).tap(); await settles(() => row(t, 'rs1').graphic_status === 'Approved', 10000);
+  ok(row(t, 'rs1').graphic_status === 'Approved' && !t.errors.length, `a press after that does (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(latepicture);
 
 /* ---- what the page tells them after they press: the month stays, the line says what is left, one Undo at a time ---- */
 // Every message shown from now on, once each.

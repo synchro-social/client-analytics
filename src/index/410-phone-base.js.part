@@ -219,8 +219,9 @@ import { svpRimSet } from './450-phone-menu.js';
        alone, also when only its clock moved (every save changes it). wide = css width; tiny pictures ask for a small file.
        far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it. */
     function svpPicIn(box, p, wide = box.clientWidth || 390, far = false) {
+        const raw = p, next_ = !!svpHears();
         p = svpPicPost(p);
-        const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? window.svpPics.key(url, wide) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || ''));
+        const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? window.svpPics.key(url, wide) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || '')) + (next_ ? ':' + raw.graphic_status + ':' + raw.video_status : '');
         if (box._svpKey === key) return;
         window.svpPics.put(box, key, url, wide, () => {
             if (box._svpKey !== key) return;
@@ -231,7 +232,10 @@ import { svpRimSet } from './450-phone-menu.js';
             if (info.carousel && info.carousel.state !== 'ok') addEventListener('sv-carousel-preview', again, { once: true });
             if (off) addEventListener('online', () => info.carousel ? svCarouselLook(p, true) : again(), { once: true });
             if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 20)}</span>`); return; }
-            const words = locked && !(_isClientLink && document.documentElement.classList.contains('sv-client-next') && _calNormStatus(p.graphic_status) === 'N/A') ? 'In production' : waits ? '' : off ? 'No internet' : url && _isClientLink && document.documentElement.classList.contains('sv-client-next') ? 'The picture did not open' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
+            // The client's next page says why there is nothing to see: a post of words only, or a picture they asked to have changed.
+            const is = part => _calNormStatus(raw[part + '_status']), told = !next_ || url || waits || off ? '' : !info.carousel && is('graphic') === 'N/A' && is('video') === 'N/A' ? 'Words only'
+                : is('graphic') === 'Tweaks Needed' && _calCommentsFor(raw, 'graphic').some(n => n.role === 'client' && n.is_tweak && !n.deleted) ? 'Your team is changing it' : '';
+            const words = told || (locked && !(_isClientLink && document.documentElement.classList.contains('sv-client-next') && _calNormStatus(p.graphic_status) === 'N/A') ? 'In production' : waits ? '' : off ? 'No internet' : url && _isClientLink && document.documentElement.classList.contains('sv-client-next') ? 'The picture did not open' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet');
             box.insertAdjacentHTML('beforeend', `<span class="svp-none${off && !locked ? ' is-off' : ''}">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         }, far);
     }
