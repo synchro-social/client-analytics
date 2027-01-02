@@ -2926,6 +2926,14 @@
       "ci": "representative"
     },
     {
+      "file": "review-swap-warning-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared review stage fixture, fictional names), no hosted credentials and no live data.",
+      "reproduce": "node test/review-swap-warning-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "sign-in-reason-tab-title-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
