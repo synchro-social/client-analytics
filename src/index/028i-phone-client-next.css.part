@@ -154,6 +154,10 @@
             #svp .is-post .is-cap .svp-rvct { grid-column: 1 / -1; align-self: stretch; min-height: 0; }
             #svp .is-post .is-cap .svp-rvcap .svp-c-pen { grid-column: 2; justify-self: end; }
         }
+        /* On a short phone an opened caption leaves the video little room: Play stands to the right, clear of "See the cover". */
+        @media (orientation: portrait) and (max-height: 620px) {
+            #svp .is-post .svp-rvc.is-cap:has(.svp-rvsw:not([hidden])) .svp-rvs > .svp-rvp { left: calc(100% - 46px); top: max(calc(50% - 12px), 100px); }
+        }
         /* The cover whole: nothing lies on it. */
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic, #svp .is-post .svp-rvc.is-unseen .svp-vid { top: var(--rv-top, 0px); height: auto; }
         #svp .is-post .svp-rvc.is-unseen .svp-rvs > .svp-pic img { object-fit: contain; }
