@@ -26,7 +26,6 @@ import { _calFlushCardSave, _calOpenStatusMenu, _calPageGoingAway, _calStatusSlu
 import { closeCalComments, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCalLinkView, svClientPostStart } from './199-card-links.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
-import { svPlainSync } from './188-review-stage-switch.js';
 
     function _calLoadPrefs() { try { return JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || '{}'); } catch { return {}; } }
     function _calSavePrefs() {
@@ -467,7 +466,6 @@ import { svPlainSync } from './188-review-stage-switch.js';
         }
         calState.slug = name ? calClientSlug(name) : '';
         calState.client = name;
-        if (_isClientLink) svPlainSync();   // the switches may have been read before the client was known
     }
     function _calOpenClientTab(name) {
         if (!name || calState.embedded || currentNav !== 'calendar') return;

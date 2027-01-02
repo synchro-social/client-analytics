@@ -804,13 +804,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // What a client reads for the picture of a post. The team reads Thumbnail.
     function svClientImage() { return svPlainOn(true) ? 'Image' : 'Visual'; }
-    function svPlainSync() {
+    // `drawing`: asked by the Calendar as it draws, so nothing has to be drawn again.
+    function svPlainSync(drawing) {
         let on = false;
         try { on = !window.__svPartBoard && !window.__svAlfredBoard && svRsPlainOn(_isClientLink ? 'client' : 'kasper', calState.client); } catch (e) { on = false; }
         if (_isClientLink && _rsFlags.loaded && calState.client) try { if (on) localStorage.setItem(SV_PLAIN_KEY, '1'); else localStorage.removeItem(SV_PLAIN_KEY); } catch (e) {}
         const root = document.documentElement, was = root.classList.contains('sv-plain');
         root.classList.toggle('sv-plain', on);
-        if (on !== was && document.querySelector('#calBody .cal-month-header, #calBody .cal-card')) _calRenderBody({ preserveScroll: true });
+        if (drawing !== true && on !== was && document.querySelector('#calBody .cal-month-header, #calBody .cal-card')) _calRenderBody({ preserveScroll: true });
         if (!on && !_isClientLink && _rsFlags.loaded && _rsStaffAny(_rsFlags.plStaff) && _plRetry < 30) { _plRetry++; setTimeout(svPlainSync, 1000); }
     }
     function svWorkloadCalmOn() {
