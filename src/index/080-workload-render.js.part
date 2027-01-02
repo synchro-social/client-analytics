@@ -666,8 +666,10 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 continue;
             }
             /* Left with someone who is switched off: nobody will do it, so it stands with the work that needs a person
-               (Sidney, 1 Jan 2027). Only SyncView's own rows, whose ids are the team list's. */
-            if (s.workloadSource === 'native' && wlState.activeMemberIds && !wlState.activeMemberIds.has(s.assigneeId)) {
+               (Sidney, 1 Jan 2027). Only SyncView's own rows, whose ids are the team list's. The list is read once, so the
+               server's word that a person can take the work wins: someone added since is not switched off. */
+            if (s.workloadSource === 'native' && !s.nativeAssigneeEligible
+                    && wlState.activeMemberIds && !wlState.activeMemberIds.has(s.assigneeId)) {
                 if (inProg || workDate) unassigned.push(s);
                 else excluded.noAssigneeNoDate.push(s);
                 continue;
