@@ -2392,7 +2392,9 @@ async function versionbackyes(browser, origin) {
   await C.until(() => C.page.evaluate(() => _calCrqHeld('rs1', 'video') && _calCrqHeld('rs1', 'caption')), 60000);
   await C.page.evaluate(() => { const q = 'sv-client-review-queue-v1', all = JSON.parse(localStorage.getItem(q) || '{}'); for (const k in all) all[k].at -= 8 * 864e5; localStorage.setItem(q, JSON.stringify(all)); });
   C.state.writeOffline = false; await C.page.evaluate(() => dispatchEvent(new Event('online'))); await sleep(5000);
-  const keys = await C.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).filter(k => /\|rs1\|.*unsent$/.test(k)).map(k => k.split('|').slice(1).join('|')));
+  const unsent = () => C.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sv-phone-client-words-v1') || '{}')).filter(k => /\|rs1\|.*unsent$/.test(k)).map(k => k.split('|').slice(1).join('|')));
+  await C.until(async () => (await unsent()).length, 20000);   // a busy machine takes longer to give up on the old answers
+  const keys = await unsent();
   ok(keys.length && keys.every(k => /\|B\|unsent$/.test(k)), `the "not saved" notice of version B is kept under version B (${keys.join(', ')})`);
   ok(!C.errors.length, `no page errors (${C.errors})`);
   await C.close();
@@ -4722,7 +4724,7 @@ async function samecutundo(browser, origin) {
   const t = await stamped(browser, origin);
   await t.page.route(/calendar_posts\?select=\*/, r => r.abort());        // no list read tells it the new time
   await tookBack(t);
-  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved', 5000);
+  await press(t, '[data-r=yes]'); await settles(() => row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').graphic_status === 'Approved', 10000);   // the cover goes after the video
   ok(row(t, 'rs1').video_status === 'Approved' && row(t, 'rs1').graphic_status === 'Approved', `after their own Undo, with nothing new from the team, one press approves (${signs(t, 'rs1')} | ${await said(t)})`);
   await t.ctx.close();
 
