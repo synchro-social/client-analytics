@@ -250,9 +250,14 @@
             #svp .is-post .svp-rvc:has(.svp-rvwant):not(.is-cap) .svp-rvct { align-self: start; height: 100%; height: round(down, calc(100% + 1px), 1lh); }      /* whole lines, never half of one */
             #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvcap .svp-c-pen { grid-column: 2; justify-self: end; }
             #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvw { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
-            /* Undo is under the answers here: its finger room is its own, never up over them. */
-            #svp .is-post .svp-rvwant ~ [data-r=act], #svp .is-post .svp-rvwant ~ .svp-rvone > [data-r=act] { display: inline-block; min-height: 44px; }
-            #svp .is-post .svp-rvwant ~ [data-r=act]::after, #svp .is-post .svp-rvwant ~ .svp-rvone > [data-r=act]::after { display: none; }
+        }
+        /* Undo is under the answers here, whichever way the phone is held: its finger room is its own, never up over them. */
+        #svp .is-post .svp-rvwant ~ [data-r=act], #svp .is-post .svp-rvwant ~ .svp-rvone > [data-r=act] { display: inline-block; min-height: 44px; }
+        #svp .is-post .svp-rvwant ~ [data-r=act]::after, #svp .is-post .svp-rvwant ~ .svp-rvone > [data-r=act]::after { display: none; }
+        /* Sideways the two answers stand side by side: that room is what Undo needs, and Approve stays on the screen. */
+        @media (orientation: landscape) and (max-height: 500px) {
+            #svp .is-post .svp-rvwant > div { display: grid; grid-template-columns: 1fr 1fr; }
+            #svp .is-post .svp-rvwant button { padding: 4px 8px; line-height: 1.2; white-space: normal; text-wrap: balance; }
         }
         @media (orientation: portrait) and (max-height: 700px) {
             #svp .is-post .svp-rvc:has(.svp-rvwant) h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }

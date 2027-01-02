@@ -6343,6 +6343,35 @@ async function shortphone(browser, origin) {
 MORE.push(shortphone);
 
 
+// One part approved on its own (three dots), and a message that raises "Should we change the ...?" on the post.
+const onlyPart = async (t, part) => { await press(t, '[data-r=more]'); await sleep(700); await t.page.locator(`#svp .svp-sheet [data-a=only-${part}]`).tap(); await sleep(2500); };
+const asksAbout = async (t, words) => { await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1200); await wqSay(t, words); await t.page.evaluate(() => history.back()); await sleep(1500); };
+const playOnly = async t => { await t.page.locator(CARD + '.svp-rvp').tap(); await past(t.page); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(500); };
+const LONG = ('Most people decide in the first second whether to keep watching. Here is how to earn the second one: start with the change, not the context. ').repeat(6);
+
+// Turned sideways with the question up: no point of an answer is Undo's, and Approve is still on the screen.
+async function sideundo(browser, origin) {
+  for (const [width, height] of [[667, 375], [844, 390]]) {
+    const t = await client(browser, origin), at = `${width}x${height}`;
+    await t.page.setViewportSize({ width: 390, height: 844 });
+    await opened(t, 'rs1'); await playOnly(t); await onlyPart(t, 'video');
+    await asksAbout(t, 'The cover could be brighter, maybe');
+    await t.page.setViewportSize({ width, height }); await sleep(900);
+    const missed = await t.page.evaluate(q => [...document.querySelectorAll(q + '.svp-rvwant button')].flatMap(b => { const r = b.getBoundingClientRect(); return [.1, .5, .9].flatMap(x => [.1, .5, .85, .93].filter(y => !b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))).map(y => `${b.dataset.r} ${x},${y}`)); }), CARD);
+    const answers = await t.page.locator(CARD + '.svp-rvwant button').count(), off = await offScreen(t);
+    ok(answers === 2 && !missed.length, `${at}: every part of both answers is that answer (${missed.join('; ')})`);
+    ok(!off.length && await t.page.locator(CARD + '.svp-rvw [data-r=act]').count() === 1, `${at}: Undo and the buttons are all on the screen (${off.join(', ')})`);
+    const yes = await t.page.locator(CARD + '[data-r=wantyes]').boundingBox();
+    await t.page.touchscreen.tap(yes.x + yes.width / 2, yes.y + yes.height - 4);
+    await settles(() => row(t, 'rs1').graphic_status === 'Tweaks Needed');
+    const said = await toasts(t);
+    ok(signs(t, 'rs1') === 'Approved/Tweaks Needed/Client Approval' && !/Not approved any more/.test(said), `${at}: a finger low on "Yes, change it" answers the question and takes no approval back (${signs(t, 'rs1')} | ${said})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(sideundo);
+
 // The line about what to look at first does not sit against the team's message.
 async function teamline(browser, origin) {
   const t = await client(browser, origin);
