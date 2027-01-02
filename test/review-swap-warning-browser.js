@@ -32,8 +32,14 @@ async function own(who, page, state, first) {
 // With the cursor still in a box the page is not drawn again (nothing moves under a hand that types), so the swap has
 // not been said yet when Approve is pressed: that press must still only ask for a look. `sent`: the plain page puts the
 // cursor back in the box after every message, with nothing in it.
-async function typed(label, browser, origin, opt, sentFirst) {
-  const t = await openClient(browser, origin, Object.assign({ flags: 'on', width: 1440, polish: true, mergeComments: true }, opt));
+async function typed(label, browser, origin, opt, sentFirst, who = 'client') {
+  const t = who === 'client' ? await openClient(browser, origin, Object.assign({ flags: 'on', width: 1440, polish: true, mergeComments: true }, opt))
+    : await open(browser, origin, { stage: 'kasper', flags: 'on', staff: STAFF, expectNew: true, linkedParts: true, mergeComments: true, nativeReceipts: true, polish: true, width: 1440 });
+  if (who === 'kasper') {
+    await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
+    await t.page.evaluate(n => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([n]); } catch (e) {} navTo('kasper'); }, CLIENT);
+  }
   const page = t.page, box = page.locator('#svReviewStage #ta'), video = page.locator('#svReviewStage button[data-ok="video"]:visible').first();
   await video.waitFor({ timeout: 30000 });
   await sleep(1500);
@@ -41,14 +47,15 @@ async function typed(label, browser, origin, opt, sentFirst) {
   if (sentFirst) { await page.locator('#svReviewStage #cmtBtn').click(); await sleep(900); }
   else await box.focus();
   Object.assign(t.state.cards[0], { asset_url: 'https://f.io/FixtureClip2', updated_at: new Date().toISOString() });
-  await readAgain(page, 'client'); await sleep(1500);
+  await readAgain(page, who); await sleep(1500);
   const status = () => t.state.cards[0].video_status;
   await video.click(); await sleep(2500);
-  ok(status() === 'Client Approval', label + ': the first Approve after a swap nobody was shown approves nothing (' + status() + ')');
+  const before = who === 'client' ? 'Client Approval' : 'Kasper Approval', after = who === 'client' ? 'Approved' : 'Client Approval';
+  ok(status() === before, label + ': the first Approve after a swap nobody was shown approves nothing (' + status() + ')');
   ok(/The video just changed/.test(await line(page)), label + ': and the swap is said: ' + await line(page));
   if (!sentFirst) ok(await box.inputValue() === 'Half a note', label + ': the words in the box are still there');
   await video.click(); await sleep(2500);
-  ok(status() === 'Approved', label + ': the next one approves (' + status() + ')');
+  ok(status() === after, label + ': the next one approves (' + status() + ')');
   await t.ctx.close();
 }
 async function run(who, page, state, first) {
@@ -111,6 +118,7 @@ async function run(who, page, state, first) {
     await c.ctx.close();
     await typed('words typed in the box', browser, origin, {}, false);
     await typed('simpler page, just sent a message', browser, origin, { plain: { clients: [F.SLUG], staff: [] }, tab: 'review' }, true);
+    await typed('Kasper with words in the box', browser, origin, {}, false, 'kasper');
   } finally { await browser.close(); server.close(); }
   console.log(failed ? failed + ' FAILED' : 'all passed');
   process.exit(failed ? 1 : 0);
