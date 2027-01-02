@@ -4042,7 +4042,8 @@ ${RS_CORNERS}
         const parts = [];
         if (m && !m.sample && !m.trial && (R.mode === 'kasper' || R.mode === 'client') && _rsDesktopReview()) {
             const now = {};
-            m.parts.forEach(x => { if (KASPER_PART_SHOWS_KEYS.has(x.key)) now[x.key] = _kasperPartSeen(m.post, x.key).shows + (x.key === 'graphic' ? '\n' + (svCarouselFolderOf(m.post) || '') : ''); });
+            // What is looked at, as on a phone (455 looks): which work item a part is tied to is not something to look at.
+            m.parts.forEach(x => { const f = RS_SWAP_LOOKS[x.key]; if (f) now[x.key] = f.map(n => String(m.post[n] || '')).join('\n') + (x.key === 'graphic' ? '\n' + (svCarouselFolderOf(m.post) || '') : ''); });
             const drawn = (S.drawn || (S.drawn = new Map())).get(m.id), swapped = (S.swapped || (S.swapped = new Map()));
             const seen = S.readWords || (S.readWords = new Set()), words = k => k === 'caption' || k === 'title', was = (k, v) => m.id + '|' + k + '|' + v;
             if (drawn) Object.keys(now).forEach(k => {
@@ -4163,7 +4164,7 @@ ${RS_CORNERS}
     // On desktop the next click or key must see the selected post and part immediately.
     // Delaying the selection until the fade finished could even undo a quick switch back.
     let _rsSwapT = null;
-    const KASPER_PART_SHOWS_KEYS = new Set(['video', 'graphic', 'caption', 'title']);   // the parts 306 can tell apart
+    const RS_SWAP_LOOKS = { video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'], caption: ['caption'], title: ['name', 'youtube_title'] };
     function _rsSwap(apply) {
         const v = _rsQ(R.l2 ? 'l2g' : 'view');
         if (_rsSwapT) { clearTimeout(_rsSwapT.t); _rsSwapT.apply(); _rsSwapT = null; }
