@@ -6169,6 +6169,83 @@ async function askedpicture(browser, origin) {
 }
 MORE.push(askedpicture);
 
+// The answer to the link check is cut off on the way: that is the line, not a bad link.
+async function cutlink(browser, origin) {
+  const t = await client(browser, origin);
+  let cut = true;
+  await t.page.route(/client-token-verify/, r => cut && r.request().method() !== 'OPTIONS' ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":true,"val' }) : r.fallback());
+  await t.page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+  await t.page.goto(t.link + '&phone=next', { waitUntil: 'domcontentloaded' }); await sleep(6000);
+  const said = await allText(t);
+  ok(/did not open/.test(said) && !/isn.t valid/.test(said) && await t.page.locator('[data-client-entry-state=retry]').count() === 1, `a half-arrived answer offers another try (${said.slice(0, 80)})`);
+  cut = false;
+  await t.page.locator('[data-client-entry-state=retry]').tap();
+  await t.page.waitForSelector('#svp .svp-c-card, #svp .svp-rv.is-post', { timeout: 20000 }).catch(() => {});
+  ok(await t.page.locator('#svp .svp-c-card, #svp .svp-rv.is-post').count() > 0, 'trying again opens the posts');
+  await t.ctx.close();
+}
+MORE.push(cutlink);
+
+// A refresh that failed with nothing waiting: the first screen does not say all is done, and Try again shows it is trying.
+async function unchecked(browser, origin) {
+  const t = await client(browser, origin, cards => cards.forEach(c => { ['video', 'graphic', 'caption'].forEach(k => { c[k + '_status'] = 'Approved'; }); c.status = 'Approved'; }), 'next', '#svp .svp-c-over b');
+  await sleep(4000);
+  let mode = 'fail', reads = 0;
+  await t.page.route(/rest\/v1\/calendar_posts\?/, async r => { if (r.request().method() === 'OPTIONS') return r.fallback(); reads++; if (mode === 'fail') return r.abort('connectionfailed'); await sleep(6000); return r.fallback(); });
+  Object.assign(t.state.cards[0], { video_status: 'Client Approval', graphic_status: 'Client Approval', caption_status: 'Client Approval', status: 'Client Approval', updated_at: new Date().toISOString() });
+  const back = () => t.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
+  const hold = () => t.page.evaluate(() => (document.querySelector('#svp .svp-c-hold')?.innerText || '').replace(/\s+/g, ' '));
+  for (let i = 0; i < 20 && !/Could not check/.test(await hold()); i++) { await back(); await sleep(1500); }
+  const said = await hold();
+  ok(/Could not check for new posts/.test(said) && !/Nothing needs you/.test(said), `a check that failed is said (${said.slice(0, 100)})`);
+  mode = 'slow'; const n = reads, again = '#svp .svp-c-hold [data-c=again]';
+  await t.page.locator(again).tap(); await sleep(700);
+  const trying = await t.page.locator(again).innerText().catch(() => '');
+  await t.page.locator(again).tap({ force: true, timeout: 1000 }).catch(() => {}); await sleep(700);
+  ok(trying === 'Trying again' && reads - n === 1, `the button says it is trying, and a second tap does not start over (${trying}; ${reads - n} reads)`);
+  await t.page.waitForSelector('#svp .svp-c-card[data-id="rs1"]', { timeout: 20000 }).catch(() => {});
+  ok(await t.page.locator('#svp .svp-c-card[data-id="rs1"]').count() > 0 && !t.errors.length, `and the waiting post arrives (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(unchecked);
+
+// A new caption left unsaved on a post that no longer waits is still said on the post.
+async function keptcaption(browser, origin) {
+  const t = await making(browser, origin);
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved' });
+  await reload(t); await clientCalendar(t);
+  const openIt = async () => { await t.page.locator('#svp .svp-c-rows .svp-c-row[data-id="rs1"]').tap(); await sleep(2000); };
+  await openIt();
+  await t.page.locator(CARD + '.svp-c-pen, ' + CARD + 'button:has-text("Change the caption")').first().tap(); await sleep(900);
+  await t.page.locator('#svp .svp-write textarea').fill('A better caption, not saved.');
+  await t.page.locator('#svp .svp-write [data-svp=back]').tap(); await sleep(900);
+  await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1500); await openIt();
+  const words = (await seen(t)).say + ' ' + (await seen(t)).words;
+  ok(/new caption\. It was not sent yet/.test(words) && !t.errors.length, `the post says the new caption was not sent (${words.slice(0, 120)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(keptcaption);
+
+// A suggestion left half written until its day has passed is not sent dated in the past.
+async function oldday(browser, origin) {
+  const t = await making(browser, origin);
+  await clientCalendar(t);
+  const open_ = async () => { await t.page.locator('#svp .svp-c-rows [data-c=new]').first().tap(); await sleep(900); };
+  await open_();
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('Bread at four');
+  await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
+  await t.page.locator('.svp-sheet [data-d], .svp-sheet [data-day]').last().tap(); await sleep(700);
+  await t.page.locator('.svp-c-new .svp-ph [data-svp=back]').tap(); await sleep(900);
+  const aged = await t.page.evaluate(() => { let n = 0; for (const k of Object.keys(localStorage)) { const v = localStorage.getItem(k); if (v && v.includes('scheduled_date')) { localStorage.setItem(k, v.replace(/(scheduled_date\\?":\\?")\d{4}-\d\d-\d\d/g, '$12020-01-01')); n++; } } return n; });
+  await open_();
+  const shown = await t.page.locator('.svp-c-new [data-a=day]').innerText();
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3000);
+  const sent = t.state.cards.find(c => /Bread at four/.test(c.name || ''));
+  ok(aged > 0 && /Any day/.test(shown) && sent && !String(sent.scheduled_date || '').startsWith('2020') && !t.errors.length, `a day that has passed is dropped (${aged}; ${shown.replace(/\s+/g, ' ')}; ${sent?.scheduled_date}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oldday);
+
 /* ---- what the page tells them after they press: the month stays, the line says what is left, one Undo at a time ---- */
 // Every message shown from now on, once each.
 const listen = t => t.page.evaluate(() => { window.__said = []; const seen = new WeakSet(); new MutationObserver(() => { for (const e of document.querySelectorAll('body > .sv-toast')) if (!seen.has(e)) { seen.add(e); window.__said.push(e.querySelector('.sv-toast-msg').textContent); } }).observe(document.body, { childList: true }); });

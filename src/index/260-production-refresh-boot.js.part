@@ -2955,6 +2955,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             let json = null; try { json = await resp.json(); } catch (e) {}
             if (generation !== _syncviewClientEntryGeneration || href !== location.href) return { kind: 'stale' };
             if (!resp.ok) return { kind: resp.status >= 500 || resp.status === 429 || resp.status === 408 ? 'retry' : 'invalid' };
+            if (!json && document.documentElement.classList.contains('sv-client-next')) return { kind: 'retry' };       // cut off on the way: not the same as a bad link
             const responseSlug = _syncviewClientEntrySlug(json && json.slug);
             const responseView = String(json && json.view || '');
             const canonicalClient = String(json && json.display_name || '').trim();
