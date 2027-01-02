@@ -2250,7 +2250,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         const box = document.querySelector('#calCommentsModal .cal-cm-composer[data-cm-staff-root]');
         if (box && !_calReplyTarget && !_calEditTarget && _calPlainNotes()) {
             const send = box.querySelector('.cal-cm-send');
-            if (!send || send.disabled || send.hasAttribute('data-send-pending') || _calPlainAsk === _calOpenCommentsPid) return;
+            if (!send || send.disabled || send.hasAttribute('data-send-pending') || (_calPlainAsk === _calOpenCommentsPid && document.querySelector('#calCommentsModal .cal-cm-plain-ask'))) return;
             _calCaptureModalDrafts();
             _calPlainAsk = _calOpenCommentsPid;
             _calRenderCommentsModal({ keepFocus: true });

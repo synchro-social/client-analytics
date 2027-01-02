@@ -114,7 +114,10 @@ const runs = {
     expect(await until(() => said(t, 'video', 'Words one').some(n => n.audience === 'client' && !n.is_tweak)), 'the client: a message the client can read');
     expect(card(t).video_status !== 'Tweaks Needed', 'and the status stays');
     expect(await until(() => p.locator('#calCommentsModal .cal-cm-row.is-mine', { hasText: 'Words one' }).count()), 'their own message is the bubble on the right');
-    await p.fill(BOX, 'Words two'); await p.click(SEND); await p.click('[data-plain-send="note"]');
+    await p.fill(BOX, 'Changed my mind'); await p.click(SEND); await p.waitForSelector('.cal-cm-plain-ask');
+    await p.fill(BOX, ''); await p.evaluate(() => _calRenderCommentsModal({ keepFocus: true })); await p.fill(BOX, 'Words two'); await p.press(BOX, 'Enter');
+    expect(await until(() => p.locator('.cal-cm-plain-ask').count(), 2000), 'the box emptied and drawn again: the next Enter asks again');
+    await p.fill(BOX, 'Words two'); await p.click('[data-plain-send="note"]');
     expect(await until(() => said(t, 'video', 'Words two').some(n => n.audience !== 'client' && !n.is_tweak)) && card(t).video_status !== 'Tweaks Needed', 'just a note: team only, the status stays');
     await p.click('#calCmAboutBtn'); await p.locator('.cal-cm-about [data-sv-select-option]', { hasText: 'thumbnail' }).click(); await p.fill(BOX, 'Words three'); await p.click(SEND);
     expect(/thumbnail/.test(await p.locator('#calCmAboutBtn').innerText()), 'the part picked stays picked');
