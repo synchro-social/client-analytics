@@ -216,7 +216,8 @@
             html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-about { flex: none; flex-wrap: nowrap; }
             html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc textarea { flex: 1 1 auto; min-height: 0; }
         }
-        #svp .svp-sh .svp-cancel { position: relative; flex: none; margin: -10px 0 -10px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
+        #svp .svp-sh .svp-cancel { flex: none; margin: -10px 0 -8px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
+        html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-cancel { margin-bottom: -4px; }      /* never over the row under it */
 
         /* Writing the caption themselves: a plain page and a field, as the box for a change is. */
         html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::before { display: none; }
