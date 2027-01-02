@@ -278,6 +278,9 @@
         #svp .svp-c-was { padding: 10px var(--svp-side); font-size: var(--svp-t5); color: var(--svp-soft); }
         #svp .svp-c-was b { display: block; font-size: var(--svp-t3); color: var(--svp-ink); overflow-wrap: anywhere; }
 
+        /* Suggesting a post: the day is whole above Send, however much they have written. With the keys up it scrolls as the rest. */
+        html.sv-phone-new.sv-client-next:not(.svp-typing) #svp .svp-c-new [data-a=day] { position: sticky; bottom: -12px; z-index: 1; min-height: 52px; background: var(--svp-page); }
+
         /* ---- the bar, as the team's ---- */
         html.sv-phone-new.sv-client-next #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme] #svp .svp-c-bar, html.sv-phone-new.sv-client-next[data-theme]:not([data-theme="dark"]) #svp .svp-c-bar { height: 56px; margin: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 0 10px; border-radius: 20px; background: linear-gradient(180deg, var(--svp-bar1), var(--svp-bar2)); box-shadow: inset 0 0 0 1px var(--svp-barline), 0 4px 18px var(--svp-press); }
         html.sv-phone-new.sv-client-next #svp .svp-c-bar button { flex-direction: column; gap: 3px; font-size: var(--svp-t7); font-weight: 500; line-height: 1.2; color: var(--svp-ink); }

@@ -6369,6 +6369,24 @@ async function undoline(browser, origin) {
 }
 MORE.push(undoline);
 
+// Suggesting a post on the smallest phone with large letters: the day is never half under Send.
+async function dayabove(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await t.page.setViewportSize({ width: 320, height: 568 });
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await large(t); await sleep(500);
+  for (const [name, caption] of [['A short video about my morning routine, filmed in the kitchen.', ''], ['A short video about my morning routine, filmed in the kitchen.', 'Up at four.\nBread by six.\nThe first customer at seven.\nThe dog under the counter.']]) {
+    await t.page.locator('.svp-c-new textarea[data-f=name]').fill(name);
+    await t.page.locator('.svp-c-new textarea[data-f=caption]').fill(caption); await sleep(500);
+    const day = await t.page.evaluate(() => { const b = document.querySelector('.svp-c-new [data-a=day]'), r = b.getBoundingClientRect(), s = b.closest('.svp-scroll').getBoundingClientRect(); return { under: Math.round(r.bottom - s.bottom), hit: [.15, .5, .85].every(y => b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y))) }; });
+    ok(day.under <= 0 && day.hit, `the day is whole above Send${caption ? ' with a few lines of caption' : ''} (${JSON.stringify(day)})`);
+  }
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(dayabove);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
