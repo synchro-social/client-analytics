@@ -81,6 +81,12 @@ const runs = {
         wide: tiles.every(e => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll('.cal-tile-pic, .cal-tile-side *')].every(x => x.getBoundingClientRect().right <= r.right + 1); }), tall: Math.max(...tiles.map(e => e.getBoundingClientRect().height)) }; });
     expect(s.bar && s.framed === 0, 'the month bar has no frames: ' + JSON.stringify(s));
     expect(s.tiles > 0 && s.side && s.wide && s.tall <= 125, 'cards: picture at the side, nothing outside, no taller than before');
+    const v = t.page.viewportSize();   // a tablet on its side cut the label to "Needs you..." (2 Jan 2027)
+    for (const width of [1180, 1240]) {
+      await t.page.setViewportSize({ width, height: v.height }); await t.page.waitForTimeout(200);
+      expect(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-month-pill .cal-status')].every(e => e.scrollWidth <= e.clientWidth)), 'the labels are whole at ' + width);
+    }
+    await t.page.setViewportSize(v);
     await t.page.evaluate(() => calMonthToday()); await bar(t, 'client');
     return t;
   },
