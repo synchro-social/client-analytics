@@ -6094,6 +6094,27 @@ async function suggeststays(browser, origin) {
 }
 MORE.push(suggeststays);
 
+// The line under a refused Approve names only what they have still not seen.
+async function hintnames(browser, origin) {
+  let t = await client(browser, origin);
+  await opened(t, 'rs1'); await press(t, '[data-r=yes]'); await sleep(1500);
+  const whole = await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); return n.scrollHeight <= n.clientHeight + 4; }, CARD);
+  let m = await seen(t);
+  ok(whole && /Before you approve, watch the video\./.test(m.say) && !/caption/.test(m.say), `the whole caption is on screen: only the video is asked for (${whole} | ${m.say})`);
+  await t.ctx.close();
+  t = await client(browser, origin, cards => { cards[0].caption = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of a long caption.`).join('\n'); });
+  await opened(t, 'rs1'); await press(t, '[data-r=yes]'); await sleep(900);
+  ok(/watch the video and read the caption to the end/.test((await seen(t)).say), `both still to see: both named (${(await seen(t)).say})`);
+  await past(t.page); await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+  m = await seen(t);
+  ok(/Before you approve, read the caption to the end\./.test(m.say), `watched: only the caption is left (${m.say})`);
+  await toEnd(t); await sleep(600);
+  ok(!/Before you approve/.test((await seen(t)).say), `read: the line goes (${(await seen(t)).say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(hintnames);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';

@@ -325,13 +325,13 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         const saw = (id, part, k) => { svpSawKeep(k, { ..._svpPlayed.get(k), part, at: turnAt(id, part) }); if (S.cur?.id === id && S.cur.hint) setTimeout(settled); };
         const seenIt = (id, k) => { const w = _svpPlayed.get(k); if (!w) return false; const at = turnAt(id, w.part), near = t => !!t && Math.abs(Date.parse(at) - t) < 12e4; return w.at === at || !!w.own?.includes(at) || !!w.undid && !w.known && (near(w.ok) || near(w.undid)); };
         const readKey = id => id + '|read|' + svpHash(['caption', 'title'].map(k => partOf(id, k) && !partOf(id, k).hold ? words(item(id), k) : '').join(''));
-        const readDone = card => { card.capRead = true; svpSawKeep(readKey(card.id)); };     // words are named by themselves
+        const readDone = card => { card.capRead = true; svpSawKeep(readKey(card.id)); if (post && S.cur === card && card.hint) setTimeout(settled); };     // words are named by themselves
         // An opened caption scrolls in its box: it is read once its end has been on screen. Until then the box fades out there.
         const capBelow = t => t.scrollHeight - t.scrollTop - t.clientHeight > 4;
         function capEnd(card) {
             const t = svpOne('.svp-rvct', card.el), open = card.el.classList.contains('is-cap'), more = open && capBelow(t);
             t.classList.toggle('is-more', more);
-            if (open && !more && t.clientHeight && !card.capRead) { readDone(card); if (S.cur === card) settled(); }
+            if (open && !more && t.clientHeight && !card.capRead) { readDone(card); if (!post && S.cur === card) settled(); }
         }
         // A picture counts once it has been on show and is there to be seen.
         const picKey = (id, m) => id + '|pic|' + String((item(id).pic || item(id).post).thumb_rev || '') + '|' + m.dataset.f;
@@ -709,8 +709,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const cov = unswiped || under && !card.seen && !seenIt(id, coverKey(id)) && !covered(card);
             const rest = unseen(card, parts);
             if (cov || rest.what.length) {
-                const todo = list([...unswiped ? [post ? 'swipe through all the pictures' : `swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what]);
-                card.want = parts; card.hint = !todo ? '' : cov && !rest.door && !unswiped ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${todo} too.` : `Before you approve, ${todo}.` + (rest.video && card.tried ? ` If it will not play, tell your team${!post ? ' under More' : toAsk(id).length ? ': tap Ask for a change' : ': tap the three dots'}.` : '');      // (no button is called More on the post look)
+                const stuck = rest.video && card.tried, here = cov && !rest.door && !unswiped;
+                card.want = parts; card.todo = [...unswiped ? [post ? 'swipe through all the pictures' : `swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what];
+                card.line = todo => !todo.length ? '' : here ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${list(todo)} too.` : `Before you approve, ${list(todo)}.` + (stuck && todo.some(x => /video/.test(x)) ? ` If it will not play, tell your team${!post ? ' under More' : toAsk(id).length ? ': tap Ask for a change' : ': tap the three dots'}.` : '');      // (no button is called More on the post look)
+                card.hint = card.line(card.todo);
                 S.done = '';
                 if (rest.cut) card.el.classList.add('is-cap');
                 if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: post || svpCalm.matches ? 'instant' : 'smooth' });      // a smooth run there passes pictures that then count
@@ -745,9 +747,17 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             svpAsk({ title: 'You have only seen the start. Approve anyway?', yes: 'Watch the rest', no: 'Approve anyway', post: item(id).pic || item(id).post, act: on, or: ask });
         }
         // They have now done what the line under the post asked: it goes, so it does not go on asking.
+        // On the post look it also drops what is done and names only the rest. A video that runs is still being watched.
         function settled() {
             const card = S.cur;
-            if (S.open && card?.hint && card.want && !card.player.playing && !unseen(card, card.want).what.length) { card.hint = ''; draw(); }
+            if (!S.open || !card?.hint || !card.want) return;
+            const playing = card.player.playing, left = unseen(card, card.want).what;
+            if (!post) { if (playing || left.length) return; card.hint = ''; return draw(); }
+            const todo = card.todo.filter(x => left.includes(x) || /video/.test(x) && playing || /picture/.test(x) && (left.some(y => /picture/.test(y)) || unswipedPics(card)));
+            if (!todo.length && (!left.length || playing)) card.hint = '';
+            else if (todo.length && todo.length < card.todo.length) card.hint = card.line(card.todo = todo);
+            else return;
+            draw();
         }
         // Something they open just after answering (the box, the menu) holds the post there: it does not move on under it.
         const stay = () => { clearTimeout(S.timer); if (S.done) { S.done = ''; draw(); } };
