@@ -944,7 +944,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         return true;
     }
     /* Their answer, or none (yes). The words leave the hold and join the queue in the same breath. Resolves to the part when
-       it went as a change, to false when something else was said about it. */
+       it went as a change, to the part with `message` when it had changed and went as words, to false when something went wrong. */
     async function svpCWantEnd(pid, part, yes) {
         pid = String(pid);
         const q = svpCWantOf(pid, part), p = q && svpPost(pid);
@@ -960,12 +960,12 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         }
         const how = {}, running = text && svpCChange(pid, q.part, text, how);
         svpCThreadPaint(); svpCPaint();
-        if (yes && !change) { svpSay(navigator.onLine === false ? `No internet. Your comment is kept and goes later. The ${svpCNoun(p, q.part)} had changed.` : `Sent to your team as a message. The ${svpCNoun(p, q.part)} had changed.`, '', null, 6000); return false; }
+        if (yes && !change) { svpSay(navigator.onLine === false ? `No internet. Your comment is kept and goes later. The ${svpCNoun(p, q.part)} had changed.` : `Sent to your team as a message. The ${svpCNoun(p, q.part)} had changed.`, '', null, 6000); return { pid, part: q.part, message: true }; }
         if (!running) return;
         const why = await running;
         svpCThreadPaint();
         if (!why) {
-            if (how.message) return false;
+            if (how.message) return { pid, part: q.part, message: true };
             // The words can be on the card a moment before the queue lets go of them: not called sent, or kept, until it has.
             for (let n = 0; n < 750 && _calCrqEntry(pid, q.part) && !_calCrqHeld(pid, q.part); n++) await svpCWait(40);
             return { pid, part: q.part, held: !!_calCrqEntry(pid, q.part) };
@@ -978,14 +978,19 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     /* No answer sent their words as a change, and the page is still here: said once for all of them, on the page as it is
        then. "Sent" only for what the server has; what waits on the phone is said to wait, and only while it still does. */
     async function svpCWantTell(ends) {
-        const all = await Promise.all(ends);
-        if (all.includes(false) || !all.some(Boolean)) return;        // what went wrong, or went another way, is on screen
+        const all = await Promise.all(ends), went = all.filter(x => x && !x.message), words = all.filter(x => x && x.message);
+        if (all.includes(false) || !went.length) return;        // what went wrong, or went as words only, is on screen
+        const noun = x => svpCNoun(svpPost(x.pid) || {}, x.part);
+        // Kept on the phone then and gone from it since: "sent" only if the part shows the change and nothing turned it down.
+        const landed = x => { const p = svpPost(x.pid); return !!p && svpCState(p, x.part) === 'chg' && !_calReviewState.errors[x.pid + '|' + x.part] && !svpCStill(p, x.part); };
         const say = () => {
-            const went = all.filter(Boolean), kept = went.filter(x => x.held), list = kept.length ? kept.filter(x => _calCrqEntry(x.pid, x.part)) : went;
+            const kept = went.filter(x => x.held && _calCrqEntry(x.pid, x.part)), list = kept.length ? kept : went.filter(x => !x.held || landed(x));
             if (!list.length) return;
-            const many = new Set(list.map(x => x.pid)).size > 1, what = many ? 'changes to your posts' : 'change to the ' + svpCListed(list.map(x => svpCNoun(svpPost(x.pid) || {}, x.part)));
-            if (!kept.length) return svpSay(`Sent to your team as ${many ? '' : 'a '}${what}${many ? '' : svpCWhich(list[0].pid)}`, '', null, 5000);
-            svpSay(`${navigator.onLine === false ? 'No internet' : 'Not sent yet'}. Your ${what} ${many ? 'are' : 'is'} kept and ${many ? 'go' : 'goes'} later.${_crqInMemory() ? ' Keep this page open.' : ''}`, '', null, 6000);
+            const many = new Set(list.map(x => x.pid)).size > 1, what = many ? 'changes to your posts' : 'change to the ' + svpCListed(list.map(noun));
+            // One that had changed meanwhile went as words: one message says both, as only one is on the screen.
+            const also = words.length ? `. The ${svpCListed(words.map(noun))} had changed, so your words on ${words.length > 1 ? 'them' : 'it'} go as a message` : '';
+            if (!kept.length) return svpSay(`Sent to your team as ${many ? '' : 'a '}${what}${many ? '' : svpCWhich(list[0].pid)}${also}`, '', null, also ? 8000 : 5000);
+            svpSay(`${navigator.onLine === false ? 'No internet' : 'Not sent yet'}. Your ${what} ${many ? 'are' : 'is'} kept and ${many ? 'go' : 'goes'} later${also}.${_crqInMemory() ? ' Keep this page open.' : ''}`, '', null, also ? 8000 : 6000);
         };
         // Out of sight (they swapped to another app): said when they are back.
         if (!document.hidden) say(); else document.addEventListener('visibilitychange', say, { once: true });

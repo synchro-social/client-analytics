@@ -6173,6 +6173,30 @@ async function unanswered(browser, origin) {
     const said = await saidThat(t, change);
     ok(said.length === 1 && /^Sent to your team as a change to the video/.test(said[0]), `it is said when they are back (${said.join(' | ')})`);
   });
+  // No internet, another app, and the line is back before they are: what the phone kept has gone by the time they look.
+  for (const refused of [false, true]) await run(refused ? 'refused while away' : 'sent while away', async t => {
+    await wqOpen(t); await wqSay(t, 'Too long');
+    t.state.writeOffline = true; await t.page.context().setOffline(true);
+    await hidden(t, true); await sleep(3000);
+    if (refused) t.state.writeRefuse = 5;
+    t.state.writeOffline = false; await t.page.context().setOffline(false);
+    const queued = () => t.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sv-client-review-queue-v1') || '{}')).length);
+    for (const end = Date.now() + 40000; await queued() && Date.now() < end;) await sleep(300);
+    await sleep(3000);
+    ok(!await queued() && row(t, 'rs1').video_status === (refused ? 'Client Approval' : 'Tweaks Needed'), `the queue is done while the page is out of sight (${await queued()} ${signs(t, 'rs1')})`);
+    await hidden(t, false); await sleep(900);
+    const said = await saidThat(t, /^Sent to your team|kept and goes/);
+    if (refused) ok(!said.length, `turned down meanwhile: never called sent (${said.join(' | ')})`);
+    else ok(said.length === 1 && /^Sent to your team as a change to the video/.test(said[0]), `sent while they were away: still said when they are back (${said.join(' | ')})`);
+  });
+  await run('one had changed', async t => {
+    await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'The caption has a typo');
+    Object.assign(row(t, 'rs1'), { caption: 'The team rewrote this a moment ago.', updated_at: new Date(Date.now() + 1000).toISOString() });
+    await readAgain(t.page, 'client'); await sleep(1500);
+    await leave(t); await sleep(6000);
+    const last = (await t.page.evaluate(() => window.__said)).at(-1);
+    ok(row(t, 'rs1').video_status === 'Tweaks Needed' && /^Sent to your team as a change to the video.*The caption had changed, so your words on it go as a message$/.test(last), `the message left on screen tells of the change and of the words (${signs(t, 'rs1')} | ${last})`);
+  });
 }
 MORE.push(unanswered);
 
