@@ -2,7 +2,7 @@ import { _calNormStatus } from './120-calendar-flags-write-repair.js';
 import {
   _calFailedNewCards, _calMigratePostShape, _calPendingEdits, _calSaveInFlight, calClientSlug, calState
 } from './130-calendar-model-cache.js';
-import { _svDraftNorm } from './131-core-html.js';
+import { _svDraftClear, _svDraftNorm } from './131-core-html.js';
 import { _calMintId } from './132-calendar-dates-ids.js';
 import { _calIsBlankId } from './160-calendar-organize-ui.js';
 import {
@@ -35,30 +35,66 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             else localStorage.removeItem(CAL_NEW_POSTS_KEY);
         } catch (e) { _calNewPostsHere = rows; }
     }
+    function _calNewPostsUnkept() { return !!_calNewPostsHere; }      // the browser refused to store the list: held in this page only
     function _calNewPostId(pid) { return _calNewPostIds[pid] || (_calNewPostIds[pid] = _calMintId()); }
-    function _calNewPostUnmade(id) { return _calNewPostsRead().some(r => r.id === id && !r.made); }
+    function _calNewPostUnmade(id) { return _calNewPostsRead().some(r => r.id === id && !r.made && !r.gone); }
+    // Removed by the client before the team had it (197, asked from the new phone interface only): nothing kept of it is sent,
+    // now or later. Its id stays, so one that did arrive after all (only the answer was lost) is known as removed (470).
+    function _calNewPostDrop(id) {
+        const rows = _calNewPostsRead().filter(r => r.id !== id);
+        _calNewPostsWrite(rows.concat({ id, slug: calClientSlug(calState.client), at: Date.now(), made: false, gone: true, v: {}, sent: {} }));
+    }
+    function _calNewPostGone(id) { return _calNewPostsRead().some(r => r.id === id && r.gone); }
+    // The client's next phone page only: today's page keeps to what it did.
+    const _calNewNext = () => !!document.documentElement?.classList.contains('sv-client-next');
+    // A change of theirs to a suggestion the server already has, still only on this phone.
+    function _calNewPostWaiting(id) { return _calNewNext() && _calNewPostsRead().some(r => r.id === id && !r.gone && Object.keys(r.v).length); }
+    // Whether such a change was refused (a day leaves no other trace of it, 170).
+    function _calNewPostRefused(id) { return _calNewPostsRead().some(r => r.id === id && r.no); }
+    function _calNewPostFailed(id, again) {
+        const rows = _calNewPostsRead(), row = _calNewNext() && rows.find(r => r.id === id && !r.gone);
+        if (row) { row.no = !again; _calNewPostsWrite(rows); }
+    }
+    // What was kept back because the team has the post now: handed over once, to be offered as a message (470).
+    function _calNewPostTakeHeld(id) {
+        const rows = _calNewPostsRead(), row = rows.find(r => r.id === id && r.held);
+        if (!row) return null;
+        const held = row.held;
+        delete row.held;
+        _calNewPostsWrite(rows.filter(r => r !== row || Object.keys(r.v).length));
+        return held;
+    }
+    // Still theirs to write on: nothing made for it yet, and no part with them, answered, planned or posted (470 svpCIdea).
+    const CAL_NEW_POST_TAKEN = ['Client Approval', 'Approved', 'Tweaks Needed', 'Scheduled', 'Posted', 'Archived'];
+    const _calNewPostOpen = row => !String(row.asset_url || '').trim() && !String(row.thumbnail_url || '').trim()
+        && ['status', 'video_status', 'graphic_status', 'caption_status'].every(k => !CAL_NEW_POST_TAKEN.includes(_calNormStatus(row[k] || '')));
     // Typed on a suggested post. One the client emptied again before it was ever saved is no post.
     function _calNewPostKeep(pid, field, value) {
         const blank = _calIsBlankId(pid);
         if (!_isClientLink || !CAL_NEW_POST_FIELDS.includes(field) || !(blank || _calClientOwnNew.has(pid))) return;
         const id = blank ? _calNewPostId(pid) : pid, rows = _calNewPostsRead();
         let row = rows.find(r => r.id === id);
+        if (row?.gone) return;
         if (!row) rows.push(row = { id, slug: calClientSlug(calState.client), made: !blank, v: {}, sent: {} });
         row.at = Date.now();
+        // New phone interface: what the server had before this change (the screen still shows it), so that when the change
+        // is sent again these words are not taken for somebody else's and sent to the team as a note.
+        delete row.no;
+        if (row.made && _calNewNext() && !(row.had && field in row.had)) (row.had || (row.had = {}))[field] = String(calState.posts.find(p => p.id === id)?.[field] || '');
         row.v[field] = value;
         _calNewPostsWrite(row.made || Object.values(row.v).some(v => String(v).trim()) ? rows : rows.filter(r => r !== row));
     }
     // A save of it leaves now (`landed` false), or the server has these words (true).
     function _calNewPostSaved(id, edits, landed) {
         const rows = _calNewPostsRead(), row = rows.find(r => r.id === id);
-        if (!row) return;
+        if (!row || row.gone) return;
         if (landed) { row.made = true; if ('caption' in edits) _calOwnWordsKeep(id, edits.caption); }
         for (const f of CAL_NEW_POST_FIELDS) {
             if (!(f in edits)) continue;
             if (!landed) row.sent[f] = edits[f];
-            else if (f in row.v && _svDraftNorm(row.v[f]) === _svDraftNorm(edits[f])) delete row.v[f];
+            else if (f in row.v && _svDraftNorm(row.v[f]) === _svDraftNorm(edits[f])) { delete row.v[f]; if (row.had) delete row.had[f]; }
         }
-        _calNewPostsWrite(rows.filter(r => r !== row || Object.keys(r.v).length));
+        _calNewPostsWrite(rows.filter(r => r !== row || Object.keys(r.v).length || r.held));
     }
     // Send what is kept. `pid`: the client pressed that card's button. True when something is on its way.
     function _calNewPostsResume(pid) {
@@ -67,7 +103,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         for (const row of _calNewPostsRead()) {
             const { id } = row, mine = _calClientOwnNew.has(id), failed = _calClientUnsent(id);
             // Still being written on this page, already on its way, or refused by the server: then only the client asks again.
-            if (row.slug !== slug || open.includes(id) || _calNewPostsAsked.has(id) || _calSaveInFlight[id] || _calPendingEdits[id]
+            if (row.gone || row.slug !== slug || open.includes(id) || _calNewPostsAsked.has(id) || _calSaveInFlight[id] || _calPendingEdits[id]
                 || (pid ? pid !== id : failed && !failed.network)) continue;
             // Another tab of this browser may still be writing it.
             if (!mine && Date.now() - row.at < CAL_CLIENT_DRAFT_REST_MS) _calClientResendLater();
@@ -81,7 +117,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const read = await _calFreshRow(slug, id, '*');
         _calNewPostsAsked.delete(id);
         const row = _calNewPostsRead().find(r => r.id === id);
-        if (!row || calClientSlug(calState.client) !== slug || _calSaveInFlight[id] || _calPendingEdits[id]) return;
+        if (!row || row.gone || calClientSlug(calState.client) !== slug || _calSaveInFlight[id] || _calPendingEdits[id]) return;
         if (!read) { _calClientResendLater(); return; }
         const stored = read.row, at = calState.posts.findIndex(p => p.id === id), edits = {};
         if (stored && _calNormStatus(stored.status) === 'Archived') {
@@ -92,20 +128,28 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return;
         }
         let late = '';
+        const shut = !!stored && _calNewNext() && !_calNewPostOpen(stored), held = {};
         for (const f of Object.keys(row.v)) {
             const theirs = _svDraftNorm(stored?.[f]);
             if (stored && theirs === _svDraftNorm(row.v[f])) continue;
-            if (!theirs || theirs === _svDraftNorm(row.sent[f])) edits[f] = row.v[f];
+            // The team has it now: nothing is written over it, and what they typed is offered as a message (470).
+            if (shut) held[f] = row.v[f];
+            else if (!theirs || theirs === _svDraftNorm(row.sent[f]) || row.had && f in row.had && theirs === _svDraftNorm(row.had[f])) edits[f] = row.v[f];
             else if (f === 'caption') late = row.v[f];   // your team wrote one since: theirs stays, these words go as a note
         }
-        _calClientOwnNew.add(id);
+        if (Object.keys(held).length) {
+            const rows = _calNewPostsRead(), now = rows.find(r => r.id === id);
+            if (now) { now.held = held; Object.keys(held).forEach(f => { delete now.v[f]; }); now.made = true; _calNewPostsWrite(rows); }
+            if ('caption' in held) _svDraftClear('cal', slug, id, 'caption');
+        }
+        if (!shut) _calClientOwnNew.add(id);
         _calForgetUnsent(id, id, {});
         if (stored) {
             _calFailedNewCards.delete(id);
-            const card = _calMigratePostShape(Object.assign({}, calState.posts[at], stored));
+            const card = _calMigratePostShape(Object.assign({}, calState.posts[at], stored, _calNewNext() ? edits : null));
             delete card._saveError;
             if (at >= 0) calState.posts[at] = card; else calState.posts.push(card);
-            _calNewPostSaved(id, Object.fromEntries(Object.entries(row.v).filter(([f]) => !(f in edits))), true);
+            _calNewPostSaved(id, Object.fromEntries(Object.entries(row.v).filter(([f]) => !(f in edits) && !(f in held))), true);
             if (late) _calClientCaptionToTeam(id, late);
         }
         if (Object.keys(edits).length) {
@@ -114,4 +158,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         _calRepaintWhenFree();
     }
-export { _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume };
+export { _calNewPostDrop, _calNewPostFailed, _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostSaved, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume, _calNewPostsUnkept };

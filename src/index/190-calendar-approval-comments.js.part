@@ -2705,11 +2705,12 @@ import { svWhoPaint } from './199-who-has-it.js';
     /* This sender's waiting notes on one card, oldest first. An entry that says
        "sending" while no send runs in this tab was cut off mid-send: it reads
        as not sent, so the person can send it again (same id, no double). */
+    // pid '*': over every card, for words about one that is no longer there (470).
     function _noteOutboxFor(pid, filter) {
         const owner = _noteOutboxOwner();
         return Object.values(_noteOutboxRead())
             // A confirmed Messages reply or SyncLinear comment waits only for the thread to be read again.
-            .filter(e => e && e.pid === pid && e.owner === owner && (!filter || filter(e))
+            .filter(e => e && (pid === '*' || e.pid === pid) && e.owner === owner && (!filter || filter(e))
                 && !(e.state === 'sent' && !_noteOutboxLive.has(e.id) && Date.now() - Number(e.sent_at || e.at || 0) > 60000))
             .map(e => (e.state === 'sending' && !_noteOutboxLive.has(e.id))
                 ? Object.assign({}, e, e.server_id ? { state: 'sent' }   // the server has it; only the card's own copy waits
@@ -2822,6 +2823,8 @@ import { svWhoPaint } from './199-who-has-it.js';
     function _noteOutboxSend(id) {
         const first = _noteOutboxGet(id);
         if (!first || _noteOutboxLive.has(id)) return Promise.resolve(false);
+        // Words that did not go the first time, or were cut off by a closed page: the page says when they do (470).
+        const late = first.state === 'failed' || Date.now() - Number(first.at || 0) > 8000;
         _noteOutboxLive.add(id);
         _noteOutboxSet(id, { state: 'sending', error: '', cut: 0 });
         const pid = first.pid;
@@ -2887,6 +2890,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             if (ok) {
                 if (entry.surface === 'msg' || entry.surface === 'prod') _noteOutboxSet(id, { state: 'sent', error: '', sent_at: Date.now() });
                 else _noteOutboxDrop(id);
+                if (late && entry.kind === 'review-comment') try { window.dispatchEvent(new CustomEvent('sv-note-late', { detail: { pid } })); } catch (e) {}
             } else {
                 _noteOutboxSet(id, { state: 'failed', error: String(error || '').slice(0, 300) });
                 // A plain review comment's card save does not go through the

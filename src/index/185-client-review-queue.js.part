@@ -1,7 +1,7 @@
 import { hideToast, showNotify, showToast, svArea } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import {
-  _calClearStaleApprovals, _calUpsertFetch, _prodResolveCardCrosswalk, _writeRefusalNewId, _writeRefusalStageAttempt,
+  CAL_COMPONENTS, _calClearStaleApprovals, _calUpsertFetch, _prodResolveCardCrosswalk, _writeRefusalNewId, _writeRefusalStageAttempt,
   _writeUiFailureSentence, _writeUiGatewayPost, _writeUiIntentId, _writeUiNativeId, _writeUiNativeStatus,
   _writeUiRecentAuthority, _writeUiRefreshAuthority, _writeUiTeam, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
@@ -17,7 +17,7 @@ import { _calReviewState } from './180-calendar-native-post-media.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { svRsClientPolishOn, svRsFlagsReady, svRsOneOn, svRsStageOn, svTrialReelsOn } from './188-review-stage-switch.js';
 import {
-  _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
+  _calCurrentAuthor, _calMergeCommentLists, _calMintCommentId, _calNotesWarm, _calReviewRequestTweak, _calStringifyComments, _noteOutboxFor,
   _noteOutboxGet, _noteOutboxSend
 } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -75,7 +75,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     // held: the entries whose part this page shows as waiting.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), refused: [] };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), ver: new Map(), refused: [], told: new Map() };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -93,6 +93,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     function _crqWrite(all) {
         try { localStorage.setItem(CLIENT_REVIEW_QUEUE_KEY, JSON.stringify(all)); _crqRun.memory = null; } catch (e) { _crqRun.memory = all; }
     }
+    // A phone that keeps nothing (storage blocked): the waiting answers are in this page only.
+    const _crqInMemory = () => !!_crqRun.memory && Object.keys(_crqRun.memory).length > 0;
     function _crqKey(pid, comp) { return _crqSlug() + '|' + pid + '|' + comp; }
     function _crqGet(pid, comp) { return _crqRead()[_crqKey(pid, comp)] || null; }
     function _crqPut(entry) {
@@ -106,6 +108,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqWrite(all);
         _crqRun.inflight.delete(pid + '|' + comp);
         _crqRun.held.delete(pid + '|' + comp);
+        _crqRun.checking.delete(pid + '|' + comp);
     }
     // Another answer replaced this one before it went out (two tabs). What the client wrote is kept beside it: the words of
     // a change request go as a note, and a rewritten caption goes without its approval.
@@ -117,10 +120,13 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
        on a later visit: written down first, because its file may not be here yet, or the page closes in this very moment. */
     function _crqGiveBack(entry, why) {
         if (!window.svPhoneNew?.()) return;
+        _crqLost(entry);
         const back = Object.assign({}, entry, { client: _crqSlug(), why: String(why || ''), refusedAt: Date.now() });
         try { localStorage.setItem(CLIENT_REVIEW_REFUSED_KEY, JSON.stringify((JSON.parse(localStorage.getItem(CLIENT_REVIEW_REFUSED_KEY)) || []).concat(back).slice(-60))); window.svpTell('unsent'); }
         catch (e) { window.svpTell('unsent', back); }
     }
+    // The new client page counts what they answered (470). One that is dropped unsaved comes off that count.
+    function _crqLost(entry) { if (_crqNext()) window.svpTell?.('lost', { pid: entry.pid, parts: _crqComps(entry) }); }
     function _crqMine() {
         const slug = _crqSlug();
         const all = _crqRead();
@@ -187,7 +193,9 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         // sign-off stamp, is in this exact source repair. A committed sibling
         // cannot certify a component whose native write was refused.
         const comps = _crqComps(entry);
-        if (!comps.length || !comps.every(c => ['video', 'graphic', 'caption'].includes(c)
+        // (The new client page: a caption has no work item, so it is never "saved already".)
+        const kinds = globalThis.document?.documentElement.classList.contains('sv-client-next') ? ['video', 'graphic'] : ['video', 'graphic', 'caption'];
+        if (!comps.length || !comps.every(c => kinds.includes(c)
             && entry.edits[c + '_status'] === 'Approved'
             && !!entry.edits['client_' + c + '_approved_at'])) return false;
         const fields = ['status', ...comps.flatMap(c => [c + '_status', 'client_' + c + '_approved_at'])];
@@ -196,6 +204,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             && pending[k] === entry.edits[k]);
     }
     function _crqTellSavedSyncing() {
+        if (globalThis.document?.documentElement.classList.contains('sv-client-next')) return;    // nothing for them to do, and it is retried
         _crqTell('Approval saved; card still syncing',
             'Your approval was saved. The card will retry syncing automatically. If the warning remains, tell your team.');
     }
@@ -225,11 +234,36 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         _crqTell('Your ' + _crqWhat(entry) + ' was not saved',
             'We could not reach SyncView for ' + (entry.seen ? 'a week' : 'a while') + ' after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
     }
+    /* The next look has them on the next post at once, so 'this post' would be the wrong one: what was not saved is named,
+       and several found together are told in one message. */
+    function _crqTellNamed(title, item, extra, say) {
+        const up = document.querySelector('.svp-sheet[aria-label="' + title + '"]:not([data-gone]) .svp-ask p');
+        const all = up && _crqRun.told.get(title) || { items: [], extra: [] };
+        _crqRun.told.set(title, all);
+        if (!all.items.includes(item)) all.items.push(item);
+        if (extra && !all.extra.includes(extra)) all.extra.push(extra);
+        const msg = say(all.items) + all.extra.join('');
+        return up ? void (up.textContent = msg) : _crqTell(title, msg);
+    }
+    const _crqNext = () => !!globalThis.document?.documentElement.classList.contains('sv-client-next');
+    // What that page calls their post's picture (470 svpCNoun): a post with no video has no cover.
+    const _crqPicture = p => svCarouselFolderOf(p) ? 'carousel' : String(p.asset_url || '').trim() && p.video_status !== 'N/A' ? 'cover' : 'picture';
     function _crqTellChanged(entry) {
+        _crqLost(entry);
+        const name = _crqNext() && (_crqPost(entry) || {}).name;
+        if (name) {
+            const what = 'your ' + _crqWhat(entry) + (entry.kind === 'approve' && !entry.note && entry.comp !== 'caption' ? ' of the ' + (entry.comp === 'graphic' ? _crqPicture(_crqPost(entry)) : entry.comp) : '') + ' for "' + name + '"';
+            return _crqTellNamed('Please look again', what, '', all => 'Your team made changes before your answer arrived, so this was not saved: ' + all.join(', ') + '. Please look again.');
+        }
         _crqTell('This post changed while your ' + _crqWhat(entry) + ' was waiting',
             'Your ' + _crqWhat(entry) + ' was not saved, so it does not overwrite the newer update. Please look at the post again.');
     }
-    function _crqTellGone(entry) {
+    function _crqTellGone(entry, how) {
+        _crqLost(entry);
+        const name = _crqNext() && ((_crqPost(entry) || {}).name || entry.name);
+        // Removed by whoever else has the link, not by the team: not blamed on them.
+        if (how === 'removed') return _crqTellNamed('Your change was not sent', '"' + (name || 'A post') + '"', _crqWords(entry), all => all.join(' and ') + (all.length > 1 ? ' were' : ' was') + ' taken off your calendar, so your change was not sent.');
+        if (name) return _crqTellNamed('Not sent', '"' + name + '"', _crqWords(entry), all => 'Your team took ' + all.join(' and ') + ' off your calendar, so your answer for ' + (all.length > 1 ? 'them' : 'it') + ' was not sent.');
         _crqTell('This post is no longer on your calendar',
             'Your team took it off while your ' + _crqWhat(entry) + ' was waiting, so it was not sent.' + _crqWords(entry));
     }
@@ -239,12 +273,13 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     }
 
     /* The part as the person saw it when they pressed. The time of its status is left out for a part this page has moved
-       itself: its copy still holds the time from before that. */
-    function _crqSeen(pid, comp, was, prev) {
+       itself: its copy still holds the time from before that. Not for a video or a cover approved on the new client page
+       (`all`): only that time tells a new cut under the same link, and there the copy is given it after their own Undo (465). */
+    function _crqSeen(pid, comp, was, prev, all) {
         const seen = {}, post = Object.assign({}, (calState.posts || []).find(p => p.id === pid), prev);
         _crqComps({ comp }).forEach(c => {
             seen[c + '_status'] = c in was ? was[c] : post[c + '_status'];
-            if (!_crqRun.own.has(pid + '|' + c)) seen[c + '_status_at'] = post[c + '_status_at'];
+            if (all && (c === 'video' || c === 'graphic') || !_crqRun.own.has(pid + '|' + c)) seen[c + '_status_at'] = post[c + '_status_at'];
             CLIENT_REVIEW_QUEUE_SHOWS[c].forEach(k => { seen[k] = post[k]; });
             // A carousel's folder may sit in the video field: then that is the picture they answered.
             if (c === 'graphic' && svCarouselFolderOf(post) && !_crqText(post.thumbnail_url)) seen.asset_url = post.asset_url;
@@ -283,6 +318,10 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     // Staged by 170, picked up by the approval that follows at once.
     function _calCrqEdit(pid, edit) { if (_crqActive()) _crqRun.edits.set(pid, edit); }
 
+    /* The new phone interface (470), around one press: the trial version on show when it is not the card's own, so an answer
+       given back goes to that version's box and no other. It stays on the entry through every re-send. */
+    function _calCrqVersion(pid, letter) { if (letter === null) _crqRun.ver.delete(pid); else _crqRun.ver.set(pid, letter); }
+
     /* Hand-off 1: the click. Records the action before anything is sent.
        A newer action on the same part replaces a held approve for it. */
     function _calCrqBegin(kind, pid, comp, data) {
@@ -314,13 +353,18 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         // send, or of a later automatic re-send, lands on ONE record.
         const diag = String(replay && prior && prior.diag || _writeRefusalNewId());
         _writeRefusalStageAttempt(pid, diag);
+        const ver = _crqRun.ver.has(pid) ? _crqRun.ver.get(pid) : prior && prior.ver;
+        if (ver) data.ver = ver;
         const entry = Object.assign({ kind, pid, comp, diag, at: replay && prior && prior.at || Date.now(),
-            seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev) }, data);
+            seen: replay && prior ? prior.seen : _crqSeen(pid, comp, data.serverStatus || {}, data.prev, kind === 'approve' && _crqNext()) }, data);
+        if (_crqNext()) entry.name = ((calState.posts || []).find(p => p.id === pid) || {}).name || '';
         _crqPut(entry);
         _crqRun.inflight.add(key);
         _crqRun.left.delete(diag);
         // An approval with the caption in it is read against the team's caption first (170 _calClientCaptionRead).
         if (kind === 'approve' && _crqComps({ comp }).includes('caption')) _crqRun.checking.add(pid);
+        // On the new client page any other approval is read first too (_calCrqStill): a page that goes before then does not send it.
+        else if (kind === 'approve' && _crqNext()) _crqRun.checking.add(key);
         _crqComps({ comp }).forEach(c => _crqRun.own.add(pid + '|' + c));
         // The new review page shows a first send as a spinner on the pressed button; the toast stays for re-sends.
         if (!(typeof svRsStageOn === 'function' && svRsStageOn())) _crqSending();
@@ -338,6 +382,8 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* An approval is for what the client saw, on the new phone interface for now: the parts in this save are read against
        the server first (170), as a caption always was. One the team has replaced or taken back since is not approved over;
        its row is kept for the screen (_calCrqMoved). While the server does not say, the answer waits like any other. */
+    const _crqNewCut = (entry, row, c) => _crqNext() && (c === 'video' || c === 'graphic') && c + '_status_at' in (entry.seen || {})
+        && Date.parse(row[c + '_status_at']) > (Date.parse(entry.seen[c + '_status_at']) || 0);
     async function _calCrqStill(pid, edits) {
         for (const entry of _crqMine()) {
             const c = entry.comp, key = pid + '|' + c, shows = CLIENT_REVIEW_QUEUE_SHOWS[c];
@@ -346,7 +392,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             try { row = await _crqReadServerRow(entry); } catch (e) { throw new Error('The server has not answered yet.'); }
             const now = row && _crqNorm(row[c + '_status']);
             if (row && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
-                && (shows.some(k => k in edits) || _crqShowsSame(entry, row))) { _crqRun.moved.delete(key); continue; }
+                && (shows.some(k => k in edits) || _crqShowsSame(entry, row) && (now === 'approved' || !_crqNewCut(entry, row, c)))) { _crqRun.moved.delete(key); _crqRun.checking.delete(key); continue; }
             _crqRun.moved.set(key, row || { status: 'Archived' });
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
         }
@@ -382,6 +428,22 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     // True for a failed save this queue holds and sends again by itself: there is nothing to announce (120).
     function _calCrqKeeps(error) {
         return _crqActive() && _crqIsConnectionFailure(_writeUiFailureSentence(error)) && _crqMine().some(e => !_crqExpired(e));
+    }
+
+    /* The new client page: they ask for a change while their approval of that part still waits on this phone. The screen
+       must not go on calling it approved, so it is taken back here and the change goes in its place (a request replaces a
+       held approve anyway, above). Had the server got it without this phone hearing, the request still follows it. */
+    const _calCrqCanWithdraw = (pid, comp) => {
+        const e = _calCrqEntry(pid, comp);
+        return !!e && e.kind === 'approve' && !e.note && !e.trial && _calCrqHeld(pid, comp) && !_crqApprovalSourcePending(e);
+    };
+    function _calCrqWithdraw(pid, comp) {
+        if (!_calCrqCanWithdraw(pid, comp)) return false;
+        const entry = _calCrqEntry(pid, comp), post = _crqPost(entry);
+        if (post) { delete post._saveError; delete post._calFailedIntent; delete post._calFailedIntentLabel; }
+        _crqDrop(pid, comp);
+        _crqUnapply(entry, null);
+        return true;
     }
 
     // This part's own action while it is on its way or held for a re-send; null when there is none (or it is too old).
@@ -454,6 +516,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         }
         if (!_crqRun.moved.has(key) && !_crqApprovalSourcePending(entry)) _crqGiveBack(entry, errorText);
         _crqDrop(pid, comp);
+        if (!_crqApprovalSourcePending(entry)) _crqLost(entry);      // also one the team moved on, which is not given back
         const noted = entry.kind === 'request' ? _crqRefusedRequest(entry) : null;
         _crqTakeBackEdit(entry);
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
@@ -507,6 +570,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* Put a dropped approve back to what the server holds, on screen. */
     function _crqUnapply(entry, serverRow) {
         const post = _crqPost(entry);
+        _crqLost(entry);
         _crqTakeBackEdit(entry);
         if (post) Object.assign(post, entry.prev || {}, serverRow || {});
         _crqSaving(entry, false);
@@ -523,9 +587,10 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* The row as the SERVER holds it now (never the local copy). Throws on a
        network failure; resolves null when the row is gone. */
     async function _crqReadServerRow(entry) {
-        const cols = ['status'].concat(..._crqComps(entry).map(c => [c + '_status', c + '_status_at',
+        // The next look also asks for the three parts: all of them N/A is a post removed from the calendar.
+        const cols = [...new Set(['status'].concat(_crqNext() ? CAL_COMPONENTS.map(c => c + '_status') : [], ..._crqComps(entry).map(c => [c + '_status', c + '_status_at',
             // A carousel's folder may sit in the video field, so a picture answer asks for it too (_crqSeen).
-            'client_' + c + '_approved_at', ...CLIENT_REVIEW_QUEUE_SHOWS[c], ...(c === 'graphic' ? ['asset_url'] : [])].concat(entry.kind === 'approve' ? [] : [c + '_tweaks']))).join(',');
+            'client_' + c + '_approved_at', ...CLIENT_REVIEW_QUEUE_SHOWS[c], ...(c === 'graphic' ? ['asset_url'] : [])].concat(entry.kind === 'approve' ? [] : [c + '_tweaks']))))].join(',');
         const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + cols
             + '&client=eq.' + encodeURIComponent(_crqSlug()) + '&id=eq.' + encodeURIComponent(entry.pid) + '&limit=2';
         const response = await fetch(url, { cache: 'no-store', headers: {
@@ -598,11 +663,17 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 
     /* A comment whose send was cut off (a closed page, no connection, a server down for a moment) goes again on its own,
        under its own id. One the server refused keeps its "Tap to retry" (190). */
+    // The new client page: words sent while the post's thread could not be read (a page opened on a dead line) wait for
+    // the line like any other, and the thread is read again before they go.
+    const _crqNextPage = () => !!globalThis.document?.documentElement.classList.contains('sv-client-next');
     const _crqHeldNotes = pid => _noteOutboxFor(pid, e => Date.now() - Number(e.at || 0) < CLIENT_REVIEW_QUEUE_MAX_AGE_MS)
-        .filter(e => e.state === 'failed' && (_crqIsConnectionFailure(e.error) || (_noteOutboxGet(e.id) || {}).state === 'sending'));
+        .filter(e => e.state === 'failed' && (_crqIsConnectionFailure(e.error) || (_crqNextPage() && /notes could not be read/i.test(e.error || '')) || (_noteOutboxGet(e.id) || {}).state === 'sending'));
     function _crqResendNotes() {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => { _noteOutboxSend(e.id); }));
+        (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => {
+            if (_crqNextPage()) Promise.resolve(_calNotesWarm(p.id)).finally(() => _noteOutboxSend(e.id));
+            else _noteOutboxSend(e.id);
+        }));
     }
 
     /* The same link open in two pages shares one list of waiting answers. When the other page took an answer out of it,
@@ -676,6 +747,9 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
                 }
                 if (typeof navigator !== 'undefined' && navigator.onLine === false) { again = true; continue; }
                 const post = _crqPost(entry);
+                // The next look: asked before a held answer goes, so a post that has closed is not answered at all.
+                // Anything pressed meanwhile (a change in place of an approval, _calCrqWithdraw) replaced this answer.
+                if (post && _crqNext() && (await _calCrqArchivedStop(entry.pid) || _crqGet(entry.pid, entry.comp)?.diag !== entry.diag)) continue;
                 const key = entry.pid + '|' + entry.comp;
                 _crqRun.checking.add(key);
                 const sent = !post ? await _crqGone(entry)
@@ -709,12 +783,12 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         return null;
     }
     /* The team archived the post while the answer waited: sending it would put the post back on the calendar. */
-    function _crqEndArchived(entry, post) {
+    function _crqEndArchived(entry, post, how = 'gone') {
         const approval = entry.kind === 'approve';
         _crqDrop(entry.pid, entry.comp);
         if (approval) _crqUnapply(entry, null);
         else _crqSaving(entry, false);
-        _crqTellGone(entry);
+        if (!(_crqNext() && _crqShut?.(entry, how))) _crqTellGone(entry, how);
         loadCalendarPosts({ background: true, quiet: true });   // the post leaves their list
         return 'gone';
     }
@@ -727,8 +801,47 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         if (!mine.length) return false;
         let row;
         try { row = await _crqReadServerRow(mine[0]); } catch (e) { return false; }
-        if (!row || _crqNorm(row.status) !== 'archived') return false;
-        mine.forEach(e => _crqEndArchived(e, _crqPost(e)));
+        if (!row && !_crqNext()) return false;      // today's page: a read that finds no card is not a removed post
+        // The next look: removed by whoever else has the link (every part N/A). A change sent on it would bring it back in part;
+        // an approval is refused by what it reads itself (_calCrqStill).
+        const removed = !!row && _crqNext() && mine.some(e => e.kind === 'request') && mine.every(e => e.comp !== 'title') && CAL_COMPONENTS.every(c => _crqNorm(row[c + '_status']) === 'n/a');
+        if (row && _crqNorm(row.status) !== 'archived' && !removed) return _crqStopOut(mine, row);
+        mine.forEach(e => _crqEndArchived(e, _crqPost(e), removed ? 'removed' : 'gone'));
+        return true;
+    }
+    // Set by the next look (470): true when the press is on screen and it says the outcome there.
+    let _crqShut = null;
+    function _calCrqSetShut(fn) { _crqShut = fn; }
+    /* The next look: scheduled or posted since they looked. No answer moves it; words they wrote go to the team as a
+       note, which leaves every status as it is. True: the save stops here. */
+    async function _crqStopOut(mine, row) {
+        if (!_crqNext()) return false;
+        const answers = mine.filter(e => e.kind !== 'words' && !(e.kind === 'request' && e.keepStatus));
+        const seen = answers.flatMap(e => _crqComps(e).map(c => row[c + '_status'])).concat(row.status).map(_crqNorm);
+        const how = answers.length && ['posted', 'scheduled'].find(w => seen.includes(w));
+        if (!how) return false;
+        const tell = [];
+        for (const entry of answers) {
+            const post = _crqPost(entry), key = entry.pid + '|' + entry.comp, words = entry.kind === 'request' || !!entry.note;
+            let sent = false;
+            if (words && post) {
+                const note = entry.kind === 'request' ? _crqNote(entry, post) : Object.assign({}, entry.note, { body: 'I would write the caption like this:\n\n' + entry.edits.caption });
+                try { sent = await _crqPostNote(post, entry.kind === 'request' ? entry.on || entry.comp : 'caption', Object.assign({}, note, { is_tweak: false })); }
+                catch (e) { _crqRun.inflight.delete(key); _crqSaving(entry, true); _crqSchedule(); continue; }      // kept until the words arrive
+            }
+            _crqDrop(entry.pid, entry.comp);
+            if (entry.kind === 'approve') _crqUnapply(entry, null);
+            else { _crqSaving(entry, false); _calReviewState.drafts[key] = ''; delete _calReviewState.sendingNotes[key]; }
+            if (post) Object.keys(row).filter(k => /status$/.test(k)).forEach(k => { post[k] = row[k]; });
+            if (!_crqShut?.(entry, how, sent)) tell.push({ post, entry, words, sent });
+        }
+        // Once for the post, however many of its answers were waiting.
+        if (tell.length) {
+            const name = (tell[0].post || {}).name, lost = tell.find(t => t.words && !t.sent);
+            _crqTell('This post is already ' + how, (name ? '“' + name + '”. ' : '') + 'Nothing was changed.'
+                + (lost ? ' Your words were not sent, so please message your team.' + _crqWords(lost.entry) : tell.some(t => t.sent) ? ' Your words went to your team as a message.' : ''));
+        }
+        loadCalendarPosts({ background: true, quiet: true });
         return true;
     }
     // A change request asks first too, before it posts anything: 'parked' is the request path's "nothing left to do".
@@ -780,6 +893,15 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
                 return 'done';
             }
         } catch (e) { _crqRun.inflight.delete(key); return 'wait'; }   // still offline: keep holding
+        // Taken off the calendar meanwhile, its parts untouched: the save would only be refused, and said on a post that is gone.
+        if (_crqNext() && !entry.note && row && _crqNorm(row.status) === 'archived') {
+            _crqDrop(entry.pid, entry.comp);
+            _crqUnapply(entry, row);
+            _crqTellGone(entry);
+            post.status = row.status;
+            try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+            return 'changed';
+        }
         if (!row || !comps.every(c => c in (entry.serverStatus || {})) || !_crqUnmoved(entry, row)) {
             // Someone (on this device or another) moved the post on while the
             // approval waited. The newer state wins; say so.
@@ -892,7 +1014,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
             _calReviewState.drafts[key] = _calReviewState.errors[key] = '';
             delete _calReviewState.draftActionIds[key];
             delete _calReviewState.errorActionIds[key];
-            window.svpTell?.('unsent', { noted: entry.actionId, pid: entry.pid, comp: entry.comp });
+            window.svpTell?.('unsent', { noted: entry.actionId, pid: entry.pid, comp: entry.comp, ver: entry.ver });
             _crqTellNoted();
             _calRenderBody({ preserveScroll: true });
             return true;
@@ -937,8 +1059,9 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
     /* The page is going away with an answer half sent. What is left of it goes out at once, with the same request ids, so
        the server takes a repeat of anything already on its way as the same request. A linked part's status only ever goes
        through its work item, as always; the sign-off time that comes after it is added on the next visit.
-       Only what the person has just pressed, or what has been read against the server since: an answer still being checked
-       (`checking`) could land on something the team has moved on, so it stays here and is checked on the next visit. */
+       Only what the person has just pressed, or what has been read against the server since (on the new client page an
+       approval only then): an answer still being checked (`checking`) could land on something the team has moved on, so it
+       stays here and is checked on the next visit. */
     function _crqLeave(e) {
         if (!_crqActive()) return;
         // The review page (195) hands over the changes still waiting their turn. It loads after 260, whose own pagehide
@@ -998,7 +1121,6 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken,
-  _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqTellChanged,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqCanWithdraw, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken, _calCrqVersion, _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWithdraw, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqMine, _crqTellChanged, _calCrqArchivedStop, _calCrqGuardRequest, _calCrqQueued, _calCrqSetShut, _crqInMemory,
   calCrqSetTrial
 };

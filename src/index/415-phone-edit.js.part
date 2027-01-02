@@ -179,8 +179,8 @@ import { svpRvKept } from './460-phone-kasper.js';
     });
     let _svpDayNew = null;      // the sheet of days on show, for a day that turns
     /* Any day: then(iso) gets it, '' for the button that removes it. now: in the tap itself, before the sheet closes. */
-    function svpDayPick({ post, day, title, sub = '', off = '', taken, now, then, sample }) {
-        const c = svpAt(day || svpIso(new Date()));
+    function svpDayPick({ post, day, title, sub = '', off = '', taken, now, then, sample, from = '', month = '' }) {
+        const c = svpAt(day || month || svpIso(new Date()));
         c.setDate(1);
         const has = new Set(calState.posts.filter(q => q.scheduled_date && !svTrialOffCalendar(q) && (!taken || taken(q))).map(q => String(q.scheduled_date).slice(0, 10)));
         svpSheet({ label: sub || 'Pick a day', post, cls: 'svp-dayc', html: `<div class="svp-sh">${post ? '<span class="svp-pic"></span>' : ''}<div><span class="svp-nm">${svpEsc(title || svpName(post))}</span><small>${svpEsc(sub)}</small></div></div><div class="svp-box"><div class="svp-mon"><span></span><button type="button" aria-label="Month before">${svpIcon('left')}</button><button type="button" aria-label="Month after">${svpIcon('right')}</button></div><div class="svp-days"></div>${off ? `<button type="button" class="svp-off">${svpEsc(off)}</button>` : ''}${sample ? '<button type="button" class="svp-off is-smp">Make it a sample</button>' : ''}</div>`,
@@ -193,7 +193,7 @@ import { svpRvKept } from './460-phone-kasper.js';
                         const d = i - lead + 1;
                         if (d < 1 || d > n) return '<span></span>';
                         const s = svpIso(new Date(y, m, d, 12));
-                        return `<button type="button" data-d="${s}" aria-label="${svpWhen(s)}${has.has(s) ? ', has a post' : ''}"${s === day ? ' aria-pressed="true"' : ''} class="${s < today ? 'is-old ' : ''}${s === today ? 'is-now ' : ''}${s === day ? 'is-sel ' : ''}${has.has(s) ? 'has' : ''}">${d}</button>`;
+                        return `<button type="button" data-d="${s}"${s < from && s !== day ? ' disabled' : ''} aria-label="${svpWhen(s)}${has.has(s) ? ', has a post' : ''}"${s === day ? ' aria-pressed="true"' : ''} class="${s < today ? 'is-old ' : ''}${s === today ? 'is-now ' : ''}${s === day ? 'is-sel ' : ''}${has.has(s) ? 'has' : ''}">${d}</button>`;
                     }).join('');
                 };
                 draw(); _svpDayNew = () => { if (!done && el.isConnected) draw(); };

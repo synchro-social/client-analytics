@@ -201,6 +201,7 @@
                                 // Judged as the page judges it (260 _syncviewPreflightClientEntry); a renamed client's cards wait for the page.
                                 if (!(j && j.ok === true && j.valid === true && j.active === true && j.strict === true && j.display_name
                                     && j.protocol === 'syncview-client-entry-v1' && j.slug === cvSlug && j.view === cvView)) throw new Error('verify');
+                                if (window.__svEarlyCalendar) window.__svEarlyCalendar.name = j.display_name;
                             });
                             var cvUrl = svBase + '/rest/v1/calendar_posts?select=*&or=(status.is.null,status.neq.Archived)&client=eq.' + encodeURIComponent(cvSlug)
                                 + '&order=id.asc,client.asc&limit=1000';
@@ -286,7 +287,9 @@
                             var rsE = JSON.parse(localStorage.getItem('syncview_rs_empty_v1') || '[]');
                             if (Array.isArray(rsE) && rsE.indexOf(rsC) >= 0 && de.classList.contains('sv-rs-paint-stage')) de.classList.add('sv-rs-paint-empty');
                         } catch (e) {}
-                        if (!rsGuess && localStorage.getItem('syncview_theme') === 'dark') de.setAttribute('data-theme', 'dark');
+                        // The new phone page's next look draws its list before the app is here: dark at once for who chose dark.
+                        var nextPhone = de.classList.contains('sv-client-next') && window.svPhoneNew && window.svPhoneNew();
+                        if ((!rsGuess || nextPhone) && localStorage.getItem('syncview_theme') === 'dark') de.setAttribute('data-theme', 'dark');
                     }
                 } catch (e) {}
                 return;

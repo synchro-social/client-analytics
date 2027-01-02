@@ -168,7 +168,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (done) _calCrqDone(pid, comp);
         // Their own words are on the card and the team has the note: the client has nothing left to do about the OK.
         else if (t.to !== undefined) _calCrqResolve(pid, comp);
-        else if (moved) { _calCrqResolve(pid, comp); _crqTellChanged({ kind: 'approve' }); }
+        else if (moved) { _calCrqResolve(pid, comp); _crqTellChanged({ kind: 'approve', pid, comp }); }
         else { S.errors[key] = words; _trvLoad(slug, true); }
         _trvDraw();
     }

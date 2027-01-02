@@ -3,11 +3,11 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
 import { CAL_COMPONENTS, _calComponentsFor, _calIsSample, _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
+import { _calCommentsFor, _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
-import { svCarouselLook } from './191-carousel-preview.js';
+import { svCarouselFolderOf, svCarouselLook } from './191-carousel-preview.js';
 import { svWhoHtml, svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
@@ -19,7 +19,7 @@ import { svpRimSet } from './450-phone-menu.js';
        sheets, sliding pages, pictures, frosted glass, small words. Its css is 025. Screens: 420 to 480.
        A screen says svpView('calendar', { title, show(root), hide(), paint(kind, data) }); the page name is navTo's. */
     const SVP_ICON = {
-        down: 'M6 9.5l6 6 6-6', full: 'M9 4.5H4.5V9M15 4.5h4.500V9M9 19.500H4.500V15M15 19.500h4.500V15', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+        undo: 'M9 13.500L4.500 9 9 4.500M4.500 9h10a5 5 0 0 1 0 10H11', down: 'M6 9.5l6 6 6-6', full: 'M9 4.5H4.5V9M15 4.5h4.500V9M9 19.500H4.500V15M15 19.500h4.500V15', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
         search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16', check: 'M5 12.500l4.500 4.500L19 7.500', play: 'M7.500 5v14l11-7z', pause: 'M8.500 5.500v13M15.500 5.500v13',
         cal: 'M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7',
         today: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M8.300 12.300l2.600 2.600 4.900-5.200',
@@ -199,12 +199,29 @@ import { svpRimSet } from './450-phone-menu.js';
     /* ---- pictures. A post keeps only a link; every address is worked out from it (160). ---- */
     // Their engine is in the start file (030, svpPics): it draws the first picture before this file is here.
     const _svpWide = css => window.svpPics.fine(css), svpRatio = box => window.svpPics.ratio(box), svpPicFit = (...boxes) => window.svpPics.fit(...boxes);
-    const svpPicUrl = p => _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url;
+    /* The client's next page: a post's picture is whatever of it they may see. Its cover not theirs (sent for changes, or not
+       made yet) and its video theirs: the video's own picture, never the old cover. Several pictures kept in the video's field
+       are the picture part's own (185 _crqSeen), so an empty video part does not hide them. And a video part that waits does
+       not show them where that part holds them back (svpHeldPics): sent for changes, or with the team. With no picture part,
+       or one nothing was ever asked of, they are what waits. */
+    function svpHeldPics(p) {
+        const s = _calNormStatus(p.graphic_status);
+        return !!svCarouselFolderOf({ asset_url: p.asset_url }) && s !== 'N/A' && (s !== 'In Progress' || _calCommentsFor(p, 'graphic').some(n => n.role === 'client' && n.is_tweak && !n.deleted));
+    }
+    function svpPicPost(p) {
+        if (!svpHears() || !_calClientThumbLocked(p)) return p;
+        const theirs = part => /^(Client Approval|Approved|Scheduled|Posted)$/.test(_calNormStatus(p[part + '_status']));
+        if (theirs('graphic')) return svCarouselFolderOf(p) ? { ...p, video_status: 'Client Approval' } : p;
+        return theirs('video') && !svpHeldPics(p) && String(p.asset_url || '').trim() ? { ...p, thumbnail_url: '', graphic_status: 'Client Approval' } : p;
+    }
+    const svpPicUrl = p => (p = svpPicPost(p), _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url);
     /* Draws a post's picture in box (.svp-pic): the soft ground first, then the real one. An unchanged picture is left
        alone, also when only its clock moved (every save changes it). wide = css width; tiny pictures ask for a small file.
        far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it. */
     function svpPicIn(box, p, wide = box.clientWidth || 390, far = false) {
-        const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? window.svpPics.key(url, wide) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || ''));
+        const raw = p, next_ = !!svpHears();
+        p = svpPicPost(p);
+        const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? window.svpPics.key(url, wide) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || '')) + (next_ ? ':' + raw.graphic_status + ':' + raw.video_status + (raw._svpAsked ? ':asked' : '') : '');
         if (box._svpKey === key) return;
         window.svpPics.put(box, key, url, wide, () => {
             if (box._svpKey !== key) return;
@@ -215,7 +232,10 @@ import { svpRimSet } from './450-phone-menu.js';
             if (info.carousel && info.carousel.state !== 'ok') addEventListener('sv-carousel-preview', again, { once: true });
             if (off) addEventListener('online', () => info.carousel ? svCarouselLook(p, true) : again(), { once: true });
             if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 20)}</span>`); return; }
-            const words = locked ? 'In production' : waits ? '' : off ? 'No internet' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
+            // The client's next page says why there is nothing to see: a post of words only, or a picture they asked to have changed.
+            const is = part => _calNormStatus(raw[part + '_status']), told = !next_ || url || waits || off ? '' : !info.carousel && is('graphic') === 'N/A' && is('video') === 'N/A' ? 'Words only'
+                : is('graphic') === 'Tweaks Needed' && _calCommentsFor(raw, 'graphic').some(n => n.role === 'client' && n.is_tweak && !n.deleted) ? 'Your team is changing it' : raw._svpAsked ? 'You asked for a change' : '';
+            const words = told || (locked && !(_isClientLink && document.documentElement.classList.contains('sv-client-next') && _calNormStatus(p.graphic_status) === 'N/A') ? 'In production' : waits ? '' : off ? 'No internet' : url && _isClientLink && document.documentElement.classList.contains('sv-client-next') ? 'The picture did not open' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet');
             box.insertAdjacentHTML('beforeend', `<span class="svp-none${off && !locked ? ' is-off' : ''}">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         }, far);
     }
@@ -230,6 +250,23 @@ import { svpRimSet } from './450-phone-menu.js';
     }
 
     /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */
+    /* An iPhone's screen reader reads a line that was there before its words came, and may pass by a box that arrives filled.
+       So on the client's next page every screen has such a line from the start, and the message is said there. */
+    const svpHears = () => _isClientLink && document.documentElement.classList.contains('sv-client-next');
+    function svpHearIn(host) {
+        let line = host.querySelector(':scope > .svp-heard');
+        if (!line) { line = document.createElement('span'); line.className = 'sr-only svp-heard'; line.setAttribute('role', 'status'); host.append(line); }
+        return line;
+    }
+    let _svpTellT = 0;
+    function svpTellOut(box) {
+        const words = box.querySelector('.sv-toast-msg')?.textContent || '';
+        box.removeAttribute('role'); box.removeAttribute('aria-live');        // said once, not twice
+        const at = () => svpHearIn([..._svpLayers].reverse().find(l => l.open)?.el || document.body);
+        at().textContent = '';
+        clearTimeout(_svpTellT);
+        _svpTellT = setTimeout(() => at().textContent = words, 150);      // a sheet that is closing has gone by then
+    }
     const svpSay = (words, label, fn, ms) => showToast(words, label ? { actionLabel: label, onAction: fn, duration: ms || 6000 } : { duration: ms || 2400 });
     /* How high it stands, in px, or a function that measures it ([how high, where it ends on the right] when it may not stand in the middle). Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
        on its own box: a value on the whole page makes a slow phone work out the whole page again. */
@@ -294,6 +331,7 @@ import { svpRimSet } from './450-phone-menu.js';
         };
         layer.close = () => { if (layer.open) window.svpStep.close(layer.step); };
         _svpLayers.push(layer);
+        if (svpHears()) svpHearIn(el);
         _svpInert(); svpToastPut();
         window.svpStep.open(layer.step, at);
         return layer;
@@ -306,6 +344,12 @@ import { svpRimSet } from './450-phone-menu.js';
 
     /* A sheet from the bottom. post: its picture colours the glass. wire(el, sheet) gets the element once it is in place.
        Pull it down, tap beside it, or phone Back to close. Returns { el, close(), open }. */
+    // The client's next look: a button pressed while a box is typed in leaves the keys up. Letting go of the box first moved
+    // the button from under the finger on a short screen, and the press was lost.
+    const svpKeepKeys = el => el.addEventListener('mousedown', e => {
+        const f = document.activeElement;
+        if (document.documentElement.classList.contains('sv-client-next') && e.target.closest('button') && f !== el && el.contains(f) && f.matches('textarea, input')) e.preventDefault();
+    });
     function svpSheet({ label, html, post, cls = '', wire, onClose }) {
         hideToast(); svpSettle();
         const root = svpRoot(), scrim = document.createElement('div'), el = document.createElement('section');
@@ -315,7 +359,14 @@ import { svpRimSet } from './450-phone-menu.js';
         el.className = 'svp-sheet ' + (post ? '' : 'is-plain ') + cls; el.tabIndex = -1;
         el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
         el.innerHTML = '<div class="svp-fog"></div><div class="svp-grab"></div>' + html;
+        svpKeepKeys(el);
         root.append(scrim, el);
+        // The client's next look: a sheet with no way out of its own gets one a screen reader and a switch can reach.
+        if (document.documentElement.classList.contains('sv-client-next') && !svpAll('button', el).some(b => /^(Cancel|Not now|Close|Done|Keep it)$/.test(b.textContent.trim()))) {
+            const x = document.createElement('button'); x.type = 'button'; x.className = 'sr-only'; x.textContent = 'Close';
+            x.onclick = e => { e.stopPropagation(); shut(); };
+            el.append(x);
+        }
         if (post) svpFogOn(el, post);
         svpAll('.svp-sh .svp-pic', el).forEach(b => post && svpPicIn(b, post, 60));
         // Its place under where it rests, px. Pulled up it gives a little; the dark part goes with it.
@@ -348,7 +399,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (went && e.type === 'pointerup' && svpGoes(H.x, v, Math.min(140, el.offsetHeight / 3))) shut(v); else H.to(0, v).then(H.off);
         };
         // on from the start: caught while it moves. went: and moved, so it is no tap.
-        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
+        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]') || document.documentElement.classList.contains('sv-zoomed')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea, .svp-c-theirs'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
         el.addEventListener('pointermove', e => {
             if (closed()) return;
             const dy = e.clientY - y0, up = dy < 0;
@@ -356,7 +407,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (!on) {
                 if (Math.abs(dy) < 9 || Math.abs(dy) < Math.abs(e.clientX - x0) || e.pointerType === 'mouse') return;
                 // Up belongs to a list that can scroll, or to typed words.
-                const l = e.target.closest('.svp-box, .cal-prompt-body, textarea');
+                const l = e.target.closest('.svp-box, .cal-prompt-body, textarea, .svp-c-theirs');
                 if (up && l && l.scrollHeight > l.clientHeight + 1) { y0 = null; return; }
                 on = true; y0 = e.clientY;
                 try { el.setPointerCapture(e.pointerId); } catch (x) {}
@@ -367,7 +418,7 @@ import { svpRimSet } from './450-phone-menu.js';
         // touchend too: caught lower than it was seen, the finger is beside it and the pointer's end goes to what lies there.
         for (const k of ['pointerup', 'pointercancel', 'touchend']) el.addEventListener(k, end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
-        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
+        el.addEventListener('touchmove', e => { if (e.touches.length > 1 && document.documentElement.classList.contains('sv-client-next') || document.documentElement.classList.contains('sv-zoomed')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea, .svp-c-theirs'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });      // two fingers on the client's next page: they are making the words bigger
     }
     /* A question with one clear button. act(): what the button does, after the sheet is gone. or(): the same for the other one. */
     function svpAsk({ title, text, yes, no = 'Not now', post, act, or }) {
@@ -388,6 +439,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (how === 'leave' || slid) return;
             return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
         }, at);
+        svpKeepKeys(el);
         wire?.(el, layer);
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, and once: every focus makes a slow phone work out the whole page again
         if (!layer.open) return layer;
@@ -528,7 +580,7 @@ import { svpRimSet } from './450-phone-menu.js';
         for (const fn of _svpHeard) fn(kind, data);
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
         if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
-        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); svpToastPut(); return false; }      // no message ends with a full stop
+        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); if (data && svpHears()) svpTellOut(data); svpToastPut(); return false; }      // no message ends with a full stop
         if (kind === 'ask' && data.said) return true;   // said on the screen itself already (435)
         if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
         if (kind === 'again') { if (_svpHere) window.svpStep.held(svpAgain()); return false; }
@@ -617,9 +669,11 @@ import { svpRimSet } from './450-phone-menu.js';
         window.visualViewport?.addEventListener('scroll', _svpKeys);
         addEventListener('focusin', () => setTimeout(_svpKeys, 60)); addEventListener('focusout', () => setTimeout(_svpKeys, 60));
         window.svpHear.push(_svpHear);
+        if (svpHears()) svpHearIn(document.body);
         new MutationObserver(_svpRoute).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sv-page'] });
         let wide = root.clientWidth;
-        addEventListener('resize', () => { wide = root.clientWidth; if (_svpOn) _svpViews[_svpHere]?.size?.(); });
+        // A client's phone turned over: a sheet's buttons have moved under the thumb, so a press in the next moment does nothing.
+        addEventListener('resize', () => { if (svpHears() && root.clientWidth !== wide) _svpCalmUntil = Math.max(_svpCalmUntil, performance.now() + 700); wide = root.clientWidth; if (_svpOn) _svpViews[_svpHere]?.size?.(); });
         // Android says 'resize' once while the phone is still turning: say it again when the width is really there.
         new ResizeObserver(() => { if (_svpOn && root.clientWidth !== wide) dispatchEvent(new Event('resize')); }).observe(root);
     }
@@ -645,4 +699,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpIphone, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpTake, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen, svpWides, svpWord };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpIphone, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHeldPics, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpTake, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen, svpWides, svpWord };

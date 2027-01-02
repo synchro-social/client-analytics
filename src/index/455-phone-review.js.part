@@ -1,18 +1,24 @@
 import { hideToast } from './040-shared-briefs.js';
+import { _calIsSample } from './120-calendar-flags-write-repair.js';
 import { calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumbInfo, _calFrameOpenUrl } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svFrameWarm } from './187-frame-viewer.js';
-import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
-import { _svpWide, svpAll, svpCalm, svpEsc, svpFinger, svpFogOn, svpGoes, svpHang, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPace, svpPicIn, svpPicUrl, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpTake, svpToastAt } from './410-phone-base.js';
+import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList, svCarouselLook } from './191-carousel-preview.js';
+import { _svpWide, svpAll, svpCalm, svpEsc, svpFinger, svpFogOn, svpGoes, svpHang, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPace, svpPicIn, svpPicUrl, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpTake, svpToastAt, svpAsk } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpName } from './415-phone-edit.js';
+import { svpShort } from './435-phone-notes.js';
     /* THE NEW PHONE INTERFACE: one post to judge at a time. Used by Kasper's review (460), the SMM's review of one client
        (460) and the client's own review (470): they give the posts and what a press does, this draws and moves.
 
          const r = svpReview({
              look: 'full',            // 'full': the picture fills the screen, words over it, the next post comes from below.
                                       // 'card': name on top, picture in a frame, buttons in a frosted panel (the client's page).
+                                      // 'post': the client's next look: the video on top, a sheet with the caption and two buttons.
+                                      // One Approve answers every part that waits: it needs approveAll and undoAll beside these.
+             approveAll(id, parts, post),   // 'post' only: Promise of { part: what approve answers }
+             undoAll(id, parts),            // 'post' only: the small Undo beside a post that is all approved
              host,                    // draw inside this element. Without it: a page of its own over everything, with Back.
              list(),                  // [item] in order: every post that waits. Asked again at every r.paint().
              at, part,                // begin at this post, this part (else the first post, its first part that waits)
@@ -20,7 +26,7 @@ import { svpName } from './415-phone-edit.js';
              approve(id, part, post), // post: as it was on screen. Promise of '' (saved, or on its way), of the words why not, or of { calm: words } when it was answered already
              change(id, part, words, { tick, notes }),   // the same, for a change asked in words
              ask(id, part),           // how the box for a change looks, see svpAskChange below (all optional)
-             check(id, part, go),     // optional, before an approval: true = you ask something first and call go() yourself
+             check(id, part, go),     // optional, before an approval ('post': part is the list of parts): true = you ask something first and call go() yourself
              answered(id),            // optional: the person answered here, leaves the post, and nothing on it waits any more
              more(id), notes(id),     // optional: small buttons next to the name
              has(id),                 // optional: false = the post itself is gone (archived), and those two buttons with it
@@ -58,10 +64,38 @@ import { svpName } from './415-phone-edit.js';
     const SVP_RV_LOOK = 1000;   // ms a part or post is on screen before its buttons answer, when it came under the finger by itself
     const svpPartWord = p => p.label || COMP_LABELS[p.key];
     const svpChanged = (word, k) => `The ${word.toLowerCase()} was just changed. ${k === 'caption' || k === 'title' ? 'Read' : 'Look at'} it again.`;
+    /* What a client has seen in this visit: videos whose picture moved, pictures swiped to, words read, a cover shown, a page
+   of its own opened. Kept for the tab, as a phone loads the page again by itself. Each is named by what was there, so a new
+   one is not counted: id|film|link, id|pic|revision|file, id|read|words, id|cover|look, id|page|link. */
+const SVP_SEEN = 'sv-phone-client-seen';
+const _svpPlayed = new Map((() => { try { return JSON.parse(sessionStorage.getItem(SVP_SEEN)) || []; } catch (e) { return []; } })());
+// Only the next look keeps this: today's pages remember nothing they did not before.
+const svpSawKeep = (key, what = 1) => { if (!document.documentElement.classList.contains('sv-client-next')) return; _svpPlayed.set(key, what); svpSawSave(); };
+const svpSawSave = () => { if (document.documentElement.classList.contains('sv-client-next')) try { sessionStorage.setItem(SVP_SEEN, JSON.stringify([..._svpPlayed].slice(-400))); } catch (e) {} };
+/* Their own Approve ('ok') and Undo ('undid') on this phone move the part's time too: what was seen before both stays
+   seen. Nothing else does: any other newer time is a new turn of the team's. */
+function svpSawOwn(id, parts, how) {
+    for (const [k, w] of _svpPlayed) if (k.startsWith(id + '|') && parts.includes(w?.part)) { w[how] = Date.now(); if (how === 'ok') delete w.known; }
+    svpSawSave();
+}
+/* The time their Undo gave the part is known (465): what counted as seen at `was` is held to exactly that, no longer to
+   "about when they pressed". So a new cut sent right after is watched again. */
+function svpSawAt(id, part, was, at) {
+    const near = t => !!t && Math.abs(Date.parse(was) - t) < 12e4;
+    for (const [k, w] of _svpPlayed) if (k.startsWith(id + '|') && w?.part === part) { if (w.at === was || near(w.ok) || near(w.undid)) w.at = at; w.known = 1; }
+    svpSawSave();
+}
+// The times their own Undo left on the parts, once the server has said them: from then only those count, not any near
+// it, and a new file the team sends a moment later is theirs to look at again.
+function svpSawPin(id, times) {
+    for (const [k, w] of _svpPlayed) if (k.startsWith(id + '|') && times[w?.part]) { w.own = times[w.part].filter(Boolean); delete w.ok; delete w.undid; }
+    svpSawSave();
+}
+const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 + t.charCodeAt(i) | 0; return t.length + '.' + h; };
     function svpReview(o) {
-        const full = o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
+        const post = o.look === 'post', full = !post && o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
         const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, side: [], span: 0, part: '', done: '', back: null, had: {}, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0, pre: o.pre };
-        el.className = 'svp-rv ' + (full ? 'is-full' : 'is-card') + (o.host ? '' : ' is-page'); el.tabIndex = -1;
+        el.className = 'svp-rv ' + (full ? 'is-full' : post ? 'is-post' : 'is-card') + (o.host ? '' : ' is-page'); el.tabIndex = -1;
         const item = id => S.live.get(id) || S.kept.get(id);
         const partOf = (id, k) => item(id)?.parts.find(p => p.key === k);
         const st = (id, p) => S.did.get(key(id, p.key))?.st || p.st;
@@ -77,7 +111,12 @@ import { svpName } from './415-phone-edit.js';
             const list = (o.list() || []).filter(it => !S.gone.has(String(it.id)));
             S.live = new Map(list.map(it => [String(it.id), it]));
             // The next version of a trial takes the place of the one they answered (470): what was pressed was about that one.
-            list.forEach(it => { const id = String(it.id), was = S.kept.get(id); if (was && was.turn !== it.turn) { [...S.did.keys()].filter(k => k.startsWith(id + '|')).forEach(k => S.did.delete(k)); if (S.cur?.id === id) S.turned = id; } });
+            list.forEach(it => { const id = String(it.id), was = S.kept.get(id); if (was && was.turn !== it.turn) { S.after = was.turn && it.turn && [...S.did.keys()].some(k => k.startsWith(id + '|')) ? { id, say: post ? `You answered version ${was.turn}. This is version ${it.turn}.` : `Version ${was.turn} is answered. This is version ${it.turn}.` } : null; [...S.did.keys()].filter(k => k.startsWith(id + '|')).forEach(k => S.did.delete(k)); if (S.cur?.id === id) S.turned = id; } });
+            // With the team again (or not listed at all): what was seen of it is no longer what will come back.
+            list.forEach(it => {
+                const gone = ['video', 'graphic'].filter(c => { const p = it.parts.find(x => x.key === c); return !p || p.st === 'chg' || p.st === 'make'; });
+                for (const [k, w] of _svpPlayed) if (k.startsWith(it.id + '|') && gone.includes(w?.part)) { _svpPlayed.delete(k); svpSawSave(); }
+            });
             list.forEach(it => { const id = String(it.id); S.kept.set(id, it); if (!S.ids.includes(id) && (it.parts.some(p => p.st === 'wait') || id === String(o.at))) S.ids.push(id); });
             // Gone before the person saw it (answered elsewhere): nothing to show for it.
             S.ids = S.ids.filter(id => S.live.has(id) || id === S.cur?.id || S.told.has(id));
@@ -107,20 +146,45 @@ import { svpName } from './415-phone-edit.js';
             f._svpTall = height; fits.unobserve(f); shape(f._svpCard);
             requestAnimationFrame(() => fits.observe(f));
         }));
+        // The post look: the buttons' height ends the frame of a tall video, the sheet's height is what lies over it.
+        const feet = post && new ResizeObserver(all => all.forEach(({ target: t }) => {
+            const h = t.offsetHeight;
+            if (h) requestAnimationFrame(() => t.closest('.svp-rvc')?.style.setProperty(t.classList.contains('svp-pair') ? '--rv-btns' : '--rv-low', h + 'px'));
+        }));
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
-            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 20)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 20)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${full && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 20)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 20)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
+            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="${post ? 'Play the video' : 'Play'}">${svpIcon('play', 30)}${post ? '<span>Play the video</span>' : ''}</button>${post ? '<button type="button" class="svp-rvsw" data-r="cover" hidden></button>' : ''}</div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 20)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 20)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${(full || post) && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes && !post ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 20)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 20)}</button>` : ''}</div></div>${post ? '<div class="svp-rvcap"><div class="svp-rvct" data-r="cap"></div><button type="button" class="svp-rvmore" data-r="cap" hidden>more</button></div>' : ''}<p class="svp-rvw"${post ? '' : ' role="status"'} hidden></p><div class="svp-pair"></div></div>${post ? '<span class="sr-only" role="status"></span>' : ''}`;
             if (S.pre?.dataset.id === String(id)) { const was = S.pre.closest('.svp-rvc'); if (was) { c.style.cssText = was.style.cssText; c.classList.toggle('is-near', was.classList.contains('is-near')); } svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }       // it is on screen already: it stays, in the same frame
-            const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
+            const card = { id, el: c, face: 'play', saw: {}, news: new Set(), came: new Set(), waited: new Map(), took: new Map() }, stage = svpOne('.svp-rvs', c);
+            if (post) svpOne('.svp-rvt', c).addEventListener('scroll', e => { if (e.target.clientHeight && !more_(e.target)) readDone(card); }, { passive: true });
+            if (post) svpOne('.svp-rvct', c).addEventListener('scroll', () => capEnd(card), { passive: true });
+            if (post) svpOne('.svp-vid', c).addEventListener('timeupdate', e => played(card, e.target), true);
             if (full) lows.observe(svpOne('.svp-rvl', c));
+            if (post) { feet.observe(svpOne('.svp-rvl', c)); feet.observe(svpOne('.svp-pair', c)); }
             fits.observe(stage); stage._svpCard = card;
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
-            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => shape(card));      // its shape is often known after the picture itself
+            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => { shape(card); if (post && S.cur === card) seeCover(card); if (card.lost && svpOne('.svp-pic img.ok', card.el)) { card.lost = false; if (S.cur === card) still(SVP_RV_LOOK); } if (post && S.cur === card && (card.tries || svpOne('.svp-pic .svp-none', card.el))) draw(); });      // its shape is often known after the picture itself
+            // A picture that does not open tells nobody (410): the buttons are drawn again, so none offers to approve it.
+            // Twice it is asked for again by itself (a line that dropped for a moment); after that they tap Try again.
+            if (post) svpOne('.svp-pic', c).addEventListener('error', () => setTimeout(() => {
+                card.lost = true;
+                if (S.open && S.cur === card) draw();
+                if (S.open && svpOne('.svp-pic .svp-none', card.el) && (card.tries = (card.tries || 0) + 1) < 3) setTimeout(() => card.el.isConnected && retryPic(card), card.tries * 2500);
+            }), true);
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
-                face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
-                on: () => { stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
+                face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : post ? 'Play the video' : 'Play'); if (n === 'play' && card.hint) setTimeout(settled); },
+                out: () => sawFilm(card.id), off: () => { stage.classList.remove('is-moving'); clear(card, false); },
+                // (on(true) is only the first picture of a video drawn at rest, which is not watching it.)
+                on: rest => {
+                    const small = !rest && c.classList.contains('is-unseen') && filmBox(card);
+                    if (!rest) { sawFilm(card.id); filmLong(card.id, svpOne('.svp-vid video', c)?.duration); }
+                    stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
+                    // The film now lies over the cover: from here there is a button to look at the cover again.
+                    if (post && !rest && !card.ran) { card.ran = true; c.classList.add('is-ran'); c.classList.toggle('is-late', !svpOne('.svp-pic img.ok', c)); setTimeout(() => { if (S.open && S.cur === card) draw(); }); }
+                    if (post && !rest && S.cur === card) svpOne('.svp-rvsw', c).hidden = !swaps(card, S.part);      // the cover was not seen as the poster: the way to it comes now
+                } });
             return card;
         }
         // The post leaves the screen: its video stops, and what was on show stays on it, as a picture, until it is gone.
@@ -137,18 +201,46 @@ import { svpName } from './415-phone-edit.js';
             const c = card.el, mid = q => { const r = svpOne(q, c).getBoundingClientRect(); return r.top + r.height / 2; };
             if (on === c.classList.contains('is-clear')) return;
             if (full && on && S.part === 'video') c.style.setProperty('--rv-dn', Math.round(mid('.svp-rvi') - mid('.svp-scrub')) + 'px');
-            c.classList.toggle('is-clear', full && on);
+            c.classList.toggle('is-clear', (full || post) && on);
         };
+        /* The post look. A video's words stand under it until there is nothing of the cover left to see: while the cover
+           waits for their answer and the video was never played, the cover is whole and Play is a button of its own. From
+           the first picture on, a tall video has the screen and the words lie over its end. */
+        function frame(card) {
+            const c = card.el, id = card.id, k = c.dataset.part, at = svpOne('.svp-rvs', c), btn = svpOne('.svp-rvp', c);
+            const video = k === 'video' && !btn.hidden && !['is-shut', 'is-pics'].some(x => c.classList.contains(x)) && !svpOne('.svp-rvn', c).firstChild;
+            const cover = partOf(id, 'graphic'), unseen_ = video && !!cover && !cover.hold && !_svpPlayed.has(filmKey(id)) && (st(id, cover) === 'wait' || c.classList.contains('is-unseen'));
+            c.classList.toggle('is-vid', video);
+            c.classList.toggle('is-unseen', unseen_);
+            c.classList.toggle('is-first', video && !watchedFilm(id));      // not watched yet: Play is the button, Approve waits behind it
+            c.classList.toggle('is-over', video && !unseen_ && !c.classList.contains('is-short'));
+            const home = unseen_ ? svpOne('.svp-rvx', c) : at;
+            if (btn.parentNode !== home) home === at ? at.insertBefore(btn, svpOne('.svp-rvsw', c)) : home.append(btn);
+        }
+        // Where the picture of the video stands: how wide, and its middle.
+        function filmBox(card) {
+            const v = svpOne('.svp-vid video', card.el), r = svpOne('.svp-vid', card.el).getBoundingClientRect();
+            return v?.videoWidth ? { w: Math.min(r.width, r.height * v.videoWidth / v.videoHeight), y: r.top + r.height / 2 } : null;
+        }
+        // It grows from where the cover stood to where it now stands.
+        function grow(card, was) {
+            const now = !card.el.classList.contains('is-unseen') && filmBox(card);
+            if (now) svpAll('.svp-vid, .svp-pic', svpOne('.svp-rvs', card.el)).forEach(n => svpMove(n, [{ transform: `translateY(${was.y - now.y}px) scale(${was.w / now.w})` }, { transform: 'none' }], 420).finished.then(a => a.cancel()).catch(() => {}));
+        }
         // A tall picture or video fills the page; a wide or square one sits between the words above and below.
         function shape(card, fresh) {
             const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tall = svpRatio(svpOne('.svp-pic', c));
             const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : tall) : svpOne('.svp-slides', c) ? 1.2 : tall;
             if (r || fresh) c.classList.toggle('is-short', !!r && r < 1.5);
+            if (post) frame(card);
             // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut, and the client's frame gets as narrow as a tall picture.
             const f = svpOne('.svp-rvs', c);
             if (!f.clientHeight) return;            // not on the page yet: it is asked again there (fits)
+            // A cover that waits keeps clear of Back and the count at the top, where it would reach under them.
+            if (post) c.style.setProperty('--rv-top', c.classList.contains('is-unseen') && f.clientHeight * (tall ? 1 / tall : 9 / 16) > f.clientWidth - 152 ? '56px' : '0px');
             if (c.style.getPropertyValue('--rv-w')) c.style.removeProperty('--rv-w');
-            const all = /caption|title/.test(k) || c.classList.contains('is-shut') ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
+            // (A client signs what they see: on the post look hardly anything is cut away.)
+            const all = /caption|title/.test(k) || c.classList.contains('is-shut') ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > (post ? .98 : .84) && box / all < (post ? 1.02 : 1.06);
             if (all) c.classList.toggle('is-near', near);
             if (all > box && !near && !svpOne('.svp-slides', c)) c.style.setProperty('--rv-w', Math.round(f.clientHeight / all) + 'px');
         }
@@ -160,22 +252,56 @@ import { svpName } from './415-phone-edit.js';
         async function slides(card, it) {
             const p = it.pic || it.post, folder = svCarouselFolderOf(p);
             if (card.folder === folder) return;
-            svpAll('.svp-slides, .svp-count', card.el).forEach(n => n.remove());
+            svpAll('.svp-slides, .svp-count, .svp-gone', card.el).forEach(n => n.remove());
             card.folder = folder;
             if (!folder) return;
+            const ground = post ? svpOne('.svp-rvs', card.el) : null;      // null, not false: '?.' stops only at null
+            ground?.setAttribute('data-listing', '');      // which pictures there are is still being asked: their place shimmers
             const ids = await svCarouselList(folder, p.client || calState.client);
-            if (!ids.length && card.folder === folder) card.folder = null;            // no answer: asked again as soon as Drive answers (below)
+            ground?.removeAttribute('data-listing');
+            const late = post && card.folder === folder && card.pics === 0 && ids.length > 0;
+            if (card.folder === folder) card.pics = ids.length;
+            if (!ids.length && card.folder === folder) {
+                card.folder = null;            // no answer: asked again as soon as Drive answers (below)
+                // Next look: also twice by itself and when the internet returns, as one picture is.
+                if (post) { card.asks = (card.asks || 0) + 1; if (card.asks < 3) setTimeout(askList, card.asks * 2500, card); addEventListener('online', () => askList(card), { once: true }); }
+            }
+            // Here after all: Approve comes back under the finger, so it waits a moment.
+            if (late && S.cur === card) still(SVP_RV_LOOK);
+            if (post && (!ids.length || late) && S.cur === card) draw();
             const box = document.createElement('div'), n = document.createElement('span');
+            if (post && ids.length === 1 && S.cur === card && card.folder === folder) saw(card.id, 'graphic', allKey(card.id));
             if (!S.open || ids.length < 2 || card.folder !== folder || svpOne('.svp-slides', card.el)) return;
             box.className = 'svp-slides'; n.className = 'svp-count';
-            box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
+            box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-wait data-f="${svpEsc(x)}" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
             let at = 0, wide = 0;
-            const see = () => { if (box.clientWidth !== wide) return; const i = at = Math.round(box.scrollLeft / (wide || 1)); n.textContent = `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
+            // past: swiped to. slid: on the screen with the picture there (on the next look; one passed while still blank was not seen).
+            card.past = new Set([0]); card.slid = new Set(post ? [] : [0]);
+            // One that does not open is marked (blind) and says so where it would be, in the next look only. It is asked for
+            // again when they swipe back to it or tap it, or the internet returns.
+            const lost = document.createElement('p'), mark = () => { lost.hidden = !box.children[at]?.hasAttribute('data-bad'); };
+            lost.className = 'svp-gone'; lost.hidden = true; lost.innerHTML = '<b>This picture did not open</b>Tap to try again';
+            const again = m => { if (m?.hasAttribute('data-bad')) { const url = m.getAttribute('src'); m.removeAttribute('src'); m.src = m._stuck ? url + (url.includes('?') ? '&' : '?') + 'again=' + Date.now() : url; } };     // emptied first: the iPhone does not ask again otherwise
+            const marked = (e, bad) => { if (!post) return; e.target.toggleAttribute('data-bad', bad); mark(); if (S.open && S.cur === card) draw(); };
+            box.addEventListener('error', e => { marked(e, true); if (post) addEventListener('online', () => again(e.target), { once: true }); }, true);
+            const had = i => {
+                const m = box.children[i], part = card.el.dataset.part === 'video' ? 'video' : 'graphic';
+                if (!post || S.cur !== card || i !== at || !m?.naturalWidth) return;
+                card.slid.add(i); saw(card.id, part, picKey(card.id, m));
+                if ([...box.children].every(x => seenIt(card.id, picKey(card.id, x)))) saw(card.id, part, allKey(card.id));
+                card.el.classList.toggle('is-unswiped', unswipedPics(card));
+            };
+            box.addEventListener('load', e => { e.target.removeAttribute('data-wait'); if (e.target.hasAttribute('data-bad')) { if (post && S.cur === card) still(SVP_RV_LOOK); marked(e, false); } had([...box.children].indexOf(e.target)); }, true);      // Approve changes what it covers: it waits a moment, as for one picture
+            if (post) box.addEventListener('click', e => again(e.target));
+            const see = () => { if (box.clientWidth !== wide) return; const i = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; if (i !== at) { had(at); again(m); } at = i; card.past.add(i); if (!post) card.slid.add(i); had(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); if (post && m) stalls(m, card); mark(); };
             box.addEventListener('scroll', see, { passive: true });
-            svpOne('.svp-pic', card.el).after(box, n); wide = box.clientWidth; see(); shape(card);
+            svpOne('.svp-pic', card.el).after(box, n, ...post ? [lost] : []); wide = box.clientWidth; see(); shape(card);
             // The phone is turned: the same picture stays on show.
             new ResizeObserver(() => { if (!box.clientWidth || box.clientWidth === wide) return; wide = box.clientWidth; box.scrollTo({ left: at * wide, behavior: 'instant' }); see(); }).observe(box);
         }
+        // Pictures an Approve would answer and not all looked at yet: Approve stays quiet, as it does over an unwatched video.
+        const unswipedPics = card => { const id = card.id, pic = item(id).pic || item(id).post;
+            return !!post && !!svCarouselFolderOf(pic) && !seenIt(id, allKey(id)) && toSign(id).some(p => (p.key === 'graphic' || p.key === 'video' && !svpHasVideo(film(id))) && !blind(card, p.key)); };
         // What a part shows. looked(): is it another one than the person had on screen? Then that is said, and an approval waits a moment.
         const looks = (it, k) => k === 'video' ? String((it.film || it.post).asset_url || '').trim() : k === 'graphic' ? ['thumbnail_url', 'thumb_rev'].map(x => (it.pic || it.post)[x] || '').concat(svCarouselFolderOf(it.pic || it.post)).join('|') : words(it, k);
         // The button that answers is faint for as long as a press on it does nothing yet, so nobody thinks it was taken.
@@ -184,12 +310,32 @@ import { svpName } from './415-phone-edit.js';
             const now = looks(item(card.id), k), was = card.saw[k];
             if (was === now || (was !== undefined && st(card.id, partOf(card.id, k)) !== 'wait')) return false;
             card.saw[k] = now;
-            if (was !== undefined) { if (!/^<p class="is-none"/.test(was)) card.news.add(k); S.calm = Math.max(S.calm, performance.now() + 900); faint(); }
+            if (was !== undefined) { card.tried = false; card.hint = ''; if (k === 'caption' || k === 'title') { card.capRead = false; if (post) svpOne('.svp-rvct', card.el).scrollTop = 0; } if (k === 'graphic') { card.pics = card.tries = card.asks = undefined; if (post) { card.folder = undefined; if (card.el.classList.contains('is-pics')) slides(card, item(card.id)); } } }
+            if (was !== undefined) { if (!/^<p class="is-none"/.test(was)) card.news.add(k); if (k === 'graphic') card.seen = false; S.calm = Math.max(S.calm, performance.now() + 900); faint(); }
             return was !== undefined;
         }
         // The first of these parts that is no longer what they saw when they pressed.
         const moved = parts => parts.find(k => S.cur.saw[k] !== undefined && (S.cur.saw[k] !== looks(item(S.cur.id), k) || (k in S.had && S.had[k] !== S.cur.saw[k])));
         const film = id => item(id).film || item(id).post;
+        // A cover or picture with no picture to show here, only a page of its own.
+        const pageOf = id => { const pic = item(id).pic || item(id).post, info = !svCarouselFolderOf(pic) && _calDeriveThumbInfo(pic); return info && !info.url && info.frame ? _calFrameOpenUrl(info.frame) : ''; };
+        const pageKey = id => id + '|page|' + pageOf(id);
+        const coverKey = id => id + '|cover|' + looks(item(id), 'graphic'), allKey = id => { const pic = item(id).pic || item(id).post; return id + '|all|' + String(pic.thumb_rev || '') + '|' + svCarouselFolderOf(pic); };
+        // Seen is seen for one turn of the part: the card's own time of its status tells them apart.
+        const turnAt = (id, part) => String(item(id).post?.[part + '_status_at'] || '');
+        const saw = (id, part, k) => { svpSawKeep(k, { ..._svpPlayed.get(k), part, at: turnAt(id, part) }); if (S.cur?.id === id && S.cur.hint) setTimeout(settled); };
+        const seenIt = (id, k) => { const w = _svpPlayed.get(k); if (!w) return false; const at = turnAt(id, w.part), near = t => !!t && Math.abs(Date.parse(at) - t) < 12e4; return w.at === at || !!w.own?.includes(at) || !!w.undid && !w.known && (near(w.ok) || near(w.undid)); };
+        const readKey = id => id + '|read|' + svpHash(['caption', 'title'].map(k => partOf(id, k) && !partOf(id, k).hold ? words(item(id), k) : '').join(''));
+        const readDone = card => { card.capRead = true; svpSawKeep(readKey(card.id)); if (post && S.cur === card && card.hint) setTimeout(settled); };     // words are named by themselves
+        // An opened caption scrolls in its box: it is read once its end has been on screen. Until then the box fades out there.
+        const capBelow = t => t.scrollHeight - t.scrollTop - t.clientHeight > 4;
+        function capEnd(card) {
+            const t = svpOne('.svp-rvct', card.el), open = card.el.classList.contains('is-cap'), more = open && capBelow(t);
+            t.classList.toggle('is-more', more);
+            if (open && !more && t.clientHeight && !card.capRead) { readDone(card); if (!post && S.cur === card) settled(); }
+        }
+        // A picture counts once it has been on show and is there to be seen.
+        const picKey = (id, m) => id + '|pic|' + String((item(id).pic || item(id).post).thumb_rev || '') + '|' + m.dataset.f;
         // The video, the pictures, or what stands in their place. Answers whether a video can play here.
         function stage(card, k) {
             const c = card.el, it = item(card.id), p = partOf(card.id, k), kind = k === 'video' ? svpHasVideo(film(card.id)) : '';
@@ -197,17 +343,44 @@ import { svpName } from './415-phone-edit.js';
             const film_ = k === 'video' && !kind && folder;       // a carousel sent as the "video": its pictures are what is judged
             c.classList.toggle('is-pics', !!film_ || (k === 'graphic' && !!folder));
             c.classList.toggle('is-shut', !!p?.hold);
-            const frame = k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post), page = frame && frame.frameKind === 'frame' && !frame.url ? _calFrameOpenUrl(frame.frame) : '';
-            none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>${p.said ? `<q>${svpEsc(p.said)}</q>` : ''}` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
+            const old = !post && k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post);       // the other looks, as they were
+            const page = k !== 'graphic' ? '' : post ? pageOf(card.id) : old.frameKind === 'frame' && !old.url ? _calFrameOpenUrl(old.frame) : '';
+            // The next look: with the team, and nothing of it to show (never their unfinished work): a plain place for the picture,
+            // and what happens next under the sentence that says who has it.
+            const later = !post || !p?.hold || off(card.id) ? '' : it.parts.every(x => x.st === 'make') ? 'When it is ready, it shows here for you to approve.' : it.parts.every(x => x.st === 'chg') ? 'It comes back here when it is ready.' : '';
+            none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `${later ? `<i>${svpIcon('graphic', 30)}</i>` : ''}<b>${svpEsc(p.hold)}</b>${p.said ? `<q>${svpEsc(p.said)}</q>` : ''}${later ? `<span class="svp-rvlater">${later}</span>` : ''}` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
-            if (p?.hold) { svpAll('.svp-slides, .svp-count', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
+            if (p?.hold) { svpAll('.svp-slides, .svp-count, .svp-gone', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
             else if (film_ || k === 'graphic') slides(card, it);
             shape(card, true);
             return kind === 'here';
         }
+        // The list of a carousel's pictures did not come: asked again, its cover too. Until it is here they count as not seen.
+        function askList(card) {
+            const it = item(card.id), c = card.el;
+            if (!S.open || !c.isConnected || card.pics !== 0 || !c.classList.contains('is-pics') || c.classList.contains('is-shut')) return;
+            if (svpOne('.svp-pic .svp-none', c)) svCarouselLook(it.pic || it.post, true);
+            slides(card, it);
+        }
+        // Their tap on Try again: on the video of a carousel cover it goes to the cover, which asks.
+        const retryList = card => {
+            if (card.pics !== 0) return;
+            if (!card.el.classList.contains('is-pics')) return cover(true);
+            askList(card); card.pics = undefined;
+        };
+        const retryPic = card => {
+            const box = svpOne('.svp-pic', card.el), pic = item(card.id).pic || item(card.id).post;
+            if (!svpOne('.svp-none', box) || !svpPicUrl(pic)) return;
+            box._svpKey = ''; svpPicIn(box, pic, 390);
+            // One that never answered: asked for under another address, or the browser only joins the request that hangs.
+            const img = card.stuck && svpOne('img', box);
+            if (img) img.src += (img.src.includes('?') ? '&' : '?') + 'again=' + Date.now();
+        };
         // Shows one part of the post on screen.
         function show(k) {
-            const card = S.cur, c = card.el;
+            const card = S.cur, c = card.el, words_ = post && /caption|title/.test(k) && media(card.id) !== k;      // asked for by name: it opens in full
+            if (post) k = media(card.id);
+            if (words_) c.classList.add('is-cap');
             clearTimeout(S.timer); warm();
             if (k !== S.part || c.dataset.part !== k) { card.player.stop(); clear(card, false); if (/caption|title/.test(k)) svpOne('.svp-rvt', c).scrollTop = 0; }
             S.part = k; c.dataset.part = k; S.told.add(card.id);
@@ -223,7 +396,10 @@ import { svpName } from './415-phone-edit.js';
         /* ---- what the page says. Only what changed is written. ---- */
         const put = (n, html) => { if (n && n._was !== html) { n._was = html; n.innerHTML = html; } };
         const MARK = { ok: 'check', chg: 'pen' };
+        // Next look: a post that is no longer on their calendar is called that, not merely changed.
+        const off = id => post && o.has?.(id) === false ? 'Your team took this post off your calendar' : '';
         function drawCard(card) {
+            if (post) return drawPost(card);
             const c = card.el, id = card.id, it = item(id), on = card === S.cur, k = on ? S.part : card.part, p = partOf(id, k);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc(it.sub || ''));
             const n = S.ids.length, i = S.ids.indexOf(id);
@@ -247,8 +423,8 @@ import { svpName } from './415-phone-edit.js';
             if (p && (k === 'caption' || k === 'title')) put(svpOne('.svp-rvt', c), p.hold ? '' : words(it, k));      // held: not theirs yet, so not in the page either
             if (s === 'wait') card.wait = k; else if (s !== 'make' && card.wait === k) card.wait = '';
             // gone: this part, or the whole post, does not wait for them any more. The client's list keeps what they answered: a post that left it is gone for good.
-            const why = p && S.why.get(key(id, k))?.why, gone = !p || (!here && (!full || !!why || s === 'wait')), word = (p ? svpPartWord(p) : COMP_LABELS[k]).toLowerCase();
-            const say = why || (gone || taken(id, k) ? o.gone || `${here ? 'The ' + word : 'This post'} is not waiting for you any more` : s === 'wait' && card.news.has(k) ? svpChanged(word, k) : p.say || ''), w = svpOne('.svp-rvw', c);
+            const why = p && S.why.get(key(id, k))?.why, gone = !p || (!here && (!full || !!why || s === 'wait')), word = (p ? svpPartWord(p) : post && k === 'graphic' ? (partOf(id, 'video') ? 'Cover' : 'Picture') : COMP_LABELS[k]).toLowerCase();
+            const say = why || (gone || taken(id, k) ? off(id) || o.gone || `${here ? 'The ' + word : 'This post'} is not waiting for you any more` : s === 'wait' && card.news.has(k) ? svpChanged(word, k) : p.say || ''), w = svpOne('.svp-rvw', c);
             // Answered just now: the next one comes in a moment, so no line takes room from the picture for that long.
             w.hidden = !say || !why && S.done === key(id, k); w.classList.toggle('is-bad', !!why || s === 'wait' && !!p?.bad); put(w, svpEsc(say) + (p?.act && !why && !gone && s === 'ok' ? `<button type="button" data-r="act">${svpEsc(p.act[0])}</button>` : !why && !gone && s === 'ok' && it.result || ''));        // result: the post itself is out, its numbers and the doors to it
             const no = !p || (gone && !(why && full)) ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
@@ -256,6 +432,373 @@ import { svpName } from './415-phone-edit.js';
             const right = gone && (p || !o.stay) ? [here ? 'next' : 'skip', on2] : s === 'wait' ? yes && ['yes', yes] : o.stay && !more ? ['notes', o.stay] : ['next', on2];
             put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
             svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
+        }
+        /* The 'post' look: the video (or picture) is on show, the sheet under it says the rest, and one Approve answers every
+           part that waits. Nothing is approved unseen all the same: each of those parts is looked at (looked) as it is drawn. */
+        const media = id => {
+            const all = item(id).parts, by = k => all.find(p => p.key === k), v = by('video'), g = by('graphic');
+            return (v && !v.hold ? v : g && !g.hold ? g : v || g || all.find(p => !p.hold) || all[0])?.key || '';
+        };
+        const toSign = id => item(id).parts.filter(p => st(id, p) === 'wait' && !p.hold);
+        const toAsk = id => item(id).parts.filter(p => (p.no ?? 'Ask for a change') !== '' && S.did.get(key(id, p.key))?.st !== 'chg');
+        const word = (id, p) => p.key === 'graphic' && p.label !== 'Carousel' ? partOf(id, 'video') ? (post ? 'Cover' : 'Cover picture') : 'Picture' : svpPartWord(p);
+        const list = a => post ? a.join(' and ').replace(/ and (?=.* and )/g, ', ') : a.join(' and ');      // 'a, b and c'
+        const listed = (id, all) => list(all.map(p => word(id, p).toLowerCase()));
+        // What the parts say of themselves beyond what the two buttons already show.
+        const PLAIN = ['', 'Approved', 'Posted', 'A trial, for people who do not follow you yet', 'You asked for a change. Your team is on it.'];
+        function said(id) {
+            // Words for a change, typed and not sent (470): added to whatever else is said.
+            const open = item(id).parts.filter(p => p.draft && st(id, p) === 'wait');
+            return [state(id), open.length ? `You wrote a change to the ${listed(id, open)}. It was not sent yet.` : ''].filter(Boolean).join(' ');
+        }
+        function state(id) {
+            const all = item(id).parts, told = all.find(p => !PLAIN.includes(p.say || ''));
+            if (told) return (told.bad && all.length > 1 ? word(id, told) + ': ' : '') + told.say;
+            if (!all.length) return 'Your team is working on this.';
+            const of = s => all.filter(p => st(id, p) === s), changes = of('chg'), making = of('make'), signed = of('ok'), left = toSign(id);
+            // "You asked" only when they did: the team can send a part back by itself.
+            const mine = changes.every(p => S.did.get(key(id, p.key))?.st === 'chg' || p.said || p.hold === 'You asked for a change' || p.say === 'You asked for a change. Your team is on it.');
+            if (changes.length) return (mine ? `You asked for a change to the ${listed(id, changes)}.` : `Your team is making a change to the ${listed(id, changes)}.`) + (left.length ? ` The ${listed(id, left)} still ${left.length > 1 ? 'wait' : 'waits'} for you.` : mine ? ' Your team is on it.' : '');
+            if (making.length && !left.length) return `Your team is still working on the ${listed(id, making)}.`;
+            const fresh = signed.filter(p => p.act);
+            return !left.length && signed.length === all.length ? signed[0].say || 'Approved' : fresh.length ? `The ${listed(id, fresh)} ${fresh.length > 1 ? 'are' : 'is'} approved.` : '';
+        }
+        /* Pictures swiped to belong to one turn of the team's: the same folder can come back with other pictures, so they are
+           fetched and shown again. What stays seen over their own Approve and Undo is in the kept marks (seenIt). */
+        function turnedPics(card) {
+            const video = svCarouselFolderOf(film(card.id)) ? 'video' : '', waiting = ['graphic', video].some(k => { const p = partOf(card.id, k); return p && st(card.id, p) === 'wait'; });
+            if (!waiting) return;
+            const turn = turnAt(card.id, 'graphic') + ' ' + (video && turnAt(card.id, video));
+            if (card.picTurn !== undefined && card.picTurn !== turn) {
+                card.folder = card.pics = undefined; card.slid = new Set(); card.past = new Set(); card.seen = false;
+                if (card.el.classList.contains('is-pics')) slides(card, item(card.id));
+            }
+            card.picTurn = turn;
+        }
+        /* A new cut can come under the same link, told only by a new time of the part's status. The player still holds the old
+           file: it is put away, so the next play asks for the video again, from its start, and that play counts as watching it. */
+        function turnedFilm(card) {
+            const p = partOf(card.id, 'video'), turn = turnAt(card.id, 'video');
+            if (!p || st(card.id, p) !== 'wait') return;
+            if (card.filmTurn !== undefined && card.filmTurn !== turn && !watchedFilm(card.id)) {
+                const was = card.player.playing;
+                card.player.forget(); card.ran = false; card.el.classList.remove('is-ran');      // the new cut's cover stands whole again
+                if (card === S.cur && S.part === 'video' && stage(card, 'video') && was) card.player.toggle(film(card.id));
+            }
+            card.filmTurn = turn;
+        }
+        // The caption opens and closes in one movement: its words slide and the picture gives way with them, instead of both jumping.
+        // The two buttons and the time bar stay where they are.
+        function glide(card, change) {
+            const words = [...svpOne('.svp-rvl', card.el).children], pic = svpOne('.svp-rvs', card.el);
+            const at = () => { const r = pic.getBoundingClientRect(), m = svpOne('.svp-pic img', pic); return { tops: words.map(x => x.getBoundingClientRect().top), mid: r.top + r.height / 2, tall: m?.naturalWidth ? Math.min(r.height, r.width * m.naturalHeight / m.naturalWidth) : r.height }; };
+            const a = at();
+            card.gliding?.forEach(x => x.cancel());
+            change();
+            const b = at();
+            if (svpCalm.matches || !a.tall || !b.tall) return;
+            const moved = words.map((x, i) => [x, Math.round(a.tops[i] - b.tops[i])]).filter(([x, y]) => y && x.getClientRects().length);
+            card.gliding = [...moved.map(([x, y]) => svpMove(x, [{ transform: `translateY(${y}px)` }, { transform: 'none' }], 240)), svpMove(pic, [{ transform: `translateY(${a.mid - b.mid}px) scale(${a.tall / b.tall})` }, { transform: 'none' }], 240)];
+            card.gliding.forEach(x => x.finished.then(() => x.cancel(), () => {}));
+        }
+        // The way to the cover from the video (and back): approved or waiting, theirs to look at, when one was sent.
+        const swaps = (card, k) => { const it = item(card.id); return card.cover || card === S.cur && k === 'video' && it.parts.some(p => p.key === 'graphic' && !p.hold) && (!covered(card) || card.ran) && !card.el.classList.contains('is-pics') && !!String((it.pic || it.post).thumbnail_url || '').trim(); };
+        // A picture whose server never answers says nothing at all: after a while it counts as one that did not open, so
+        // there is something to say and a Try again (the next look only). It is not asked for again by itself: they press.
+        function stalls(img, card) {
+            if (img._svpStall || !img.getAttribute('src') || img.complete) return;
+            img._svpStall = setTimeout(() => {
+                img._svpStall = 0;
+                if (!img.isConnected || img.complete && img.naturalWidth || img.hasAttribute('data-bad')) return;
+                if (img.closest('.svp-pic')) { card.tries = 9; card.stuck = true; }
+                img._stuck = true;
+                img.dispatchEvent(new Event('error'));
+                if (img.isConnected) stalls(img, card);
+            }, 15000);
+        }
+        function drawPost(card) {
+            const c = card.el, id = card.id, it = item(id), on = card === S.cur, here = S.live.has(id), m = media(id);
+            if (on) svpAll('.svp-pic img, .svp-slides img', c).forEach(img => stalls(img, card));
+            if (card.cover && !it.parts.some(p => p.key === 'graphic' && !p.hold)) card.cover = false;
+            // A part they have just sent back gives its place at once to one that still waits: not a dark screen saying the team has
+            // it, and then the picture a moment later.
+            if (on && m !== S.part && !card.cover && (!S.did.has(key(id, S.part)) || S.did.get(key(id, S.part)).st === 'chg' && partOf(id, S.part)?.hold && toSign(id).length)) { card.player.stop(); S.part = m; c.dataset.part = m; stage(card, m); }
+            if (on) arrived(card);
+            turnedPics(card);
+            turnedFilm(card);
+            const k = on ? S.part : card.part, shown = partOf(id, k), swap = svpOne('.svp-rvsw', c);
+            swap.hidden = !swaps(card, k);
+            put(swap, card.cover ? 'Back to the video' : `See the ${word(id, partOf(id, 'graphic') || { key: 'graphic' }).toLowerCase()}`);
+            put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc((it.sub || '').replace(/(Goes out|Planned for) (?!to)/, '')));
+            const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
+            put(no1, n > 1 ? `${i + 1} of ${n}` : ''); no1.hidden = n < 2;
+            if (on && S.part) frame(card);
+            c.classList.toggle('svp-said', [...document.querySelectorAll('body > .sv-toast')].at(-1)?.dataset.post === id);       // the message with Undo is about this post (470, 028i)
+            if (no1.type) { no1.disabled = !to; no1.setAttribute('aria-label', to ? `${i + 1} of ${n}. The next post, without an answer` : `${i + 1} of ${n}`); }
+            const more = svpOne('[data-r=more]', c);
+            svpOne('.svp-rvi', c).hidden = !here && o.has?.(id) === false;
+            if (more) { more.classList.toggle('has-news', !!it.notes); more.classList.toggle('is-bad', /lost/.test(it.notes || '')); more.setAttribute('aria-label', it.notes ? 'More, you have a message' : 'More'); }
+            svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
+            // Every part an Approve would answer counts as seen only as it stands now, and so does what is on the stage. One
+            // they approved already is noted too: if the team changes it and sends it back, that is news like any other change.
+            if (on) for (const p of it.parts) {
+                if (p.key !== k && p.hold) continue;
+                const fresh = looked(card, p.key), shut = p.key === k && !!p.hold !== c.classList.contains('is-shut');
+                if (p.key === k && (fresh || shut)) { const was = card.player.playing; card.player.stop(); if (stage(card, k) && was && !el.inert && !document.hidden) card.player.toggle(film(id)); }
+            }
+            const cap = partOf(id, 'caption'), head = partOf(id, 'title'), text = svpOne('.svp-rvct', c);
+            const lines = cap && !cap.hold && k !== 'caption' ? words(it, 'caption') : '', title = head && !head.hold && k !== 'title' ? '<h3>YouTube title</h3>' + words(it, 'title') : '';
+            // A title that waits for them comes first: below a long caption it would be approved unread.
+            put(text, title && st(id, head) === 'wait' ? title + (lines && '<h3>Caption</h3>' + lines) : lines + title);
+            put(svpOne('.svp-rvt', c), shown && !shown.hold && /caption|title/.test(k) ? words(it, k) : '');
+            if (!text.firstChild) c.classList.remove('is-cap');
+            const opened = c.classList.contains('is-cap'), grow = svpOne('.svp-rvmore', c);
+            grow.textContent = opened ? 'less' : 'more';
+            grow.setAttribute('aria-label', opened ? 'Show less of the caption' : 'Read more of the caption');       // beside the button called More
+            requestAnimationFrame(() => { if (!c.classList.contains('is-cap')) grow.hidden = !(text.scrollHeight > text.clientHeight + 2); if (on) capEnd(card); });
+            const bad = it.parts.find(p => S.why.has(key(id, p.key))), news = it.parts.find(p => st(id, p) === 'wait' && card.news.has(p.key));
+            let why = bad && S.why.get(key(id, bad.key)).why;
+            // Only "not saved", while another part is the one the team changed: that is what to say, not a fault in this part.
+            if (on && why && (news || card.took.size) && /was not saved\. Please try again\.$/.test(why)) { for (const p of it.parts) S.why.delete(key(id, p.key)); why = ''; }
+            // From the press until the server has it, it is on its way: never "Approved", and never "your team is on it", before that.
+            const flying = post && it.parts.some(p => { const d = S.did.get(key(id, p.key)); return d && !d.landed && (d.st === 'ok' || d.st === 'chg'); }) && (navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Sending. Keep this page open.');
+            const w = svpOne('.svp-rvw', c), going = !why && here && (it.parts.find(p => p.sending)?.sending || flying);
+            const say = going ? going : why ? (it.parts.length > 1 ? word(id, bad) + ': ' : '') + why : !here ? off(id) || o.gone || 'This post is not waiting for you any more' : news ? card.came.has(news.key) ? `The ${word(id, news).toLowerCase()} has just arrived. Look at it.` : svpChanged(word(id, news), news.key) : card.cover && card.asked ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then approve.` : card.hint ? card.hint : card.took.size ? `The ${[...card.took.values()].join(' and ')} went back to your team.` : said(id) || card.after || '';
+            const waiting = here ? toSign(id) : [], cant = on ? waiting.filter(p => blind(card, p.key)) : [], signs = waiting.filter(p => !cant.includes(p)), asks = here ? toAsk(id) : [], done = !waiting.length && it.parts.every(p => st(id, p) === 'ok'), back = it.parts.some(p => p.act);
+            // Where the picture's place already says the team has it, that sentence is said once: there, with the parts named.
+            const shut = on && c.classList.contains('is-shut') && svpOne('.svp-rvn > b', c), once = !!shut && !why && !news && !going && !waiting.length && !done && !it.parts.some(p => p.bad) && say === said(id), line = once ? '' : say;
+            if (shut) { const own = once ? say : partOf(id, S.part)?.hold || shut.textContent; if (shut.textContent !== own) shut.textContent = own; }
+            // Their own words on a part that is with the team, where the picture does not already quote them.
+            const quotes = why ? '' : it.parts.filter(p => p.hold && p.said && p.key !== k).map(p => `<span class="svp-rvsaid">${svpEsc(word(id, p))}: <q>${svpEsc(p.said)}</q></span>`).join('');
+            // What the team wrote and they have not read, on the post itself; a tap opens the conversation.
+            const banner = (head, text) => `<button type="button" class="svp-rvnew" data-r="notes"><b>${head}</b><span>${svpEsc(svpShort(text, 120))}</span></button>`;
+            // And what they typed to the team and did not send: a tap opens the box with it.
+            const news_ = why ? '' : it.news ? banner(it.unsent ? 'New message. Yours is not sent yet' : 'New message from your team', it.news) : it.unsent ? banner('Finish your message', it.unsent) : '';
+            const dead = c.classList.contains('is-pics') ? svpAll('.svp-slides img', c).findIndex(m => m.hasAttribute('data-bad')) : -1;      // which one, when they are several
+            const none_ = !cant.length || why ? '' : cant.some(p => p.key === 'video') && !c.classList.contains('is-pics') ? 'There is no video here yet.' : dead >= 0 ? `Picture ${dead + 1} did not open, so the pictures cannot be approved yet.` : post && cant.every(p => p.key === 'graphic' ? !String((it.pic || it.post).thumbnail_url || '').trim() : p.key !== 'video' && unwritten(id, p.key)) ? `There is no ${cant.map(p => word(id, p).toLowerCase()).join(' or ')} here yet.` : `The ${c.dataset.part === 'video' && !svCarouselFolderOf(it.pic || it.post) ? word(id, partOf(id, 'graphic')).toLowerCase() : 'picture'} did not open.`;
+            const noList = card.pics === 0 && cant.some(p => p.key === 'graphic' || p.key === 'video');
+            const retry_ = none_ && (noList || svpOne('.svp-pic .svp-none', c) && svpPicUrl(it.pic || it.post)) ? '<button type="button" data-r="retry">Try again</button>' : '';
+            w.hidden = !news_ && !none_ && (!(line || once && (quotes || back)) || !why && !going && !(post && o.stay) && String(S.done).startsWith(id + '|') && !it.parts.some(p => st(id, p) === 'chg')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-words', !!(line || none_ || back && !why)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
+            // A screen reader hears the sentence alone, once: not the buttons and the message that share its box.
+            const ask_ = post && it.want && !why ? `${it.want[1]} Answer, or it goes as a change. ` : '';       // the question on the post is heard too (no answer is a yes)
+            const heard = ask_ + (once ? say : w.hidden || /^(Approved|The .+ (is|are) approved\.)$/.test(say) ? none_ : none_ + (none_ && say ? ' ' : '') + say), sr = svpOne('.sr-only[role=status]', c);
+            if (on && sr.textContent !== heard) sr.textContent = heard;
+            // A button that had the keyboard and is drawn anew keeps it. One that is gone leaves it on the post's name, never on
+            // another button: the next Enter would approve, or approve again what was just taken back.
+            const pair = svpOne('.svp-pair', c), at = [pair, w].find(x => x.contains(document.activeElement)), had = at && document.activeElement.dataset.r;
+            const undo_ = back && !why ? `${post ? ' ' : ''}<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '';
+            // What they asked for, in one place: who has it now, and their own words. A line that only says again what they asked
+            // for may wait while a question is up (028i); a hint, a change of the team's or a send on its way never does.
+            const again = line === said(id) && it.parts.every(p => PLAIN.includes(p.say || '') && !p.draft) && it.parts.some(p => st(id, p) === 'chg');
+            const told = post && quotes && line && !none_ ? `<div class="svp-rvone"><b${again ? ' class="is-again"' : ''}>${svpEsc(line)}</b>${undo_}${quotes}</div>` : svpEsc(line) + undo_ + quotes;
+            // A message of theirs still waits for its one question (470).
+            const want_ = post && it.want && !why ? `<div class="svp-rvwant" role="group" aria-label="${svpEsc(it.want[1])}"><b>${svpEsc(it.want[1])}</b><div><button type="button" data-r="wantno" data-part="${it.want[0]}">No, just a comment</button><button type="button" data-r="wantyes" data-part="${it.want[0]}">Yes, change it</button></div></div>` : '';
+            // What the screen already says in the empty place is heard, not written a second time.
+            const twice = document.documentElement.classList.contains('sv-client-next') && { 'There is no video here yet.': 'No video yet', 'There is no caption here yet.': 'No caption yet' }[none_];
+            const shown_ = !!twice && svpAll('.svp-rvn b, .svp-rvt .is-none', c).some(n => n.textContent.trim() === twice && n.offsetParent);
+            // The question stands first: what does not fit a short phone is under it (028i), never the question.
+            put(w, want_ + (shown_ ? `<span class="sr-only">${svpEsc(none_)}</span>` : svpEsc(none_)) + retry_ + (none_ && !shown_ && line ? '<br>' : '') + told + (done && !why && it.result || '') + (want_ ? '' : news_));
+            if (want_) w.hidden = false;
+            // On a post of its own the button says what it covers, whenever the post holds more than that one thing.
+            const yes_ = !signs.length ? '' : post ? signs.length > 3 ? 'Approve the whole post' : signs.length > 1 || it.parts.length > 1 ? `Approve the ${listed(id, signs)}` : 'Approve'
+                : cant.length ? `Approve the ${listed(id, signs)}` : it.parts.some(p => st(id, p) === 'chg') ? 'Approve the rest' : 'Approve';
+            // Nothing here for them to sign: the button leaves the post, also one with a part that cannot be shown and still waits.
+            const right = !here ? [nextId(id) ? 'next' : 'skip', nextId(id) ? 'Next post' : 'Done'] : signs.length ? ['yes', yes_]
+                : o.stay ? ['notes', o.stay] : ['skip', nextId(id) ? 'Next post' : 'Done'];
+            put(svpOne('.svp-pair', c), (asks.length ? '<button type="button" class="svp-main2" data-r="no">Ask for a change</button>' : '') + `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>`);
+            pair.classList.toggle('is-one', !asks.length);
+            if (post && more) more.hidden = right[0] === 'notes' && !!it.lone && !it.notes;       // its sheet would only say the button again
+            if (post) c.classList.toggle('is-unswiped', unswipedPics(card));
+            if (at && !c.contains(document.activeElement)) { const to = had && svpOne(`[data-r="${had}"]`, at) || svpOne('.svp-rvh h2', c); if (to.tagName === 'H2') to.tabIndex = -1; to.focus({ preventScroll: true }); }
+            if (on) o.painted?.(id, c.dataset.part, it.parts.some(p => p.key === 'caption' && S.did.get(key(id, 'caption'))?.st === 'ok'));      // what the page hangs under the words changes in this same frame, or they twitch
+        }
+        // A part that was not there when the post was first on screen is news, like one the team changed. So is one the team
+        // took back while it waited for them: it goes from the screen, and an Approve pressed just then would mean it too.
+        function arrived(card) {
+            const all = item(card.id).parts, now = all.filter(p => !p.hold), news = () => { S.calm = Math.max(S.calm, performance.now() + 900); faint(); };
+            for (const [k, label] of card.waited) {
+                const p = all.find(x => x.key === k);
+                if (S.did.has(key(card.id, k)) || p && (st(card.id, p) === 'ok' || st(card.id, p) === 'chg' || !p.hold)) continue;
+                card.waited.delete(k); card.had.delete(k); card.took.set(k, label); news();
+            }
+            for (const p of now) {
+                if (st(card.id, p) !== 'wait') continue;
+                if (card.had && !card.had.has(p.key)) { card.news.add(p.key); card.came.add(p.key); news(); }
+                card.waited.set(p.key, word(card.id, p).toLowerCase()); card.took.delete(p.key);
+            }
+            card.had = new Set([...card.had || [], ...now.map(p => p.key)]);
+        }
+        // Whether the cover can be seen where the video stands: as its poster. Not one that is pictures to swipe through, a
+        // link without a picture, or behind a video that cannot play here; nor one the team has just replaced.
+        function covered(card) {
+            const it = item(card.id), pic = it.pic || it.post, g = post && partOf(card.id, 'graphic');
+            // On the post look a cover that waits counts only if it stood whole before (or stands so now): words lie over a video
+            // once it was played, and on a short screen the video's own picture is what is left of it.
+            if (g && st(card.id, g) === 'wait' && !card.el.classList.contains('is-unseen') && !seenIt(card.id, coverKey(card.id))) return false;
+            return !!svpPicUrl(pic) && !svCarouselFolderOf(pic) && svpHasVideo(film(card.id)) === 'here' && !card.news.has('graphic');
+        }
+        function cover(on, asked) {
+            const card = S.cur, k = on ? 'graphic' : media(card.id);
+            card.cover = on; card.asked = asked;
+            card.player.stop(); clear(card, false); S.part = k; card.el.dataset.part = k; looked(card, k); stage(card, k); draw(); seeCover(card);
+        }
+        // The cover they went to counts once it is there: not while its place is still blank (it may arrive after they have
+        // gone back). One with no picture here, or of several (swiped one by one), has its own test.
+        function seeCover(card) {
+            if (!card.cover) return;
+            const pic = item(card.id).pic || item(card.id).post;
+            if (svpPicUrl(pic) && !svCarouselFolderOf(pic) && !svpOne('.svp-pic img.ok', card.el)) return;
+            card.seen = true; saw(card.id, 'graphic', coverKey(card.id));
+        }
+        const unwritten = (id, k) => { const p = item(id).post; return (k === 'title' ? [p.youtube_title, p.name] : [p.caption, p.caption_alt]).every(x => !String(x || '').trim()); };
+        // A part with nothing to see cannot be approved: no video at all, or a picture that did not open.
+        function blind(card, k) {
+            const it = item(card.id), pic = it.pic || it.post, folder = svCarouselFolderOf(pic);
+            const url = svpPicUrl(pic), broke = !!svpOne('.svp-slides img[data-bad]', card.el);
+            // The one picture on show did not open (with several, the others still can).
+            const gone = !!url && !!svpOne('.svp-pic .svp-none', card.el) && !(card.pics > 1);
+            if (k === 'video') return !svpHasVideo(film(card.id)) && !(folder && card.pics !== 0 && !broke && !gone);
+            // A caption or a title nobody wrote: nothing to sign either (the rule the team's own side keeps).
+            if (post && (k === 'caption' || k === 'title')) return unwritten(card.id, k);
+            if (k !== 'graphic') return false;
+            if (folder) return card.pics === 0 || broke || gone;
+            return url ? gone : !_calDeriveThumbInfo(pic).frame;
+        }
+        /* A video counts as seen once its picture has moved, or its own page was opened. Remembered for the visit, for this turn
+           of the part only (a new cut can come under the same link): see seenIt, and read() for a part the team has back. */
+        const filmKey = id => id + '|film|' + String(film(id).asset_url || '');
+        // A cover that stood whole until they played or opened the video has been seen: kept like everything else they have seen.
+        const sawFilm = id => {
+            const c = S.cur?.id === id && S.cur.el;
+            if (!seenIt(id, filmKey(id))) _svpPlayed.delete(filmKey(id));       // a new cut: nothing of it has been played
+            if (c && c.classList.contains('is-unseen') && svpOne('.svp-pic img.ok', c)) saw(id, 'graphic', coverKey(id));
+            if (c) c.classList.remove('is-first');
+            saw(id, 'video', filmKey(id));
+        }, watchedFilm = id => seenIt(id, filmKey(id));
+        /* How much of a video has been played to them, in the film's own seconds (a jump along the bar plays nothing). Only
+           the start of a longer one (over 10 s, under 5 played) is asked about before it is approved. */
+        function played(card, v) {
+            const k = filmKey(card.id), w = _svpPlayed.get(k), d = v.currentTime - card.at;
+            card.at = v.currentTime;
+            if (w && !(w.s >= 5) && !v.seeking && d > 0 && d < 1.5) svpSawKeep(k, { ...w, s: (w.s || 0) + d, d: v.duration });
+        }
+        // With the first picture: one stopped at once is "only the start" too, though not a second of it was counted.
+        function filmLong(id, d) {
+            const k = filmKey(id), w = _svpPlayed.get(k);
+            if (w && !w.d && d > 0 && d < Infinity) svpSawKeep(k, { ...w, d });
+        }
+        const startOnly = id => { const w = _svpPlayed.get(filmKey(id)); return !!w && w.d > 10 && !(w.s >= 5); };
+        const more_ = t => t.scrollHeight - t.scrollTop - t.clientHeight > 24;
+        /* What an Approve would answer that they have not seen: a video never played, pictures not swiped to or not there
+           yet, a caption cut short. Approve shows it instead, until it has been seen. (A cut caption is opened, and read to its end.) */
+        function unseen(card, parts) {
+            const c = card.el, it = item(card.id), pic = it.pic || it.post, folder = svCarouselFolderOf(pic), text = svpOne('.svp-rvct', c), what = [];
+            const video = parts.includes('video') && !watchedFilm(card.id) ? svpHasVideo(film(card.id)) : '';
+            if (video) what.push(video === 'here' ? 'watch the video' : 'open the video and watch it');
+            const pics = parts.includes('graphic') || parts.includes('video') && !svpHasVideo(film(card.id)), box = pics && c.classList.contains('is-pics') && svpOne('.svp-slides', c);
+            const on = box ? Math.round(box.scrollLeft / (box.clientWidth || 1)) : 0;      // the one on show now counts as well
+            const next = box ? [...box.children].findIndex((m, i) => !seenIt(card.id, picKey(card.id, m)) && !((card.slid.has(i) || post && i === on) && m.naturalWidth)) : -1;
+            if (next >= 0) what.push(card.past.has(next) && !box.children[next].naturalWidth && box.children.length === card.past.size ? 'wait for the pictures' : `swipe through all ${card.pics} pictures`);
+            else if (!box && pics && (folder && card.pics === undefined || svpPicUrl(pic) && !svpOne('.svp-pic img.ok', c))) what.push('wait for the picture');
+            const read_ = (parts.includes('caption') || parts.includes('title')) && !card.capRead && !_svpPlayed.has(readKey(card.id)), cut = read_ && (c.classList.contains('is-cap') ? capBelow(text) : text.scrollHeight > text.clientHeight + 2);
+            if (cut) what.push('read the caption to the end');
+            const door = parts.includes('graphic') && !!pageOf(card.id) && !seenIt(card.id, pageKey(card.id));
+            if (door) what.push(`open the ${word(card.id, partOf(card.id, 'graphic')).toLowerCase()} and look at it`);
+            // A post that is only words shows them where the picture would be: those are read to their end.
+            else if (read_ && /caption|title/.test(c.dataset.part) && more_(svpOne('.svp-rvt', c))) what.push('read the words to the end');
+            return { what, video, box, next, cut, door };
+        }
+        function yesAll(only) {                              // only: one part by itself, chosen under More
+            const id = S.cur?.id, card = S.cur;
+            if (!card) return;
+            read();
+            const parts = (S.live.has(id) ? toSign(id).map(p => p.key) : []).filter(k => (!only || k === only) && !blind(card, k));
+            if (parts.some(k => !card.had?.has(k))) return draw();
+            o.pressed?.(id, parts);
+            // Nothing is approved unseen: a cover the video stage cannot show is shown first.
+            // (A carousel sent as the "video" is on screen as its pictures already.)
+            const under = S.part === 'video' && parts.includes('graphic') && !card.el.classList.contains('is-pics');
+            // A cover of several pictures: seeing the first of them is not seeing it.
+            const unswiped = under && !!svCarouselFolderOf(item(id).pic || item(id).post) && !seenIt(id, allKey(id));
+            const cov = unswiped || under && !card.seen && !seenIt(id, coverKey(id)) && !covered(card);
+            const rest = unseen(card, parts);
+            if (cov || rest.what.length) {
+                const stuck = rest.video && card.tried, here = cov && !rest.door && !unswiped;
+                card.want = parts; card.todo = [...unswiped ? [post ? 'swipe through all the pictures' : `swipe through all the ${word(id, partOf(id, 'graphic')).toLowerCase()} pictures`] : [], ...rest.what];
+                card.line = todo => !todo.length ? '' : here ? `Here is the ${word(id, partOf(id, 'graphic')).toLowerCase()}. Look at it, then ${list(todo)} too.` : `Before you approve, ${list(todo)}.` + (stuck && todo.some(x => /video/.test(x)) ? ` If it will not play, tell your team${!post ? ' under More' : toAsk(id).length ? ': tap Ask for a change' : ': tap the three dots'}.` : '');      // (no button is called More on the post look)
+                card.hint = card.line(card.todo);
+                S.done = '';
+                if (rest.cut) card.el.classList.add('is-cap');
+                if (rest.next >= 0) rest.box.scrollTo({ left: rest.next * rest.box.clientWidth, behavior: post || svpCalm.matches ? 'instant' : 'smooth' });      // a smooth run there passes pictures that then count
+                if (cov && !rest.door && !unswiped) cover(true, true);
+                else if ((rest.door || unswiped) && S.part === 'video') cover(true, false);
+                else {
+                    if (rest.video && card.cover) cover(false);
+                    if (rest.video === 'here') { card.tried = true; if (!card.player.playing) card.player.toggle(film(id)); }
+                    draw();
+                }
+                return still(900);
+            }
+            card.hint = '';
+            // A question (470) can stand over the post for as long as they like, and the team can send a new one meanwhile, under
+            // the same link too: the part's time tells them apart. Then nothing is approved, and they are asked to look again.
+            const turns = parts.map(k => turnAt(id, k));
+            const run = () => {
+                if (!S.open || S.cur?.id !== id) return false;
+                read();
+                const newer = parts.filter((k, i) => turnAt(id, k) !== turns[i]);
+                if (!newer.length) return all(id, parts, seen => o.approveAll(id, parts, seen));
+                newer.forEach(k => card.news.add(k)); card.tried = false; card.hint = ''; S.done = '';
+                S.calm = Math.max(S.calm, performance.now() + 900); faint();
+                if (newer.includes(S.part)) draw(); else show(newer[0]);
+                return false;
+            };
+            if (!parts.length) return draw();
+            const ask = () => { if (!o.check?.(id, parts, run)) run(); };
+            if (!post || !parts.includes('video') || !startOnly(id)) return ask();
+            const on = () => { if (!S.open || S.cur !== card) return; if (card.cover) cover(false); if (!card.player.playing) card.player.toggle(film(id)); };
+            if (card.player.playing) card.player.toggle(film(id));        // it waits while they answer
+            svpAsk({ title: 'You have only seen the start. Approve anyway?', yes: 'Watch the rest', no: 'Approve anyway', post: item(id).pic || item(id).post, act: on, or: ask });
+        }
+        // They have now done what the line under the post asked: it goes, so it does not go on asking.
+        // On the post look it also drops what is done and names only the rest. A video that runs is still being watched.
+        function settled() {
+            const card = S.cur;
+            if (!S.open || !card?.hint || !card.want) return;
+            const playing = card.player.playing, left = unseen(card, card.want).what;
+            if (!post) { if (playing || left.length) return; card.hint = ''; return draw(); }
+            const todo = card.todo.filter(x => left.includes(x) || /video/.test(x) && playing || /picture/.test(x) && (left.some(y => /picture/.test(y)) || unswipedPics(card)));
+            if (!todo.length && (!left.length || playing)) card.hint = '';
+            else if (todo.length && todo.length < card.todo.length) card.hint = card.line(card.todo = todo);
+            else return;
+            draw();
+        }
+        // Something they open just after answering (the box, the menu) holds the post there: it does not move on under it.
+        const stay = () => { clearTimeout(S.timer); if (S.done) { S.done = ''; draw(); } };
+        // One box for the whole post, with a choice of what the words are about.
+        function noPost(want) {
+            const id = S.cur.id, card = S.cur, parts = toAsk(id);
+            if (!parts.length) return;
+            stay();
+            if (card.player.playing) card.player.toggle(film(id));
+            const how = k => Object.assign({}, o.ask?.(id, k), k === 'graphic' && { hint: 'For example: use a brighter picture' });
+            // It opens on the part whose words did not go, or were left in the box; else on what is on show.
+            const first = (parts.find(p => p.key === want) || parts.find(p => S.why.has(key(id, p.key))) || parts.find(p => p.bad || how(p.key).words) || parts.find(p => p.key === S.part) || parts[0]).key;
+            // The team can send a new one while they type, behind the box: words about the old one are not sent over it unasked.
+            read(); const was = Object.assign({}, card.saw);      // what each part showed then; a second replacement counts too
+            const turns = Object.fromEntries(parts.map(p => [p.key, turnAt(id, p.key)]));     // and a new one under the same link
+            const send = (text, extra, k) => {
+                const go = () => answer(id, k, 'chg', () => o.change(id, k, text, extra));
+                read();
+                const newer = (k === 'video' || k === 'graphic') && turns[k] !== undefined && turnAt(id, k) !== turns[k] && st(id, partOf(id, k)) === 'wait';
+                if (S.cur !== card || was[k] === undefined || card.saw[k] === was[k] && !newer) return go();
+                was[k] = card.saw[k]; turns[k] = turnAt(id, k);
+                svpAsk({ title: `The ${word(id, partOf(id, k)).toLowerCase()} changed while you were writing.`, yes: 'Look at it first', no: 'Send anyway', post: item(id).pic || item(id).post, act: () => { if (S.open && S.cur === card) k === 'graphic' && S.part === 'video' && swaps(card, S.part) ? cover(true, false) : show(k); }, or: go });
+            };
+            svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {
+                about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.every(p => p.unsent) ? 'Your approval has not reached your team yet. What you send here replaces it.' : parts.every(p => st(id, p) === 'ok') ? 'It stays approved' + (_calIsSample(item(id).post) ? '.' : ', and goes out unless your team changes it.') : navigator.onLine === false ? 'No internet right now. It is kept and sent when you are back online.' : 'Your team sees this right away.',
+                again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film(id)); },
+                send }));
         }
         function peek() {
             if (!full) return;
@@ -269,13 +812,18 @@ import { svpName } from './415-phone-edit.js';
             setTimeout(() => { if (S.open && S.nxt === n) ready(n); }, 450);
         }
         function draw() { if (!S.cur) return; drawCard(S.cur); peek(); if (S.nxt) drawCard(S.nxt); toast(); }
+        const has = id => id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here';
         // The videos beside this one get their address and first bytes (187): after a swipe the film starts at once. A client's phone fetches the next one only.
         function warm() {
             clearTimeout(S.warm);
             if (o.stay || navigator.connection?.saveData) return;
             S.warm = setTimeout(() => {
                 const at = S.cur && S.open && !document.hidden && el.clientHeight ? S.cur.id : '';
-                if (at) [nextId(at), full && S.ids[S.ids.indexOf(at) - 1]].forEach(id => { if (id && opens(id) === 'video' && svpHasVideo(film(id)) === 'here') svFrameWarm(film(id), true); });
+                if (!at) return;
+                const others = () => { if (S.open && S.cur?.id === at) [nextId(at), full && S.ids[S.ids.indexOf(at) - 1]].forEach(id => { if (has(id)) svFrameWarm(film(id), true); }); };
+                // A post on a screen of its own: its video first, so Play answers at once, and the others once it is all here.
+                if (o.look === 'post' && has(at) && svFrameWarm(film(at), true, others)) return;
+                others();
             }, 700);
         }
         function toast() {              // above the buttons, the line over them and the client's pen (470); measured inside the card, because it can still be sliding in
@@ -283,15 +831,21 @@ import { svpName } from './415-phone-edit.js';
             svpToastAt(() => {
                 const c = S.cur?.el;
                 if (!c) return 92;
-                const top = c.getBoundingClientRect().top, n = svpAll(full ? '.svp-rvl' : '.svp-pair, .svp-rvw:not([hidden]), .svp-c-pen', c).map(x => x.getBoundingClientRect().top - top);
+                // Sideways the words stand beside the picture, from the top: the message goes to the foot of the picture.
+                const beside = post && svpOne('.svp-rvl', c).getBoundingClientRect().left - c.getBoundingClientRect().left;
+                if (beside > 100) return [10, Math.round(el.getBoundingClientRect().left + beside - 10)];
+                const top = c.getBoundingClientRect().top, n = svpAll(full || post ? '.svp-rvl' : '.svp-pair, .svp-rvw:not([hidden]), .svp-c-pen', c).map(x => x.getBoundingClientRect().top - top);
                 return Math.round(innerHeight - el.getBoundingClientRect().top - c.offsetTop - Math.min(...n) + 10);
             });
         }
         function finish() {
             S.rest?.();
+            const lost = post && S.cur && (document.activeElement === document.body || el.contains(document.activeElement));
             S.cur?.player.stop(); [S.cur, S.nxt, ...S.side.map(s => s.card)].forEach(c => c?.el.remove()); S.cur = S.nxt = null; S.side = []; S.part = '';
             el.classList.add('is-end');
-            put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>'); svpToastAt(84);
+            const end = svpOne('.svp-rve', el);
+            put(end, o.end ? o.end() : '<b>All done</b>'); svpToastAt(84);
+            if (lost) { end.tabIndex = -1; end.focus({ preventScroll: true }); }
         }
 
         /* ---- moving ---- */
@@ -301,7 +855,7 @@ import { svpName } from './415-phone-edit.js';
            pulled in or has just left. H carries the strip; its place is that of the one on show, so a finger can take it over at any moment. */
         const ax = full ? 'Y' : 'X', H = svpHang(x => [[S.cur, 0], [S.nxt, 1], ...S.side.map(s => [s.card, s.at])].filter(c => c[0]).map(([c, at]) => [c.el, { transform: `translate${ax}(${x + at * S.span}px)` }]));
         const span = () => (full ? S.cur.el.offsetHeight : S.cur.el.offsetWidth) + 4;
-        const opens = id => (item(id).parts.find(p => st(id, p) === 'wait') || item(id).parts[0])?.key || '';
+        const opens = id => post ? media(id) : (item(id).parts.find(p => st(id, p) === 'wait') || item(id).parts[0])?.key || '';
         const rested = () => { S.side.forEach(s => s.card.el.remove()); S.side = []; H.off(); };
         // The post on that side of the one on show, complete, before it is seen.
         function beside(at, id) {
@@ -326,13 +880,14 @@ import { svpName } from './415-phone-edit.js';
             if (!S.open || !item(id)) return;
             const k = part && partOf(id, part) ? part : opens(id);
             if (S.cur?.id === id) return show(k);
+            const lost = post && S.cur && (document.activeElement === document.body || el.contains(document.activeElement));
             const old = S.cur, x = old && H.hold(), card = [S.nxt, ...S.side.map(s => s.card)].find(c => c?.id === id) || build(id), dir = back ? -1 : 1;
             if (old && pace === undefined) S.span = span();         // measured before anything changes, and by the finger already (below)
             clearTimeout(S.timer); land?.();
             [S.nxt, ...S.side.map(s => s.card)].forEach(c => { if (c && c !== card) c.el.remove(); });
             S.nxt = null; S.cur = card; S.part = ''; S.side = old ? [{ card: old, at: -dir }] : [];
             el.classList.remove('is-end'); put(svpOne('.svp-rve', el), '');
-            card.el.classList.remove('is-next', 'is-clear', 'is-playing'); card.el.inert = false;
+            card.el.classList.remove('is-next', 'is-clear', 'is-playing'); card.el.inert = false; card.cover = card.asked = false;
             svpOne('.svp-still', card.el)?.remove(); svpOne('.svp-rvs', card.el).classList.remove('is-moving');
             if (!card.el.isConnected) el.append(card.el);
             card.come?.cancel();
@@ -340,6 +895,8 @@ import { svpName } from './415-phone-edit.js';
             S.quiet = old ? performance.now() + 340 : full ? performance.now() + 400 : 0; S.calm = Math.max(S.calm, performance.now() + (old || o.host ? 400 : SVP_RV_LOOK)); faint();
             if (!old) return show(k);
             S.part = k; ready(card, k, true); old.el.inert = true;
+            // The keyboard, or a screen reader, goes to the name of the post that came: the button it was on is gone.
+            if (lost) { const h = svpOne('.svp-rvh h2', card.el); h.tabIndex = -1; h.focus({ preventScroll: true }); }
             H.put(x + dir * S.span); H.to(0, pace).then(rested);
             /* The post moves on in the very next picture. The rest (the video that stops, the one that starts, the post after
                this one) takes a slow phone longer than a picture, so it comes right after that; the movement does not wait for it. */
@@ -352,8 +909,9 @@ import { svpName } from './415-phone-edit.js';
         const hush = ms => { S.quiet = performance.now() + 400; still(ms || SVP_RV_LOOK); };
         function next(skip, soon) {
             if (!S.cur) return;
-            const id = S.cur.id, k = !skip && nextPart(id, S.part);
+            const id = S.cur.id, k = !post && !skip && nextPart(id, S.part);
             if (k) { show(k); return hush(soon && 400); }
+            if (post && !skip && waits(id)) return draw();
             if (o.stay) return draw();
             const n = nextId(id);
             if (n) { go(n); return hush(); }
@@ -368,31 +926,34 @@ import { svpName } from './415-phone-edit.js';
         function answer(id, k, as, run, press = {}) {        // press: what one press said already, for all its parts
             const name = (...way) => { if (!press.said) { press.said = true; svpSay(`Not saved: ${item(id)?.name || 'a post'}`, ...way); } };
             const at = key(id, k), d = { st: as, landed: false };
-            S.did.set(at, d); S.why.delete(at); S.told.add(at); S.cur.news.delete(k);
+            S.did.set(at, d); S.why.delete(at); S.told.add(at); S.cur?.news.delete(k);
             S.done = at;
             draw();
             S.quiet = performance.now() + 300;
-            later(svpCalm.matches ? 200 : as === 'ok' ? 420 : SVP_RV_SOFT, () => { if (S.done === at) S.done = ''; if (S.open && S.cur?.id === id && S.part === k) next(false, true); });
+            // Approved and nothing else waits here: they are leaving this film, so the next one starts coming down now (warm waits until this one is all here).
+            if (o.look === 'post' && as === 'ok' && S.cur?.id === id && !toSign(id).length && !navigator.connection?.saveData) { const n = nextId(id); if (n && has(n)) svFrameWarm(film(n), true); }
+            later(svpCalm.matches ? 200 : as === 'ok' ? 420 : SVP_RV_SOFT, () => { if (S.done === at) S.done = ''; if (S.open && S.cur?.id === id && (post || S.part === k)) next(false, true); });
             Promise.resolve(run()).then(why => why || '', e => (e && e.message) || 'Not saved').then(why => {
                 if (S.did.get(at) !== d) return;
                 d.landed = true;
                 const { tell } = why;                          // it brings its own message, with the way out
                 if (tell) why = why.why;
-                if (why.calm) { S.did.delete(at); if (S.open) paint(); return svpSay(why.calm, '', null, 5000); }         // answered already by someone else: nothing went wrong
+                if (why.calm) { S.did.delete(at); if (S.open) paint(); return why.said || svpSay(why.calm, '', null, 5000); }         // answered already by someone else: nothing went wrong
                 if (!why) return S.open && paint();
-                if (S.cur?.id === id && S.part === k) clearTimeout(S.timer);     // stay with what went wrong
+                if (S.cur?.id === id && (post || S.part === k)) clearTimeout(S.timer);     // stay with what went wrong
                 S.did.delete(at); read(); S.why.set(at, { why, st: partOf(id, k)?.st });
                 tell?.();
                 if (!S.open) return tell || name();
                 if (!S.ids.includes(id)) S.ids.push(id);
                 paint();
                 if (tell) return void (S.warned = at);
-                const see = () => o.front ? o.front(() => go(id, k)) : go(id, k);
+                const see = () => o.front ? o.front(() => go(id, k), id) : go(id, k);
                 if (S.cur?.id !== id) return (S.warned = at, name('Show', see, 12000));
                 // On this very post: shown at once when the part he looks at is answered, else said.
+                if (post) return;                                               // its line under the caption says it
                 if (S.part === k || S.why.has(key(id, S.part))) return;
                 const p = partOf(id, k), on = partOf(id, S.part);
-                if (!p || p.st === 'make') return svpSay(o.gone || `The ${COMP_LABELS[k].toLowerCase()} is not waiting for you any more`, '', null, 5000);      // refused because the team has it back
+                if (!p || p.st === 'make') return svpSay(o.gone || `The ${post && k === 'graphic' ? (partOf(id, 'video') ? 'cover' : 'picture') : COMP_LABELS[k].toLowerCase()} is not waiting for you any more`, '', null, 5000);      // refused because the team has it back
                 if (!on || st(id, on) !== 'wait') show(k); else { S.warned = at; svpSay(svpPartWord(p) + ' not saved', 'Show', see, 12000); }
             });
         }
@@ -400,10 +961,10 @@ import { svpName } from './415-phone-edit.js';
         function all(id, parts, run) {
             read();
             const k = moved(parts);
-            if (k) return k === S.part ? draw() : show(k);
+            if (k) { if (k === S.part) draw(); else show(k); return false; }
             const seen = item(id).post, one = Promise.resolve().then(() => run(seen)), press = {};
             parts.forEach(k => answer(id, k, 'ok', () => one.then(why => why && typeof why === 'object' ? why[k] : why), press));
-            later(SVP_RV_SOFT, () => S.open && S.cur?.id === id && next(false, true));
+            later(SVP_RV_SOFT, () => { if (post && S.done?.startsWith(id + '|')) S.done = ''; if (S.open && S.cur?.id === id) next(false, true); });
         }
         function yes() {
             const id = S.cur.id, k = S.part;
@@ -426,12 +987,20 @@ import { svpName } from './415-phone-edit.js';
         // Only an answer has to wait until the post was seen (calm). Asking for a change opens a box that sends nothing, so it is ready before that.
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
+            // A link opens its page whatever we do, so it counts at once. A button that is not listening yet opens nothing.
+            if (post && c && S.part === 'video' && e.target.closest('.svp-rvn a')) sawFilm(c.id);
+            if (post && c && S.part === 'graphic' && e.target.closest('.svp-rvn a')) saw(c.id, 'graphic', pageKey(c.id));
             if (!c || S.drag || svpReal(e) && performance.now() < (r !== 'no' && e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
+            if (post && S.part === 'video' && e.target.closest('.svp-rvn button')) sawFilm(c.id);
             if (tab) return show(tab.dataset.p);
+            // The caption opens in full and closes again: on the words, on "more", or on the handle of the sheet.
+            if (post && (r === 'cap' || e.target.classList.contains('svp-rvl'))) { if (!svpOne('.svp-rvmore', c.el).hidden) glide(c, () => { if (!c.el.classList.toggle('is-cap')) svpOne('.svp-rvct', c.el).scrollTop = 0; draw(); }); return; }
             S.had = Object.assign({}, c.saw);
-            if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'act') partOf(c.id, S.part)?.act?.[1](); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay) me.close(); else next(true); } else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
+            if (r === 'yes') (post ? yesAll : yes)(); else if (r === 'no') (post ? noPost : no)(); else if (r === 'act') post ? o.undoAll(c.id, item(c.id).parts.filter(p => p.act).map(p => p.key)) : partOf(c.id, S.part)?.act?.[1](); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay || post && waits(c.id) && !nextId(c.id)) me.close(); else next(true); } else if (r === 'more') { if (post) stay(); const some = post && S.live.has(c.id) ? toSign(c.id).filter(p => !blind(c, p.key)) : []; o.more(c.id, S.part, some.length > 1 ? some.map(p => [p.key, word(c.id, p).toLowerCase()]) : [], yesAll, post && !!svpOne('.svp-pair [data-r=notes]', c.el)); } else if (r === 'notes') o.notes(c.id, S.part); else if (r === 'wantno' || r === 'wantyes') o.want(c.id, e.target.closest('[data-part]').dataset.part, r === 'wantyes');
             else if (r === 'on' || r === 'back') { const to = r === 'on' ? nextId(c.id) : S.ids[S.ids.indexOf(c.id) - 1]; if (to) go(to, '', r === 'back'); }
             else if (r === 'play') c.player.toggle(film(c.id));
+            else if (r === 'retry') { retryPic(c); retryList(c); draw(); }
+            else if (r === 'cover') cover(!c.cover);
             else if (e.target.closest('.svp-rvs')) { if (S.part === 'video' && svpHasVideo(film(c.id)) === 'here') c.player.toggle(film(c.id)); else if (S.part === 'graphic') clear(c, !c.el.classList.contains('is-clear')); }
         });
         /* A push up (or to the side, on the framed look) goes to the next post, down to the one before. A finger takes the
@@ -446,7 +1015,8 @@ import { svpName } from './415-phone-edit.js';
         const down = e => {
             S.drag = false;
             const t = e.target;
-            if (!S.cur || !e.isPrimary || !full && t.closest('.svp-slides, input')) return;
+            // Pinched in (made bigger with two fingers): one finger moves about what they are reading, it is not a push to another post.
+            if (!S.cur || !e.isPrimary || !full && t.closest('.svp-slides, input') || post && (t.closest('.svp-scrub') || document.documentElement.classList.contains('sv-zoomed') || (window.visualViewport?.scale || 1) > 1.01)) return;
             // On a button it may still be a tap: nothing is stopped, and it is a push only when the browser sees no tap in it any more.
             const bar = t.closest('input'), btn = !!t.closest('button:not(.svp-rvp, .sv-toast *)');
             if (!btn) S.nxt?.come?.cancel();
@@ -483,12 +1053,19 @@ import { svpName } from './415-phone-edit.js';
             const v = F.now(e), up = h.m < 0, to = up ? h.up : h.dn;
             if (to && e.type === 'pointerup' && svpGoes(Math.abs(h.m), up ? -v : v, 110)) go(to, '', !up, v); else H.to(0, to ? v : v / 4).then(rested);
         };
+        // What this page listens for outside itself goes with it: left on, each post they closed was kept, pictures and all.
+        const life = new AbortController(), whole = { signal: life.signal };
         for (const [kind, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', drop], ['pointercancel', drop]]) {
             el.addEventListener(kind, fn);
             // The small message lies over the post: a push that begins on it is for the post, a tap is its own.
             const said = e => { if (!S.open) return removeEventListener(kind, said); if (e.target.closest?.('.sv-toast') && el.clientHeight && !el.closest('[inert]')) fn(e); };
-            addEventListener(kind, said);
+            addEventListener(kind, said, whole);
         }
+        // The phone turned over: Approve may now lie where the thumb was about to press something else. Nothing answers for a
+        // moment, and the button is faint for as long.
+        let across = innerWidth;
+        const turned = () => { if (!S.open) return removeEventListener('resize', turned); if (!post || innerWidth === across) return; across = innerWidth; S.calm = Math.max(S.calm, performance.now() + 700); faint(); };
+        addEventListener('resize', turned, whole);
         // The browser must not take a push on short words for a scroll of its own.
         if (full) el.addEventListener('touchmove', e => { if (g && e.cancelable && (g.on || g.text && !reads(g.text, svpFinger(e).clientY - g.y))) e.preventDefault(); }, { passive: false });
 
@@ -496,20 +1073,27 @@ import { svpName } from './415-phone-edit.js';
             if (!S.open) return;
             read();
             if (S.turned && S.cur?.id === S.turned) {
-                S.turned = ''; S.cur.saw = {}; S.cur.news.clear();
-                if (waits(S.cur.id)) { S.done = ''; show(opens(S.cur.id)); return hush(); }
+                const card = S.cur;
+                S.turned = ''; card.saw = {}; card.news.clear();
+                // Another version: its own video, and nothing seen of the last one counts for it.
+                // Said under the post, so nobody thinks their answer was not taken when the same post is still there.
+                if (post) { card.tried = card.capRead = false; card.hint = ''; card.pics = card.asks = card.folder = undefined; card.player.stop(); card.cover = card.asked = card.seen = false; card.had = null; card.came.clear(); card.waited.clear(); card.took.clear(); card.el.classList.remove('is-cap'); card.after = S.after?.id === card.id ? S.after.say : ''; }
+                if (waits(card.id)) { S.done = ''; show(opens(card.id)); return hush(); }
             }
-            const to = !full && S.cur && taken(S.cur.id, S.part) && nextPart(S.cur.id, S.part);
+            const to = !full && !post && S.cur && taken(S.cur.id, S.part) && nextPart(S.cur.id, S.part);
             if (to) { still(SVP_RV_LOOK); show(to); return svpSay(o.gone || 'Someone else answered this one'); }
             if (S.cur) return draw();
-            const id = nextId('') || (S.ids.includes(String(o.at)) ? String(o.at) : '');
+            const id = nextId('') || (!o.passing && S.ids.includes(String(o.at)) ? String(o.at) : '');        // passing: with nothing left it is over, not back on the post it opened on
             if (id) go(id); else if (!el.classList.contains('is-end')) finish(); else put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>');
         }
-        const shut = () => { S.open = false; S.rest?.(); clearTimeout(S.timer); clearTimeout(S.warm); clearTimeout(S.faint); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
+        const shut = () => { S.open = false; life.abort(); S.rest?.(); clearTimeout(S.timer); clearTimeout(S.warm); clearTimeout(S.faint); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
         const me = {
             paint, next: (skip = true) => next(skip), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
-            go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,
-            undone(id, parts) { id = String(id); parts.forEach(k => S.did.delete(key(id, k))); S.back = { id, part: parts[0], till: performance.now() + 15000 }; paint(); },
+            go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: post ? noPost : no,
+            // Their own new caption, saved: what they have on screen now is what they saw.
+            wrote(id) { for (const x of [S.cur, S.nxt, ...(S.side || []).map(s => s.card)]) if (x?.id === String(id) && x.saw.caption !== undefined) x.saw.caption = looks(item(x.id), 'caption'); },
+            // (A change they are sending meanwhile keeps its mark: only approvals are taken back.)
+            undone(id, parts) { id = String(id); parts.forEach(k => { if (S.did.get(key(id, k))?.st !== 'chg') S.did.delete(key(id, k)); }); S.back = { id, part: parts[0], till: performance.now() + 15000 }; paint(); },
             // The post is taken out (closed, scrapped): the next one comes. Brought back it waits its turn, or is shown at once (`now`: his own Undo).
             drop(id) { id = String(id); const before = S.ids.slice(0, S.ids.indexOf(id)).reverse(), n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) { go(n); still(SVP_RV_LOOK); } else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return now => { S.gone.delete(id); if (!S.open) return; if (!S.ids.includes(id)) S.ids.splice(S.ids.indexOf(before.find(x => S.ids.includes(x))) + 1, 0, id); if (now) { read(); if (waits(id)) go(id); } else paint(); }; },
             close() { if (layer) layer.close(); else if (S.open) { shut(); el.remove(); o.onClose?.('close'); } },
@@ -569,7 +1153,7 @@ import { svpName } from './415-phone-edit.js';
             el.focus({ preventScroll: true });
         }
         const pics = () => { if (!S.open) return removeEventListener('sv-carousel-preview', pics); [S.cur, S.nxt].forEach(c => { if (c?.folder === null) stage(c, c.el.dataset.part); }); };
-        addEventListener('sv-carousel-preview', pics);
+        addEventListener('sv-carousel-preview', pics, whole);
         // Turned, or on show again: a video that filled its frame may be cut in the new one.
         new ResizeObserver(() => { if (S.open && S.cur && el.clientHeight) { shape(S.cur); draw(); } }).observe(el);
         read();
@@ -587,28 +1171,42 @@ import { svpName } from './415-phone-edit.js';
              tick,         // words of one yes or no line; send() gets it as extra.tick
              moments: { list(), set(notes), now() },     // notes with a second of the video: { t, text, file }. now(): { seconds, file } or null
              plain: [words, act],         // a second button that sends nothing
-             send(text, { tick, notes }), again() }) */
-    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again }) {
+             about: [[key, words]], at, how(key),     // a choice of what the words are about: how() gives that one's words, keep and hint
+             cancel,                      // a Cancel button beside the title
+             send(text, { tick, notes }, key), again() }) */
+    const svpTooLong = over => `This is too long to send. Take out about ${over.toLocaleString('en-US')} ${over > 1 ? 'characters' : 'character'}.`;
+    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again, about = [], at: on = '', how, cancel, closed, was, max = 0 }) {
         const at = moments?.now?.() || null;
         let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
         const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments || quick.length ? `<div class="svp-quick">${moments ? '<button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button>' : ''}${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}</div><div class="svp-ask">${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button>${plain ? `<button type="button" class="svp-main2" data-k="plain">${svpEsc(plain[0])}</button>` : ''}</div>`,
+        return svpSheet({ label: title, post, cls: 'svp-askc', onClose: closed, html: `<div class="svp-sh"><span>${svpEsc(title)}</span>${cancel ? '<button type="button" class="svp-cancel" data-k="cancel">Cancel</button>' : ''}</div><div class="svp-box">${about.length > 1 ? `<div class="svp-about" role="group" aria-label="What it is about">${about.map(a => `<button type="button" data-about="${a[0]}" aria-pressed="${a[0] === on}">${svpEsc(a[1])}</button>`).join('')}</div>` : ''}<div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments || quick.length ? `<div class="svp-quick">${moments ? '<button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button>' : ''}${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}</div><div class="svp-ask">${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button>${plain ? `<button type="button" class="svp-main2" data-k="plain">${svpEsc(plain[0])}</button>` : ''}</div>`,
             wire(el, sheet) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
                 ta.value = words;
+                // What the caller has to say about words already in the box (470: written about an earlier version).
+                const note = t => { svpOne('.svp-askwas:not(.is-long)', el)?.remove(); if (t) ta.insertAdjacentHTML('beforebegin', `<p class="svp-askwas">${svpEsc(t)}</p>`); };
+                note(was);
                 const whole = () => { const t = ta.value.trim(); return notes().concat(t ? [{ t: when, text: t, file: at?.file || '' }] : []); };
                 const draw = () => {
-                    const list = notes(), has = !!ta.value.trim();
-                    go.disabled = !has && !list.length; go.textContent = list.length + (has ? 1 : 0) > 1 ? `Send ${list.length + (has ? 1 : 0)} notes` : label;
+                    const list = notes(), has = !!ta.value.trim(), over = max ? ta.value.trim().length - max : 0;
+                    go.disabled = !has && !list.length || over > 0;
+                    // Longer than the server takes (470): said here, before it is sent, with their words still in the box.
+                    let line = svpOne('.is-long', el);
+                    if (over > 0) { if (!line) { ta.insertAdjacentHTML('beforebegin', '<p class="svp-askwas is-long" role="status"></p>'); line = svpOne('.is-long', el); } line.textContent = svpTooLong(over); }
+                    else line?.remove(); go.textContent = list.length + (has ? 1 : 0) > 1 ? `Send ${list.length + (has ? 1 : 0)} notes` : label;
                     moms.innerHTML = list.map((n, i) => `<div class="svp-mom"><b>${svpEsc(clock(n.t).replace('At ', ''))}</b><span>${svpEsc(n.text)}</span><button type="button" data-x="${i}" aria-label="Remove this note">${svpIcon('close', 18)}</button></div>`).join('');
                     const w = svpOne('[data-k=when]', el); if (w) { w.hidden = !at || at.seconds < 1; w.innerHTML = svpIcon(when == null ? 'plus' : 'check', 18) + clock(at?.seconds); w.setAttribute('aria-pressed', when != null); svpOne('[data-k=add]', el).hidden = !has; }
                     svpOne('.svp-quick', el)?.classList.toggle('has-words', has);       // the ready answers before his words, the second of the video with them
-                    ta.style.height = 'auto'; ta.style.height = Math.min(260, Math.max(innerHeight < 600 ? 72 : 112, ta.scrollHeight)) + 'px';
+                    const roomy = document.documentElement.classList.contains('sv-client-next'), top = ta.scrollTop;     // there its room is its limit (028i)
+                    ta.style.height = 'auto'; ta.style.height = Math.min(roomy ? 1e5 : 260, Math.max(innerHeight < 600 ? 72 : 112, ta.scrollHeight)) + 'px'; if (roomy) ta.scrollTop = top;
                 };
                 ta.oninput = () => { keep?.(ta.value); draw(); };
                 el.addEventListener('click', e => {
                     const b = e.target.closest('button');
                     if (!b || done) return;
+                    if (b.dataset.k === 'cancel') return sheet.close();
+                    // Each choice keeps words of its own: what was typed for one is never sent about another.
+                    if (b.dataset.about) { if (b.dataset.about === on) return; on = b.dataset.about; const h = how(on); keep = h.keep; ta.value = h.words || ''; ta.placeholder = h.hint || hint; note(h.was); svpAll('[data-about]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); return draw(); }
                     if (b.dataset.k === 'when') { when = when == null ? Math.floor(at.seconds) : null; draw(); }
                     else if (b.dataset.k === 'add') { moments.set(whole()); ta.value = ''; keep?.(''); sheet.close(); again?.(); }
                     else if (b.dataset.x) { moments.set(notes().filter((n, i) => i !== +b.dataset.x)); draw(); }
@@ -624,10 +1222,10 @@ import { svpName } from './415-phone-edit.js';
                         done = true;
                         const text = ta.value.trim(), all = whole();
                         if (moments) { moments.set(all); keep?.(''); }        // the words are one of the notes now
-                        sheet.close(); send(text, { tick: svpOne('.svp-tick', el)?.getAttribute('aria-checked') === 'true', notes: all });
+                        sheet.close(); send(text, { tick: svpOne('.svp-tick', el)?.getAttribute('aria-checked') === 'true', notes: all }, on);
                     }
                 });
                 draw(); if (matchMedia('(min-height: 560px)').matches) ta.focus({ preventScroll: true });       // on a low screen the keyboard would hide what the box says
             } });
     }
-export { svpAskChange, svpChanged, svpReview };
+export { svpAskChange, svpChanged, svpReview, svpSawAt, svpSawOwn, svpSawPin, svpTooLong };

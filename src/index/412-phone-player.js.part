@@ -8,7 +8,8 @@ import { svpIcon, svpSay } from './410-phone-base.js';
          const v = svpPlayer({ host, scrub, face, on, off });
          v.toggle(post)   play or pause (fetched only now)      v.stop()   always when the screen closes
          v.rest(post)     its first picture, at rest: for a post without a cover, where there would be an empty box
-       face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves, off() when it is over. */
+       face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves (on(true): only drawn, at rest, which is
+       not watching it), off() when it is over. */
     const svpClock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
     const SVP_LATE = 12e3;
     const SVP_SCRUB = '<div class="svp-scrub" hidden><span>0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Place in the video"><span>0:00</span></div>';
@@ -24,7 +25,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         if (!svpUrl(link) || svCarouselFolderOf(p) === link) return '';
         return svFrameStageFor(p) || svFrameStagePending(p) ? 'here' : 'away';
     }
-    function svpPlayer({ host, scrub, face, on, off }) {
+    function svpPlayer({ host, scrub, face, on, off, out }) {
         let post = null, want = false, live = false, held = false, raf = 0, watch = null, asked = 0, said = null, late = 0, busy = false, from = 0, at = 0, stuck = 0, gone = 0, last = '';
         const look = n => { busy = n === 'wait'; face(n); };
         const vid = () => host.querySelector('video'), bar = scrub && scrub.querySelector('input'), [now, all] = scrub ? scrub.querySelectorAll('span') : [];
@@ -38,10 +39,13 @@ import { svpIcon, svpSay } from './410-phone-base.js';
             const at = svpClock(held ? bar.value / 1000 * d : v.currentTime), end = svpClock(d);
             if (now.textContent !== at) now.textContent = at;
             if (all.textContent !== end) all.textContent = end;
+            // A screen reader says where in the film it is, not a number out of a thousand. (The client's next page.)
+            const said = document.documentElement.classList.contains('sv-client-next') ? `${at} of ${end}` : '';
+            if (said && bar._said !== said) bar.setAttribute('aria-valuetext', bar._said = said);
         };
         // What this player says goes when it stops: its buttons are about this video, on this screen.
         const say = (...a) => { svpSay(...a); said = _toastEl; };
-        const away = p => window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener');
+        const away = p => { window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener'); out?.(); };      // out: they went to watch it elsewhere
         const broken = () => {
             const p = post;
             me.stop(); look('play');
@@ -91,7 +95,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         const rests = () => !!post && !want && !live && !at && !!vid();       // an iPhone draws nothing of a film at rest until it is asked for a moment of it
         const listen = { progress: hope, loadedmetadata: () => { hope(); show(); if (rests()) vid().currentTime = .01; }, playing: moving,
             // The smaller file came instead of a refused one, and lies at rest.
-            loadeddata: () => { if (want && vid()?.paused) svFrameTogglePlay(); }, waiting: () => { if (want) { stuck = vid()?.currentTime || 0; look('wait'); hope(); } }, pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: () => { show(); if (rests()) on?.(); },
+            loadeddata: () => { if (want && vid()?.paused) svFrameTogglePlay(); }, waiting: () => { if (want) { stuck = vid()?.currentTime || 0; look('wait'); hope(); } }, pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: () => { show(); if (rests()) on?.(true); },
             // (paused, above: a start refused with sound says 'pause' while the start without sound is under way already.)
             // Refused without sound too (a phone that saves its battery): 187 gives the sound back, and it waits for a tap.
             volumechange: () => { if (want && vid()?.paused) still(); },
@@ -111,11 +115,13 @@ import { svpIcon, svpSay } from './410-phone-base.js';
             get playing() { return want; }, get live() { return live; },
             async toggle(p) {
                 if (!p) return;
+                addEventListener('svp-cover', cover);        // only while there is a video to rest: stop() lets go
                 const kind = svpHasVideo(p);
                 if (!kind) return;
                 if (kind === 'away') { away(p); return; }
                 if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild?.dataset.state !== 'error') { want = !want; from = want && vid()?.currentTime || 0; if (vid()) vid().preload = 'auto'; look(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
                 me.stop();
+                addEventListener('svp-cover', cover);        // again: stop() has just let go of the one above
                 if (last !== p.id + p.asset_url) at = 0;           // tried again: it goes on where it stopped
                 post = p; want = true; asked = 0; last = p.id + p.asset_url;
                 if (navigator.onLine === false) return broken();
@@ -139,11 +145,13 @@ import { svpIcon, svpSay } from './410-phone-base.js';
                 if (said && said === _toastEl) hideToast(); said = null;
                 if (post && svFrameStageHost() === host) svFrameStageUnmount();
                 post = null; host.replaceChildren(); if (scrub) scrub.hidden = true; off?.();
+                removeEventListener('svp-cover', cover);
             },
+            // The video behind the same link is another one now: asked for again, and played from its start.
+            forget() { me.stop(); at = 0; },
         };
         // A page came over the screen this one is on (410): nobody sees it now, so it rests. Out of the page itself: forgotten.
         const cover = () => { if (!host.isConnected) removeEventListener('svp-cover', cover); else if (want && !_svpOnTop(host)) me.toggle(post); };
-        addEventListener('svp-cover', cover);
         return me;
     }
     const _svpOnTop = host => { const page = [...document.querySelectorAll('.svp-page')].pop(); return !!page?.contains(host); };

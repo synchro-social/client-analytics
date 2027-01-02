@@ -2772,6 +2772,11 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             <div style="font-size:0.9rem;color:var(--sv-fg-777);max-width:380px;line-height:1.45;">${copy}</div>
             ${retry}
         </div>`;
+        // The client's next page: the line back, it tries by itself, as the posts do. Still this card, or nothing.
+        if (opts.retryable && content && document.documentElement.classList.contains('sv-client-next')) {
+            const card = content.querySelector('[data-client-entry-state="retry"]');
+            addEventListener('online', () => { if (card?.isConnected) _syncviewStartClientEntry(true); }, { once: true });
+        }
     }
     /* FIRST PAINT ON A SWITCHED-ON CLIENT LINK (session Lantern, 2026-10-18). The head script (005) paints a link
        this browser last saw with the new review page switched on in the saved theme and in that page's shape, before
@@ -2950,6 +2955,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             let json = null; try { json = await resp.json(); } catch (e) {}
             if (generation !== _syncviewClientEntryGeneration || href !== location.href) return { kind: 'stale' };
             if (!resp.ok) return { kind: resp.status >= 500 || resp.status === 429 || resp.status === 408 ? 'retry' : 'invalid' };
+            if (!json && document.documentElement.classList.contains('sv-client-next')) return { kind: 'retry' };       // cut off on the way: not the same as a bad link
             const responseSlug = _syncviewClientEntrySlug(json && json.slug);
             const responseView = String(json && json.view || '');
             const canonicalClient = String(json && json.display_name || '').trim();
@@ -2993,7 +2999,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         // The review page's shape is on screen (remembered or guessed), so its code is fetched now, beside the link
         // check and the switch read, not after them: the download used to start only when the switch answer landed
         // (session Dawn, 2026-10-18). Nothing is drawn by it; a switch that reads off just leaves the code unused.
-        if (envelope.ok && envelope.view === 'calendar' && document.documentElement.classList.contains('sv-rs-paint')) svArea('reviewstage').catch(() => {});
+        // Not on the new client phone page's next look: it draws the review itself and asks for this code when the line is quiet (470).
+        const nextPhone = window.svPhoneNew?.() && document.documentElement.classList.contains('sv-client-next');
+        if (envelope.ok && envelope.view === 'calendar' && !nextPhone && document.documentElement.classList.contains('sv-rs-paint')) svArea('reviewstage').catch(() => {});
         Promise.resolve().then(async () => {
             const verdict = await _syncviewPreflightClientEntry(generation, href);
             if (!verdict || verdict.kind === 'stale') return;

@@ -221,6 +221,10 @@ async function open(browser, origin, opt) {
       const post = body.post || {};
       state.upserts.push(post);
       let row = state.cards.find(c => c.id === post.id);
+      // opt.realRules: an Undo the card no longer allows is refused, as calendar-card-write does (_shared/client-take-back.mjs).
+      if (opt.realRules && body.take_back && row && (/^(scheduled|posted|archived)$/i.test(row.status || '') || row[body.take_back + '_status'] !== 'Approved')) {
+        return json({ ok: false, error: 'take_back_refused', reason: 'moved_on' }, 409);
+      }
       // opt.creates: a post the calendar does not have is stored, and one sent with a base older than the stored row is
       // refused when a field differs, both as calendar-upsert does.
       if (opt.creates && row && body.comments_base_at && String(row.updated_at) > String(body.comments_base_at)
@@ -268,6 +272,13 @@ async function open(browser, origin, opt) {
         if (!row) return json({ ok: false, error: 'entity_not_found' }, 404);
         if (b.reconcile_only) return json(state.nativeReceipts[b.request_id] ? { ...state.nativeReceipts[b.request_id], outcome: 'committed_exact' } : { ok: true, outcome: 'absent', row });
         if (state.nativeReceipts[b.request_id]) return json(state.nativeReceipts[b.request_id]);
+        // opt.realRules: what production-write refuses a client's link (policy.mjs clientOperationAllowed, client-take-back.mjs).
+        if (opt.realRules && b.operation === 'status') {
+          const card = state.cards.find(c => c.id === row.card_id) || {}, comp = row.team === 'graphics' ? 'graphic' : 'video';
+          if (b.status === 'client_approval' && ['approved', 'client_approval'].includes(row.status)) {
+            if (row.status !== 'approved' || card[comp + '_status'] !== 'Approved' || /^(scheduled|posted|archived)$/i.test(card.status || '')) return json({ ok: false, error: 'take_back_refused', reason: 'moved_on' }, 409);
+          } else if (!['approved', 'tweak'].includes(b.status) || (row.status !== b.status && !['client_approval', 'tweak'].includes(row.status))) return json({ ok: false, error: 'operation_forbidden' }, 403);
+        }
         row.updated_at = stamp();
         if (b.operation === 'status') { row.status = b.status; row.status_at = row.updated_at; }
         // opt.project: the live database copies a native status onto its card at once (the trigger

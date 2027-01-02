@@ -45,7 +45,7 @@ import {
   _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
   _calThumbIconHtml, _calTitleRowHtml, _calVideoIsBots, onCalMonthFilterChange
 } from './160-calendar-organize-ui.js';
-import { _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostsResume } from './175-client-new-posts.js';
+import { _calNewPostFailed, _calNewPostId, _calNewPostKeep, _calNewPostSaved, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
 import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
@@ -2438,6 +2438,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
            late to save. Fields it holds leave `edits`; when nothing is left to
            save there is nothing to send. */
         const clientAnswer = _isClientLink && !isBlank && (edits.caption_status === 'Approved' || ('caption' in edits && 'caption_tweaks' in edits));
+        // (Asked on the next look only, and not even waited for elsewhere: a step put in here moves the save after what follows it.)
+        if (_isClientLink && !isBlank && 'caption' in edits && !clientAnswer && !_calPageGoing && document.documentElement.classList.contains('sv-client-next') && await _calClientCaptionShut(_saveSlug, realId, edits.caption)) {
+            delete edits.caption;
+            if (!Object.keys(edits).length) return;
+        }
         if (!isBlank && (!_isClientLink || ('caption' in edits && !clientAnswer && !_calPageGoing)) && calState.posts.some(p => p.id === realId)) {
             if (_calDesktopEditing() && CAL_TEXT_FIELDS.some(field => field in edits)) {
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
@@ -3103,14 +3108,16 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                     _calCacheWriteIfCurrent(_saveSlug);
                 }
             }
-            if (_calClientUnsent(realId)?.network) _calClientResendLater();
+            // A change to their suggestion goes again also when it was only its day, which leaves nothing else to remember it by.
+            if (_isClientLink) _calNewPostFailed(realId, goesAgain);
+            if (_calClientUnsent(realId)?.network || goesAgain && _calNewPostWaiting(realId)) _calClientResendLater();
             if (_isClientLink) _calRepaintWhenFree();
             else try { _calRenderBody({ preserveScroll: true }); } catch {}
             /* A date that did not save is put back above. Only the Sheet card
                ('organizer') carries the "Save failed" chip, so in Month and Week (where a
                post is rescheduled by dragging) the person is told here; a
                gateway refusal has already raised its own notice. */
-            if ('scheduled_date' in edits && !wasNewRow && !gatewayAttempted && calState.view !== 'organizer') {
+            if ('scheduled_date' in edits && !wasNewRow && !gatewayAttempted && calState.view !== 'organizer' && !_calNewPostWaiting(realId)) {      // a suggestion says it itself (470)
                 showNotify('Date not saved', 'The post could not be moved to that day and is back where it was. ' + _writeUiFailureSentence(e, 'Try again in a moment.'));
             }
             if (gatewayCommitted && !wasNewRow) _calScheduleSyncRetry(realId);
@@ -3362,12 +3369,31 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         post.caption = bucket.caption;
         _calFlushCardSave(pid);
     }
+    /* The next look: a caption of theirs that waited for the internet, on a post since scheduled, posted or removed, is not
+       written onto it. Open: their words go to the team as a message (470). True: this save is over. */
+    async function _calClientCaptionShut(slug, pid, text) {
+        // A post of theirs the server has not made yet is not a removed one: its caption goes with it.
+        if (!document.documentElement.classList.contains('sv-client-next') || _calNewPostUnmade(String(pid))) return false;
+        const parts = ['status', 'video_status', 'graphic_status', 'caption_status'], read = await _calFreshRow(slug, pid, 'id,caption,' + parts.join());
+        if (!read) return false;
+        const row = read.row, how = !row || _calNormStatus(row.status) === 'Archived' ? 'gone'
+            : ['Posted', 'Scheduled'].find(w => parts.some(k => _calNormStatus(row[k]) === w))?.toLowerCase();
+        if (!how) return false;
+        const post = calState.posts.find(p => p.id === pid);
+        if (post && row) post.caption = row.caption;
+        if (post) ['_saveError', '_calFailedIntent', '_calFailedIntentLabel'].forEach(k => { delete post[k]; });
+        _svDraftClear('cal', slug, pid, 'caption');
+        _calForgetUnsent(pid, pid, { caption: text });
+        window.svpCCaptionShut?.(pid, how, text);
+        loadCalendarPosts({ background: true, quiet: true });
+        return true;
+    }
     function _calClientResumeCaptions() {
         if (!_isClientLink || calState.fromCache || calState.postsClient !== calState.client) return;
         const slug = calClientSlug(calState.client);
         let going = _calNewPostsResume();
         for (const p of calState.posts.slice()) {
-            if (_calClientOwnNew.has(p.id) || _calSaveInFlight[p.id] || (_calPendingEdits[p.id] && 'caption' in _calPendingEdits[p.id])) continue;
+            if (_calClientOwnNew.has(p.id) || _calSaveInFlight[p.id] || (_calPendingEdits[p.id] && 'caption' in _calPendingEdits[p.id]) || _calNewPostWaiting(p.id)) continue;
             const draft = _svDraftRead('cal', slug, p.id, 'caption');
             const failed = _calClientUnsent(p.id);
             if (failed) {
