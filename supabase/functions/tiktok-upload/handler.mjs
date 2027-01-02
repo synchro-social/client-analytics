@@ -17,8 +17,8 @@ import {
   applyCreateResponse, applyResults, buildCreate, expectedAccountId, findClientProfile, planSheetCopy,
   platformMismatch, publicRow, refreshCandidates, retryPlan, sameSecret, sweepCandidates, WEBHOOK_EVENT, webhookFor,
 } from '../_shared/tiktok-queue.mjs';
-import { alreadyOut, alreadyOutBody, cardRef, SAMPLE_BODY } from '../_shared/card-upload.mjs';
-import { createPost, findPost, isUnconfirmed, triedIds, wantsFind, stillSending, STILL_SENDING } from '../_shared/pfm-once.mjs';
+import { alreadyOut, alreadyOutBody, cardRef, SAMPLE_BODY, sentAlongside, SAME_MOMENT, SAME_MOMENT_NOTE } from '../_shared/card-upload.mjs';
+import { createPost, findPost, isUnconfirmed, triedIds, wantsFind, stillSending, STILL_SENDING, mayStillArrive, MAY_STILL_ARRIVE } from '../_shared/pfm-once.mjs';
 import { settleTiktokRow } from '../_shared/tiktok-settle.mjs';
 
 export const LIST_LIMIT = 100;
@@ -123,7 +123,15 @@ export async function handleTiktokUpload(args) {
       }
       // Not there yet may only mean not there YET. 503, not a 4xx: the page keeps this press's key.
       if (stillSending(existing, nowMs())) return reply(503, STILL_SENDING);
+      if (mayStillArrive(existing, nowMs())) return reply(503, MAY_STILL_ARRIVE);
       if (await isSample(row)) return reply(409, SAMPLE_BODY);
+      // Its card may have gone out by another press since this one failed: ask, as a first press does.
+      const card = cardRef({ cardId: row.options_json.card_id, cardClient: row.options_json.card_client });
+      if (card.card_id && input.again !== true && store.cardTries) {
+        const tries = await store.cardTries(card);
+        const nets = alreadyOut(tries.instagram.filter((r) => r.id !== row.id), tries.tiktok.filter((r) => r.id !== row.id), ['tiktok']);
+        if (nets.length) return reply(409, alreadyOutBody(nets));
+      }
       // Two presses arriving together both got this far: only the one that takes the row sends.
       if (!await store.claim(existing, { ...existing, ...row, created_at: existing.created_at })) return reply(503, STILL_SENDING);
     } else {
@@ -135,6 +143,12 @@ export async function handleTiktokUpload(args) {
         if (nets.length) return reply(409, alreadyOutBody(nets));
       }
       await store.insert(row);
+    }
+    const ref = cardRef({ cardId: row.options_json.card_id, cardClient: row.options_json.card_client });
+    if (ref.card_id && store.cardTries && sentAlongside(await store.cardTries(ref), ['tiktok'], row.id, input.again === true, nowMs())) {
+      // Nothing was sent: our row goes back to what it was, or says so.
+      await store.save(existing || { ...row, status: 'cancelled', error: SAME_MOMENT_NOTE });
+      return reply(503, SAME_MOMENT);
     }
     return created(await send(row, built.postBody));
   }
@@ -206,6 +220,7 @@ export async function handleTiktokUpload(args) {
       const now = (await refresh(adopted)).row;
       return reply(200, { ok: now.status !== 'failed', error: now.error || undefined, row: publicRow(now) });
     }
+    if (mayStillArrive(row, nowMs())) return reply(503, MAY_STILL_ARRIVE);
     if (await isSample(row)) return reply(409, SAMPLE_BODY);
     // Its card may have gone out by another try since ("Try again" on the card makes a new row).
     const ref = cardRef({ cardId: (row.options_json || {}).card_id, cardClient: (row.options_json || {}).card_client });
@@ -218,6 +233,11 @@ export async function handleTiktokUpload(args) {
     const again = { ...plan.row, options_json: { ...(row.options_json || {}), ...(tried.length ? { tried_post_ids: tried } : {}) } };
     // Two people pressing Retry on one row: the second finds it no longer failed.
     if (!await store.startRetry(row, again)) return reply(409, { ok: false, code: 'not_failed', error: 'Somebody else is already sending this one again.' });
+    // And asked once more, now that this row shows as on its way: a press on the card at the same instant sees it.
+    if (ref.card_id && store.cardTries && sentAlongside(await store.cardTries(ref), ['tiktok'], row.id, false, nowMs())) {
+      await store.save(row);
+      return reply(503, SAME_MOMENT);
+    }
     const next = await send(again, plan.postBody);
     return reply(200, { ok: next.status !== 'failed', error: next.error || undefined, row: publicRow(next) });
   }

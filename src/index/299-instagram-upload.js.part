@@ -2167,6 +2167,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
                     svCardAlreadyOut(created.json.nets, names, _igSubmit);
                     return;
                 }
+                if (created.json && created.json.code === 'still_sending') throw Object.assign(new Error(created.json.error), { igUnknown: false });   // held back: the words say why
                 // Post For Me did not accept it, and said why: show the reason and the failed row
                 // (it used to read "could not confirm", with the reason hidden). The attempt is kept.
                 const reason = final ? '' : _igCreateRefusalReason(created);
@@ -2265,6 +2266,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled,
             if (!created.ok) {
                 const final = _igCreateAnswerIsFinal(created);
                 if (final) { igState.carouselAttempt = null; _igTriedSet(fp, null); }
+                if (created.json && created.json.code === 'still_sending') throw Object.assign(new Error(created.json.error), { igUnknown: false });
                 const reason = final ? '' : _igCreateRefusalReason(created);
                 if (reason) {
                     const failedRow = created.json.row;

@@ -52,6 +52,12 @@ export const STILL_SENDING = { ok: false, code: 'still_sending', error: 'The las
 
 export const isUnconfirmed = (row) => !!row && row.status === 'failed' && !idOf(row) && UNCONFIRMED_RE.test(clean(row.error));
 
+// "Could not be confirmed" also covers a send Post For Me is still working on, and no look-up finds that one yet. So for a
+// few minutes nothing is sent again; after that a post that truly never arrived can be sent.
+const SETTLE_MS = 5 * 60000;
+export const mayStillArrive = (row, nowMs) => isUnconfirmed(row) && nowMs - Date.parse(row.updated_at || row.created_at) < SETTLE_MS;
+export const MAY_STILL_ARRIVE = { ok: false, code: 'still_sending', error: 'That try could not be confirmed and may still be on its way, so nothing was sent again. Wait five minutes, check the queue, then press again.' };
+
 /** A row whose post may exist although we hold no id for it: worth looking up. */
 export function wantsFind(row, nowMs) {
   if (!row || idOf(row)) return false;
