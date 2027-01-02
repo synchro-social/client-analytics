@@ -35,6 +35,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             else localStorage.removeItem(CAL_NEW_POSTS_KEY);
         } catch (e) { _calNewPostsHere = rows; }
     }
+    function _calNewPostsUnkept() { return !!_calNewPostsHere; }      // the browser refused to store the list: held in this page only
     function _calNewPostId(pid) { return _calNewPostIds[pid] || (_calNewPostIds[pid] = _calMintId()); }
     function _calNewPostUnmade(id) { return _calNewPostsRead().some(r => r.id === id && !r.made && !r.gone); }
     // Removed by the client before the team had it (197, asked from the new phone interface only): nothing kept of it is sent,
@@ -157,4 +158,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         _calRepaintWhenFree();
     }
-export { _calNewPostDrop, _calNewPostFailed, _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostSaved, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume };
+export { _calNewPostDrop, _calNewPostFailed, _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostSaved, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume, _calNewPostsUnkept };

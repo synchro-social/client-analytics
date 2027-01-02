@@ -6253,7 +6253,12 @@ MORE.push(oncepics);
 
 // "How this page works" tells how this page works, here, not on a guide to another one.
 async function howitworks(browser, origin) {
-  const t = await client(browser, origin);
+  // Also with the team's help switch on, as it is live: that guide pictures the other client page.
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, help: '/start#review', width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  t.page.setDefaultTimeout(10000);
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
   await clientCalendar(t);
   let opened_ = 0; t.ctx.on('page', () => opened_++);
   await t.page.locator('#svp .svp-c-cal [data-c=menu], #svp .svp-c-cal button[aria-label=More]').first().tap(); await sleep(900);
@@ -6346,6 +6351,28 @@ async function fullphone(browser, origin) {
   const hint = await flat(u, '.svp-write .svp-c-send p');
   ok(/Keep this page open/.test(hint) && !/kept on this phone/.test(hint), `a phone that cannot keep the words does not say it did (${hint})`);
   await u.ctx.close();
+  // One that fills up while they type: the line under the box changes with it.
+  const v = await client(browser, origin);
+  await watch(v, 'rs1');
+  await v.ctx.setOffline(true); await sleep(500);
+  await v.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  const before = await flat(v, '.svp-write .svp-c-send p');
+  await v.page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await v.page.locator('.svp-write textarea').fill('Typed as the phone filled up'); await sleep(400);
+  const after = await flat(v, '.svp-write .svp-c-send p');
+  ok(/kept on this phone/.test(before) && /Keep this page open/.test(after) && !/kept on this phone/.test(after), `a phone that fills up while they type stops saying so (${before} / ${after})`);
+  await v.ctx.close();
+  // A suggested post on such a phone, with no internet.
+  const w = await making(browser, origin);
+  await clientCalendar(w);
+  await w.page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await w.ctx.setOffline(true); w.state.writeOffline = true; await sleep(500);
+  await w.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await w.page.locator('.svp-c-new textarea[data-f=name]').fill('Nowhere to keep this');
+  await w.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3000);
+  const toast = await toasts(w);
+  ok(/Keep this page open/.test(toast) && !/kept here/.test(toast), `and a suggestion is not said to be kept (${toast})`);
+  await w.ctx.close();
 }
 MORE.push(fullphone);
 

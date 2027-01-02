@@ -7,7 +7,7 @@ import { _calRefreshOnReturn, _calSaveClientFilters, _calSavePrefs } from './134
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
 import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientPartLocked, _calClientUnsent, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
-import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
+import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume, _calNewPostsUnkept } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqCanWithdraw, _calCrqEntry, _calCrqWithdraw, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqHeldNotes, _crqInMemory, _crqMine, _calCrqVersion, _calCrqSetShut } from './185-client-review-queue.js';
 import { svClientImage, svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
@@ -708,14 +708,15 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const beside = x => JSON.stringify([x.cta, x.caption_alt].map(v => String(v || '').replace(/\r\n?/g, '\n').trim())), had = beside(p);
         // What stays as it is, said before they save: only the caption's own words are theirs to write here.
         const alt = String(p.caption_alt || '').trim(), cta = String(p.cta || '').trim(), stays = alt && cta ? 'The second caption and the call to action stay as they are.' : alt ? 'The second caption stays as it is.' : cta ? 'The call to action stays as it is.' : '';
-        const hint = svpCNext() ? (stays ? stays + ' ' : '') + (navigator.onLine !== false ? 'Your team sees your new words right away.' : svpCCanKeep() ? 'No internet right now. Your words are kept on this phone.' : 'No internet right now. Keep this page open.') : '';
+        // Asked each time the box changes: a phone can fill up while they type.
+        const hint = () => svpCNext() ? (stays ? stays + ' ' : '') + (navigator.onLine !== false ? 'Your team sees your new words right away.' : svpCCanKeep() ? 'No internet right now. Your words are kept on this phone.' : 'No internet right now. Keep this page open.') : '';
         // Words kept from an earlier visit, written over a caption the team has changed since: theirs is shown beside them,
         // or saving would put these in the place of words the client never read.
         const theirs = svpCNext() && svpCWords(key) && svpCWords(key).trim() !== from.trim() && (b => b !== undefined && b !== from)(_svpCKept[calClientSlug(calState.client) + '|' + key]?.v) ? from : '';
         svpPage({ label: 'Caption', title: 'Caption', from: 'up', cls: 'svp-write', html: '<div class="svp-fog"></div>' + (theirs.trim() ? `<div class="svp-c-theirs"><b>Your team changed the caption since you wrote yours. Theirs now:</b><div tabindex="0">${svpEsc(theirs)}</div></div>` : '') + '<textarea aria-label="Caption" placeholder="Write the caption"></textarea><div class="svp-c-send"><p role="status" hidden></p><button type="button" class="svp-main1">' + label + '</button></div>',
             onClose() { _svpC.pen = null; svpCPaint(); },        // words left in it are said on the part
             wire(el, layer) {
-                const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), say = svpOne('p', el), rest = () => { say.textContent = hint; say.hidden = !hint; say.className = 'is-quiet'; };
+                const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), say = svpOne('p', el), rest = () => { const words = hint(); say.textContent = words; say.hidden = !words; say.className = 'is-quiet'; };
                 rest();
                 svpFogOn(el, svpCItem(p).pic);
                 ta.value = svpCWords(key) || from;
@@ -1159,7 +1160,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                         await _calFlushCardSave(edit);
                         const now = svpPost(edit);
                         svpCPaint();
-                        return svpSay(svpTrouble(edit) || now && _calSaveFailure(now, fields) ? svpCCanKeep() ? 'Not saved yet. It is kept here and goes by itself.' : 'Not saved yet. Keep this page open and it goes by itself.' : 'Saved. Your team sees the change.', '', null, 5000);
+                        return svpSay(svpTrouble(edit) || now && _calSaveFailure(now, fields) ? svpCCanKeep() && !_calNewPostsUnkept() ? 'Not saved yet. It is kept here and goes by itself.' : 'Not saved yet. Keep this page open and it goes by itself.' : 'Saved. Your team sees the change.', '', null, 5000);
                     }
                     // The page stood open past the day they picked: said, not filed on a day that is gone.
                     if (svpCNext() && v.scheduled_date && v.scheduled_date < svpIso(new Date())) { v.scheduled_date = ''; keep(); say.textContent = 'That day has passed. Pick another, or send it like this.'; say.hidden = false; return; }
@@ -1177,7 +1178,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     const made = svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid);
                     // Only as far as it takes to see it: already in sight, the calendar stays where it was (028i keeps it clear of the bar).
                     if (!stay) made?.scrollIntoView({ block: svpCNext() ? 'nearest' : 'center' });
-                    if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay(svpCCanKeep() ? 'Not sent yet. It is kept here and goes by itself.' : 'Not sent yet. Keep this page open and it goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
+                    if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay(svpCCanKeep() && !_calNewPostsUnkept() ? 'Not sent yet. It is kept here and goes by itself.' : 'Not sent yet. Keep this page open and it goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
             } });
@@ -1508,7 +1509,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpSheet({ label: 'How this page works', html: `<div class="svp-sh"><span>How this page works</span></div><div class="svp-box">${line('check', 'Watch or read a post, then tap <b>Approve</b>. Your team takes it from there.')}${line('pen', 'Want it different? Tap <b>Ask for a change</b> and say how.')}${line('undo', 'Approved by mistake? <b>Undo</b> stays for ten minutes.')}${line('cal', '<b>Calendar</b> shows the day each post is planned for.')}</div>` });
     }
     function svpCSettings() {
-        const dark = document.documentElement.getAttribute('data-theme') === 'dark', help = svRsHelpUrl() || (svpCNext() ? '' : '/start#review'), row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark', help = svpCNext() ? '' : svRsHelpUrl() || '/start#review', row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
         svpSheet({ label: 'More', html: `<div class="svp-sh"><span>More</span></div><div class="svp-box">${_calIsCollabOn() ? row('new', 'plus', 'Suggest a post') : ''}${row('look', 'moon', dark ? 'Light colours' : 'Dark colours')}${row('help', 'out', 'How this page works')}</div>`,
             wire(el, sheet) { el.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; sheet.close(); if (a === 'new') svpCSuggest(); else if (a === 'look') toggleSyncViewTheme(); else if (help) window.open(help, '_blank', 'noopener'); else svpCHow(); }; } });
     }
