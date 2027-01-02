@@ -164,9 +164,9 @@ export const STUDIO_ACTIONS = {
     run: (deps, args) => changeHistory(deps.changes(), args),
   },
   work_items: {
-    does: "Find SyncView work items (the videos, thumbnails and other parts behind the cards): one client's, or across every client what is on one person's plate or sits at one status. Gives each item's id (card_edit needs it), batch, status, who it is assigned to, due date, finished file and link. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
+    does: "Find SyncView work items (the videos, thumbnails and other parts behind the cards): one client's, or across every client what is on one person's plate, sits at one status or matches words in its title. Gives each item's id (card_edit needs it), batch, status, who it is assigned to, due date, finished file and link. Read only. Open to everyone on the team (on the shared team link, give who: your first name).",
     args: {
-      client: "the client's name as SyncView shows it (leave it out to look across every client, with assignee or status)",
+      client: "the client's name as SyncView shows it (leave it out to look across every client, with assignee, status or search)",
       assignee: "only items assigned to this person, or \"unassigned\" (optional)",
       status: "only items at this status, e.g. \"Tweaks needed\" (optional)",
       batch: "only this batch, by words from its name or date (e.g. \"19 Oct\"), or \"latest\" (optional)",
@@ -374,7 +374,7 @@ export const STUDIO_ACTIONS = {
     args: {
       step: "guide, log, list or update (default guide)",
       rows: "log: the versions from trial_reels.py rows",
-      client: "list: the client",
+      client: "list: the client (leave out for every client's unfinished versions)",
       batch: "list: the batch (optional)",
       video: "list: the video number (optional)",
       id: "update: the version's id from list",

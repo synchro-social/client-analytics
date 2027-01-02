@@ -94,7 +94,8 @@ export async function workItems(deps, args) {
   const who = clean(a.assignee).toLowerCase();
   const wantStatus = clean(a.status) ? statusKey(a.status) : "";
   if (clean(a.status) && !wantStatus) return `Unknown status "${clean(a.status).slice(0, 40)}". Use one of: ${STATUSES.map((s) => STATUS_LABEL[s]).join(", ")}.`;
-  if (!query && !who && !wantStatus) return "Give the client's name, or leave it out and give assignee (a person's name) or status to look across every client.";
+  const find = clean(a.search);
+  if (!query && !who && !wantStatus && find.length < 3) return "Give the client's name, or leave it out and give assignee (a person's name), status or search (at least 3 letters of the title) to look across every client.";
   let slug = "";
   let clientName = "";
   if (query) {
@@ -114,7 +115,8 @@ export async function workItems(deps, args) {
     if (hits.length > 1) return `Give the full name: "${clean(a.assignee).slice(0, 40)}" matches ${hits.map((m) => clean(m.name)).join(", ")}.`;
     person = hits[0];
   }
-  const only = { ...(person ? { assignee_id: clean(person.id) } : nobody ? { unassigned: true } : {}), ...(wantStatus ? { status: wantStatus } : {}) };
+  // Across clients with only a search, the database does the title match, so not every card is read.
+  const only = { ...(person ? { assignee_id: clean(person.id) } : nobody ? { unassigned: true } : {}), ...(wantStatus ? { status: wantStatus } : {}), ...(!query && find ? { search: find } : {}) };
   const [rows, batches, names] = await Promise.all([deps.items(slug, only), deps.batches(slug), slug ? null : deps.clientNames()]);
   const batchName = new Map((batches || []).map((b) => [clean(b.id), clean(b.name)]));
   const kind = clean(a.kind).toLowerCase();
