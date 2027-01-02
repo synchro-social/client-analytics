@@ -7,7 +7,7 @@ import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-
 import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
-import { svCarouselLook } from './191-carousel-preview.js';
+import { svCarouselFolderOf, svCarouselLook } from './191-carousel-preview.js';
 import { svWhoHtml, svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
@@ -199,11 +199,21 @@ import { svpRimSet } from './450-phone-menu.js';
     /* ---- pictures. A post keeps only a link; every address is worked out from it (160). ---- */
     // Their engine is in the start file (030, svpPics): it draws the first picture before this file is here.
     const _svpWide = css => window.svpPics.fine(css), svpRatio = box => window.svpPics.ratio(box), svpPicFit = (...boxes) => window.svpPics.fit(...boxes);
-    const svpPicUrl = p => _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url;
+    /* The client's next page: a post's picture is whatever of it they may see. Its cover not theirs (sent for changes, or not
+       made yet) and its video theirs: the video's own picture, never the old cover. Several pictures kept in the video's field
+       are the picture part's own (185 _crqSeen), so an empty video part does not hide them. */
+    function svpPicPost(p) {
+        if (!svpHears() || !_calClientThumbLocked(p)) return p;
+        const theirs = part => /^(Client Approval|Approved|Scheduled|Posted)$/.test(_calNormStatus(p[part + '_status']));
+        if (theirs('graphic')) return svCarouselFolderOf(p) ? { ...p, video_status: 'Client Approval' } : p;
+        return theirs('video') && String(p.asset_url || '').trim() ? { ...p, thumbnail_url: '', graphic_status: 'Client Approval' } : p;
+    }
+    const svpPicUrl = p => (p = svpPicPost(p), _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url);
     /* Draws a post's picture in box (.svp-pic): the soft ground first, then the real one. An unchanged picture is left
        alone, also when only its clock moved (every save changes it). wide = css width; tiny pictures ask for a small file.
        far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it. */
     function svpPicIn(box, p, wide = box.clientWidth || 390, far = false) {
+        p = svpPicPost(p);
         const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? window.svpPics.key(url, wide) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || ''));
         if (box._svpKey === key) return;
         window.svpPics.put(box, key, url, wide, () => {

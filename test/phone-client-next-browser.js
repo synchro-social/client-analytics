@@ -6002,6 +6002,54 @@ async function behind(browser, origin) {
 }
 MORE.push(behind);
 
+// A post that waits keeps a picture of what they may see: pictures kept in the video's field with no cover of their own, and
+// a video whose cover was sent for changes (its own picture, never the old cover). What is with the team still shows nothing.
+async function waitingpicture(browser, origin) {
+  const folder = 'https://drive.google.com/drive/folders/FOLDERONE_abcdefgh123', clip = 'https://drive.google.com/file/d/VIDEOFILE_abcdefgh12345/view';
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const asked = JSON.stringify([{ id: 'g1', parent_id: '', author: 'You', role: 'client', audience: 'client', is_tweak: true, body: 'A brighter picture.', created_at: '2026-10-12T17:00:00.000Z', updated_at: '2026-10-12T17:00:00.000Z', done: false }]);
+  const posts = { thumbnail_url: '', asset_url: folder, video_deliverable_id: '', video_tweaks: '[]' }, sent = { graphic_status: 'Tweaks Needed', graphic_tweaks: asked };
+  const look = async (collab, change, post) => {
+    const t = await open(browser, origin, { stage: 'client', linkedParts: true, collab, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+    Object.assign(t.state.cards[0], change);
+    await t.page.route(/thumbnail-folder-resolve/, r => { const ids = [1, 2, 3].map(i => 'AAAAAAAAAAAAAAAA' + i);
+      return r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }); });
+    await t.page.route(/drive\.google\.com\/thumbnail|googleusercontent\.com/, r => r.fulfill({ headers: cors, contentType: 'image/png', body: picture }));
+    await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+    t.page.setDefaultTimeout(10000);
+    await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+    await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2000);
+    // The picture's place: the file it shows (its name only), and the words in it.
+    const at = sel => t.page.evaluate(q => { const b = document.querySelector(q); return b ? (/AAAAAAAAAAAAAAAA1|VIDEOFILE|poster-[lp]/.exec(b.querySelector('img')?.src || '')?.[0] || '') + '|' + b.textContent.trim() : 'no place'; }, sel);
+    const got = { home: await at('#svp .svp-c-card[data-id="rs1"] .svp-pic') };
+    if (post) { await opened(t, 'rs1'); await sleep(900); got.post = await at(CARD + '.svp-pic'); await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200); }
+    await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+    got.day = await at('#svp .svp-c-days button[data-day="2026-10-23"] .svp-pic');
+    got.row = await at('#svp .svp-c-rows .svp-c-row[data-id="rs1"] .svp-pic');
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+    return got;
+  };
+  const all = (g, want) => Object.values(g).every(want);
+  for (const [collab, video] of [[true, 'N/A'], [false, 'In Progress']]) {
+    const g = await look(collab, { ...posts, video_status: video }, true);
+    ok(all(g, x => x === 'AAAAAAAAAAAAAAAA1|'), `several pictures and no cover (video ${video}): the first of them is on every screen (${JSON.stringify(g)})`);
+  }
+  for (const collab of [true, false]) {
+    const g = await look(collab, { ...sent, asset_url: clip });
+    ok(all(g, x => x === 'VIDEOFILE|'), `cover sent for changes, video waiting: the video's own picture, not the old cover (collab ${collab}: ${JSON.stringify(g)})`);
+    // A Frame.io link has no still to draw: nothing of the old cover, and it is not called unfinished.
+    const f = await look(collab, sent, true);
+    ok(all(f, x => x !== 'no place' && !/poster|In production/.test(x)), `the same with a Frame.io video: no old cover and not "In production" (collab ${collab}: ${JSON.stringify(f)})`);
+  }
+  const both = await look(true, { ...sent, asset_url: clip, video_status: 'In Progress' });
+  ok(all(both, x => !/VIDEOFILE|poster/.test(x)), `a video still with the team shows nothing of itself (${JSON.stringify(both)})`);
+  const back = await look(true, { ...sent, ...posts, video_status: 'N/A' });
+  ok(all(back, x => !/AAAA|poster/.test(x)), `pictures sent for changes are not shown (${JSON.stringify(back)})`);
+}
+MORE.push(waitingpicture);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
