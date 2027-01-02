@@ -43,7 +43,7 @@ const press = (t, sel) => t.page.locator(CARD + sel).tap();
 // What a client does with a post before answering: watches the video past its start (at four times the speed) and reads the
 // whole caption.
 // Their video has played past its start (at four times the speed), so approving it is not asked about.
-const past = async page => { const rate = r => page.evaluate(([q, r]) => { const v = document.querySelector(q + 'video'); if (v) v.playbackRate = r; }, [CARD, r]); await sleep(500); await rate(4); await sleep(1600); await rate(1); };
+const past = async page => { const rate = r => page.evaluate(([q, r]) => { const v = document.querySelector(q + 'video'); if (v) v.playbackRate = r; }, [CARD, r]); await sleep(500); await rate(4); await sleep(1600); await rate(1); await sleep(200); };      // (WebKit here starts a film again if it is paused the instant its speed changes)
 const toEnd = async t => { await t.page.evaluate(q => { const n = document.querySelector(q + '.svp-rvct'); n.scrollTop = n.scrollHeight; }, CARD); await sleep(300); };
 async function watched(t) {
   const play = t.page.locator(CARD + '.svp-rvp'), more = t.page.locator(CARD + '.svp-rvmore');
@@ -1478,7 +1478,8 @@ async function mail(browser, origin) {
 }
 MORE.push(mail);
 
-const large = t => t.page.evaluate(() => { document.documentElement.style.setProperty('--svp-text', '135%'); document.documentElement.classList.add('svp-big'); });
+const large = t => t.page.evaluate(() => { const d = document.documentElement; d.style.setProperty('--svp-text', '135%'); d.classList.add('svp-big');
+  if (!CSS.supports('-webkit-text-size-adjust', '135%')) [22, 18, 16, 15, 13.5, 12.5, 11].forEach((n, i) => d.style.setProperty('--svp-t' + (i + 1), n * 1.35 + 'px')); });
 const sheetGone = '.svp-sheet:not([data-gone])';
 
 // Words kept back when they approved are found again from the first screen, and sent from there.
@@ -6494,12 +6495,14 @@ async function oneundo(browser, origin) {
     await watch(v, 'rs1');
     if (warn) Object.assign(row(v, 'rs1'), { graphic_status: 'Tweaks Needed', updated_at: new Date(Date.now() + 1000).toISOString() });
     await press(v, '[data-r=yes]'); await until(v, x => x.id === 'rs2'); await sleep(900);
-    // A finger pushes the post to the right (only Chromium can send one); elsewhere it is opened from the calendar.
+    // A finger pushes the post to the right (Chromium sends a real one; elsewhere its pointer events are sent).
     if (browser.browserType().name() === 'chromium') {
       const cdp = await v.ctx.newCDPSession(v.page);
       for (let i = 0; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: 40 + i * 38, y: 250, id: 1 }] }); await sleep(20); }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    } else { await home(v); await v.page.evaluate(() => svpCOpen('rs1', 'video')); }
+    } else for (let i = 0; i <= 9; i++) {      // the same push as pointer events (opening from the calendar puts messages away, so it is not the same)
+      await v.page.evaluate(([i, x]) => { if (!i) window.__push = document.elementFromPoint(x, 250); window.__push.dispatchEvent(new PointerEvent(i === 9 ? 'pointerup' : i ? 'pointermove' : 'pointerdown', { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: 'touch', clientX: x, clientY: 250 })); }, [i, 40 + Math.min(i, 8) * 38]); await sleep(20);
+    }
     await until(v, x => x.id === 'rs1'); await sleep(900);
     const at = await v.page.evaluate(q => {
       const toast = [...document.querySelectorAll('body > .sv-toast')].at(-1), act = document.querySelector(q + '.svp-rvw:not([hidden]) [data-r=act]');
