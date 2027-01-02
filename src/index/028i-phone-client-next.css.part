@@ -61,7 +61,8 @@
         #svp .is-post .svp-rvh { position: static; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; padding: 4px 8px 0 20px; }
         #svp .is-post .svp-rvc h2 { font-size: var(--svp-t3); }
         /* A name that takes two lines splits evenly, with air above it. */
-        html.sv-phone-new.sv-client-next #svp .is-post .svp-rvh h2 { text-wrap: balance; padding-block: 6px 2px; }
+        html.sv-phone-new.sv-client-next #svp .is-post .svp-rvh h2 { text-wrap: balance; }
+        html.sv-phone-new.sv-client-next:not(.svp-big) #svp .is-post .svp-rvh h2 { padding-block: 6px 2px; }      /* large letters: every pixel is the buttons' */
         /* Words that go on past the foot fade there, so a long caption never looks cut; a short one stands in the middle. */
         html.sv-phone-new.sv-client-next #svp .is-post .svp-rvt { -webkit-mask-image: linear-gradient(var(--svp-ink) calc(100% - 40px), transparent); mask-image: linear-gradient(var(--svp-ink) calc(100% - 40px), transparent); }
         html.sv-phone-new.sv-client-next #svp .is-post .svp-rvc:is([data-part=caption], [data-part=title]):not(.is-shut) .svp-rvt:has(> p) { display: flex; flex-direction: column; }
