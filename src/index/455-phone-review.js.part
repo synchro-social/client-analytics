@@ -584,7 +584,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // A button that had the keyboard and is drawn anew keeps it. One that is gone leaves it on the post's name, never on
             // another button: the next Enter would approve, or approve again what was just taken back.
             const pair = svpOne('.svp-pair', c), at = [pair, w].find(x => x.contains(document.activeElement)), had = at && document.activeElement.dataset.r;
-            const undo_ = back && !why ? `<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '';
+            const undo_ = back && !why ? `${post ? ' ' : ''}<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '';
             // What they asked for, in one place: who has it now, and their own words.
             const told = post && quotes && line && !none_ ? `<div class="svp-rvone"><b>${svpEsc(line)}</b>${undo_}${quotes}</div>` : svpEsc(line) + undo_ + quotes;
             // A message of theirs still waits for its one question (470).

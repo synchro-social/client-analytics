@@ -6354,6 +6354,21 @@ async function teamline(browser, origin) {
 }
 MORE.push(teamline);
 
+// "Undo approval" wrapped to a line of its own is not indented.
+async function undoline(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.setViewportSize({ width: 375, height: 667 });
+  await opened(t, 'rs1'); await watched(t); await large(t); await sleep(500);
+  for (let i = 0; i < 2 && row(t, 'rs1').caption_status !== 'Approved'; i++) {          // the first press may only open the caption
+    await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=only-caption]').tap(); await sleep(2500);
+  }
+  const undo = await t.page.evaluate(q => { const w = document.querySelector(q + '.svp-rvw'), b = w.querySelector('[data-r=act]'), r = document.createRange(); if (!b) return null; r.selectNode(w.firstChild); const line = r.getClientRects()[0], at = b.getBoundingClientRect(); return { own: at.top >= r.getBoundingClientRect().bottom - 4, left: Math.round(at.left - line.left) }; }, CARD);
+  ok(undo && undo.own && Math.abs(undo.left) <= 1, `wrapped, "Undo approval" begins where the words do (${JSON.stringify(undo)} | ${(await seen(t)).say})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(undoline);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
