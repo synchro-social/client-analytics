@@ -1068,6 +1068,10 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.client .app:not(.one)>.stage>.side{grid-row:2;align-self:start;justify-self:start;z-index:3;box-sizing:border-box;padding:17px 0 0 22px;max-width:calc(50% - 185px)}
 .rs.client .app:not(.one)>.stage:has(.sdate:not([hidden]))>.side{padding-top:9px}
 .rs.client .app:not(.one) .card>.sdate{margin-top:20px}
+/* A name too long for its corner takes two smaller lines, and the day goes under them (_rsNameFit). */
+.rs.client .app:not(.one)>.stage>.side.nm2 h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;text-wrap:wrap;font-size:.94rem;line-height:1.15}
+.rs.client .app:not(.one)>.stage:has(.sdate:not([hidden]))>.side.nm2{padding-top:5px}
+.rs.client .app:not(.one)>.stage>.side.nm2~.theatre .card>.sdate{margin-top:24px}
 }
 .rs.client .app:not(.one)>.stage>.side h2{font-size:1.12rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rs.client .app:not(.one)>.stage>.side :is(.sd-t,h2){max-width:100%}
@@ -3150,7 +3154,15 @@ ${RS_CORNERS}
         if (calState.view !== tab) { R.tabBack = true; try { window.onCalViewChange(tab); } finally { R.tabBack = false; } }
         return true;
     };
+    // The client's page on a computer: a name too long for the corner beside the steps takes two smaller lines (RS_CSS_PLAIN).
+    function _rsNameFit() {
+        const side = _rsQ('side'), h = side && side.querySelector('h2');
+        if (!h || R.mode !== 'client' || !R.plain) return;
+        side.classList.remove('nm2');
+        side.classList.toggle('nm2', h.scrollWidth > h.clientWidth);
+    }
     function _rsFit() {
+        _rsNameFit();
         const v = _rsQ('view'), h = _rsQ('fvHost');
         if (!v || !h) return;
         // In a short window (or a zoomed page) with a long post name less than 160 px is left: a small video, never one that
@@ -3236,7 +3248,7 @@ ${RS_CORNERS}
         app.setAttribute('aria-busy', 'true');
         if (!_rsQ('skSay')) app.insertAdjacentHTML('afterbegin', '<span id="skSay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Loading your posts</span>');
         const A = (width, icon) => '<i class="sk-b sk-answer" aria-hidden="true" style="width:' + width + 'px">' + icon + '</i>';
-        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + A(187, RI.check) + A(151, RI.back) + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
+        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + (svPlainOn(true) ? A(151, RI.back) + A(187, RI.check) : A(187, RI.check) + A(151, RI.back)) + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
         _rsQ('chat').innerHTML = '<div class="ch-head"><span class="avs">' + B('28px', '28px', '50%') + '</span><span class="who">' + B('90px', '12px') + B('150px', '9px', '', ';margin-top:6px') + '</span></div>'
             + '<div class="ch-scroll" id="tscroll" style="justify-content:flex-end">' + '<div class="sk-bub">' + B('26px', '26px', '50%') + B('62%', '58px') + '</div><div class="sk-bub" style="justify-content:flex-end">' + B('48%', '40px') + '</div></div>'
             + '<div class="ch-foot">' + B('100%', '46px', '14px') + '</div>';
@@ -3756,6 +3768,7 @@ ${RS_CORNERS}
         }
         const wt = R.mode === 'client' && !_rsPlain() ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
         _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 data-tip="' + _re(m.title) + '">' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
+        _rsNameFit();
         // What a trial card is, said quietly beside the date, as its tag says it on the Sheet and Month (189). Not where the
         // versions show: the video carries its own Trial marker there.
         const trial = R.mode === 'client' && !m.sample && !m.trial ? TRL_HOVER[svTrialKind(m.post)] : null;
@@ -4405,7 +4418,7 @@ ${RS_CORNERS}
             const chg = busy === 'chg';
             const pAsk = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>'
                 + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change', 'Change')) + '</button>';
-            return tabs + (R.mode === 'kasper' && !R.l2 ? _rsKActs(pAsk + partOk) : svPlainOn() ? _rsEditRowBtn(x, busy) + pAsk + partOk : partOk + pAsk + _rsEditRowBtn(x, busy));
+            return tabs + (R.mode === 'kasper' && !R.l2 ? _rsKActs(pAsk + partOk) : svPlainOn(true) ? _rsEditRowBtn(x, busy) + pAsk + partOk : partOk + pAsk + _rsEditRowBtn(x, busy));
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
            today's approve on the video part, with a line saying why it is there. A version passed on or out for a change
@@ -4465,8 +4478,8 @@ ${RS_CORNERS}
         // The step layout keeps its approval arrow. Use the same reading and tab order as the wide board.
         if (R.mode === 'kasper') return _rsKActs(redo + _rsDropHtml(x, busy) + frame + edit + pass + ask + approve);
         if (none) return '<span class="ap-note">There is no ' + (x.key === 'video' ? 'video' : 'thumbnail') + ' to approve yet. Your team is adding it.</span>' + ask;
-        // The simpler pages put Approve last, on the right (Sidney, 1 Jan 2027: "it's like the last thing").
-        return svPlainOn() ? edit + left + pass + ask + approve + apNote : approve + ask + edit + pass + left + apNote;
+        // The simpler pages put Approve last, on the right (Sidney, 1 Jan 2027: "it's like the last thing"), on a tablet too.
+        return svPlainOn(true) ? edit + left + pass + ask + approve + apNote : approve + ask + edit + pass + left + apNote;
     }
     // Kasper's Drop for the version on screen. The wide layout has it beside the version tabs instead (194).
     function _rsDropHtml(x, busy) {
@@ -4505,7 +4518,7 @@ ${RS_CORNERS}
         if (p.st === 'wait') {
             const okB = '<button class="b-ok" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + what) + '">' + RI.check + _rsLbl('Approve ' + what, 'Approve ' + _re(p.of) + "'s " + p.part, 'Approve ' + _re(p.of)) + '</button>';
             const askB = '<button class="b-ask" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr('Ask for a change') + '>' + RI.back + _rsLbl('Ask for a change', 'Ask for change', 'Change') + '</button>';
-            return { dc: '', d: tabs + same + (R.mode === 'kasper' && !R.l2 ? _rsKActs(askB + okB) : svPlainOn() ? _rsEditRowBtn(x, '') + askB + okB : okB + askB + _rsEditRowBtn(x, '')) };
+            return { dc: '', d: tabs + same + (R.mode === 'kasper' && !R.l2 ? _rsKActs(askB + okB) : svPlainOn(true) ? _rsEditRowBtn(x, '') + askB + okB : okB + askB + _rsEditRowBtn(x, '')) };
         }
         // The wide layout has "Approve the rest" (the version's other parts still wait) beside the version tabs.
         const rest = !R.l2 && p.part === 'video' && p.open

@@ -29,3 +29,5 @@ Same switch, same people. Computers only (861 px and wider).
 2 Jan, 01:30 UTC, the live check of the second round: the client link kept the first look. The switch names clients, and on the real site it is read before the page knows its client, so the answer was no and nobody asked again. Now it is asked again each time the Calendar draws (160). The tests used "everyone", which hid it; `simpler-pages-two-browser.js` now names its client and has a slow client answer.
 
 2 Jan 2027: on a window about 1180 to 1240 wide (a tablet on its side) the Month card cut "Needs your OK". The picture now gives way to the words there.
+
+2 Jan 2027, three finds on the live pages: a tablet held upright still had Approve first (the order now follows the switch on every width); a long post name beside the steps was cut (it takes two smaller lines); closing a window with Escape left the name's tip floating (focus given back after Escape shows no tip, everywhere).

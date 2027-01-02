@@ -72,6 +72,22 @@ const runs = {
     expect(await t.page.evaluate(() => { const q = [...document.querySelectorAll('#calBody .cal-month-header button')].map(x => x.textContent); return q.indexOf('Today') > 0; }), 'Month too');
     return t;
   },
+  // Three finds on the live pages (2 Jan 2027): a tablet upright had Approve first, a long name was cut, a name's tip stayed.
+  async 'client: a tablet, a long name, Escape'(b, o) {
+    const name = 'The one morning habit that quietly changed things';
+    const t = await client(b, o, { width: 820, height: 1180 });
+    t.state.cards.forEach(c => { c.name = name; }); await t.page.reload(); await until(() => t.page.evaluate(() => !!document.getElementById('svReviewStage')?.shadowRoot?.querySelector('.dec .b-ok')));
+    const x = k => t.page.evaluate(k => document.getElementById('svReviewStage').shadowRoot.querySelector('.dec ' + k).getBoundingClientRect().left, k);
+    expect(await x('.b-ask') < await x('.b-ok'), 'Approve is last on a tablet held upright');
+    await t.page.setViewportSize({ width: 1280, height: 720 }); await t.page.reload(); await until(() => t.page.evaluate(() => !!document.getElementById('svReviewStage')?.shadowRoot?.querySelector('.dec .b-ok')));
+    expect(await until(() => t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot, h = r.querySelector('#side h2'), d = r.querySelector('.card>.sdate');
+      return h.scrollWidth <= h.clientWidth && h.scrollHeight <= h.clientHeight + 1 && (d.hidden || d.getBoundingClientRect().top + d.getBoundingClientRect().height / 2 >= h.getBoundingClientRect().bottom + 6); }), 4000), 'a long name is whole, above its day');
+    await view(t, 'month');
+    await t.page.locator('#calBody [data-preview-post]:visible .cal-tile-name').first().click(); await t.page.waitForTimeout(1200);
+    await t.page.mouse.move(5, 5); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(700);
+    expect(await t.page.evaluate(() => document.activeElement?.classList.contains('cal-tile-name') && ![...document.querySelectorAll('[role=tooltip]')].some(e => e.getClientRects().length && getComputedStyle(e).opacity !== '0')), 'after Escape the name has the focus and no tip stays');
+    return t;
+  },
   async 'client: Month'(b, o) {
     const t = await client(b, o);
     await view(t, 'month');
