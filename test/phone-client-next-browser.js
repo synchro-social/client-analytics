@@ -6176,6 +6176,65 @@ async function unanswered(browser, origin) {
 }
 MORE.push(unanswered);
 
+// One "Approved" and one Undo at a time, and never a moment without a way to take the approval back.
+async function oneundo(browser, origin) {
+  // Every drawn frame from here: how many Undo buttons a finger can reach.
+  const count = t => t.page.evaluate(() => {
+    const here = n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden' && !n.closest('[hidden]');
+    window.__undo = []; window.__counting = true;
+    const tick = () => {
+      const toast = [...document.querySelectorAll('body > .sv-toast button')].filter(b => b.textContent === 'Undo' && b.closest('.sv-toast') === [...document.querySelectorAll('body > .sv-toast')].at(-1) && getComputedStyle(b).pointerEvents !== 'none').length;
+      const card = [...document.querySelectorAll('#svp .svp-rvc:not([inert]) [data-r=act]')].filter(here).length;
+      window.__undo.push([toast, card]); if (window.__counting) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  const counted = async t => {
+    const all = await t.page.evaluate(() => { window.__counting = false; return window.__undo; });
+    const first = all.findIndex(x => x[0] + x[1]), rest = all.slice(first);
+    return { two: rest.filter(x => x[0] + x[1] > 1).length, none: rest.filter(x => !(x[0] + x[1])).length, card: rest.some(x => x[1]), toast: rest.some(x => x[0]), last: rest.at(-1), frames: rest.length };
+  };
+  const bare = cards => cards.forEach(c => { for (const k of ['comments', 'graphic_comments', 'caption_comments']) c[k] = []; c.video_tweaks = c.graphic_tweaks = c.caption_tweaks = ''; });
+  for (const [what, change] of [['with a message from the team', undefined], ['with none', bare]]) {
+    const t = await client(browser, origin, change);
+    await watch(t, 'rs1'); await count(t);
+    await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(2200);
+    const c = await counted(t);
+    ok(c.frames > 30 && !c.two && !c.none && c.toast && String(c.last) === '1,0', `${what}: one Undo at a time, then the message has it (${JSON.stringify(c)})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+  const t = await client(browser, origin);
+  await watch(t, 'rs1'); await home(t);
+  await t.page.evaluate(() => svpCOpen('rs1', 'video')); await sleep(1500); await watched(t);
+  await count(t);
+  await press(t, '[data-r=yes]'); await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(2200);
+  let c = await counted(t);
+  ok(!c.two && !c.none && String(c.last) === '0,1', `a post that stays keeps its own Undo, and no second one lies over it (${JSON.stringify(c)})`);
+  await home(t);
+  const toast = t.page.locator('.sv-toast button', { hasText: 'Undo' });
+  ok(await toast.evaluate(b => getComputedStyle(b).pointerEvents !== 'none' && getComputedStyle(b.closest('.sv-toast')).opacity === '1'), 'left at once: the message with Undo is there');
+  await toast.tap();
+  // (This practice server does not copy a work item's status onto its card, so the caption tells.)
+  ok(await settles(() => row(t, 'rs1').caption_status === 'Client Approval', 12000), `and it takes the approval back (${signs(t, 'rs1')})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+  // The team was asked for a change on the cover meanwhile: that warning is seen, with the one Undo.
+  const u = await client(browser, origin);
+  await watch(u, 'rs1'); await home(u);
+  await u.page.evaluate(() => svpCOpen('rs1', 'video')); await sleep(1500); await watched(u);
+  Object.assign(row(u, 'rs1'), { graphic_status: 'Tweaks Needed', updated_at: new Date(Date.now() + 1000).toISOString() });
+  await count(u);
+  await press(u, '[data-r=yes]'); await settles(() => row(u, 'rs1').video_status === 'Approved'); await sleep(2500);
+  c = await counted(u);
+  const told = await u.page.evaluate(() => { const n = [...document.querySelectorAll('body > .sv-toast')].at(-1); return n ? [getComputedStyle(n).opacity, n.innerText.replace(/\s+/g, ' ')] : []; });
+  ok(told[0] === '1' && /A change was already asked on the cover/.test(told[1]) && /Undo/.test(told[1]), `the warning is seen (${told.join(' | ')})`);
+  ok(!c.two && !c.none, `with one Undo (${JSON.stringify(c)})`);
+  ok(!u.errors.length, `no page errors (${u.errors})`);
+  await u.ctx.close();
+}
+MORE.push(oneundo);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';

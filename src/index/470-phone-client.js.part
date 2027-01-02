@@ -426,7 +426,16 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     // On a slow line the next post is on show when this comes: then it says which one it means.
     // Named when another post is on show, or in the next look's row of posts, where the next one is about to be.
     const svpCWhich = pid => ((_svpC.one || _svpC.r)?.id ?? pid) === String(pid) && !(svpCNext() && !_svpC.one && _svpC.r) ? '' : ': ' + _svpShort(svpName(svpPost(pid) || {}));
-    const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved' + svpCWhich(p.id), 'Undo', () => svpCUndo(p.id, part), 7000);
+    const svpCSaidYes = (p, part) => svpCSayUndo(p.id, svpCName(p, part) + ' approved' + svpCWhich(p.id), () => svpCUndo(p.id, part));
+    /* The message with Undo after an approval. Next look, one Approved and one Undo at a time (028i): it waits unseen while
+       the post on screen shows its own, and comes the moment that is gone. One that also warns that a change was already
+       asked is seen at once, and the post's button waits instead. */
+    function svpCSayUndo(pid, words, undo, warns) {
+        svpSay(words, 'Undo', undo, warns ? 9000 : 7000);
+        if (!svpCNext()) return;
+        svpAll('.svp-rvc', svpRoot()).forEach(c => c.classList.toggle('svp-said', c.dataset.id === String(pid)));
+        [...document.querySelectorAll('body > .sv-toast')].at(-1)?.classList.add(warns ? 'svp-c-warn' : 'svp-c-said');
+    }
     // After an Undo that went through, the server is asked once for the times it left (455). Not answered: 455 goes by the clock.
     async function svpCPin(pid, parts) {
         if (!svpCNext() || !parts.length) return;
@@ -516,7 +525,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (!signed.length) return out;
         const names = signed.map(part => svpCNext() ? svpCNoun(p, part) : part === 'graphic' ? 'cover picture' : part).join(' and ').replace(svpCNext() ? / and (?=.* and )/g : /$^/, ', ');
         const what = signed.length === parts.length && svpCParts(p).every(x => x[1] === 'ok') ? 'Approved' : names[0].toUpperCase() + names.slice(1) + ' approved';
-        svpSay((also && also + '. ') + what + svpCWhich(pid), 'Undo', () => svpCUndoAll(pid, signed), also ? 9000 : 7000);
+        svpCSayUndo(pid, (also && also + '. ') + what + svpCWhich(pid), () => svpCUndoAll(pid, signed), !!also);
         return out;
     }
     // An Undo from before the page was opened again that never went through: said once, with the button. Only when the

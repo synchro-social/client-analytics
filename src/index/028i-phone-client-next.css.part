@@ -90,6 +90,11 @@
         #svp .is-post .svp-rvw { flex: none; padding: 4px 20px 0; color: var(--svp-soft); }
         #svp .is-post .svp-rvw.is-bad { color: var(--svp-bad); }
         #svp .is-post .svp-rvw.is-hint { color: var(--svp-ink); font-weight: 700; }
+        /* One Approved and one Undo at a time (470 svpCSayUndo). While the post on screen shows its own, the message waits unseen. */
+        html.sv-phone-new.sv-client-next:has(#svp .svp-rvc.svp-said:not([inert], [hidden] *) .svp-rvw:not([hidden]) [data-r=act]):not(:has(#svp :is(.svp-sheet, .svp-page):not([data-gone]))) body .sv-toast.svp-c-said,
+        html.sv-phone-new.sv-client-next:has(#svp .svp-rvc.svp-said:not([inert], [hidden] *) .svp-rvw:not([hidden]) [data-r=act]):not(:has(#svp :is(.svp-sheet, .svp-page):not([data-gone]))) body .sv-toast.svp-c-said * { opacity: 0; pointer-events: none; }
+        /* A message that also warns is seen, and the post's own button waits. */
+        html.sv-phone-new.sv-client-next:has(body > .sv-toast.svp-c-warn) #svp .svp-rvc.svp-said .svp-rvw [data-r=act] { visibility: hidden; }
         #svp .is-post .svp-rvw > .svp-rvnew { display: block; width: 100%; margin: 2px 0 0; padding: 6px 12px; border-radius: var(--svp-r); background: var(--svp-second); text-align: left; text-decoration: none; color: var(--svp-ink); font-weight: 500; }
         #svp .is-post .svp-rvnew::after { display: none; }
         #svp .is-post .svp-rvnew b { display: block; font-size: var(--svp-t6); font-weight: 700; }
