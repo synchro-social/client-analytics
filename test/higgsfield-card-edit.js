@@ -38,7 +38,7 @@ const PLAN = { client_slug: 'testclient', client_name: 'Test Client' };
   const deps = () => ({
     allowed: async () => allowed,
     findClient: async (q) => (/^test/i.test(q) ? { plan: PLAN } : { choices: ['Test Client'] }),
-    items: async (slug, only = {}) => { reads.push([slug, only]); return Object.values(rows).filter((r) => (!slug || r.client_slug === slug) && (!only.search || r.title.toLowerCase().includes(only.search)) && (!only.assignee_id || r.assignee_id === only.assignee_id)); },
+    items: async (slug, only = {}) => { reads.push([slug, only]); return Object.values(rows).filter((r) => (!slug || r.client_slug === slug) && (!only.search || r.title.toLowerCase().includes(only.search.toLowerCase())) && (!only.assignee_id || r.assignee_id === only.assignee_id)); },
     batches: async () => [{ id: 'b1', name: '19 Oct shoot', created_at: '2026-10-19' }, { id: 'b0', name: 'Old shoot', created_at: '2026-09-01' }],
     clientNames: async () => new Map([['testclient', 'Test Client'], ['otherclient', 'Other One']]),
     item: async (id) => (rows[id] ? { ...rows[id] } : null),
