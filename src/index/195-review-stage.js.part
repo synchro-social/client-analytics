@@ -1001,6 +1001,8 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 }
 @media (min-width:861px){
 .rs.client .sk-head{display:none}
+/* The answers sit at the bottom of this card, so "Done. … Undo" shows over the top of the chat, not over them. */
+.rs.client .toast{left:auto;right:28px;top:132px;bottom:auto;max-width:280px}
 .rs.client .chipp:not(.done){width:auto;min-width:128px;max-width:230px}
 /* A name that may need both lines leaves no room for "2 left" under it; the step ticks say it. */
 .rs.client .chipp .pl-left{display:none}
