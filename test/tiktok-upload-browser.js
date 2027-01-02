@@ -263,6 +263,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     await page.waitForFunction(() => document.getElementById('tkTitle').value === '', null, { timeout: 15000 });
     const held = fnCalls.filter((c) => c.action === 'create').slice(-2);
     assert.equal(held[0].idem, held[1].idem, 'the next press is still the same post'); checks++;
+    store.table.delete(held[1].idem);   // the queue block below counts the rows it can see
 
     // A staff sign-in the server no longer takes is said in words, not as "unauthorized".
     refuseSignIn = true;
