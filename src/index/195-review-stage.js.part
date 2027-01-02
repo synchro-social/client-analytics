@@ -4042,7 +4042,8 @@ ${RS_CORNERS}
         const parts = [];
         if (m && !m.sample && !m.trial && (R.mode === 'kasper' || R.mode === 'client') && _rsDesktopReview()) {
             const now = {};
-            m.parts.forEach(x => { if (KASPER_PART_SHOWS_KEYS.has(x.key)) now[x.key] = _kasperPartSeen(m.post, x.key).shows + (x.key === 'graphic' ? '\n' + (svCarouselFolderOf(m.post) || '') : ''); });
+            // What is looked at, as on a phone (455 looks): which work item a part is tied to is not something to look at.
+            m.parts.forEach(x => { const f = RS_SWAP_LOOKS[x.key]; if (f) now[x.key] = f.map(n => String(m.post[n] || '')).join('\n') + (x.key === 'graphic' ? '\n' + (svCarouselFolderOf(m.post) || '') : ''); });
             const drawn = (S.drawn || (S.drawn = new Map())).get(m.id), swapped = (S.swapped || (S.swapped = new Map()));
             const seen = S.readWords || (S.readWords = new Set()), words = k => k === 'caption' || k === 'title', was = (k, v) => m.id + '|' + k + '|' + v;
             if (drawn) Object.keys(now).forEach(k => {
@@ -4070,14 +4071,20 @@ ${RS_CORNERS}
     function _rsSwapForget(id, k) { const d = R.S.drawn && R.S.drawn.get(id); if (d) delete d[k]; }
     // The first Approve after a swap is not an answer: it asks for the look the line asks for.
     function _rsSwapAsks(e) {
-        const b = e.target.closest && e.target.closest('.b-ok,[data-alt]'), m = b && !b.disabled && b.id !== 'moveOn' && R.S && R.S.swapped && _rsCur();
+        const b = e.target.closest && e.target.closest('.b-ok,[data-alt]'), m = b && !b.disabled && b.id !== 'moveOn' && R.S && _rsCur();
         if (!m) return;
+        // Kasper's fresh list is in but not drawn: the press is the old-list hold's to answer, and it says so itself.
+        if (R.mode === 'kasper' && !m.sample && _kasperState.freshUnpainted) return;
+        // With the cursor in a box the page is not drawn again, so a swap may not have been seen yet: looked at now.
+        if (m.id === R.S.shown) _rsSwapNote(m);
+        if (!R.S.swapped) return;
         const k = b.dataset.ok || b.dataset.for, fresh = m.parts.map(x => x.key).filter(x => (!k || x === k) && R.S.swapped.get(m.id + '|' + x) === false);
         if (!fresh.length) return;
         e.preventDefault(); e.stopImmediatePropagation();
         fresh.forEach(x => R.S.swapped.set(m.id + '|' + x, true));
         const bar = R.root.getElementById('rsSwapped');
         if (bar) { bar.classList.remove('again'); void bar.offsetWidth; bar.classList.add('again'); }
+        setTimeout(() => { if (R.pending) _rsRender({ force: true }); }, 0);   // and the new one is put on screen
     }
     function _rsCarOf(m) { return m && m.car && m.thumb && m.car.thumb === m.thumb ? m.car.look : null; }
     // A carousel on stage: the label reads "Carousel" and the count + "Open in Drive" row sits on the picture (Kasper, 11 Nov).
@@ -4159,7 +4166,7 @@ ${RS_CORNERS}
     // On desktop the next click or key must see the selected post and part immediately.
     // Delaying the selection until the fade finished could even undo a quick switch back.
     let _rsSwapT = null;
-    const KASPER_PART_SHOWS_KEYS = new Set(['video', 'graphic', 'caption', 'title']);   // the parts 306 can tell apart
+    const RS_SWAP_LOOKS = { video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'], caption: ['caption'], title: ['name', 'youtube_title'] };
     function _rsSwap(apply) {
         const v = _rsQ(R.l2 ? 'l2g' : 'view');
         if (_rsSwapT) { clearTimeout(_rsSwapT.t); _rsSwapT.apply(); _rsSwapT = null; }
