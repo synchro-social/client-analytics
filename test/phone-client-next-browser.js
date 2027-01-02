@@ -6278,6 +6278,77 @@ async function wantheard(browser, origin) {
 }
 MORE.push(wantheard);
 
+// A post with nothing made of it yet is planned, never one that "goes out": also their own idea seen on another phone.
+async function unmadeday(browser, origin) {
+  const d = new Date(), soon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 3, 12), iso = [soon.getFullYear(), soon.getMonth() + 1, soon.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const t = await client(browser, origin, cards => { collab(cards); cards.push({ ...cards.find(c => c.id === 'rs1'), id: 'rsidea', name: 'Only an idea so far', caption: '', asset_url: '', thumbnail_url: '', linear_issue_id: '', graphic_linear_issue_id: '', scheduled_date: iso, status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress', title_status: '' }); });
+  await clientCalendar(t);
+  await t.page.evaluate(m => { svpCMonth(m); svpCPaint(); }, iso.slice(0, 7) + '-01'); await sleep(700);
+  await t.page.locator(`#svp .svp-c-days button[data-day="${iso}"]`).tap(); await sleep(900);
+  const week = await flat(t, '#svp .svp-c-week');
+  const words = await t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-c-rows .svp-c-row')].filter(n => /Only an idea/.test(n.innerText)).map(n => n.innerText.replace(/\s+/g, ' ')).join(' | '));
+  ok(/Planned for/.test(words) && !/Goes out/.test(words), `it is planned, not going out (${words})`);
+  ok(!/\b1 post goes out/.test(week) && !t.errors.length, `and it is not counted as going out (${week}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(unmadeday);
+
+// "Suggest a post" left open past the day they picked: it says so, and nothing is filed on a day that is gone.
+async function passedday(browser, origin) {
+  const t = await making(browser, origin);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  await t.page.locator('.svp-c-new textarea[data-f=name]').fill('Left open too long');
+  await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
+  const today = await t.page.evaluate(() => svpIso(new Date()));
+  await t.page.locator(`.svp-sheet [data-d="${today}"]`).tap(); await sleep(900);
+  await t.page.evaluate(() => { const Real = Date, later = 2 * 864e5; window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + later); } static now() { return Real.now() + later; } }; });
+  const made = () => t.state.cards.filter(c => c.name === 'Left open too long');
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+  const said = await flat(t, '.svp-c-new .svp-c-send p');
+  ok(/That day has passed/.test(said) && !made().length, `it says the day passed and sends nothing yet (${said}; ${made().length})`);
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(3500);
+  ok(made().length === 1 && !made()[0].scheduled_date && !t.errors.length, `the next press sends it with no day (${made().map(c => c.scheduled_date)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(passedday);
+
+// Suggesting a post with the phone sideways and the keyboard up: Send moves beside the title, the words get the room.
+async function sidewaysidea(browser, origin) {
+  const t = await making(browser, origin, 844, 390);
+  await clientCalendar(t);
+  await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900);
+  const box = t.page.locator('.svp-c-new textarea[data-f=name]');
+  await box.tap(); await box.fill('One line\nTwo lines of an idea'); await sleep(400);
+  await t.page.setViewportSize({ width: 844, height: 190 }); await sleep(900);
+  const m = await t.page.evaluate(() => {
+    const scroll = document.querySelector('.svp-c-new > .svp-scroll').getBoundingClientRect(), go = document.querySelector('.svp-c-new .svp-main1').getBoundingClientRect(), ta = document.querySelector('.svp-c-new textarea[data-f=name]').getBoundingClientRect();
+    return { typing: document.documentElement.classList.contains('svp-typing'), strip: Math.round(scroll.height), go: Math.round(go.bottom), scrollTop: Math.round(scroll.top), seen: Math.round(Math.min(ta.bottom, scroll.bottom) - Math.max(ta.top, scroll.top)) };
+  });
+  ok(m.typing && m.go <= m.scrollTop + 2 && m.strip >= 100 && m.seen >= 44 && !t.errors.length, `Send is in the title row and the words are seen (${JSON.stringify(m)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(sidewaysidea);
+
+// A phone that cannot store anything: a message is sent at once instead of waiting in a page that may go, and nothing claims to be kept.
+async function fullphone(browser, origin) {
+  const t = await client(browser, origin);
+  await t.page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await wqOpen(t); await wqSay(t, 'Love it, thank you');
+  ok(await wqComment(t, 'video', 'Love it, thank you') && row(t, 'rs1').video_status === 'Client Approval', 'the message goes at once, as a comment');
+  ok(!await t.page.locator('#svp .svp-c-want').count() && !t.errors.length, `and no question holds it (${t.errors})`);
+  await t.ctx.close();
+  const u = await client(browser, origin);
+  await watch(u, 'rs1');
+  await u.page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await u.ctx.setOffline(true); await sleep(500);
+  await u.page.locator(CARD + '.svp-rvcap .svp-c-pen').tap(); await sleep(900);
+  const hint = await flat(u, '.svp-write .svp-c-send p');
+  ok(/Keep this page open/.test(hint) && !/kept on this phone/.test(hint), `a phone that cannot keep the words does not say it did (${hint})`);
+  await u.ctx.close();
+}
+MORE.push(fullphone);
+
 // A new caption left unsaved on a post that no longer waits is still said on the post.
 async function keptcaption(browser, origin) {
   const t = await making(browser, origin);

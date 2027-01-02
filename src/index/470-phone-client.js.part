@@ -49,7 +49,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         } catch (e) { _svpCKept ||= {}; }
         return _svpCKept;
     }
-    const svpCKeep = () => { try { const raw = JSON.stringify(_svpCKept); localStorage.setItem(SVP_C_WORDS, raw); _svpCRaw = raw; } catch (e) {} };
+    let _svpCFull = false;      // the last write did not stay: full or blocked storage, so nothing is "kept on this phone"
+    const svpCKeep = () => { try { const raw = JSON.stringify(_svpCKept); localStorage.setItem(SVP_C_WORDS, raw); _svpCRaw = raw; _svpCFull = false; } catch (e) { _svpCFull = true; } };
+    const svpCCanKeep = () => (svpCStore(), svpCKeep(), !_svpCFull);
     function svpCWords(key, text, about) {
         const all = svpCStore(), at = calClientSlug(calState.client) + '|' + key;
         if (text === undefined) return all[at] ? all[at].t : '';
@@ -158,7 +160,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     const svpCSeen = () => svpCMine().filter(p => { const mine = _calClientSees(p); return !_calClientScrapped(p) && !(svpCNext() && _calNewPostGone(p.id)) && (mine || _calIsCollabOn()); });
     /* A post they suggested themselves, with nothing made of it yet: called theirs, in plain words. From here they may change
        its caption and day as long as the computer page lets them (170: the visit it was begun in; never its name). */
-    const svpCIdea = p => svpCNext() && !!p && !svpOut(p) && (_calClientOwnNew.has(p.id) || !!svpCWords('mine|' + p.id)) && !String(p.asset_url || '').trim() && !String(p.thumbnail_url || '').trim() && svpCParts(p).every(x => x[1] === 'make');
+    const svpCUnmade = p => !String(p.asset_url || '').trim() && !String(p.thumbnail_url || '').trim() && svpCParts(p).every(x => x[1] === 'make');
+    const svpCIdea = p => svpCNext() && !!p && !svpOut(p) && (_calClientOwnNew.has(p.id) || !!svpCWords('mine|' + p.id)) && svpCUnmade(p);
     const svpCIdeaOpen = p => svpCIdea(p) && _calClientOwnNew.has(p.id);
     function svpCDay(p) {
         const day = svpDay(p);
@@ -167,7 +170,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (!day) return 'No date yet';
         const d = new Date(), today = svpIso(d), soon = svpIso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12));
         if (svpOut(p) && day > today) return 'Already posted';        // earlier than its day
-        return (svpOut(p) ? 'Went out ' : day >= today ? 'Goes out ' : 'Planned for ') + (day === today ? 'today' : day === soon ? 'tomorrow' : svpWhen(day));
+        return (svpOut(p) ? 'Went out ' : day >= today && !(svpCNext() && svpCUnmade(p)) ? 'Goes out ' : 'Planned for ') + (day === today ? 'today' : day === soon ? 'tomorrow' : svpWhen(day));
     }
     // A suggestion the server itself turned down: nothing sends it again but them (175).
     // A change to a suggestion their team already has that is still only here: '' when there is none.
@@ -705,7 +708,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const beside = x => JSON.stringify([x.cta, x.caption_alt].map(v => String(v || '').replace(/\r\n?/g, '\n').trim())), had = beside(p);
         // What stays as it is, said before they save: only the caption's own words are theirs to write here.
         const alt = String(p.caption_alt || '').trim(), cta = String(p.cta || '').trim(), stays = alt && cta ? 'The second caption and the call to action stay as they are.' : alt ? 'The second caption stays as it is.' : cta ? 'The call to action stays as it is.' : '';
-        const hint = svpCNext() ? (stays ? stays + ' ' : '') + (navigator.onLine === false ? 'No internet right now. Your words are kept on this phone.' : 'Your team sees your new words right away.') : '';
+        const hint = svpCNext() ? (stays ? stays + ' ' : '') + (navigator.onLine !== false ? 'Your team sees your new words right away.' : svpCCanKeep() ? 'No internet right now. Your words are kept on this phone.' : 'No internet right now. Keep this page open.') : '';
         // Words kept from an earlier visit, written over a caption the team has changed since: theirs is shown beside them,
         // or saving would put these in the place of words the client never read.
         const theirs = svpCNext() && svpCWords(key) && svpCWords(key).trim() !== from.trim() && (b => b !== undefined && b !== from)(_svpCKept[calClientSlug(calState.client) + '|' + key]?.v) ? from : '';
@@ -944,7 +947,10 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         if (!k || svpCState(p, k) !== 'wait') return false;
         const all = svpCWants(), had = all[pid + '|' + k], now = Date.now(), n = { id: _calMintCommentId(), body: words, at: new Date(now).toISOString() };
         all[pid + '|' + k] = { pid: String(pid), part: k, tab: SVP_C_TAB, saw: had?.saw || svpCWantSaw(p, k), until: now + SVP_C_WANT_MS, items: (had?.items || []).concat(n) };
-        svpCWantsKeep(all); svpCWantTick();
+        svpCWantsKeep(all);
+        // A phone that cannot keep it would lose it with the page: it is not held for the question, it goes now as words.
+        if (_svpCFull) { if (had) all[pid + '|' + k] = had; else delete all[pid + '|' + k]; svpCWantsKeep(all); return false; }
+        svpCWantTick();
         return true;
     }
     /* Their answer, or none (yes). The words leave the hold and join the queue in the same breath. Resolves to the part when
@@ -1153,8 +1159,10 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                         await _calFlushCardSave(edit);
                         const now = svpPost(edit);
                         svpCPaint();
-                        return svpSay(svpTrouble(edit) || now && _calSaveFailure(now, fields) ? 'Not saved yet. It is kept here and goes by itself.' : 'Saved. Your team sees the change.', '', null, 5000);
+                        return svpSay(svpTrouble(edit) || now && _calSaveFailure(now, fields) ? svpCCanKeep() ? 'Not saved yet. It is kept here and goes by itself.' : 'Not saved yet. Keep this page open and it goes by itself.' : 'Saved. Your team sees the change.', '', null, 5000);
                     }
+                    // The page stood open past the day they picked: said, not filed on a day that is gone.
+                    if (svpCNext() && v.scheduled_date && v.scheduled_date < svpIso(new Date())) { v.scheduled_date = ''; keep(); say.textContent = 'That day has passed. Pick another, or send it like this.'; say.hidden = false; return; }
                     done = true; draw();
                     const pid = _calNextBlankId(), id = _calNewPostId(pid);
                     svpCWords('mine|' + id, '1');                  // theirs, also after the page loads again
@@ -1169,7 +1177,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     const made = svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid);
                     // Only as far as it takes to see it: already in sight, the calendar stays where it was (028i keeps it clear of the bar).
                     if (!stay) made?.scrollIntoView({ block: svpCNext() ? 'nearest' : 'center' });
-                    if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
+                    if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay(svpCCanKeep() ? 'Not sent yet. It is kept here and goes by itself.' : 'Not sent yet. Keep this page open and it goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });
             } });
@@ -1343,7 +1351,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
         const unsent = held && svpCNext(), posts = unsent ? new Set([..._svpC.acted].filter(k => _calCrqHeld(k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1))).map(k => k.slice(0, k.lastIndexOf('|')))).size : 0;
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done${unsent ? ' is-held' : ''}">${svpIcon(unsent ? 'clock' : 'check', 34)}</span>`) + (going ? '<b>One moment</b>' : unsent ? '<b>Not sent yet</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
-            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : svpCNext() && off ? 'No internet right now. Nothing is lost.' : did ? (svpCNext() && [..._svpC.acted].some(k => { const i = k.lastIndexOf('|'), p = svpPost(k.slice(0, i)); return p && svpCState(p, k.slice(i + 1)) === 'ok'; }) ? 'Your team takes it from here.' : 'Your team has your answers.') : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' + (svpCNewcomer() ? ' New ones show up here for you to approve.' : '') : svpCNext() ? 'Posts from your team show up here for you to approve.' : 'New posts show up here when they are ready.')
+            + (unsent ? `There is no internet. Your answers on ${posts === 1 ? 'one post' : posts + ' posts'} are kept on this phone and go when it is back. Keep this page open, or open your link again later.` : held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : svpCNext() && off ? 'No internet right now. Nothing is lost.' : did ? (svpCNext() && [..._svpC.acted].some(k => { const i = k.lastIndexOf('|'), p = svpPost(k.slice(0, i)); return p && svpCState(p, k.slice(i + 1)) === 'ok'; }) ? 'Your team takes it from here.' : 'Your team has your answers.') : next ? 'Your next post ' + svpEsc((d => d.startsWith('Goes out ') ? 'g' + d.slice(1) : 'is ' + d[0].toLowerCase() + d.slice(1))(svpCDay(next))) + '.' + (svpCNewcomer() ? ' New ones show up here for you to approve.' : '') : svpCNext() ? 'Posts from your team show up here for you to approve.' : 'New posts show up here when they are ready.')
             + (told ? `<button type="button" class="svp-main1" data-c="open" data-id="${svpEsc(told.id)}">Read your team's new message</button>` : '')
             + (left ? `<button type="button" class="${told ? 'svp-main2' : 'svp-main1'}" ${svpCLeftGo(left)}>Send what you wrote</button>` : '')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
@@ -1635,7 +1643,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         const week = svpOne('.svp-c-week', _svpC.root);
         if (week) {
             const until = svpAt(today); until.setDate(until.getDate() + 6);
-            const n = feed.filter(p => !_calIsSample(p) && svpDay(p) >= today && svpDay(p) <= svpIso(until) && !svpOut(p) && !svpCIdea(p) && !_calNewPostUnmade(String(p.id))).length, w = waiting.length;   // a suggestion of theirs is not yet a post that goes out
+            const n = feed.filter(p => !_calIsSample(p) && svpDay(p) >= today && svpDay(p) <= svpIso(until) && !svpOut(p) && !(svpCNext() && svpCUnmade(p)) && !_calNewPostUnmade(String(p.id))).length, w = waiting.length;   // nothing made of it yet is not a post that goes out
             const goes = n ? `${n} ${n > 1 ? 'posts go' : 'post goes'} out in the next 7 days.` : 'Nothing goes out in the next 7 days.';
             const you = w ? `${w} ${w > 1 ? 'posts wait' : 'post waits'} for you.` : 'Nothing for you to do.';
             week.hidden = !all.length;
