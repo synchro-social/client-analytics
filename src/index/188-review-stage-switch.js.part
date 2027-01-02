@@ -905,6 +905,12 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                 + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap{display:flex;flex-direction:column;justify-content:safe center;box-sizing:border-box;min-height:calc(100vh - var(--sv-rs-head,54px) - 8px);min-height:calc(100dvh - var(--sv-rs-head,54px) - 8px)}'
                 + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap>.cal-organizer-strip:not(.is-empty){justify-content:safe center;padding:8px 4px;min-height:0;scroll-padding-right:0}'
                 + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap>.cal-organizer-strip::after{content:none}'
+                // The client link's loading placeholder sits where the cards will: without this the cards dropped by up to
+                // 390px on a tall window the moment they arrived.
+                + 'html.sv-rs-full #calView>#calBody>.cal-sheet-skeleton.is-client>.cal-organizer-wrap{display:flex;flex-direction:column;justify-content:safe center;box-sizing:border-box;min-height:calc(100vh - var(--sv-rs-head,54px) - 8px);min-height:calc(100dvh - var(--sv-rs-head,54px) - 8px)}'
+                + 'html.sv-rs-full #calView>#calBody>.cal-sheet-skeleton.is-client .cal-sk-strip{justify-content:safe center;padding:8px 4px}'
+                // The loaded card is 38px taller than its placeholder here (status chips on two lines), so the row is too.
+                + 'html.sv-rs-full #calView>#calBody>.cal-sheet-skeleton.is-client .cal-sk-card::after{content:"";flex:none;height:38px}'
                 + '}'
                 // The "new version of SyncView" bar (350) keeps its place at the bottom centre; while it shows, the review
                 // stage makes room for it (195 reads --rs-bar), so it covers neither the stage's buttons nor the client
