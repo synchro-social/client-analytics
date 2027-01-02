@@ -2457,7 +2457,9 @@ async function runKeyboardJourney(harness, sessions, coverage) {
     label: 'keyboard denies request',
     expected: 'Enter saves exactly one denial and the Recent Decisions count updates.',
     action: async p => {
-      await awaitOverviewAfter(p, 'admin', () => p.keyboard.press('Enter'));
+      await p.keyboard.press('Enter');
+      // Denying asks first.
+      await awaitOverviewAfter(p, 'admin', () => p.locator('#confirmOverlay.active #confirmYes').press('Enter'));
     },
     see: async p => {
       exactBackendRequest(backend, {
