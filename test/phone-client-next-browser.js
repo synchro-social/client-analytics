@@ -6209,6 +6209,30 @@ async function unchecked(browser, origin) {
 }
 MORE.push(unchecked);
 
+// On a weak line the extras after a good read can hang for ever: Try again still works the next time.
+async function tryagain(browser, origin) {
+  const t = await client(browser, origin);
+  await t.ctx.close();
+  const u = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  u.page.setDefaultTimeout(10000);
+  await u.page.route(/supabase-js/, () => {});      // never answers
+  await u.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await u.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await u.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(2000);
+  await clientCalendar(u);
+  let mode = 'fail', reads = 0;
+  await u.page.route(/rest\/v1\/calendar_posts\?/, r => { if (r.request().method() === 'OPTIONS') return r.fallback(); reads++; return mode === 'fail' ? r.abort('connectionfailed') : r.fallback(); });
+  const line = u.page.locator('#svp .svp-c-cal .svp-stale');
+  const failNow = async () => { mode = 'fail'; for (let i = 0; i < 20 && !await line.isVisible(); i++) { await u.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); }); await sleep(1500); } };
+  await failNow(); mode = 'ok'; await line.tap(); await sleep(5000);
+  await sleep(30000); await failNow();
+  const text = await line.innerText(), n = reads; mode = 'ok';
+  await line.tap({ force: true, timeout: 2000 }).catch(() => {}); await sleep(4000);
+  ok(/Tap to try again/.test(text) && reads > n && !await line.isVisible(), `the second failure can be tried again (${text}; ${reads - n} reads)`);
+  await u.ctx.close();
+}
+MORE.push(tryagain);
+
 // A new caption left unsaved on a post that no longer waits is still said on the post.
 async function keptcaption(browser, origin) {
   const t = await making(browser, origin);
@@ -6225,6 +6249,34 @@ async function keptcaption(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(keptcaption);
+
+// A caption that waited for the internet and then went by itself is not called unsent after the team tidies it.
+async function sentlater(browser, origin) {
+  const t = await making(browser, origin), words = 'My own caption, written on the train.';
+  Object.assign(row(t, 'rs1'), { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', status: 'Approved' });
+  await reload(t); await clientCalendar(t);
+  const openIt = async () => { await t.page.locator('#svp .svp-c-rows .svp-c-row[data-id="rs1"]').tap(); await sleep(2000); };
+  await openIt();
+  await t.page.locator(CARD + '.svp-c-pen, ' + CARD + 'button:has-text("Change the caption")').first().tap(); await sleep(900);
+  await t.page.locator('#svp .svp-write textarea').fill(words);
+  t.state.writeOffline = true; await t.ctx.setOffline(true); await sleep(600);
+  await t.page.locator('#svp .svp-write .svp-main1').tap(); await sleep(4000);
+  await t.page.locator('#svp .svp-write [data-svp=back]').tap({ timeout: 2000 }).catch(() => {}); await sleep(900);
+  await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap({ timeout: 2000 }).catch(() => {}); await sleep(1500);
+  const held = await t.page.evaluate(w => Object.keys(localStorage).some(k => (localStorage.getItem(k) || '').includes(w)), words);
+  ok(held && row(t, 'rs1').caption !== words, 'without internet their caption waits on the phone');
+  t.state.writeOffline = false; await t.ctx.setOffline(false);
+  await settles(() => row(t, 'rs1').caption === words, 40000); await sleep(3000);
+  Object.assign(row(t, 'rs1'), { caption: words + ' (tidied by the team)', updated_at: new Date(Date.now() + 60000).toISOString() });
+  await reload(t); await clientCalendar(t);
+  // With nothing waiting the calendar opens on today's month, which need not be the post's.
+  for (let i = 0; i < 6 && !await t.page.locator('#svp .svp-c-rows .svp-c-row[data-id="rs1"]').count(); i++) { await t.page.locator('#svp .svp-c-top [data-c=prev]').tap(); await sleep(900); }
+  await openIt();
+  const m = await seen(t), said = m.say + ' ' + m.words;
+  ok(/tidied by the team/.test(said) && !/not sent|not saved|new caption/i.test(said) && !t.errors.length, `a caption that went by itself is not called unsent (${said.slice(0, 140)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(sentlater);
 
 // A suggestion left half written until its day has passed is not sent dated in the past.
 async function oldday(browser, origin) {

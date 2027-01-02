@@ -1423,6 +1423,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     function svpCPaint() {
         if (svpCNext() && calState.client && svpCWords('want')) svpCWantTick();
+        if (!calState.staleNotice) _svpC.checking?.();
         clearTimeout(_svpC.soon);
         svpCIdeaDraw();
         if (svpCNext() && calState.client && calState.postsClient === calState.client) svpCNoteAsked();
@@ -1724,6 +1725,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             if (kind === 'notes') svpCThreadPaint();
             if (kind === 'unsent') svpCGiveBack(d);
             if (kind === 'lost') { d.parts.forEach(part => _svpC.acted.delete(d.pid + '|' + part)); svpCPaint(); }
+            // A caption of theirs that has landed, also one sent later by itself, is not kept as unsent.
+            if (kind === 'save' && svpCNext() && d?.state === 'saved' && typeof d.edits?.caption === 'string' && (svpCWords(d.pid + '|caption-words') || '').trim() === d.edits.caption.trim()) svpCDone(d.pid);
             if (kind === 'save' && _svpC.pen) setTimeout(() => _svpC.pen?.look(), 150);      // the save itself is over a moment later
             // An answer says it on its own part; a message says it in the conversation; anything else that did not save says it here.
             const S = _calReviewState, mine = k => k.startsWith(d.pid + '|');
@@ -1776,8 +1779,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             else if (a === 'again' && !_svpC.checking) {
                 const said = () => svpAll('.svp-stale, [data-c="again"]', _svpC.root).map(x => [x, x.textContent]);
                 const was = said(); was.forEach(([x]) => { x.textContent = 'Trying again'; x.disabled = true; });
-                _svpC.checking = true;
-                Promise.resolve(loadCalendarPosts({ background: !!calState.posts.length, skipCache: true })).finally(() => { _svpC.checking = false; was.forEach(([x, words]) => { x.textContent = words; x.disabled = false; }); svpCPaint(); });
+                // Over when the read is: what the page does after a good one (live updates, links) can stall on a weak line.
+                const over = _svpC.checking = () => { if (_svpC.checking !== over) return; _svpC.checking = null; was.forEach(([x, words]) => { x.textContent = words; x.disabled = false; }); };
+                Promise.resolve(loadCalendarPosts({ background: !!calState.posts.length, skipCache: true })).finally(() => { over(); svpCPaint(); });
                 svpCPaint();
             }
         });
