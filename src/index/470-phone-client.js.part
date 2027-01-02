@@ -1265,7 +1265,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpAll('.svp-tabs button', v).forEach(b => { const on = (b.dataset.view === 'month') === grid; if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
         svpOne('.svp-stale', v).hidden = !C.staleNotice;
         const say = svpOne('.svp-c-none', v), rows = svpOne('.svp-c-rows', v), days = svpOne('.svp-c-days', v), put = (el, html) => { if (el._was !== html) { el._was = html; el.innerHTML = html; } };
-        days.hidden = !grid || wait;
+        days.hidden = !grid || wait || (svpCNext() && !!C.error && !all.length);      // no month to head: no row of weekdays alone
         if (wait || (C.error && !all.length)) {
             svpOne('.svp-c-else', v).hidden = true;
             const week = svpOne('.svp-c-week', v); if (week) week.hidden = true;

@@ -6376,6 +6376,67 @@ async function fullphone(browser, origin) {
 }
 MORE.push(fullphone);
 
+// After a change is sent on a post that stays, their words never drop out of sight and come back.
+async function boxstays(browser, origin) {
+  const t = await client(browser, origin);
+  await watch(t, 'rs1');
+  await press(t, '[data-r=no]'); await sleep(900);
+  const box = t.page.locator('.svp-askc');
+  await box.locator('[data-about=caption]').tap();
+  await box.locator('textarea').fill('Please shorten the caption');
+  await t.page.evaluate(q => { window._gone = 0; const w = document.querySelector(q + '.svp-rvw'); window._watch = setInterval(() => { const n = document.querySelector(q + '.svp-rvw'); if (!n || n.hidden || !n.innerText.trim()) window._gone++; }, 30); }, CARD);
+  await box.locator('.svp-main1').tap();
+  await sleep(2500);
+  const gone = await t.page.evaluate(() => (clearInterval(window._watch), window._gone));
+  const say = await flat(t, CARD + '.svp-rvw');
+  ok(gone <= 4 && /change to the caption/.test(say) && !t.errors.length, `the line stays through the send (away ${gone} times of 30ms; ${say}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(boxstays);
+
+// What the screen already says in the empty place is not written a second time, and a name over two lines splits evenly.
+async function neateyes(browser, origin) {
+  const t = await client(browser, origin, cards => { const c = cards.find(x => x.id === 'rs1'); c.asset_url = ''; c.linear_issue_id = ''; c.name = 'Three habits for a much calmer week ahead'; });
+  await opened(t, 'rs1'); await sleep(700);
+  const m = await t.page.evaluate(q => {
+    const w = document.querySelector(q + '.svp-rvw'), said = [...w.querySelectorAll('.sr-only')].some(n => /There is no video here yet/.test(n.textContent)), h = getComputedStyle(document.querySelector(q + '.svp-rvh h2'));
+    return { said, shown: /No video yet/.test(document.querySelector('#svp .is-post .svp-rvc').innerText), wrap: h.textWrap || h.textWrapStyle, pad: parseFloat(h.paddingTop) };
+  }, CARD);
+  ok(m.said && m.shown, `the missing video is written once and still said to a screen reader (${JSON.stringify(m)})`);
+  ok(/balance/.test(m.wrap) && m.pad >= 6 && !t.errors.length, `a long name splits evenly with air above (${JSON.stringify(m)}; ${t.errors})`);
+  await t.ctx.close();
+  // A post that is words only: a short one stands in the middle, a long one fades at the foot.
+  for (const [name, caption, short] of [['short', 'Three habits, one calmer week.', true], ['long', Array.from({ length: 40 }, (_, i) => 'Line number ' + i + ' of a long caption.').join('\n'), false]]) {
+    const u = await client(browser, origin, cards => { const c = cards.find(x => x.id === 'rs1'); Object.assign(c, { asset_url: '', thumbnail_url: '', linear_issue_id: '', graphic_linear_issue_id: '', caption, video_status: 'N/A', graphic_status: 'N/A', caption_status: 'Client Approval' }); });
+    await opened(u, 'rs1'); await sleep(900);
+    const r = await u.page.evaluate(q => { const box = document.querySelector(q + '.svp-rvt'), p = box && box.querySelector('p'), cs = box && getComputedStyle(box); return box && p ? { gap: Math.round(p.getBoundingClientRect().top - box.getBoundingClientRect().top), h: Math.round(box.clientHeight), mask: String(cs.maskImage || cs.webkitMaskImage), scrolls: box.scrollHeight > box.clientHeight + 4 } : null; }, CARD);
+    ok(r && (short ? r.gap > r.h / 4 : r.gap < 20 && r.scrolls && /gradient/.test(r.mask)), `${name} words: ${short ? 'in the middle' : 'from the top, fading at the foot'} (${JSON.stringify(r)})`);
+    await u.ctx.close();
+  }
+}
+MORE.push(neateyes);
+
+// A calendar that did not open shows no lone row of weekdays; large letters on a short phone leave the picture its room.
+async function neatedges(browser, origin) {
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, postsFail: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-bar', { timeout: 30000 }); await sleep(2500);
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1200);
+  ok(await t.page.evaluate(() => { const d = document.querySelector('#svp .svp-c-days'); return !!d && d.hidden; }), 'no weekdays stand alone over a calendar that did not open');
+  await t.ctx.close();
+  const u = await client(browser, origin);
+  await u.page.setViewportSize({ width: 320, height: 568 }); await large(u); await sleep(900);
+  const r = await u.page.evaluate(() => ({ after: [...document.querySelectorAll('#svp .svp-c-after')].some(n => n.offsetParent), em: getComputedStyle(document.querySelector('#svp .svp-c-card em') || document.body).textWrap }));
+  ok(!r.after, `large letters on a short phone: the reassurance makes room (${JSON.stringify(r)})`);
+  await u.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(900);
+  await u.page.evaluate(() => { calState.staleNotice = 'failed'; svpCPaint(); }); await sleep(700);
+  const q = await u.page.evaluate(() => { const n = document.querySelector('#svp .svp-c-cal .svp-stale'); return { hidden: n.hidden, h: n.clientHeight, need: n.scrollHeight }; });
+  ok(!q.hidden && q.need <= q.h + 1 && !u.errors.length, `and a refresh that failed takes the lines it needs (${JSON.stringify(q)}; ${u.errors})`);
+  await u.ctx.close();
+}
+MORE.push(neatedges);
+
 // A new caption left unsaved on a post that no longer waits is still said on the post.
 async function keptcaption(browser, origin) {
   const t = await making(browser, origin);
