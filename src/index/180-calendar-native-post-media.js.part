@@ -5045,9 +5045,13 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
     /* Month's and Week's top bar. The simpler pages (188 svPlainOn) put the arrows around the name and Today after them,
        without frames (Sidney, 1 Jan 2027); the order here is the order of the Tab key too. */
     const _calPeriodHtml = words => svPlainOn() ? `<span class="cal-period">${words}</span>` : words;
+    // The handlers are written out whole: scripts/check-modules.js reads them to keep these functions on window.
     function _calPeriodBarHtml(unit, label) {
-        const word = unit.toLowerCase(), go = (n, says, sign) => `<button class="cal-nav-btn" onclick="cal${unit}Shift(${n})" data-tip="${says} ${word}" aria-label="${says} ${word}">${sign}</button>`;
-        const today = `<button class="cal-today-btn" onclick="cal${unit}Today()">Today</button>`, prev = go(-1, 'Previous', '‹'), next = go(1, 'Next', '›'), name = `<div class="cal-month-label">${label}</div>`;
+        const month = unit === 'Month', word = unit.toLowerCase(), says = w => `data-tip="${w} ${word}" aria-label="${w} ${word}"`;
+        const today = month ? '<button class="cal-today-btn" onclick="calMonthToday()">Today</button>' : '<button class="cal-today-btn" onclick="calWeekToday()">Today</button>';
+        const prev = `<button class="cal-nav-btn" ${month ? 'onclick="calMonthShift(-1)"' : 'onclick="calWeekShift(-1)"'} ${says('Previous')}>‹</button>`;
+        const next = `<button class="cal-nav-btn" ${month ? 'onclick="calMonthShift(1)"' : 'onclick="calWeekShift(1)"'} ${says('Next')}>›</button>`;
+        const name = `<div class="cal-month-label">${label}</div>`;
         return svPlainOn() ? prev + name + next + today : today + prev + next + name;
     }
     function _calWeekDatesHtml(start) {
@@ -5682,7 +5686,8 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         _calResetYtTitlePromptToDefault, _calSaveCaptionPrompt, _calSaveThumbTitlePrompt,
         _calSaveYtTitlePrompt, _calSubmitCaptionTranscript, _calSubmitNativePost, _calSubmitRedo,
         _calToggleSelectMode, _calTrayToggle, _calTrayWheel, _calYtGenerate, _calYtPick, _calYtPicksClose,
-        addCalBlankCard, archiveCalPost, calGoWaiting
+        addCalBlankCard, archiveCalPost, calGoWaiting, calMonthShift, calMonthToday, calWeekShift,
+        calWeekToday
     });
 export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,

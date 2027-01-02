@@ -40,6 +40,15 @@ async function staff(b, o, opt) {
   await t.page.waitForSelector('#calCommentsOverlay.open ' + BOX); await sleep(500);
   return t;
 }
+// Every button of the Month and Week bar, pressed for real (a handler missing from window only shows on a press).
+async function bar(t, says) {
+  const at = () => t.page.evaluate(() => calState.view + ' ' + (calState.view === 'month' ? calState.monthCursor : calState.weekCursor)), press = async q => { await t.page.locator('#calBody ' + q).first().click(); await sleep(350); return at(); };
+  for (const v of ['month', 'week']) {
+    await t.page.evaluate(x => onCalViewChange(x), v); await sleep(600);
+    const a = await at(), b = await press('[aria-label="Next ' + v + '"]'), c = await press('[aria-label="Previous ' + v + '"]'), d = await press('[aria-label="Previous ' + v + '"]'), e = await press('.cal-today-btn');
+    expect(b !== a && c === a && d !== a && d !== b && /^\w+ \d{4}-/.test(e) && e !== d, says + ', ' + v + ': next, previous and Today move it (' + [a, b, c, d, e].join(', ') + ')');
+  }
+}
 const viewer = t => inS(t.page, '#rsApp.viewer').count();
 
 const runs = {
@@ -63,6 +72,7 @@ const runs = {
         wide: tiles.every(e => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll('.cal-tile-pic, .cal-tile-side *')].every(x => x.getBoundingClientRect().right <= r.right + 1); }), tall: Math.max(...tiles.map(e => e.getBoundingClientRect().height)) }; });
     expect(s.bar && s.framed === 0, 'the month bar has no frames: ' + JSON.stringify(s));
     expect(s.tiles > 0 && s.side && s.wide && s.tall <= 125, 'cards: picture at the side, nothing outside, no taller than before');
+    await t.page.evaluate(() => calMonthToday()); await bar(t, 'client');
     return t;
   },
   async 'client: Sheet, play, what should change'(b, o) {
@@ -94,7 +104,7 @@ const runs = {
   },
   async 'staff: who should read this'(b, o) {
     const t = await staff(b, o), p = t.page;
-    const s = await p.evaluate(() => ({ rows: document.querySelectorAll('#calCommentsModal .cal-cm-audience').length, ask: !!document.querySelector('.cal-cm-plain-ask'), hint: document.getElementById('calCommentComposer').placeholder, about: document.querySelectorAll('.cal-cm-about option').length }));
+    const s = await p.evaluate(() => ({ rows: document.querySelectorAll('#calCommentsModal .cal-cm-audience').length, ask: !!document.querySelector('.cal-cm-plain-ask'), hint: document.getElementById('calCommentComposer').placeholder, about: document.querySelectorAll('.cal-cm-about [data-sv-select-option]').length }));
     expect(!s.rows && !s.ask && s.hint === 'Message' && s.about > 1, 'one box, no rows of choices: ' + JSON.stringify(s));
     await p.fill(BOX, 'Words one'); await p.press(BOX, 'Enter'); await sleep(700);
     expect(await p.locator('.cal-cm-plain-ask button').allInnerTexts().then(l => l.join('|')) === NAME + '|Team, to change it|Team, just a note', 'the arrow asks who reads it');
@@ -106,8 +116,8 @@ const runs = {
     expect(await until(() => p.locator('#calCommentsModal .cal-cm-row.is-mine', { hasText: 'Words one' }).count()), 'their own message is the bubble on the right');
     await p.fill(BOX, 'Words two'); await p.click(SEND); await p.click('[data-plain-send="note"]');
     expect(await until(() => said(t, 'video', 'Words two').some(n => n.audience !== 'client' && !n.is_tweak)) && card(t).video_status !== 'Tweaks Needed', 'just a note: team only, the status stays');
-    await p.selectOption('.cal-cm-about select', 'graphic'); await p.fill(BOX, 'Words three'); await p.click(SEND);
-    expect(await p.locator('.cal-cm-about select').inputValue() === 'graphic', 'the part picked stays picked');
+    await p.click('#calCmAboutBtn'); await p.locator('.cal-cm-about [data-sv-select-option]', { hasText: 'thumbnail' }).click(); await p.fill(BOX, 'Words three'); await p.click(SEND);
+    expect(/thumbnail/.test(await p.locator('#calCmAboutBtn').innerText()), 'the part picked stays picked');
     await p.click('[data-plain-send="change"]');
     expect(await until(() => card(t).graphic_status === 'Tweaks Needed' && said(t, 'graphic', 'Words three').some(n => n.is_tweak && n.audience !== 'client')), 'to change it: a team change on that part');
     return t;
@@ -130,6 +140,7 @@ const runs = {
     await t.ctx.close();
     const c = await client(b, o, { plain: false });
     expect(/\bVisual\b/.test(await inS(c.page, '#rsApp').innerText()), 'the client\'s page as it was');
+    await bar(c, 'switch off');
     return c;
   },
 };

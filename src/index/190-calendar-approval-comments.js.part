@@ -58,7 +58,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
 import { _prodOpenRowId } from './220-production-attribution-views.js';
 import { sxrState } from './270-samples-model.js';
 import { _sxrOpenCommentsPid, _sxrRedrawNotes, _sxrSendWaitingNote } from './280-samples-cards-notes.js';
-import { _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
+import { _svSelectHtml, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
 import { svClientViewerOn, svPlainOn, svAlfredReviewOn, svFrameCommentsInNotesOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsClientReviewOn, svRsOneOn, svRsStageOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialClientAsk, svTrialClientName, svTrialClientSeen, svTrialClientWords, svTrialWord, svTrialCardOn, svTrialNotesBody, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialNotesPost, svTrialTabPost, svTrialTabReset, svTrialNotesSwitchHtml, svTrialSkipsClient, svTrialRouted, svTrialV2Waits, svTrialWaitsWith } from './189-trial-reels-card.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
@@ -4289,7 +4289,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             </div>`
             : '';
         const sendWords = noReader ? 'Pick who reads it first' : (isEdit ? 'Save edit' : staffRoot && !toClient && !_calNoAsk ? 'Request change' : 'Send') + ' (Enter)';
-        const about = !plain ? '' : `<label class="cal-cm-about">About <select onchange="_calSetComposeComp(this.value)" aria-label="What is it about?">${_calComposeCompsFor(post).map(c => `<option value="${c}"${_calComposeComp === c ? ' selected' : ''}>the ${_calEsc(c === 'video' && svTrialNotesLetter(post) ? 'video ' + svTrialNotesLetter(post) : String(COMP_LABELS[c] || c).toLowerCase())}</option>`).join('')}</select></label>`;
+        const about = !plain ? '' : `<div class="cal-cm-about"><span id="calCmAboutLabel">About</span>${_svSelectHtml('calCmAbout', _calComposeCompsFor(post).map(c => ({ value: c, label: 'the ' + (c === 'video' && svTrialNotesLetter(post) ? 'video ' + svTrialNotesLetter(post) : String(COMP_LABELS[c] || c).toLowerCase()) })), _calComposeComp, '', { onchange: '_calSetComposeComp(this.value)' })}</div>`;
         const heads = plain ? (_calPlainAsk === post.id && draft.trim() ? _calPlainAskHtml() : '') + about : asksWho ? `<div class="cal-cm-heads">${compPicker}${_calWhoReadsHtml()}</div>` : compPicker;
         const sendIco = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9 3.5L13.5 8L9 12.5"/></svg>`;
         const draftNote = (!isReply && !isEdit && draft && _calRootDraftRestored)
