@@ -2348,6 +2348,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         // A video from a card, unless it only lands in TikTok's drafts: the card knows it was posted (198).
         const src = _tkSrc(), card = _tkFromCard() && src.cardId && target.options.post_mode !== 'MEDIA_UPLOAD' ? { card_id: src.cardId, card_client: calClientSlug(target.client) } : null;
         const ambiguous = { key: idempotencyKey, media, scheduledAtWall, scheduledAtUTC, what, sig: _tkDraftSig() };
+        // Written down BEFORE the call: a page refreshed or closed while it is out never hears an answer, and the next
+        // press must still be this same post.
+        _tkSetRetryCreate(ambiguous);
         const controller = new AbortController();
         _tkActivePhotoAbort = controller;
         let out;

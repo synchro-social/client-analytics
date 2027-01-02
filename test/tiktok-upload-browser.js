@@ -57,7 +57,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
   const browser = await chromium.launch();
   let checks = 0;
   const fnCalls = [], n8nCalls = [], puts = [];
-  let loseNextCreateAnswer = false, stillSendingNext = false;
+  let loseNextCreateAnswer = false, stillSendingNext = false, keptAtCreate = null;
   let refuseSignIn = false;
   let slowCancel = 0;
   try {
@@ -73,6 +73,8 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
         const body = JSON.parse(req.postData() || '{}');
         fnCalls.push({ action: body.action, key: req.headers()['x-syncview-key'] || '', idem: body.idempotencyKey || '' });
         if (refuseSignIn && body.action === 'mint') return reply(401, { ok: false, error: 'unauthorized' });
+        // A tab closed while this call is out never hears the answer: the press's key must be written down already.
+        if (body.action === 'create' && keptAtCreate === null) keptAtCreate = (await route.request().frame().evaluate(() => JSON.parse(localStorage.getItem('syncview_tiktokRetryCreate_v1') || '{}').key || '')) === body.idempotencyKey;
         if (body.action === 'create' && stillSendingNext) {
           stillSendingNext = false;
           return reply(503, STILL_SENDING);
@@ -273,6 +275,8 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     refuseSignIn = false;
     await page.evaluate(() => _tkClearFile());
     await page.fill('#tkTitle', '');
+
+    assert.equal(keptAtCreate, true, "the key is kept before the post is asked for, so a closed tab cannot lose it"); checks++;
 
     // 5. Staff key on every call; n8n never called.
     assert.ok(fnCalls.length >= 6 && fnCalls.every((c) => c.key), 'every function call carries the staff key'); checks++;
