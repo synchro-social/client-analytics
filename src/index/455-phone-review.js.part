@@ -179,7 +179,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 // (on(true) is only the first picture of a video drawn at rest, which is not watching it.)
                 on: rest => {
                     const small = !rest && c.classList.contains('is-unseen') && filmBox(card);
-                    if (!rest) sawFilm(card.id);
+                    if (!rest) { sawFilm(card.id); filmLong(card.id, svpOne('.svp-vid video', c)?.duration); }
                     stage.classList.add('is-moving'); shape(card); if (small) grow(card, small);
                     // The film now lies over the cover: from here there is a button to look at the cover again.
                     if (post && !rest && !card.ran) { card.ran = true; c.classList.add('is-ran'); c.classList.toggle('is-late', !svpOne('.svp-pic img.ok', c)); setTimeout(() => { if (S.open && S.cur === card) draw(); }); }
@@ -682,6 +682,11 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             card.at = v.currentTime;
             if (w && !(w.s >= 5) && !v.seeking && d > 0 && d < 1.5) svpSawKeep(k, { ...w, s: (w.s || 0) + d, d: v.duration });
         }
+        // With the first picture: one stopped at once is "only the start" too, though not a second of it was counted.
+        function filmLong(id, d) {
+            const k = filmKey(id), w = _svpPlayed.get(k);
+            if (w && !w.d && d > 0 && d < Infinity) svpSawKeep(k, { ...w, d });
+        }
         const startOnly = id => { const w = _svpPlayed.get(filmKey(id)); return !!w && w.d > 10 && !(w.s >= 5); };
         const more_ = t => t.scrollHeight - t.scrollTop - t.clientHeight > 24;
         /* What an Approve would answer that they have not seen: a video never played, pictures not swiped to or not there
@@ -788,7 +793,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 const newer = (k === 'video' || k === 'graphic') && turns[k] !== undefined && turnAt(id, k) !== turns[k] && st(id, partOf(id, k)) === 'wait';
                 if (S.cur !== card || was[k] === undefined || card.saw[k] === was[k] && !newer) return go();
                 was[k] = card.saw[k]; turns[k] = turnAt(id, k);
-                svpAsk({ title: `The ${word(id, partOf(id, k)).toLowerCase()} changed while you were writing.`, yes: 'Look at it first', no: 'Send anyway', post: item(id).pic || item(id).post, act: () => { if (S.open && S.cur === card) show(k); }, or: go });
+                svpAsk({ title: `The ${word(id, partOf(id, k)).toLowerCase()} changed while you were writing.`, yes: 'Look at it first', no: 'Send anyway', post: item(id).pic || item(id).post, act: () => { if (S.open && S.cur === card) k === 'graphic' && S.part === 'video' && swaps(card, S.part) ? cover(true, false) : show(k); }, or: go });
             };
             svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: parts.length > 1 ? 'What should change?' : `What should change in the ${word(id, parts[0]).toLowerCase()}?` }, how(first), {
                 about: parts.map(p => [p.key, word(id, p)]), at: first, how, cancel: true, tells: parts.every(p => p.unsent) ? 'Your approval has not reached your team yet. What you send here replaces it.' : parts.every(p => st(id, p) === 'ok') ? 'It stays approved' + (_calIsSample(item(id).post) ? '.' : ', and goes out unless your team changes it.') : navigator.onLine === false ? 'No internet right now. It is kept and sent when you are back online.' : 'Your team sees this right away.',
@@ -1085,7 +1090,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
         const me = {
             paint, next: (skip = true) => next(skip), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: post ? noPost : no,
-            undone(id, parts) { id = String(id); parts.forEach(k => S.did.delete(key(id, k))); S.back = { id, part: parts[0], till: performance.now() + 15000 }; paint(); },
+            // Their own new caption, saved: what they have on screen now is what they saw.
+            wrote(id) { for (const x of [S.cur, S.nxt, ...(S.side || []).map(s => s.card)]) if (x?.id === String(id) && x.saw.caption !== undefined) x.saw.caption = looks(item(x.id), 'caption'); },
+            // (A change they are sending meanwhile keeps its mark: only approvals are taken back.)
+            undone(id, parts) { id = String(id); parts.forEach(k => { if (S.did.get(key(id, k))?.st !== 'chg') S.did.delete(key(id, k)); }); S.back = { id, part: parts[0], till: performance.now() + 15000 }; paint(); },
             // The post is taken out (closed, scrapped): the next one comes. Brought back it waits its turn, or is shown at once (`now`: his own Undo).
             drop(id) { id = String(id); const before = S.ids.slice(0, S.ids.indexOf(id)).reverse(), n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) { go(n); still(SVP_RV_LOOK); } else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return now => { S.gone.delete(id); if (!S.open) return; if (!S.ids.includes(id)) S.ids.splice(S.ids.indexOf(before.find(x => S.ids.includes(x))) + 1, 0, id); if (now) { read(); if (waits(id)) go(id); } else paint(); }; },
             close() { if (layer) layer.close(); else if (S.open) { shut(); el.remove(); o.onClose?.('close'); } },

@@ -6906,6 +6906,119 @@ async function dayabove(browser, origin) {
 }
 MORE.push(dayabove);
 
+// A glimpse of a video is "only the start"; Undo takes what is really approved and keeps their words; a change sent
+// during an Undo is still a change; their own new caption is not announced; words about a removed post are handed back.
+async function minds(browser, origin) {
+  // Undo of a video needs the server's own write of its work item, and the card's status following it.
+  const real = async () => {
+    const t = await open(browser, origin, Object.assign({}, theirPhone, { nativeReceipts: true, project: true, linkSecondVideo: true, realRules: true }));
+    t.page.setDefaultTimeout(10000);
+    await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }) + '&phone=next', { waitUntil: 'domcontentloaded' });
+    await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1200);
+    return t;
+  };
+  const approveAll = async t => {
+    await opened(t, 'rs1'); await watched(t); await press(t, '[data-r=yes]');
+    await settles(() => signs(t, 'rs1') === 'Approved/Approved/Approved'); await sleep(2000);
+    await t.page.evaluate(() => history.back()); await sleep(1200);
+    await t.page.evaluate(() => svpCOpen('rs1')); await sleep(1800);
+  };
+  const askVideo = async (t, words) => {
+    await press(t, '[data-r=no]'); await sleep(900);
+    const chip = t.page.locator('.svp-askc button', { hasText: /^Video$/ });
+    if (await chip.count()) await chip.first().tap();
+    await t.page.locator('.svp-askc textarea').fill(words);
+    await t.page.locator('.svp-askc .svp-main1').tap();
+  };
+  { // stopped at the first picture
+    const t = await client(browser, origin);
+    await opened(t, 'rs1');
+    await t.page.evaluate(() => { const stop = e => { const v = e.target; if (v.currentTime > 0 && !v.paused) { v.pause(); document.removeEventListener('timeupdate', stop, true); } }; document.addEventListener('timeupdate', stop, true); });
+    await t.page.locator(CARD + '.svp-rvp').tap(); await sleep(1500);
+    await press(t, '[data-r=yes]'); await sleep(1500);
+    ok(row(t, 'rs1').video_status !== 'Approved' && /only seen the start/.test(await body(t)), `a video stopped at once is asked about before it is approved (${signs(t, 'rs1')})`);
+    await t.ctx.close();
+  }
+  { // Undo after a change that went as a message
+    const t = await real();
+    await approveAll(t);
+    await askVideo(t, 'Cut the first two seconds'); await sleep(2500);
+    const line = await t.page.locator(CARD + '.svp-rvw [data-r=act]').count();
+    await press(t, '[data-r=act]'); await settles(() => signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval'); await sleep(2000);
+    ok(line === 1 && signs(t, 'rs1') === 'Client Approval/Client Approval/Client Approval', `Undo takes back the part they wrote about too (${signs(t, 'rs1')})`);
+    await watched(t); await press(t, '[data-r=yes]'); await sleep(2000);
+    ok(row(t, 'rs1').video_status !== 'Approved' && /not sent yet|Cut the first two seconds/i.test(await body(t)), `and their words stand between them and the next Approve (${signs(t, 'rs1')} | ${(await body(t)).replace(/\s+/g, ' ').slice(0, 300)})`);
+    await t.ctx.close();
+  }
+  { // a change sent while the Undo is still on its way
+    const t = await real();
+    await approveAll(t);
+    t.state.gatewayDelay = 2500; t.state.writeDelay = 2500;
+    await press(t, '[data-r=act]'); await sleep(200);
+    await askVideo(t, 'Cut the first two seconds');
+    ok(await settles(() => row(t, 'rs1').video_status === 'Tweaks Needed', 20000), `asked during an Undo, it is still a change (${signs(t, 'rs1')})`);
+    await sleep(4000);
+    ok(/You asked for a change/.test(await body(t)), `and the post says so (${(await seen(t)).say})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+  { // their own new caption, then Undo
+    const t = await client(browser, origin);
+    await opened(t, 'rs1'); await watched(t);
+    await press(t, '.svp-c-pen'); await sleep(900);
+    await t.page.locator('.svp-write textarea').fill('A calmer week starts on Sunday.');
+    await t.page.locator('.svp-write .svp-main1').tap();
+    await settles(() => row(t, 'rs1').caption_status === 'Approved'); await sleep(2500);
+    const undo = t.page.locator(CARD + '[data-r=act]');
+    if (!await undo.count()) { await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=only-caption]').tap(); await sleep(2000); }
+    await undo.tap(); await settles(() => row(t, 'rs1').caption_status === 'Client Approval'); await sleep(2000);
+    ok(row(t, 'rs1').caption_status === 'Client Approval' && !/caption was just changed/i.test(await body(t)), `their own words are not announced as a change (${(await seen(t)).say})`);
+    await t.ctx.close();
+  }
+  { // words written for a post that is removed under them
+    const t = await client(browser, origin);
+    await opened(t, 'rs1');
+    await press(t, '.svp-c-pen'); await sleep(900);
+    await t.page.locator('.svp-write textarea').fill('Words I do not want to lose.'); await sleep(500);
+    Object.assign(row(t, 'rs1'), { status: 'Archived', updated_at: new Date(Date.now() + 1000).toISOString() });
+    await readAgain(t.page, 'client'); await sleep(2000);
+    // Back out of the caption, and out of the post if it is still up.
+    await t.page.evaluate(() => history.back()); await sleep(2500);
+    if (!/Your caption was not saved/.test(await body(t))) { await t.page.evaluate(() => history.back()); await sleep(3500); }
+    const said = await body(t);
+    ok(/Your caption was not saved/.test(said) && /Words I do not want to lose\./.test(said) && /Copy my words/.test(said), `they are handed back (${said.replace(/\s+/g, ' ').slice(0, 200)})`);
+    await t.ctx.close();
+  }
+  { // "Look at it first", at a cover the team replaced while they wrote about it
+    const t = await client(browser, origin);
+    await opened(t, 'rs1'); await watched(t);
+    await press(t, '[data-r=no]'); await sleep(900);
+    await t.page.locator('.svp-askc button', { hasText: /^Cover$/ }).first().tap();
+    await t.page.locator('.svp-askc textarea').fill('A brighter cover, please.');
+    const later = new Date(Date.now() + 1000).toISOString();
+    Object.assign(row(t, 'rs1'), { thumbnail_url: row(t, 'rs1').thumbnail_url + '?v=2', graphic_status_at: later, updated_at: later });
+    await readAgain(t.page, 'client'); await sleep(2500);
+    await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(900);
+    await t.page.locator('#svp .svp-sheet button', { hasText: 'Look at it first' }).tap(); await sleep(1500);
+    const on = await t.page.evaluate(q => document.querySelector(q.trim()).dataset.part, CARD);
+    ok(on === 'graphic', `"Look at it first" shows the new cover (${on})`);
+    await t.ctx.close();
+  }
+  { // someone else approves while the question is up
+    const t = await client(browser, origin);
+    await opened(t, 'rs1'); await playOnly(t);
+    await asksAbout(t, 'The music is a bit loud');
+    const asked = await t.page.locator(CARD + '.svp-rvwant').count();
+    const later = new Date(Date.now() + 1000).toISOString();
+    for (const k of ['video', 'graphic', 'caption']) Object.assign(row(t, 'rs1'), { [k + '_status']: 'Approved', [k + '_status_at']: later });
+    row(t, 'rs1').updated_at = later;
+    await readAgain(t.page, 'client'); await sleep(3000);
+    ok(asked === 1 && await t.page.locator('#svp .svp-rvwant').count() === 0 && !/had changed/.test(await body(t)), `an approved part is no longer asked about (${(await seen(t)).say})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(minds);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
