@@ -6280,6 +6280,28 @@ async function oneundo(browser, origin) {
 }
 MORE.push(oneundo);
 
+// On a short phone, with the caption open under a message from the team, Play is whole and clear of everything else.
+async function playwhole(browser, origin) {
+  for (const [width, height] of [[320, 568], [375, 553]]) {
+    const t = await client(browser, origin, cards => { cards[0].caption = Array.from({ length: 14 }, (_, i) => `Line ${i + 1} of a long caption.`).join('\n'); });
+    await t.page.setViewportSize({ width, height }); await sleep(500);
+    await opened(t, 'rs1');
+    await t.page.locator(CARD + '.svp-rvmore').tap(); await sleep(400);
+    await press(t, '[data-r=yes]'); await sleep(2200);
+    await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(900);
+    const m = await t.page.evaluate(q => {
+      const c = document.querySelector(q.trim()), b = c.querySelector('.svp-rvp'), r = b.getBoundingClientRect(), v = c.querySelector('.svp-rvs').getBoundingClientRect();
+      // Its middle and just inside its four edges: a finger there reaches Play, not something lying over it.
+      const lost = [[.5, .5], [.5, .08], [.5, .92], [.08, .5], [.92, .5]].filter(([x, y]) => !b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))).length;
+      return { news: !!c.querySelector('.svp-rvw .svp-rvnew'), open: c.classList.contains('is-cap'), shown: r.height > 40, inside: r.top >= v.top - 1 && r.bottom <= v.bottom + 1, lost, play: [r.top, r.bottom].map(Math.round), video: Math.round(v.bottom) };
+    }, CARD);
+    ok(m.news && m.open && m.shown && m.inside && !m.lost, `${width}x${height}: Play is whole and nothing lies on it (${JSON.stringify(m)})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(playwhole);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
