@@ -24,3 +24,9 @@ assert.deepStrictEqual(go(new Set(['a'])), { unassigned: ['gone'], counted: ['go
 console.log('  ok  a switched off person\'s work needs a person; others stay');
 assert.deepStrictEqual(go(null), { unassigned: [], counted: [], kept: ['here', 'gone', 'gone-undated', 'old'] });
 console.log('  ok  nothing moves until the team list is read');
+// Someone added after the page read the team list: the server says they can take this work, so they are not switched off.
+const added = [];
+run([{ ...row('new-hire', 'n', 'native', '2027-01-05'), nativeAssigneeEligible: true }], { activeMemberIds: new Set(['a']) }, added, { noAssigneeNoDate: [] },
+    () => false, () => false, () => '', s => s.dueDate, []);
+assert.deepStrictEqual(added.map(s => s.id), []);
+console.log('  ok  a person added since the list was read keeps their work');
