@@ -1114,11 +1114,13 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                     svpCWords('new', '');                                  // from here on the app keeps it (175)
                     layer.close();
                     await _calFlushCardSave(pid);
-                    const day = v.scheduled_date || svpIso(new Date());
-                    svpCMonth(day.slice(0, 7) + '-01'); _svpC.picked = v.scheduled_date || ''; svpCPaint();
+                    // Next look, no day picked: the month they were looking at stays, shown from its top.
+                    const stay = svpCNext() && !v.scheduled_date, day = v.scheduled_date || svpIso(new Date());
+                    if (stay) svpCTop(); else svpCMonth(day.slice(0, 7) + '-01');
+                    _svpC.picked = v.scheduled_date || ''; svpCPaint();
                     const made = svpAll('.svp-c-rows [data-id]', _svpC.root).find(x => x.dataset.id === id || x.dataset.id === pid);
                     // Only as far as it takes to see it: already in sight, the calendar stays where it was (028i keeps it clear of the bar).
-                    made?.scrollIntoView({ block: svpCNext() ? 'nearest' : 'center' });
+                    if (!stay) made?.scrollIntoView({ block: svpCNext() ? 'nearest' : 'center' });
                     if (svpCNext() && svpCRefused(id)) svpSay('Not sent. It is kept on this phone, open it to send it again.', '', null, 6000); else if (_calNewPostUnmade(id)) svpSay('Not sent yet. It is kept here and goes by itself.', '', null, 6000); else svpSay('Your team has your idea. Thank you.');
                 };
                 draw(); all.forEach(grow); all[0].focus({ preventScroll: true });

@@ -6068,6 +6068,32 @@ async function waitingpicture(browser, origin) {
 }
 MORE.push(waitingpicture);
 
+/* ---- what the page tells them after they press: the month stays, the line says what is left, one Undo at a time ---- */
+// A suggestion with no day leaves them on the month they were looking at, at its top. With a day, the calendar goes there.
+async function suggeststays(browser, origin) {
+  const t = await client(browser, origin, collab);
+  await clientCalendar(t);
+  const at = () => t.page.evaluate(() => ({ month: document.querySelector('#svp .svp-c-top h1').textContent, top: Math.round(document.querySelector('#svp .svp-c-cal .svp-scroll').scrollTop), days: !document.querySelector('#svp .svp-c-days').hidden }));
+  const was = await at();
+  ok(was.month !== new Date().toLocaleString('en-US', { month: 'long' }), `they are looking at another month than today's (${was.month})`);
+  const send = async name => { await t.page.locator('#svp .svp-c-rows [data-c=new]').tap(); await sleep(900); await t.page.locator('.svp-c-new textarea[data-f=name]').fill(name); };
+  await send('A reel about our winter menu');
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+  const now = await at();
+  ok(now.month === was.month && now.top === 0 && now.days, `sent with no day: the same month, its days at the top (${JSON.stringify(now)})`);
+  ok(/Your team has your idea/.test(await toasts(t)), `and it is said (${await toasts(t)})`);
+  await send('A reel about opening day');
+  await t.page.locator('.svp-c-new [data-a=day]').tap(); await sleep(700);
+  const day = await t.page.locator('.svp-sheet .svp-days button:not([disabled])').last();
+  await day.tap(); await sleep(700);
+  await t.page.locator('.svp-c-new .svp-main1').tap(); await sleep(2500);
+  const there = await at(), row_ = t.page.locator('#svp .svp-c-rows [data-id]', { hasText: 'opening day' });
+  ok(there.month !== was.month && await row_.isVisible(), `sent with a day: the calendar goes to it (${JSON.stringify(there)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(suggeststays);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
