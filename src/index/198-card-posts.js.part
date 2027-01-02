@@ -413,7 +413,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const CP_CANCELLED_KEY = 'syncview_cancelledCards_v1';
     const _cpCancelled = () => { try { return JSON.parse(localStorage.getItem(CP_CANCELLED_KEY)) || {}; } catch (e) { return {}; } };
     async function svPostCancelNote(client, id) {
-        const slug = calClientSlug(client), cards = slug && await svCardPostsFresh(slug);
+        const slug = calClientSlug(client);
+        // The note is a convenience, so a slow read never holds the cancel back.
+        const cards = slug && await Promise.race([svCardPostsFresh(slug), new Promise(done => setTimeout(done, 3000, false))]);
         const card = cards && Object.keys(cards).find(k => (cards[k] || []).some(n => n.id === id));
         if (!card) return;
         const all = Object.entries(_cpCancelled()).filter(([k]) => k !== id).slice(-49);
