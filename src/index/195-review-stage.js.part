@@ -1361,9 +1361,16 @@ ${RS_CORNERS}
 @media (min-width:861px){
 .rs.client .drow>.err,.rs.client.cp .drow>.err{justify-content:center;text-align:center;width:100%}
 .rs.client :is(button,.ch-empty){-webkit-user-select:none;user-select:none}
-/* The strip says a post's whole name on two lines; the card keeps its height. */
+}
+/* Computers and tablets (not a phone, upright or on its side). The strip says a post's whole name on two lines; the
+   card keeps its height. */
+@media (min-width:861px), (min-width:700px) and (min-height:600px){
 .rs.client .chipp .cn{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.15}
 .rs.client .chipp .cx{gap:3px}
+}
+/* An upright tablet: wide enough for "Caption" under the name. */
+@media (min-width:700px) and (max-width:860px) and (min-height:600px){
+.rs.client .chipp:not(.done){width:240px}
 }
 `;
     /* Kasper's second layout (session Easel, 2026-10-20): added to the page's styles only when that layout is on, so the
