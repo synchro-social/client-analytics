@@ -12,7 +12,7 @@
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { open, openClient, waitNew, inS, CLIENT, STAFF, sleep } = require('./fixtures/review-stage-fixture.js');
+const { open, openClient, waitNew, inS, CLIENT, SLUG, STAFF, sleep } = require('./fixtures/review-stage-fixture.js');
 
 const failures = []; let checks = 0;
 function expect(v, m) { checks++; if (!v) { failures.push(m); console.error('FAIL  ' + m); } else console.log('  ok  ' + m); }
@@ -23,13 +23,13 @@ const said = (t, part, words, id) => notes(t, part, id).filter(n => n.body === w
 const NAME = CLIENT.split(' ')[0], BOX = '#calCommentComposer', SEND = '#calCommentsModal .cal-cm-send';
 
 async function client(b, o, opt) {
-  const t = await openClient(b, o, Object.assign({ flags: 'on', polish: true, plain: true, tab: 'review', mergeComments: true }, opt));
+  const t = await openClient(b, o, Object.assign({ flags: 'on', polish: true, plain: { clients: [SLUG], staff: [STAFF.id] }, tab: 'review', mergeComments: true }, opt));
   await waitNew(t); await sleep(600);
   return t;
 }
 const view = async (t, v) => { await t.page.evaluate(x => { if (x === 'month') calState.monthCursor = String(calState.posts.find(p => p.id === 'rs1').scheduled_date || '').slice(0, 7) + '-01'; onCalViewChange(x); }, v); await sleep(900); };
 async function staff(b, o, opt) {
-  const t = await open(b, o, Object.assign({ stage: 'smm', staff: STAFF, flags: 'on', linkedParts: true, mergeComments: true, plain: true }, opt));
+  const t = await open(b, o, Object.assign({ stage: 'smm', staff: STAFF, flags: 'on', linkedParts: true, mergeComments: true, plain: { clients: [SLUG], staff: [STAFF.id] } }, opt));
   t.page.setDefaultTimeout(8000);
   await t.page.goto(o + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
@@ -63,6 +63,15 @@ const runs = {
     expect(await until(() => inS(t.page, 'textarea:visible').evaluateAll(l => l.some(x => x.id !== 'ta' && x.value.length > 20))), 'the pencil opens the caption to edit');
     return t;
   },
+  // On the real site the switches came back before the page knew its client, and the old pages stayed (2 Jan 2027).
+  async 'client: the switches answer first'(b, o) {
+    const t = await client(b, o, { tokenDelay: 2500, plain: { clients: [SLUG] } });
+    const on = () => t.page.evaluate(() => document.documentElement.classList.contains('sv-plain') && localStorage.getItem('sv-plain') === '1');
+    expect(await until(on, 5000) && /\bImage\b/.test(await inS(t.page, '#rsApp').innerText()), 'the new pages, also when the client is known last');
+    await view(t, 'month');
+    expect(await t.page.evaluate(() => { const q = [...document.querySelectorAll('#calBody .cal-month-header button')].map(x => x.textContent); return q.indexOf('Today') > 0; }), 'Month too');
+    return t;
+  },
   async 'client: Month'(b, o) {
     const t = await client(b, o);
     await view(t, 'month');
@@ -72,6 +81,12 @@ const runs = {
         wide: tiles.every(e => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll('.cal-tile-pic, .cal-tile-side *')].every(x => x.getBoundingClientRect().right <= r.right + 1); }), tall: Math.max(...tiles.map(e => e.getBoundingClientRect().height)) }; });
     expect(s.bar && s.framed === 0, 'the month bar has no frames: ' + JSON.stringify(s));
     expect(s.tiles > 0 && s.side && s.wide && s.tall <= 125, 'cards: picture at the side, nothing outside, no taller than before');
+    const v = t.page.viewportSize();   // a tablet on its side cut the label to "Needs you..." (2 Jan 2027)
+    for (const width of [1180, 1240]) {
+      await t.page.setViewportSize({ width, height: v.height }); await t.page.waitForTimeout(200);
+      expect(await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-month-pill .cal-status')].every(e => e.scrollWidth <= e.clientWidth)), 'the labels are whole at ' + width);
+    }
+    await t.page.setViewportSize(v);
     await t.page.evaluate(() => calMonthToday()); await bar(t, 'client');
     return t;
   },
