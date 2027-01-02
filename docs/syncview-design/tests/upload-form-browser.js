@@ -464,13 +464,20 @@ async function behaviour(browser, port) {
     check(!errors.length, 'empty form: no page errors ' + errors.join(' | '));
     await context.close();
   }
-  // The client upload link is as it was: no question.
+  // The client upload link: an untouched form sends nothing; some boxes filled and others blank asks which was meant.
   {
     const { context, page, net } = await harness(browser, port);
     await open(page, port, 'link');
     await page.evaluate(([n, s]) => selectLinearProject(n, s), [NAME, SLUG]);
-    await page.locator('#linearSubmitBtn').click(); await page.waitForTimeout(1500);
-    check(!(await page.locator('#confirmOverlay.active').count()) && net.intake.length === 1, 'the client upload link asks nothing');
+    await page.locator('#linearSubmitBtn').click(); await page.waitForTimeout(800);
+    check(!(await page.locator('#confirmOverlay.active').count()) && !net.intake.length, 'an untouched upload link sends nothing and asks nothing');
+    await page.fill('#vid_main_1', 'https://drive.invalid/v1/main');
+    await page.locator('#linearSubmitBtn').click();
+    const box = page.locator('#confirmOverlay.active .confirm-box');
+    check(/Send 1 video or 12\?/.test(await box.innerText()) && !net.intake.length, 'one box of twelve filled: it asks first');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'one-or-twelve.png') });
+    await page.locator('#confirmYes').click(); await page.waitForTimeout(1500);
+    check(net.intake.length === 1 && JSON.parse(net.intake[0]).items.every(i => i.videoNumber === 1), 'Send 1 video sends one video and its thumbnail');
     await context.close();
   }
   // A saved video-only submission comes back as video only after "Restore it".

@@ -58,6 +58,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Your role (Admin, SMM or Creative) comes from the key or from the team list, and decides what you can do. The key stays saved on that device ("Verified on this device"), so you only sign in once per browser.
 - When a page needs a higher role you get a plain message, for example "Work-day planning requires an Admin or SMM account." Sign out and sign in with the right account.
 
+- When the server refuses a stored sign-in, the box says it no longer works (since 1 January 2027).
+
 #### Account menu (person icon, top right)
 
 - Top line: "Signed in as [name] · [role]".
@@ -138,6 +140,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Date pills: red = today or overdue, amber = 1 to 2 days, highlighted = within a week, grey = later.
 - An SMM with no clients listed sees "No clients are listed for you yet. Ask an admin to add yours to the SMM list."
 
+- **Schedule** on a Today line opens the Post page for that card (since 1 January 2027).
+
 #### Workload
 
 - Team planning board: who works on what, on which day. Open to Admin, SMM and Creative; **planning (dragging and saving work days) and changing due dates are Admin and SMM only**.
@@ -149,6 +153,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Click a card or a count to open a popover: the items with their tweak comments, the due line (click it to change the due date, Admin/SMM), **Open in Linear** (SyncLinear) and **Open in the content calendar**.
 - Strips under the calendar: **Needs assignment** (no editor) and **Needs a work day or deadline**.
 - Phone: **Agenda / Week / Month** views.
+
+- **Work left with someone switched off** on the team list stands under Unassigned (since 1 January 2027), so it is seen and handed on.
 
 #### Analytics (overview and client profile)
 
@@ -195,6 +201,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Edit links** / **Done**: the working links (reference reel, client photos, Canva, editor folder) are the only things edited here; several links per field are allowed. Which roles may edit them is unconfirmed.
 - Everything else comes from the Synchro Brain. To correct it use **Send a change** (write what is true now); it updates in a minute or two.
 
+- Removing a saved link asks first (since 1 January 2027).
+
 #### Filming Plans
 
 - **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes). If the list cannot load it asks once, says so and offers **Try again**.
@@ -210,6 +218,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Rules (server side): paid leave starts 60 days after the start date; wellness is earned monthly (capped per year, resets 1 January); 3 sick days a year; one floating holiday a year; only sick leave can be today or in the past; a warning when the start is under 14 days away.
 - **Kasper › Time Off** (Admin): **Pending requests** (**Approve** / **Deny** with a note; beside the dates each says the days that person has left, before and after this one, and who else is away then), team calendar, member balances, **Log time off** (put leave on someone's record: member, type, dates, half day, note; a line shows what it uses from their balance; it is saved as approved, shows on the team calendar, and the member sees "Logged by" with no Cancel), **Add adjustment** (changes a balance only, never on the calendar), and **Member setup** (start date, enabled).
   - **Who covers** (Admin): lists the approved time off of account managers that is not over yet, each with a menu to pick the person who covers, or "Nobody yet". Someone who is off on the same days says "Away too". Approving an account manager's time off asks for it right away. Cancelling the time off ends the cover. What the person who covers sees: "My clients" above. No switch; it appears once the database step of Dec 2026 is in.
+
+- An admin pressing Deny is asked first (since 1 January 2027).
 
 #### SMM weekly reports
 
@@ -478,6 +488,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Archiving removes the card from the calendar and the client's view. Its linked video and thumbnail work items are moved to **Backlog** in the same save, so closing or refreshing the page right after does not leave them open. If a move is still missing you get a notice to move it by hand.
 - ⋮ More → **Archived cards** (admins and SMMs only) lists archived cards from the last 30/60/90 days. Tab stays inside the list or its question. Escape goes back one step. While the button says **Checking**, closing the list cancels the check. Once you confirm, it says **Restoring** and the save finishes even if you leave. Restore keeps the caption, links, comments and approvals. It puts linked work back where possible and tells you if something changed meanwhile. If the old position is taken, check the end of the list. A warning tells you if the move could not be confirmed.
 
+- Archiving does not cancel a booked post, and the question now says when one is still scheduled. Moving a card with a scheduled post to another day says the post does not move (since 1 January 2027).
+
 #### Auto-posted
 - A post at **Scheduled** turns **Posted** by itself once its scheduled day has ended (US Eastern time). The check runs every 15 minutes, behind the scenes, with no button.
 - A card it has moved once is never moved again, so a person's undo wins.
@@ -515,6 +527,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **The "?" help video:** it opens the public start page's "Review content" tutorial in a new tab. It shows only when the switch `review_help_video_url` holds an address. That switch **holds an address live** (set 18 Oct), so the "?" shows for every client.
 - A fresh open always lands on **Review**.
 
+- The browser tab is named with the business name and "content calendar" (since 1 January 2027).
+
 #### Review tab (client side): Approve, Ask for a change, notes
 - On desktop the latest click selects the post or part immediately. Left and Right move through the parts. These shortcuts have no separate switch.
 - **What the client sees:** a strip of posts waiting for them ("N waiting for you"). Each post has a step bar with its parts: **Video, Thumbnail, Caption**, plus **YouTube title** on YouTube posts. A part is waiting for the client when it is at **Client Approval**. A green check means the part is approved. Orange means a change was asked.
@@ -537,7 +551,11 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Back button (since 22 Dec):** the browser's Back goes one tab back at a time (Month to Review), and with a window open it only closes that window.
 - **Replying (since 22 Dec):** while a client answers a team note, the message button says **Send reply**.
 - **Polish (`review_client_polish`, on for all clients since 28 Oct, watched until 31 Oct).** Approve shows its check at the click and is undone, with a reason, if refused. A spinner replaces "Sending". A bare × deletes your own note, after "Delete this note?". Notes appear as quiet rows with day lines. Client replies sit under the team message they answer. Notes have unread badges.
-- **Simpler page (`review_plain_chat`, Jan 2027).** On a computer the client page, Kasper's page and the window opened from Month, Week or the Sheet drop the repeated labels, and the conversation is plain bubbles with one Message box. A sent message shows at once and asks "Should we change the video?". No answer within a minute, another post opened, or the page closed = a change request. Approve, or "No, just a comment" = a comment. Until then nobody is told. An approved part is never asked about. Not on phones, the SMM page, Alfred's board or a designer's board.
+- **Simpler page (`review_plain_chat`, Jan 2027).** On a computer the client page, Kasper's page and the window opened from Month, Week or the Sheet drop the repeated labels, and the conversation is plain bubbles with one Message box. A sent message shows at once and asks "Should we change the video?". No answer within a minute, another post opened, or the page closed = a change request. Approve, or "No, just a comment" = a comment. Until then nobody is told. An approved part is never asked about. Not on phones, Alfred's board or a designer's board.
+  - **Second round, same switch (2 Jan 2027).** The client reads **Image** for the thumbnail, **Approve** is the last button on the right, and a pencil on the caption opens it to edit. Month and Week cards have no frame, with the picture at the side, and the client scraps a clip from the window, not from the card. On the client's Sheet a click on the picture plays the video in **the Viewer** (the window without its steps), and **Notes** opens it too; a message there asks "Should we change something?" and names the parts still open. When the video is already approved, no answer = a comment.
+  - **Notes for the team, same switch:** a chat with one Message box. "About" picks the part. After the arrow it asks **"Who should read this?"**: the client, **Team, to change it** (a change request, moves the part to Tweaks Needed), or **Team, just a note**. Nothing is sent before the answer. Replies go at once. Notes on Samples stay as they were.
+
+- **A part that changes while the page is open** (since 1 January 2027, computers; the client and Kasper): a white card says for example "The video just changed. Check it before you approve.", and the first Approve after it only asks for a look. A file replaced under the same link does not show it.
 
 #### Sheet tab (client side)
 - In Notes on a computer, Enter sends. A little ring on Send means the note is waiting for the conversation to load. Editing the words, choosing another part or changing between **Comment** and **Request a change** cancels that send and keeps the draft. On a touch screen Enter starts another line.
@@ -554,6 +572,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **The month in one line (since 23 Dec, clients only):** beside the month's name on a computer, under it on a phone: how many posts are posted, scheduled, approved, need the client's OK, and are being made. Posts being made are only counted there, never shown.
 - In-progress status pills are hidden while Collaborative mode is off. Month and Week show undated posts read only under "Not scheduled yet (N)"; on a phone that list is folded behind one "Not scheduled yet N" row the client taps to open (since 31 Oct). Each part says **Needs your OK**, **In progress**, **Changes in progress**, **Approved**, **Scheduled** or **Posted**, the same words on the Sheet, Month and Week. "Needs your OK" pills are violet on the client link (red stays for staff). A client can never drag posts onto days.
 - **The Google Sheet backup:** an older "SyncView Calendar" Google Sheet with per-client Calendar and Samples tabs was a mirror of the database. The onboarding guide calls it a "legacy mirror", and the owner calls the Sheet "a backup only". Clients never see it, and nothing a client does on the Sheet tab is read from it. Whether it is still updated today is (unconfirmed).
+
+- A post the client suggested keeps showing their own words, read only, while they are unchanged (since 1 January 2027; same browser only). The team's note about past-dated cards is not shown to clients.
 
 #### Collaborative mode (client's side)
 - **Who switches it:** the SMM, from the Calendar's three-dot menu, **Collaborative mode** ("Lets your client see what you're working on and suggest new posts of their own"). It is set per client.
@@ -849,6 +869,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **If something fails:** what you typed is kept in your browser. A "Saved submission" box offers Restore it, Send it as it was (or Finish it) and Discard it. Pressing the button again never sends the same submission twice.
 - (unconfirmed: who the video sub-issues are assigned to when made through Submit)
 
+- **Only some video boxes filled on the client upload link** (since 1 January 2027): it asks **Send 1 video or 12?** (with your numbers). An untouched form sends nothing and says so.
+
 #### Public client upload link vs Submit
 
 - **What it is:** the same form, opened from a link ending in `?intake=1`, titled "Upload your content". It has the Synchro Social logo and a "?" link that explains how the page works. The Title field is hidden, but the title is still made and sent.
@@ -963,6 +985,12 @@ Switch values below are the live values read on 2026-10-28.
 - The queue refreshes by itself: often while something is posting, rarely while posts are only scheduled.
 
 **TikTok Pilot:** a hidden page that posts directly to TikTok, waiting on TikTok's app review. It is not submission-ready and not part of normal work.
+
+**Changes of 1 January 2027 (staff only, no switch).**
+- **Post again** on a cancelled post (Done list) fills the form back in: client, day and hour, collabs, tagged people and the Facebook tick, and for a post made from a card its video, caption and cover. It says what it filled and what it could not: a chosen file and an edited caption are not kept, and YouTube and LinkedIn are posted from their own sides. **Try again** on a failed Instagram post does the same, and shows only when no network took the post. Neither sends anything: you press Post. A form you have already started is left as it is.
+- **Cancel** asks first and names every network the post would go to (**Keep it** or **Cancel the post**). **Retry** on a TikTok post whose time has passed asks **Post it now?**.
+- **Before a post goes out:** the card list marks cards already scheduled and cards with a change still open, and tells two cards with one name and day apart by their first words; a caption changed on a card whose post is scheduled says the post keeps the old one; a video attached under one client says so after another client is picked.
+- TikTok's Hour stays blank until you choose it. The "queued" words are a line under the button, with no box to close.
 
 #### Kasper area: overview
 
@@ -1174,6 +1202,8 @@ Double click the video to fill the screen. Double click again to return to the s
 - SyncView's own automations start **off**, and every step is a **draft** until an admin presses **Approve**. Use **Edit** and then "Save as draft" to change a step.
 - n8n automations show read-only, word for word. The page says which ones were changed in n8n after our copy.
 
+- **Stop** on an automation asks first: it cannot be resumed (since 1 January 2027). Pause and Resume do not ask.
+
 #### Hiring Process (briefly)
 
 - **Where and who:** Kasper > More > Hiring Process, admin only.
@@ -1184,6 +1214,8 @@ Double click the video to fill the screen. Double click again to return to the s
   - See an **Email preview**.
   - Queue an **Interview invitation**, or for editors a **practical test**, then record its verdict. A pass unlocks the final interview invite.
 - **Switches:** `hiring_invites_enabled` and `hiring_practical_tests_enabled` are both on, so these emails send automatically. The owner plans to switch them off once the hire closes.
+
+- Sending the interview invitation or the practical test asks first, because an email cannot be taken back (since 1 January 2027).
 
 #### Sales Intake (briefly)
 

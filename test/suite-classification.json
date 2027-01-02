@@ -903,6 +903,7 @@
     "workload-plan-source.js",
     "workload-snapshot-warm.js",
     "workload-source-freshness.js",
+    "workload-switched-off-person.js",
     "workload-syncview-links.js",
     "workload-today-formatter-hoisted.js",
     "workload-tweak-comment-transport.js",
@@ -2925,6 +2926,22 @@
       "ci": "representative"
     },
     {
+      "file": "review-swap-warning-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared review stage fixture, fictional names), no hosted credentials and no live data.",
+      "reproduce": "node test/review-swap-warning-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "sign-in-reason-tab-title-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared review stage fixture, fictional names), no hosted credentials and no live data.",
+      "reproduce": "node test/sign-in-reason-tab-title-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "review-stage-client-linkpolish-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -3186,6 +3203,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright with Chromium and WebKit (REVIEW_RETRY_REQUIRE_WEBKIT=1 in CI); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js, slow and refusing writes switched at run time), fictional client and cards, no hosted credentials and no live data. The client link: a change request, a reload while it saves, and every later write refused: the part shows a real Try again button and offers the words back, and Try again lands the change exactly once, also after another reload; on a new load the part still says it was not sent, with the words and Try again, and lands once (failed on main: no button, no words, and nothing ever sent the change).",
       "reproduce": "node test/review-reload-retry-browser.js (after repository Playwright setup; add WebKit for the Mac engine)",
+      "ci": "representative"
+    },
+    {
+      "file": "simpler-pages-two-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks the second round of the simpler pages behind review_plain_chat: a client reads Image, Approve is last on the right, the pencil edits the caption, Month's bar and cards have no frames, the Sheet's picture plays in the Viewer and a message there asks what should change, and the team's Notes ask who should read a message before anything is sent; all as before with the switch off.",
+      "reproduce": "node test/simpler-pages-two-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

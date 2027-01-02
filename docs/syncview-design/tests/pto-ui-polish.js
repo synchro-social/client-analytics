@@ -1446,6 +1446,11 @@ async function runMain() {
     'inactive approval stays visibly disabled while note and denial cleanup remain usable');
     await inactiveCard.locator('[data-pto-decision-note]').fill('TEST inactive cleanup');
     await inactiveCard.locator('button.deny').click();
+    await page.waitForSelector('#confirmOverlay.active');
+    assert((await page.locator('#confirmTitle').textContent()).trim() === 'Deny this request?'
+      && !state.ptoCalls.some(call => call.action === 'decide' && call.body.decision === 'denied'),
+    'denying asks first and sends nothing until confirmed');
+    await page.locator('#confirmYes').click();
     await page.waitForFunction(() => ![...document.querySelectorAll('.pto-request-card')].some(card => card.textContent.includes('TEST fixture request')));
     assert(state.ptoCalls.some(call => call.action === 'decide'
       && call.body.request_id === 'test-existing-pending' && call.body.decision === 'denied'),

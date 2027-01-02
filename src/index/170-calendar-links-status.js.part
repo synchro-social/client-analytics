@@ -52,18 +52,18 @@ import {
 } from './180-calendar-native-post-media.js';
 import { _calCrqArchivedStop, _calCrqQueued, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill, _calCrqTaken } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
-import { _calAskChange,
+import { _calAskChange, openCalViewer,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
   _calStringifyComments, _calUpdateCardStatusDisplay, _kasperCompReviewable
 } from './190-calendar-approval-comments.js';
 import { _linearIntakeBatchTitle, _linearSavedWork } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svFramePlayIconHtml } from './187-frame-viewer.js';
-import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
+import { FV_PLAY_ICO, svFramePlayIconHtml } from './187-frame-viewer.js';
+import { svClientViewerOn, svPlainOn, SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialRouted, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
-import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState, svCardStatsHtml, svCardResultHtml } from './198-card-posts.js';
+import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState, svCardStillGoing, svCardStatsHtml, svCardResultHtml } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
 import { svTweakBox } from './199-ask-tweak.js';
@@ -328,6 +328,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             ? `<div class="cal-client-status">${_calClientStatusHtml(p)}</div>`
             : trialStatus !== null && !svTrialOneVersionOn(p) ? trialStatus
             : (setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${winnerFix || setAllHtml}${subStatusHtml}</div>` : '';
+        // The client's Scrap clip: on the picture, or beside Notes on the simpler pages.
+        const scrapBtn = _calClientScrapOffered(p) ? `<button class="cal-card-scrap" type="button" onclick="event.stopPropagation();_calClientScrapAsk('${pid}')" aria-label="Scrap this clip" data-tip="Scrap this clip: you do not want it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Scrap clip</button>` : '', scrapLow = !!scrapBtn && svPlainOn();
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && (sent.failed.length || sent.changed) ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${_isClientLink && !isBlank && svCardResultHtml(p) ? ' has-result' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
             ${selectable ? _calSelectionOverlayHtml(pid) : ''}
             ${isBlank ? '' : `<span class="cal-card-grip${autoSorted ? ' is-locked' : ''}" data-tip="${autoSorted ? 'Cards are sorted by date. Switch Order to Manual to drag them.' : 'Drag to reorder'}"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
@@ -335,8 +337,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             ${isBlank ? '' : svCardHistoryBtnHtml('calendar', p.id, 'cal-card-hist')}
             ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-del" type="button" onclick="archiveCalPost('${pid}')" aria-label="Archive" data-tip="Archive"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>`}
             ${(isBlank || _isClientLink) ? '' : svCardDownloadBtnHtml(p.id, 'cal-card-dl')}
-            ${_calClientScrapOffered(p) ? `<button class="cal-card-scrap" type="button" onclick="event.stopPropagation();_calClientScrapAsk('${pid}')" aria-label="Scrap this clip" data-tip="Scrap this clip: you do not want it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Scrap clip</button>` : ''}
-            <div class="cal-card-thumb" onclick="_calThumbClick(event,'${pid}')">${needsLinear ? `<button type="button" class="cal-thumb-linear-warn" onclick="event.stopPropagation();_calLinearEdit('${pid}')" aria-label="Link this card to its sub-issue" data-tip="Link this card to its sub-issue"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M1.2 61.5a48.8 48.8 0 0 0 37.3 37.3zM.1 46.8 53.2 99.9a49.3 49.3 0 0 0 9-1.4L1.5 37.8a49 49 0 0 0-1.4 9zM3.8 30.9 69.1 96.2a49.5 49.5 0 0 0 7-3.6L7.4 23.9a49.5 49.5 0 0 0-3.6 7zM12.3 19 81 87.7A50 50 0 1 0 12.3 19z"/></svg>Link the Linear sub-issue</button>` : (parentComp ? `<button type="button" class="cal-thumb-linear-warn" onclick="event.stopPropagation();_calLinearEdit('${pid}'${parentComp === 'graphic' ? ",'graphic'" : ''})" aria-label="This card is linked to the parent issue, so its statuses never reach the editor’s Workload. Paste the ${parentComp === 'graphic' ? 'GRA (graphic)' : 'VID (video)'} sub-issue link instead." data-tip="This card is linked to the parent issue, so its statuses never reach the editor’s Workload. Paste the ${parentComp === 'graphic' ? 'GRA (graphic)' : 'VID (video)'} sub-issue link instead."><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M1.2 61.5a48.8 48.8 0 0 0 37.3 37.3zM.1 46.8 53.2 99.9a49.3 49.3 0 0 0 9-1.4L1.5 37.8a49 49 0 0 0-1.4 9zM3.8 30.9 69.1 96.2a49.5 49.5 0 0 0 7-3.6L7.4 23.9a49.5 49.5 0 0 0-3.6 7zM12.3 19 81 87.7A50 50 0 1 0 12.3 19z"/></svg>Parent issue linked — link the sub-issue</button>` : (linearMissing ? `<a class="cal-thumb-linear-warn" href="${_calEscAttr(/^https?:\/\//i.test(linearMissing.url) ? linearMissing.url : 'https://' + linearMissing.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" aria-label="The ${linearMissing.comp === 'graphic' ? 'graphic' : 'video'} sub-issue is missing ${linearMissing.missing.join(', ')}. Open it in Linear to fix." data-tip="The ${linearMissing.comp === 'graphic' ? 'graphic' : 'video'} sub-issue is missing ${linearMissing.missing.join(', ')}. Open it in Linear to fix."><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M1.2 61.5a48.8 48.8 0 0 0 37.3 37.3zM.1 46.8 53.2 99.9a49.3 49.3 0 0 0 9-1.4L1.5 37.8a49 49 0 0 0-1.4 9zM3.8 30.9 69.1 96.2a49.5 49.5 0 0 0 7-3.6L7.4 23.9a49.5 49.5 0 0 0-3.6 7zM12.3 19 81 87.7A50 50 0 1 0 12.3 19z"/></svg>Sub-issue has no ${linearMissing.missing.join(', no ')}</a>` : ''))}${_calThumbContent(p)}${_isClientLink ? '' : svFramePlayIconHtml(p.asset_url, p.name, p.client, p.id)}${_calPlatformsStripHtml(p, _isClientLink || ro)}${_calColorTagHtml(p, _isClientLink || ro)}${_isClientLink ? '' : _calSmmWarnOverlayHtml(p)}${(_isClientLink || ro) ? '' : _calLinearPileHtml(pid, p)}</div>
+            ${scrapLow ? '' : scrapBtn}
+            <div class="cal-card-thumb" onclick="_calThumbClick(event,'${pid}')">${needsLinear ? `<button type="button" class="cal-thumb-linear-warn" onclick="event.stopPropagation();_calLinearEdit('${pid}')" aria-label="Link this card to its sub-issue" data-tip="Link this card to its sub-issue"><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M1.2 61.5a48.8 48.8 0 0 0 37.3 37.3zM.1 46.8 53.2 99.9a49.3 49.3 0 0 0 9-1.4L1.5 37.8a49 49 0 0 0-1.4 9zM3.8 30.9 69.1 96.2a49.5 49.5 0 0 0 7-3.6L7.4 23.9a49.5 49.5 0 0 0-3.6 7zM12.3 19 81 87.7A50 50 0 1 0 12.3 19z"/></svg>Link the Linear sub-issue</button>` : (parentComp ? `<button type="button" class="cal-thumb-linear-warn" onclick="event.stopPropagation();_calLinearEdit('${pid}'${parentComp === 'graphic' ? ",'graphic'" : ''})" aria-label="This card is linked to the parent issue, so its statuses never reach the editor’s Workload. Paste the ${parentComp === 'graphic' ? 'GRA (graphic)' : 'VID (video)'} sub-issue link instead." data-tip="This card is linked to the parent issue, so its statuses never reach the editor’s Workload. Paste the ${parentComp === 'graphic' ? 'GRA (graphic)' : 'VID (video)'} sub-issue link instead."><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M1.2 61.5a48.8 48.8 0 0 0 37.3 37.3zM.1 46.8 53.2 99.9a49.3 49.3 0 0 0 9-1.4L1.5 37.8a49 49 0 0 0-1.4 9zM3.8 30.9 69.1 96.2a49.5 49.5 0 0 0 7-3.6L7.4 23.9a49.5 49.5 0 0 0-3.6 7zM12.3 19 81 87.7A50 50 0 1 0 12.3 19z"/></svg>Parent issue linked — link the sub-issue</button>` : (linearMissing ? `<a class="cal-thumb-linear-warn" href="${_calEscAttr(/^https?:\/\//i.test(linearMissing.url) ? linearMissing.url : 'https://' + linearMissing.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" aria-label="The ${linearMissing.comp === 'graphic' ? 'graphic' : 'video'} sub-issue is missing ${linearMissing.missing.join(', ')}. Open it in Linear to fix." data-tip="The ${linearMissing.comp === 'graphic' ? 'graphic' : 'video'} sub-issue is missing ${linearMissing.missing.join(', ')}. Open it in Linear to fix."><svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><path d="M1.2 61.5a48.8 48.8 0 0 0 37.3 37.3zM.1 46.8 53.2 99.9a49.3 49.3 0 0 0 9-1.4L1.5 37.8a49 49 0 0 0-1.4 9zM3.8 30.9 69.1 96.2a49.5 49.5 0 0 0 7-3.6L7.4 23.9a49.5 49.5 0 0 0-3.6 7zM12.3 19 81 87.7A50 50 0 1 0 12.3 19z"/></svg>Sub-issue has no ${linearMissing.missing.join(', no ')}</a>` : ''))}${_calThumbContent(p)}${_isClientLink ? _calClientPlayHtml(p) : svFramePlayIconHtml(p.asset_url, p.name, p.client, p.id)}${_calPlatformsStripHtml(p, _isClientLink || ro)}${_calColorTagHtml(p, _isClientLink || ro)}${_isClientLink ? '' : _calSmmWarnOverlayHtml(p)}${(_isClientLink || ro) ? '' : _calLinearPileHtml(pid, p)}</div>
             <div class="cal-card-body">
                 ${dupePeers.length ? `<div class="cal-dupe-warn" data-tip="${_calEscAttr(_calDupeWarnText(dupePeers))}. Two cards can’t share a sub-issue. Archive one.">⚠ ${_calEsc(_calDupeWarnText(dupePeers))} — archive one of them</div>` : ''}
                 <div class="cal-title-row" data-title-row="${pid}">${_calTitleRowHtml(pid, text, ro, editableText)}</div>
@@ -348,7 +350,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 ${canApprove ? `<button class="cal-approve-bar" type="button" onclick="_calClientApprove('${pid}')"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Approve post</button>` : ''}
                 ${restored || conflict ? `<div class="cal-recovery">${restored}${conflict}</div>` : ''}
                 <div class="cal-card-foot">
-                    ${_calCommentsBtnHtml(p, pid)}
+                    ${_calCommentsBtnHtml(p, pid)}${scrapLow ? scrapBtn : ''}
                     ${_isClientLink ? '' : svCardStatsHtml(p)}
                     ${_calSaveChipHtml(p)}
                 </div>
@@ -1283,7 +1285,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     function _calOnCaptionInput(ta) { _calRefreshCaption(ta, document.activeElement === ta); _calOnFieldInput(ta); }
     function _calOnCaptionFocus(ta) { _calCaptionDragLock(ta, true); _calRefreshCaption(ta, true); }
-    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); _calCaptionStillGoing(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    // A caption changed here does not reach a post already scheduled. Said once per new wording.
+    function _calCaptionStillGoing(ta) {
+        const post = ta.dataset.fld === 'caption' && !window.svPhoneNew?.() && calState.posts.find(p => p.id === ta.dataset.pid);
+        const was = ta.dataset.was ?? ta.defaultValue;
+        ta.dataset.was = ta.value;
+        const going = post && ta.value.trim() !== was.trim() ? svCardStillGoing(post) : '';
+        if (going) showToast('The post still goes out ' + going + ' with the old caption.', { duration: 8000 });
+    }
     /* An open caption folds once the press that left it is over (_calAfterPress), so the button under the pointer stays
        there. A status menu opened by that press hangs on its button, and closes when the button moves: the caption then
        waits for the menu too. */
@@ -1530,9 +1540,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             if (t.classList.contains('cal-fld-cap') && !_calWatchedCaptions.has(t)) { _calWatchedCaptions.add(t); ro.observe(t); }
         });
     }
+    // The client's Sheet: the play button on the picture, as the team has it.
+    function _calClientPlayHtml(p) {
+        return svClientViewerOn(p.id) && /^https?:/i.test(String(p.asset_url || '').trim()) && !_calClientPartLocked(p, 'video') && !_calClientThumbLocked(p)
+            ? `<button type="button" class="cal-thumb-play" aria-label="Play the video" onclick="event.stopPropagation();openCalViewer('${_calEscAttr(p.id)}',true)">${FV_PLAY_ICO}</button>` : '';
+    }
     function _calThumbClick(e, pid) {
         // Collablock: a picture the client may not see yet is blurred and never opens full screen.
         if (_calClientThumbLocked(calState.posts.find(p => p.id === pid))) return;
+        if (e.target.tagName === 'IMG' && svClientViewerOn(pid)) { openCalViewer(pid); return; }
         // Only the image itself or the zoom button open the lightbox —
         // clicking the padded stage around it does nothing.
         // On a trial card the picture on show can be another version's: full screen opens the picture that was clicked.
@@ -1594,7 +1610,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }
         const post = calState.posts.find(p => p.id === pid), from = String(post && post.scheduled_date || '').slice(0, 10), to = el.value;
         const saved = _calOnFieldBlur(el);
-        if (post && to) svDatesFollow([{ id: pid, from, to }], saved, (String(post.name || '').trim() || 'The post') + (from ? ' moved to ' : ' goes out on ') + _calDayWords(to));
+        const going = window.svPhoneNew?.() || !post ? '' : svCardStillGoing(post);   // a new date here does not move a scheduled post
+        const said = post && to ? (String(post.name || '').trim() || 'The post') + (going ? ' is now on ' + _calDayWords(to) + '. The post still goes out ' + going : (from ? ' moved to ' : ' goes out on ') + _calDayWords(to)) : '';
+        if (said && going) showToast(said, { duration: 8000 });
+        if (post && to) svDatesFollow([{ id: pid, from, to }], saved, said);
         // The Sheet strip is filtered by scheduled month (default: the current
         // month). Scheduling a card for a different month would drop it out of
         // that filter on the next re-render — so it looks like the card you just
@@ -1767,6 +1786,21 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const s = _calNormStatus(p[comp + '_status'] || 'In Progress');
         if (_CAL_CLIENT_SEE_STATES.has(s)) return false;
         return _calIsCollabOn() || (s !== 'N/A' && calState.view !== 'review');
+    }
+    /* A post the client suggested keeps showing their own words, read only, after a refresh and for as long as the
+       caption is still what they wrote (Sidney, 1 Jan 2027). Kept in their browser; once the team changes the words they
+       read CAL_CLIENT_LOCKED_WORD like any other. */
+    const CAL_OWN_WORDS_KEY = 'sv-client-own-words-v1';
+    function _calOwnWordsRead() {
+        try { return JSON.parse(localStorage.getItem(CAL_OWN_WORDS_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function _calOwnWordsKeep(id, words) {
+        const all = Object.entries(_calOwnWordsRead()).filter(([k]) => k !== id).slice(-49);
+        try { localStorage.setItem(CAL_OWN_WORDS_KEY, JSON.stringify(Object.fromEntries(all.concat([[id, String(words || '')]])))); } catch (e) {}
+    }
+    function _calOwnWords(p) {
+        const kept = p ? String(_calOwnWordsRead()[p.id] || '').trim() : '';
+        return kept && kept === String(p.caption || '').trim() ? kept : '';
     }
     // The card's picture: the thumbnail part's, or, on a card with no thumbnail of its own, a picture taken from the video.
     function _calClientThumbLocked(p) {
@@ -5594,7 +5628,7 @@ export {
   _calCapCollapsedH, _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_SELF, _calNativeWhoOf, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
-  _calClientOwnNew, _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
+  _calClientOwnNew, _calClientPartLocked, _calOwnWords, _calOwnWordsKeep, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
   _calAlfredSkipAllowed, _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh, _calMarkPosted, _calOfferKasperAnyway,
   _calInsertLocalBlankCard, _calLivePreviewThumb, _calNativeBatchCompatible,
   _calNativeBatchDisplayName, _calNativeBatchLists, _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor,

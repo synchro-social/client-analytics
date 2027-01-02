@@ -56,13 +56,14 @@ import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrForceThumbRefresh, _sxrLinkFieldHtml, sxrClientSlug, sxrState } from './270-samples-model.js';
-import { SV_EDITOR_BOT_ID, svRsCalOn, svRsCalSync, svRsHeadSize, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
+import { SV_EDITOR_BOT_ID, svPlainSync, svRsCalOn, svRsCalSync, svRsHeadSize, svRsToolsAdopt, svRsToolsDrop, svSheetFitSync } from './188-review-stage-switch.js';
 import { _calClientScrapGoing } from './197-client-scrap.js';
 import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown, svTrialsTabSync, svTrialSwitchHtml, svTrialVideoRowHtml } from './189-trial-reels-card.js';
 import { svNotesStatusSync } from './198-notes-status.js';
 import { _pickButtonsHtml } from './198-pick-several.js';
 import { svCalAddress } from './199-card-links.js';
 import { svDatesFollow } from './199-dates-follow.js';
+import { svCardStillGoing } from './198-card-posts.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -555,7 +556,7 @@ import { svDatesFollow } from './199-dates-follow.js';
        the current view couldn't show anyway. Returns plain-text messages
        (they land in a data-tip attribute). */
     function _calHiddenMonthWarnings() {
-        if (!calState.client || calState.view !== 'organizer') return [];
+        if (!calState.client || calState.view !== 'organizer' || _isClientLink) return [];   // a note for the team, not the client
         const monthFilter = _calNormMonthFilter(calState.monthFilter);
         if (monthFilter === 'all') return [];
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
@@ -2784,6 +2785,7 @@ import { svDatesFollow } from './199-dates-follow.js';
     function _calRenderBody(opts) {
         // The new phone interface (420) draws the Calendar itself: it is told, and the hidden board is not painted.
         if (window.svpTell?.('cal', opts)) { svNotesStatusSync(); return opts?.patchOnly ? true : undefined; }
+        if (_isClientLink) svPlainSync(true);   // the switches may have been read before the client was known (188)
         svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
         const drawn = _calRenderBoard(opts);
         window.svCalMarkDraw?.();   // the mark on the card a link or "Open in Sheet" pointed at (199)
@@ -3258,7 +3260,8 @@ import { svDatesFollow } from './199-dates-follow.js';
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
         const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post', out = window.svPhoneNew?.() && globalThis.svpStillOut?.(post);
-        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) + (undo || iso >= _calIsoOf(new Date()) ? '' : ', which has passed') + (out ? '. It still goes out ' + out : '') : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), slug = calClientSlug(calState.client), move = () => _calMovePostToDate(id, from, true);
+        const going = window.svPhoneNew?.() ? '' : svCardStillGoing(post);   // moving the card does not move its scheduled post
+        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) + (undo || iso >= _calIsoOf(new Date()) ? '' : ', which has passed') + (out ? '. It still goes out ' + out : '') : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again') + (going ? '. The post still goes out ' + going : ''), slug = calClientSlug(calState.client), move = () => _calMovePostToDate(id, from, true);
         // In the new phone interface also when it is not saved yet, or another client is open (413).
         const back = () => globalThis.svpTell?.('undo', { slug, ids: [id], sets: [{ set: { scheduled_date: iso }, was: { scheduled_date: from } }], stage: p => String(p.scheduled_date || '').slice(0, 10) === iso && (move(), true) }) || move();
         showToast(words, undo ? {} : { actionLabel: 'Undo', onAction: back });

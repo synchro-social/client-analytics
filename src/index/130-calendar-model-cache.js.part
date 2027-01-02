@@ -18,7 +18,7 @@ import { CAL_LOAD_TIMEOUT_MS, _calCacheWrite, _calV2Log } from './150-calendar-h
 import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import {
   _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput, _calOnFieldInput,
-  _calAttachStatusMenu, _calPrepareSheetMenu, _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD,
+  _calAttachStatusMenu, _calPrepareSheetMenu, _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, _calOwnWords, CAL_CLIENT_LOCKED_WORD,
   _calStatusSlug, _calTextChoiceOpen, _calNoteEditBase, _calNotePlainBase
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
@@ -349,7 +349,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // `pid` arrives attr-escaped from _calCardHtml (same convention as
         // every other inline handler on the card).
         // Collablock (170): a caption the client may not see yet is one neutral line, with nothing to read or type.
-        if (_calClientPartLocked(p, 'caption')) return `<div class="cal-cap-locked" data-cl-locked="caption">${CAL_CLIENT_LOCKED_WORD}</div>`;
+        if (_calClientPartLocked(p, 'caption')) return `<div class="cal-cap-locked" data-cl-locked="caption">${_calEsc(_calOwnWords(p)) || CAL_CLIENT_LOCKED_WORD}</div>`;
         const alt = String(p.caption_alt || '');
         // The draft marker is redundant only once the alt caption TEXT is
         // saved (the tab then persists from sheet data). A saved platform
@@ -1022,6 +1022,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         monthCursor: null,
         weekCursor: null,
         previewId: null,
+        viewer: false,          // the open window is the client's player (190 openCalViewer)
         markPid: null,       // the card a link or Open in Sheet pointed at, ringed until another one is opened (199)
         visitView: null,     // the view this person's Calendar opens on, while a link has them in another one (199, 134)
         leaving: false,      // Back is closing the window: the address is already the page's they go to (134)

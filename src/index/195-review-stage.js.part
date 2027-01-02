@@ -6,7 +6,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { wlShortName } from './070-core-client-names.js';
-import { svCarouselArrowsSync, svCarouselAt, svCarouselBadgeHtml, svCarouselGo, svCarouselImageUrl, svCarouselLook, svCarouselPressAgain, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
+import { svCarouselArrowsSync, svCarouselAt, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselGo, svCarouselImageUrl, svCarouselLook, svCarouselPressAgain, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
 import { _calPreviewBarHtml, _calPreviewTile, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { svNoteActsView } from './196-note-actions.js';
 import { svReactChipsHtml } from './197-note-reactions.js';
@@ -15,7 +15,7 @@ import { _calClientScrapped, _calDeriveThumb, _calDeriveThumbInfo } from './160-
 import { _calReviewState, _notesGetSeen, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _fvLinkOf, svFrameMarks, svFrameNow, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameTime, svFrameWarm } from './187-frame-viewer.js';
 import { svFnAsked, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnToFrame, svFnWaiting } from './188-frame-notes.js';
-import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsPlainOn, svRsToolsEl } from './188-review-stage-switch.js';
+import { svClientImage, svPlainOn, SV_EDITOR_BOT_ID, svAlfredReviewOn, svRsCalOn, svRsClientPolishOn, svRsHelpUrl, svRsOneOn, svRsKasperFast, svRsKasperLayout2On, svRsKasperPolishOn, svRsPlainOn, svRsToolsEl } from './188-review-stage-switch.js';
 import { _writeUiRefreshAuthority, _writeUiPrincipalKey, _writeUiReviewEvent, _writeUiSetBoardHint, _writeUiWatchErrors } from './120-calendar-flags-write-repair.js';
 import { _linearOutboxRead } from './134-calendar-prefs-mount.js';
 import { _calKasperUrgentStamp, _writeUiLegacyGateKeepsStatus } from './140-calendar-legacy-outbox.js';
@@ -191,6 +191,14 @@ svg{display:block;flex-shrink:0}
 .chipp.done .cn{color:var(--text-secondary);font-weight:600}
 .chipp.done:not(.k){width:258px}
 .chipp.done:not(:hover){opacity:.55}
+.toast.swapped{background:var(--surface-raised);color:var(--text-primary);border:1px solid var(--border);gap:11px;padding:11px 16px 11px 12px;line-height:1.35}
+.rs .toast.swapped{pointer-events:none}
+.rs .toast.swapped .tx{white-space:normal;display:grid;gap:1px}
+.toast.swapped .sw-i{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:color-mix(in srgb,var(--tl-chg) 16%,transparent);color:var(--tl-chg)}
+.toast.swapped .sw-i svg{width:16px;height:16px}
+.toast.swapped small{font-size:.76rem;font-weight:500;color:var(--text-secondary)}
+.rs:has(.toast.on:not(.swapped)) .toast.swapped{visibility:hidden}
+.toast.swapped.again{animation:rsAgain .5s ease}@keyframes rsAgain{30%{border-color:var(--tl-chg);box-shadow:0 0 0 3px color-mix(in srgb,var(--tl-chg) 35%,transparent)}}
 .chipp .dk{margin-left:auto;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--tl-ok);color:var(--tl-ok-fg);flex-shrink:0}
 .chipp .dk.chg{background:var(--tl-chg);color:var(--tl-chg-fg)}
 .chipp .dk svg{width:10px;height:10px}
@@ -1001,7 +1009,11 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 }
 @media (min-width:861px){
 .rs.client .sk-head{display:none}
-.rs.client .chipp:not(.done){width:auto;min-width:128px;max-width:210px}
+/* The answers sit at the bottom of this card, so "Done. … Undo" shows over the top of the chat, not over them. */
+.rs.client .toast{left:auto;right:28px;top:132px;bottom:auto;max-width:280px}
+.rs.client .chipp:not(.done){width:auto;min-width:128px;max-width:230px}
+/* A name that may need both lines leaves no room for "2 left" under it; the step ticks say it. */
+.rs.client .chipp .pl-left{display:none}
 .rs.client .chipp .pl-left{font-size:.7rem;font-weight:600;color:var(--text-secondary)}
 .rs.client .chipp .cx{gap:3px}
 .rs.client .chipp .sl{width:28px}
@@ -1064,14 +1076,48 @@ button.sk-lab[aria-expanded="true"] .chev{transform:rotate(-90deg)}
 .rs.client .app:not(.one)>.stage>.side{grid-row:2;align-self:start;justify-self:start;z-index:3;box-sizing:border-box;padding:17px 0 0 22px;max-width:calc(50% - 185px)}
 .rs.client .app:not(.one)>.stage:has(.sdate:not([hidden]))>.side{padding-top:9px}
 .rs.client .app:not(.one) .card>.sdate{margin-top:20px}
+/* A name too long for its corner takes two smaller lines, and the day goes under them (_rsNameFit). */
+.rs.client .app:not(.one)>.stage>.side.nm2 h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;text-wrap:wrap;font-size:.94rem;line-height:1.15}
+.rs.client .app:not(.one)>.stage:has(.sdate:not([hidden]))>.side.nm2{padding-top:5px}
+.rs.client .app:not(.one)>.stage>.side.nm2~.theatre .card>.sdate{margin-top:24px}
 }
 .rs.client .app:not(.one)>.stage>.side h2{font-size:1.12rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs.client .app:not(.one)>.stage>.side :is(.sd-t,h2){max-width:100%}
 /* In the window over Month, Week or the Sheet the name is in the bar, before the day. */
 .rs.client .app.one>.stage{row-gap:0}
 .rs.client .app.one>.stage>.side{display:none}
-.rs.client .app.one>.stage>:is(.theatre,.chat){margin-top:14px}
 .one-bar .cal-preview-day:has(.pl-nm){display:flex;align-items:baseline;gap:10px;font-size:.84rem;font-weight:600;color:var(--text-secondary)}
 .one-bar .pl-nm{order:-1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.06rem;font-weight:700;color:var(--text-primary)}
+/* One surface and no frames inside it: a thin line parts the post from its conversation (Sidney, 1 Jan 2027: "box
+   inside of box inside of boxes"). The window over Month, Week and the Sheet, the Review tab, and Kasper's page. */
+.rs.client .app.one>.stage{background:var(--surface-raised);padding:0;column-gap:0}
+.rs.client .app.one>.stage>.one-bar{position:relative;z-index:2;margin:0;padding:12px 14px 4px;border-bottom:0;background:none;pointer-events:none}
+.rs.client .one-bar>*{pointer-events:auto}
+.rs.client .one-bar .cal-preview-btn{border-color:transparent;background:none}
+.rs.client .one-bar .cal-preview-btn:hover:not(:disabled){background:var(--fill)}
+.rs.client .app.one>.stage>:is(.theatre,.chat){margin-top:0}
+.rs.client .app.one>.stage>.chat{grid-row:1/4;box-sizing:border-box;min-height:0;padding-top:56px}
+.rs.client .stage>.theatre>.card,.rs.client .stage>.chat{border:0;border-radius:0;box-shadow:none;background:none}
+.rs.client .stage>.chat{border-left:1px solid var(--border)}
+.rs.client .app:not(.one)>.stage:not(.is-empty){column-gap:0;border:1px solid var(--border);border-radius:16px;background:var(--surface-raised);overflow:hidden}
+.rs.client .stp,.rs.client .stp.on{border:0;background:none;box-shadow:none;color:var(--text-secondary)}
+.rs.client .stp:hover,.rs.client .stp.on{color:var(--text-primary)}
+.rs.client .tcard.wc{position:relative;border:0;background:none;box-shadow:none}
+.rs.client .tcard.wc :is(.tc-lbl,.tc-foot){display:none}
+.rs.client .tcard.wc .tc-text{padding-right:44px}
+.tpen{position:absolute;z-index:3;top:10px;right:10px;width:34px;height:34px;display:grid;place-items:center;border-radius:8px;color:var(--text-secondary)}
+.tpen svg{width:16px;height:16px}
+.tpen:hover,.tpen:focus-visible{background:var(--fill);color:var(--text-primary)}
+.rs.client .bigthumb{border:0;background:none;box-shadow:none}
+.rs.client .app.viewer .card>:is(#stepper,#drow,#cScrapBtn),.rs.client .app.viewer .stepper,.rs.client .app.viewer .one-bar [data-tip="Open in Sheet"]{display:none}
+.rs.client .dec .b-ask{background:none;box-shadow:none}
+.rs.client .dec .b-ask:hover:not(:disabled){background:var(--fill)}
+.rs.l2.plain .stage,.rs.l2.plain .stage.land{column-gap:0;border:1px solid var(--border);border-radius:16px;background:var(--surface-raised);overflow:hidden}
+.rs.l2.plain .ql,.rs.l2.plain .theatre>.card,.rs.l2.plain .stage .chat{border:0;border-radius:0;box-shadow:none;background:none}
+.rs.l2.plain .ql{border-right:1px solid var(--border)}
+.rs.l2.plain .stage .chat{border-left:1px solid var(--border)}
+.rs.l2.plain .tcard.wc{border:0;background:none;box-shadow:none}
+.rs.l2.plain .tc-foot{display:none}
 }
 `;
     const RS_CSS_TOKENS = `
@@ -1324,7 +1370,23 @@ ${RS_CORNERS}
 .app.one>.stage{width:100vw;height:100dvh;border-radius:0;overflow-y:auto;overscroll-behavior:contain;padding:0 12px calc(16px + env(safe-area-inset-bottom,0px))}
 .app.one>.stage>.one-bar{position:sticky;top:0;z-index:5;flex:none;margin:0 -12px}
 .app.one>.stage>:is(.side,.theatre,.chat){flex:none}
-}`;
+}/* Computers, both looks. A refused or slow save is said under the two answers, not off in the card's corner; and a
+   quick second press that lands under a closed box never paints a button's words, or the empty chat's, as selected. */
+@media (min-width:861px){
+.rs.client .drow>.err,.rs.client.cp .drow>.err{justify-content:center;text-align:center;width:100%}
+.rs.client :is(button,.ch-empty){-webkit-user-select:none;user-select:none}
+}
+/* Computers and tablets (not a phone, upright or on its side). The strip says a post's whole name on two lines; the
+   card keeps its height. */
+@media (min-width:861px), (min-width:700px) and (min-height:600px){
+.rs.client .chipp .cn{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.15}
+.rs.client .chipp .cx{gap:3px}
+}
+/* An upright tablet: wide enough for "Caption" under the name. */
+@media (min-width:700px) and (max-width:860px) and (min-height:600px){
+.rs.client .chipp:not(.done){width:240px}
+}
+`;
     /* Kasper's second layout (session Easel, 2026-10-20): added to the page's styles only when that layout is on, so the
        old layout's stylesheet is untouched. Tokens only, no colours of its own. */
     const RS_CSS_L2 = `
@@ -2888,7 +2950,7 @@ ${RS_CORNERS}
         R.mode = mode; R.key = key;
         /* What the client sees each part called, by its format (Sidney, 2026-12-10: "Thumbnail" is wrong for a carousel).
            The team keeps Video and Thumbnail. */
-        RS_PART.graphic = mode === 'client' ? 'Visual' : 'Thumbnail';
+        RS_PART.graphic = mode === 'client' ? svClientImage() : 'Thumbnail';
         // The client page's polish (review_client_polish), read once with the other switches; off everywhere else.
         // Round 3: Kasper's Review Session gets the same polish, for every signed-in staff member (188).
         R.cp = mode === 'client' ? svRsClientPolishOn(calState.client) : mode === 'kasper' && svRsKasperPolishOn();
@@ -2991,6 +3053,7 @@ ${RS_CORNERS}
             return svThumbZoomOpen(img.currentSrc || img.getAttribute('src'), { openUrl: folder, opener: img });
         };
         R.root.addEventListener('click', (e) => { zoom(e); });
+        R.root.addEventListener('click', _rsSwapAsks, true);
         R.root.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.id === 'bigthumbImg' && zoom(e)) e.preventDefault(); });
         const settle = () => { if (R.pending && !_rsTyping()) { R.pending = false; _rsRender(); } };
         R.root.addEventListener('pointerdown', () => { R.pressing = true; R.pressSeq = (R.pressSeq || 0) + 1; }, true);
@@ -3100,7 +3163,15 @@ ${RS_CORNERS}
         if (calState.view !== tab) { R.tabBack = true; try { window.onCalViewChange(tab); } finally { R.tabBack = false; } }
         return true;
     };
+    // The client's page on a computer: a name too long for the corner beside the steps takes two smaller lines (RS_CSS_PLAIN).
+    function _rsNameFit() {
+        const side = _rsQ('side'), h = side && side.querySelector('h2');
+        if (!h || R.mode !== 'client' || !R.plain) return;
+        side.classList.remove('nm2');
+        side.classList.toggle('nm2', h.scrollWidth > h.clientWidth);
+    }
     function _rsFit() {
+        _rsNameFit();
         const v = _rsQ('view'), h = _rsQ('fvHost');
         if (!v || !h) return;
         // In a short window (or a zoomed page) with a long post name less than 160 px is left: a small video, never one that
@@ -3186,7 +3257,7 @@ ${RS_CORNERS}
         app.setAttribute('aria-busy', 'true');
         if (!_rsQ('skSay')) app.insertAdjacentHTML('afterbegin', '<span id="skSay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Loading your posts</span>');
         const A = (width, icon) => '<i class="sk-b sk-answer" aria-hidden="true" style="width:' + width + 'px">' + icon + '</i>';
-        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + A(187, RI.check) + A(151, RI.back) + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
+        _rsQ('drow').innerHTML = '<div class="dwrap"><div class="dec">' + (svPlainOn(true) ? A(151, RI.back) + A(187, RI.check) : A(187, RI.check) + A(151, RI.back)) + '<span class="ap-note sk-note" aria-hidden="true">Approving sends this video on to be posted. Need something fixed? Use Ask for a change.' + B('100%') + '</span></div></div><div class="drow2"><div class="dfin">' + B('158px', '38px', '10px') + '</div></div>';
         _rsQ('chat').innerHTML = '<div class="ch-head"><span class="avs">' + B('28px', '28px', '50%') + '</span><span class="who">' + B('90px', '12px') + B('150px', '9px', '', ';margin-top:6px') + '</span></div>'
             + '<div class="ch-scroll" id="tscroll" style="justify-content:flex-end">' + '<div class="sk-bub">' + B('26px', '26px', '50%') + B('62%', '58px') + '</div><div class="sk-bub" style="justify-content:flex-end">' + B('48%', '40px') + '</div></div>'
             + '<div class="ch-foot">' + B('100%', '46px', '14px') + '</div>';
@@ -3267,8 +3338,9 @@ ${RS_CORNERS}
         ['theatre', 'side', 'chat'].forEach(id => { _rsQ(id).hidden = empty; });
         _rsQ('recap').hidden = !empty;
         _rsQ('stage').classList.toggle('is-empty', empty);
-        if (empty) { _rsStageOff(); _rsRecap(); return; }
+        if (empty) { _rsSwapNote(null); _rsStageOff(); _rsRecap(); return; }
         R.S.shown = m.id;
+        _rsSwapNote(m);
         _rsPlaceKeep(m);
         // What is on screen now: a kept press (_rsHoldPress) may only ever approve this.
         if (R.l2 && R.mode === 'kasper' && !m.sample) R.S.shownSeen = Object.assign({ card: String(m.post._baseAt || '') }, Object.fromEntries(Object.keys(RS_PART).map(k => [k, _kasperPartSeen(m.post, k)])));
@@ -3706,6 +3778,7 @@ ${RS_CORNERS}
         }
         const wt = R.mode === 'client' && !_rsPlain() ? m.parts.filter(x => x.st === 'wait').map(x => RS_PART[x.key]) : [];
         _rsCalm(_rsQ('side'), '<div class="sd-t"><h2 data-tip="' + _re(m.title) + '">' + _re(m.title) + (wt.length ? '<span class="wt"> · ' + wt.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to review</span>' : '') + '</h2></div>', m);
+        _rsNameFit();
         // What a trial card is, said quietly beside the date, as its tag says it on the Sheet and Month (189). Not where the
         // versions show: the video carries its own Trial marker there.
         const trial = R.mode === 'client' && !m.sample && !m.trial ? TRL_HOVER[svTrialKind(m.post)] : null;
@@ -3960,6 +4033,52 @@ ${RS_CORNERS}
         }
         if (!car) _rsCarouselBadge(bt, null, null);
     }
+    /* A part swapped while the page is open (a computer; the phone review says it itself, 455): the line says so, the new
+       one is already drawn, and the first Approve after it only asks for a look. The page can only see what it reads: a
+       file replaced under the same link, or a swap that lands as the press is made, shows nothing here. */
+    function _rsSwapNote(m) {
+        const S = R.S;
+        let bar = R.root.getElementById('rsSwapped');
+        const parts = [];
+        if (m && !m.sample && !m.trial && (R.mode === 'kasper' || R.mode === 'client') && _rsDesktopReview()) {
+            const now = {};
+            m.parts.forEach(x => { if (KASPER_PART_SHOWS_KEYS.has(x.key)) now[x.key] = _kasperPartSeen(m.post, x.key).shows + (x.key === 'graphic' ? '\n' + (svCarouselFolderOf(m.post) || '') : ''); });
+            const drawn = (S.drawn || (S.drawn = new Map())).get(m.id), swapped = (S.swapped || (S.swapped = new Map()));
+            const seen = S.readWords || (S.readWords = new Set()), words = k => k === 'caption' || k === 'title', was = (k, v) => m.id + '|' + k + '|' + v;
+            if (drawn) Object.keys(now).forEach(k => {
+                // A part that was empty and now has something is new, not swapped.
+                if (!drawn[k] || drawn[k] === now[k] || !drawn[k].replace(/\s/g, '')) return;
+                // Words going back to what this person already read (their own edit, refused) are nothing to look at again.
+                if (words(k) && seen.has(was(k, now[k]))) { swapped.delete(m.id + '|' + k); return; }
+                swapped.set(m.id + '|' + k, false);
+            });
+            S.drawn.set(m.id, now);
+            Object.keys(now).forEach(k => { if (words(k)) seen.add(was(k, now[k])); });
+            m.parts.forEach(x => { if (x.st === 'wait' && swapped.has(m.id + '|' + x.key)) parts.push(x.key); });
+        }
+        if (!parts.length) { if (bar) bar.remove(); return; }
+        if (!bar) { bar = document.createElement('div'); bar.id = 'rsSwapped'; bar.className = 'toast swapped on'; bar.setAttribute('role', 'alert'); R.root.querySelector('.rs').appendChild(bar); }
+        const names = parts.map(k => _rsLname(k));
+        const what = 'The ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + ' just changed';
+        if (bar.dataset.what !== what) {
+            bar.dataset.what = what;
+            bar.innerHTML = '<span class="sw-i" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/></svg></span>'
+                + '<span class="tx">' + _re(what) + '<small>Check ' + (names.length > 1 ? 'them' : 'it') + ' before you approve.</small></span>';
+        }
+    }
+    // Their own new words are not news to them: what that part showed is forgotten, and read afresh.
+    function _rsSwapForget(id, k) { const d = R.S.drawn && R.S.drawn.get(id); if (d) delete d[k]; }
+    // The first Approve after a swap is not an answer: it asks for the look the line asks for.
+    function _rsSwapAsks(e) {
+        const b = e.target.closest && e.target.closest('.b-ok,[data-alt]'), m = b && !b.disabled && b.id !== 'moveOn' && R.S && R.S.swapped && _rsCur();
+        if (!m) return;
+        const k = b.dataset.ok || b.dataset.for, fresh = m.parts.map(x => x.key).filter(x => (!k || x === k) && R.S.swapped.get(m.id + '|' + x) === false);
+        if (!fresh.length) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        fresh.forEach(x => R.S.swapped.set(m.id + '|' + x, true));
+        const bar = R.root.getElementById('rsSwapped');
+        if (bar) { bar.classList.remove('again'); void bar.offsetWidth; bar.classList.add('again'); }
+    }
     function _rsCarOf(m) { return m && m.car && m.thumb && m.car.thumb === m.thumb ? m.car.look : null; }
     // A carousel on stage: the label reads "Carousel" and the count + "Open in Drive" row sits on the picture (Kasper, 11 Nov).
     // With several pictures it says which one is on show, and has an arrow on each side (Sidney, 22 Dec 2026).
@@ -4040,6 +4159,7 @@ ${RS_CORNERS}
     // On desktop the next click or key must see the selected post and part immediately.
     // Delaying the selection until the fade finished could even undo a quick switch back.
     let _rsSwapT = null;
+    const KASPER_PART_SHOWS_KEYS = new Set(['video', 'graphic', 'caption', 'title']);   // the parts 306 can tell apart
     function _rsSwap(apply) {
         const v = _rsQ(R.l2 ? 'l2g' : 'view');
         if (_rsSwapT) { clearTimeout(_rsSwapT.t); _rsSwapT.apply(); _rsSwapT = null; }
@@ -4104,6 +4224,11 @@ ${RS_CORNERS}
             : '<div class="tc-foot num">' + chars + ' characters</div>';
         if (yt) { tc.className = 'tcard'; tc.innerHTML = body + head; }
         else { tc.className = 'tcard wc'; tc.innerHTML = '<div class="tc-main"><span class="tc-lbl" style="' + _rsPv(k) + '">' + _rsDot(k) + 'Caption</span>' + body + head + '</div>' + foot; }
+        // A pencil on the words themselves, beside the button under them (Sidney, 1 Jan 2027).
+        if (!yt && !editing && R.mode === 'client' && _rsPlain() && _rsCanEdit(m, k)) {
+            tc.insertAdjacentHTML('beforeend', '<button class="tpen" type="button" aria-label="Edit the caption" data-tip="Edit the caption">' + RI.pen + '</button>');
+            tc.lastElementChild.addEventListener('click', () => { const c = _rsCur(); if (c && c.id === m.id && !_rsSaving(c, k) && _rsCanEdit(c, k)) _rsStartEdit(k, _rsEditText(c, k)); });
+        }
         const xb = _rsQ('expBtn'); if (xb) xb.addEventListener('click', () => { S.exp[m.id + k] = !S.exp[m.id + k]; _rsCard(m); });
         const cs = _rsQ('capSave'); if (cs) cs.addEventListener('click', () => _rsSaveEdit(m, k));
         const cc = _rsQ('capCancel'); if (cc) cc.addEventListener('click', () => _rsEditCancel(m, k));
@@ -4350,7 +4475,7 @@ ${RS_CORNERS}
             const chg = busy === 'chg';
             const pAsk = '<button class="b-ask' + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>'
                 + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change', 'Change')) + '</button>';
-            return tabs + (R.mode === 'kasper' && !R.l2 ? _rsKActs(pAsk + partOk) : partOk + pAsk + _rsEditRowBtn(x, busy));
+            return tabs + (R.mode === 'kasper' && !R.l2 ? _rsKActs(pAsk + partOk) : svPlainOn(true) ? _rsEditRowBtn(x, busy) + pAsk + partOk : partOk + pAsk + _rsEditRowBtn(x, busy));
         }
         /* Every version is answered but the card did not move on (svTrialReviewBehind): on a version this reviewer approved,
            today's approve on the video part, with a line saying why it is there. A version passed on or out for a change
@@ -4410,7 +4535,8 @@ ${RS_CORNERS}
         // The step layout keeps its approval arrow. Use the same reading and tab order as the wide board.
         if (R.mode === 'kasper') return _rsKActs(redo + _rsDropHtml(x, busy) + frame + edit + pass + ask + approve);
         if (none) return '<span class="ap-note">There is no ' + (x.key === 'video' ? 'video' : 'thumbnail') + ' to approve yet. Your team is adding it.</span>' + ask;
-        return approve + ask + edit + pass + left + apNote;
+        // The simpler pages put Approve last, on the right (Sidney, 1 Jan 2027: "it's like the last thing"), on a tablet too.
+        return svPlainOn(true) ? edit + left + pass + ask + approve + apNote : approve + ask + edit + pass + left + apNote;
     }
     // Kasper's Drop for the version on screen. The wide layout has it beside the version tabs instead (194).
     function _rsDropHtml(x, busy) {
@@ -4449,7 +4575,7 @@ ${RS_CORNERS}
         if (p.st === 'wait') {
             const okB = '<button class="b-ok" type="button" data-okp="' + x.key + '" aria-label="' + _re('Approve ' + what) + '">' + RI.check + _rsLbl('Approve ' + what, 'Approve ' + _re(p.of) + "'s " + p.part, 'Approve ' + _re(p.of)) + '</button>';
             const askB = '<button class="b-ask" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr('Ask for a change') + '>' + RI.back + _rsLbl('Ask for a change', 'Ask for change', 'Change') + '</button>';
-            return { dc: '', d: tabs + same + (R.mode === 'kasper' && !R.l2 ? _rsKActs(askB + okB) : okB + askB + _rsEditRowBtn(x, '')) };
+            return { dc: '', d: tabs + same + (R.mode === 'kasper' && !R.l2 ? _rsKActs(askB + okB) : svPlainOn(true) ? _rsEditRowBtn(x, '') + askB + okB : okB + askB + _rsEditRowBtn(x, '')) };
         }
         // The wide layout has "Approve the rest" (the version's other parts still wait) beside the version tabs.
         const rest = !R.l2 && p.part === 'video' && p.open
@@ -6682,7 +6808,7 @@ ${RS_CORNERS}
         if (!sk) return;
         try {
             const all = _rsWantRead();
-            if (gone) delete all[q.id]; else all[q.id] = { id: q.id, pid: q.pid, k: q.k, until: q.until, items: q.items };
+            if (gone) delete all[q.id]; else all[q.id] = { id: q.id, pid: q.pid, k: q.k, until: q.until, items: q.items, soft: q.soft };
             if (Object.keys(all).length) localStorage.setItem(sk, JSON.stringify(all)); else localStorage.removeItem(sk);
             q.kept = !gone;
         } catch (e) {}
@@ -6692,7 +6818,9 @@ ${RS_CORNERS}
         const x = m && !m.gone && m.parts.find(p => p.key === k), v = x && letter ? svTrialReviewPartOf(m, R.mode, k, letter) : null, st = v ? v.st : x && x.st;
         return st === 'wait' || st === 'chg';
     };
-    const _rsWantCan = (m, k) => _rsPlain() && _rsActive(m) && _rsWantOpen(m, k, m.trial ? svTrialReviewLetter(m, R.mode) : '') && !svTrialReviewNotesOnly(m, R.mode);
+    // In the client's player a message is about no part yet, so its question names each one that is still open.
+    const _rsWantOpens = m => m.parts.map(p => p.key).filter(k => RS_PART[k] && _rsWantOpen(m, k, m.trial ? svTrialReviewLetter(m, R.mode) : ''));
+    const _rsWantCan = (m, k) => _rsPlain() && _rsActive(m) && (_rsViewer() ? _rsWantOpens(m).length > 0 : _rsWantOpen(m, k, m.trial ? svTrialReviewLetter(m, R.mode) : '')) && !svTrialReviewNotesOnly(m, R.mode);
     // Which cut of a trial version the words were written on: words about a cut that was replaced since never mark the new one.
     function _rsWantSaw(m, k, letter) {
         const v = letter && m.trial && (m.trial.versions || []).find(x => x.letter === letter), part = k === 'graphic' ? 'thumbnail' : k, e = (v && v.effective) || {};
@@ -6704,6 +6832,8 @@ ${RS_CORNERS}
         const onVersion = k === 'video' || ((k === 'graphic' || k === 'caption') && svTrialReviewPartView(m, R.mode));
         const letter = (onVersion && m.trial && svTrialReviewLetter(m, R.mode)) || '';
         q.items.push({ id: _calMintCommentId(), body: text, at: new Date(now).toISOString(), letter, saw: _rsWantSaw(m, k, letter) });
+        // Said in the player while this part is approved: no answer leaves it a comment, so silence never takes an approval back.
+        q.soft = _rsViewer() && !_rsWantOpens(m).includes(k);
         q.until = now + RS_WANT_MS;
         _rsWantSave(q);
         _rsWantTick();
@@ -6719,11 +6849,12 @@ ${RS_CORNERS}
         return open.includes(k) ? k : open[0] || k;
     }
     function _rsWantHtml(k) {
-        const m = _rsCur(), many = R.mode === 'kasper' && R.l2 && m ? m.parts.map(p => p.key).filter(x => x !== k && _rsWantOpen(m, x)) : [];
+        const m = _rsCur(), viewer = !!m && _rsViewer(), opens = viewer ? _rsWantOpens(m) : [];
+        const many = viewer ? (opens.length === 1 && opens[0] === k ? [] : opens.filter(x => x !== k)) : R.mode === 'kasper' && R.l2 && m ? m.parts.map(p => p.key).filter(x => x !== k && _rsWantOpen(m, x)) : [];
         const says = many.length ? 'Should we change something?' : 'Should we change the ' + _re(_rsLname(k)) + '?';
         const no = '<button type="button" data-want-no="' + _re(k) + '">No, just a comment</button>';
         const yes = (to, word) => '<button type="button" data-want-yes="' + _re(k) + '" data-to="' + _re(to) + '">' + word + '</button>';
-        return '<div class="pm-q" role="group" aria-label="' + says + '"><span>' + says + '</span><div>' + (many.length ? [k].concat(many).map(x => yes(x, RS_PART[x])).join('') + no : no + yes(k, 'Yes, change it')) + '</div></div>';
+        return '<div class="pm-q" role="group" aria-label="' + says + '"><span>' + says + '</span><div>' + (many.length ? (viewer ? opens : [k].concat(many)).map(x => yes(x, viewer ? 'The ' + _re(_rsLname(x)) : RS_PART[x])).join('') + no : no + yes(k, 'Yes, change it')) + '</div></div>';
     }
     // The answer: yes (or none) sends the words as a change, no as a comment.
     // `letter`: only what was said on that version of a trial card.
@@ -6787,7 +6918,7 @@ ${RS_CORNERS}
         if (!keys.length) return;
         const away = !R.host || R.host.hidden || (R.bar && !S.one), typing = !!String(S.note.text || '').trim() && _rsTyping();
         const due = keys.filter(k => { const q = S.wants[k]; return all || away || q.pid !== S.curId || Date.now() > q.until + (typing ? RS_WANT_TYPING_MS : 0); });
-        const ended = due.filter(k => _rsWantEnd(k, true));
+        const ended = due.filter(k => _rsWantEnd(k, !S.wants[k].soft));
         if (!all && Object.keys(S.wants).length) _rsWantTick();
         if (ended.length && !all && !away) _rsRender();
     }
@@ -7132,6 +7263,7 @@ ${RS_CORNERS}
                caption, the note and the approval go in ONE save, the one Approve makes. They used to be three in a row, and
                a page closed in between left a caption changed with nobody told, or told and still waiting. A save that is
                refused changes nothing, moves nowhere and puts the words back in the edit box (_rsEditBack). */
+            _rsSwapForget(m.id, k);
             window._calClientReviewCaptionEdit(m.id, t, _rsEditNote(t, String(m.caption || '')));
             S.capSent[key] = { text: S.editText, base: String(S.editBase[key] || '') };
             _rsEditDraftDrop(key);
@@ -7146,6 +7278,7 @@ ${RS_CORNERS}
             _rsAdvance(m, k);
             return;
         }
+        _rsSwapForget(m.id, k);
         window._calOnFieldBlur({ dataset: { pid: m.id, fld: k === 'title' ? (_calHasYtField(m.post) ? 'youtube_title' : 'name') : 'caption' }, value: t });
         _rsEditDraftDrop(key);
         _rsFlash(RS_PART[k] + ' saved', k);
@@ -7156,6 +7289,7 @@ ${RS_CORNERS}
     function _rsEditBack(m, k, sent) {
         const S = R.S, key = m.id + '|' + k, here = S.curId === m.id && !S.note.part && !S.editing;
         [S.cpOk, S.slow, S.pressed, S.retry, S.retryText].forEach(o => { delete o[key]; });
+        _rsSwapForget(m.id, k);
         _calReviewState.errors[key] = '';
         S.editBase[key] = sent.base;
         _rsEditDraftPut(key, sent.text);
@@ -7203,7 +7337,7 @@ ${RS_CORNERS}
     }
     function _rsPutOn(m) {
         Object.assign(R.S, { curId: m ? m.id : null, choice: null, batchNotice: null, note: _rsBlankNote(), editing: '', fold: false, saved: null, menu: '', moved: null });
-        R.S.step = m ? _rsFirstStep(m) : '';
+        R.S.step = m ? (_rsViewer() && ['video', 'graphic'].find(k => m.parts.some(p => p.key === k))) || _rsFirstStep(m) : '';
         _rsRestoreDraft(m);
     }
     // Leave a post without saving anything (answered elsewhere, or just scrapped): the one after it in the list, as Finish
@@ -7769,6 +7903,8 @@ ${RS_CORNERS}
         const S = R.S, x = S.one === m.id && m.parts.find(p => p.key === S.step);
         return x && x.st !== 'wait' && (x.st === 'team' || (!S.acted.has(m.id + '|' + x.key) && _calClientPartLocked(m.post, x.key))) ? x : null;
     }
+    // The window is the client's player: the video, its conversation, and nothing to answer (190 openCalViewer).
+    function _rsViewer() { return !!(R.S && R.S.one && R.plain && calState.viewer); }
     function _rsOneBar(m) {
         const bar = _rsQ('oneBar'), at = R.root.activeElement, held = at && bar.contains(at) ? at.dataset.step || '' : null;
         const first = !bar.firstChild;
@@ -7803,6 +7939,7 @@ ${RS_CORNERS}
         }
         const app = _rsQ('rsApp'), stage = _rsQ('stage'), cal = document.getElementById('calView');
         app.classList.toggle('one', !!id);
+        app.classList.toggle('viewer', _rsViewer());
         R.host.classList.toggle('one', !!id);
         if (cal) cal.inert = !!id;
         app.querySelector('.hdr').inert = !!id;

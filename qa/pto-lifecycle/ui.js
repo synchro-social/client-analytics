@@ -273,6 +273,7 @@ async function denyPending(page, criteria, note = '') {
   const card = await pendingAdminCard(page, criteria);
   if (note) await card.locator('[data-pto-decision-note]').fill(note);
   await card.locator('button.deny').click();
+  await page.locator('#confirmOverlay.active #confirmYes').click();   // denying asks first
   await card.waitFor({ state: 'detached' });
   await waitAdminReady(page);
 }

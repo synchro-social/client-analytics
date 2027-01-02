@@ -9,7 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostPeopleOn, svPostNetworksAny, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardAlreadyOut, svCardOpenAsk, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svPostAgain, svPostCancelNote, svMissedHtml, svMissedLoad, svMissedSentHtml, svPostFailedWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -853,6 +853,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                     id: String(p.id), date: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '', order: p.order_index,
                     name: String(p.name || '').replace(/\s+/g, ' ').trim() || 'Untitled card',
                     posted: all ? computeOverallStatus(p) === 'Posted' : false,
+                    scheduled: computeOverallStatus(p) === 'Scheduled',
+                    asked: svCardOpenAsk(p),
                     caption: String(p.caption || '').trim(),
                     ytTitle: String(p.youtube_title || '').replace(/\s+/g, ' ').trim(),
                     captionAlt: String(p.caption_alt || '').trim(),
@@ -865,14 +867,17 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             .filter(c => all || !c.date || c.date >= today || c.id === wanted);   // "Try again" on a card whose day is over
         const dated = cards.filter(c => c.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byManual(a, b));
         const undated = cards.filter(c => !c.date).sort(byManual);
-        return (all ? dated.reverse().concat(undated) : dated.concat(undated).slice(0, 80)).map(c => Object.assign(c, { label: c.name }));
+        // Two cards with the same name on the same day read the same in the list, so their first words are added.
+        const seen = cards.reduce((m, c) => m.set(c.name + '|' + c.date, (m.get(c.name + '|' + c.date) || 0) + 1), new Map());
+        const words = c => (seen.get(c.name + '|' + c.date) > 1 && c.caption ? ' ("' + c.caption.split(/\s+/).slice(0, 4).join(' ') + '…")' : '');
+        return (all ? dated.reverse().concat(undated) : dated.concat(undated).slice(0, 80)).map(c => Object.assign(c, { label: c.name + words(c) }));
     }
     const _igCardById = (client, id) => (id ? _igCalendarCards(client, true).find(c => c.id === id) : undefined);
     // One card as a row of the list: its name and day, and Posted when it already is.
     function _igCardItem(client, x) {
         const phone = globalThis.svPhoneNew?.();
         const day = !x.date ? '' : phone ? ', ' + new Date(x.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') : ' · ' + x.date;
-        return { value: x.id, label: x.label + day, tag: x.posted ? 'Posted' : _igTrialWord(client, x.id), tagQuiet: x.posted };
+        return { value: x.id, label: x.label + day + (x.asked ? ' · a change is still open' : ''), tag: x.posted ? 'Posted' : (_igTrialWord(client, x.id) || (x.scheduled ? 'Scheduled' : '')), tagQuiet: x.posted || x.scheduled };
     }
     // The search box of a card list: every word typed has to be in the card's name.
     function _igCardSearch(client) {
@@ -1096,8 +1101,16 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     /* The client changes (from: the one before): words still in the box, or in a kept draft, were written for the one
        before. They stay, and the line under the box says for whom they were until they are edited or cleared. */
     function svTitleKeptNote(state, from) {
+        // The video too: one attached under the client before would go to the client now picked.
+        if (from && state.file && !(state.fileFor && state.fileFor.file === state.file)) state.fileFor = { client: from, file: state.file };
         const t = state.titleFor;
         if (from && state.title.trim() && !(t && t.text === state.title)) state.titleFor = { client: from, text: state.title };
+    }
+    // Under the attached video, until it is taken off or its client is picked again.
+    function svFileKeptHtml(state) {
+        const f = state.fileFor;
+        return f && f.file === state.file && state.client && f.client !== state.client
+            ? `<div class="tk-cap-fill tk-file-for" role="status" style="color:var(--sv-fg-92400e)">This video was attached while <strong>${_igEsc(f.client)}</strong> was picked.</div>` : '';
     }
     // That line: for as long as this card is the one being posted, or another client's words are in the box.
     function svCaptionKeptHtml(id, state, src) {
@@ -1280,6 +1293,21 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         // Not 9:16 is a heads-up, not a block: the image still posts and Instagram crops it.
         cur.note = (size && Math.abs(size.w / size.h - IG_COVER_RATIO) > 0.02) ? 'This image is ' + size.w + '×' + size.h + ', not 9:16. Instagram will crop it to fit.' : '';
         _igRenderForm(); _igRenderPreview();
+    }
+    // "Post again": the collabs, tags and Facebook tick of the cancelled post. Says what it filled and what it could not.
+    function _igAgain(row) {
+        const filled = [], left = [];
+        for (const [key, word] of [['collabs', 'collabs'], ['tags', 'tagged people']]) {
+            const names = Array.isArray(row[key]) ? row[key] : [];
+            if (!names.length) continue;
+            igState[key] = names.join(', '); filled.push(word);
+        }
+        if ((row.network || 'instagram') === 'instagram') {
+            igState.facebookOff = !row.facebook;
+            if (row.facebook) filled.push('Also post to Facebook');
+            if (row.networks) for (const [k, word] of [['youtube', 'YouTube'], ['linkedin', 'LinkedIn']]) if (row.networks[k]) left.push(word + ' (post it from its own tab)');
+        }
+        return { filled, left };
     }
     /* What a client change takes away: a Calendar cover (and the card it came
        from, which also retires a copy still in flight) and a caption that card
@@ -1707,6 +1735,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                             <button type="button" class="tk-mini-btn" id="igRemoveFile" ${igState.submitting ? 'disabled' : ''}>Remove</button>
                         </div>
                     </div>
+                    ${svFileKeptHtml(igState)}
                 </div>`
             : `<div class="tk-drop" id="igDrop">
                     <input type="file" id="igFile" accept="video/mp4,video/quicktime,video/*" ${igState.submitting ? 'disabled' : ''}>
@@ -1860,8 +1889,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         }
         document.querySelectorAll('[data-ig-car-idx]').forEach(b => b.addEventListener('click', () => _igCarouselAction(Number(b.getAttribute('data-ig-car-idx')), b.getAttribute('data-action'))));
         $('igCapFillUndo')?.addEventListener('click', () => { _igDropCaptionFill(); _igRenderForm(); $('igTitle')?.focus(); });
-        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onDay: _igCardDay, onWhen: _igSameHour, onFiles: () => _igTryCaptionFill(igState.file),
-            free: () => !igState.submitting && !igState.file && !igState.items.length && (!igState.title.trim() || igState.title === igState.titleFromCard) });
+        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onDay: _igCardDay, onWhen: _igSameHour, onAgain: _igAgain, onFiles: () => _igTryCaptionFill(igState.file),
+            free: () => !igState.submitting && !igState.file && !igState.items.length && (!igState.title.trim() || igState.title === igState.titleFromCard) && !igState.collabs.trim() && !igState.tags.trim() });
         $('igCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(igState); igState.titleFromCard = igState.title; _igRenderForm(); _igRenderPreview(); });
         $('igSubmit')?.addEventListener('click', () => _igSubmit());
         $('igAbort')?.addEventListener('click', () => { if (_igAbort) _igAbort.abort(); if (_igActiveXhr) _igActiveXhr.abort(); });
@@ -2355,8 +2384,11 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             if (r.status === 'scheduled' && status !== 'noresult') actions.push(_igCancelling.has(r.id)
                 ? '<button type="button" class="tk-q-btn tk-q-danger" disabled>Cancelling</button>'
                 : `<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
+            if (status === 'cancelled') actions.push(`<button type="button" class="tk-q-btn" data-ig-again="${id}">Post again</button>`);
             const nets = _igRowNets(r);
             const many = nets.length > 1;
+            // Only when it went nowhere: filling it all in again after one network took it would post there twice.
+            if (nets.every(n => n.status === 'failed')) actions.push(`<button type="button" class="tk-q-btn tk-q-primary" data-ig-retry="${id}">Try again</button>`);
             nets.forEach(n => { if (n.url) actions.push(`<a class="tk-q-btn" href="${_igEsc(n.url)}" target="_blank" rel="noopener"${many ? ` aria-label="Open on ${n.name}"` : ''}>${many ? n.name : 'Open'}</a>`); });
             const kindLabel = r.kind === 'carousel' ? 'Carousel (' + _igEsc(r.items || '') + ')' : r.trial ? 'Trial reel' : 'Reel';
             return `
@@ -2390,6 +2422,15 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             </div>`;
         col.querySelectorAll('[data-ig-tab]').forEach(b => b.addEventListener('click', () => { igState.queueTab = b.getAttribute('data-ig-tab'); igState.queueLimit = IG_QUEUE_PAGE; _igRenderQueue(); }));
         col.querySelector('[data-ig-more]')?.addEventListener('click', () => { igState.queueLimit += IG_QUEUE_PAGE; _igRenderQueue(); });
+        col.querySelectorAll('[data-ig-again]').forEach(b => b.addEventListener('click', () => { const row = igState.uploads.find(x => x.id === b.dataset.igAgain); if (row) svPostAgain(row, 'instagram', (_igRowNets(row)[0].name || 'Instagram').toLowerCase()); }));
+        // The form comes back filled in; nothing goes out until Post is pressed. The card it came from is noted first, as on Cancel.
+        col.querySelectorAll('[data-ig-retry]').forEach(b => b.addEventListener('click', async () => {
+            const row = igState.uploads.find(x => x.id === b.dataset.igRetry);
+            if (!row || b.disabled) return;
+            b.disabled = true;
+            await svPostCancelNote(row.client, row.id).catch(() => {});
+            svPostAgain(row, 'instagram', (_igRowNets(row)[0].name || 'Instagram').toLowerCase());
+        }));
         col.querySelectorAll('[data-ig-cancel]').forEach(b => b.addEventListener('click', () => _igCancelRow(b.getAttribute('data-ig-cancel'))));
     }
 
@@ -2407,11 +2448,15 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 
     const _igCancelling = new Set();
     function _igCancelRow(id) {
-        showConfirm('Cancel this scheduled post?', 'This removes the scheduled post from Post For Me, so it will not go out. The video file stays on your computer.', async () => {
+        // One row can go to four networks and Cancel stops all of them, so they are named.
+        const row = igState.uploads.find(x => x.id === id), names = row ? _igRowNets(row).map(n => n.name) : [];
+        const where = names.length > 1 ? ' on ' + _igAnd(names) + '. All of them are cancelled together' : '';
+        showConfirm('Cancel this post?', 'It will not go out' + where + '. The video file stays on your computer.', async () => {
             if (_igCancelling.has(id)) return;
             _igCancelling.add(id);
             _igRenderQueue();
             try {
+                await svPostCancelNote((igState.uploads.find(x => x.id === id) || {}).client, id);
                 const r = await _igCall({ action: 'cancel', id }, 'instagram_cancel');
                 if (!r.ok) throw new Error((r.json && r.json.error) || 'Post For Me did not cancel it.');
                 igState.uploads = igState.uploads.map(x => x.id === id ? r.json.row : x);
@@ -2420,7 +2465,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 svMissedLoad();
             } catch (e) { showNotify('Could not cancel', (e && e.message) || 'The cancel did not go through.'); }
             finally { _igCancelling.delete(id); _igRenderQueue(); }
-        });
+        }, 'Cancel the post', undefined, undefined, { label: 'Keep it', run() {} });
     }
 
     // Poll gently: often while something is being posted, rarely while only future posts wait, never when idle.
@@ -2717,7 +2762,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     }
 
 export {
-  instagramResumePolling, instagramUnsent, svPostSignInWords, _igTodayIso, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
+  instagramResumePolling, instagramUnsent, svFileKeptHtml, svPostSignInWords, _igTodayIso, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostPlainError, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSameHour, svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,

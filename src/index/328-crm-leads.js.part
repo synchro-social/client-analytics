@@ -1,5 +1,5 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
-import { showToast } from './040-shared-briefs.js';
+import { showToast, showConfirm } from './040-shared-briefs.js';
 import {
   CAL_SUPABASE_URL, _svDateHtml, _svSelectHtml, _svSyncDateControl, _syncviewOfferStaffSignIn, _syncviewStaffCan,
   _syncviewStaffIdentityForHeaders
@@ -2338,9 +2338,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             (list, row) => row && !list.some(e => e.id === row.id) ? [row].concat(list) : list,
             ['Added to ' + ((_crmSeqById(seq) || {}).name || 'the automation') + '.', 'added', 'They are already in that automation.']);
     }
-    function _crmEnrolmentOp(enrolmentId, op, stepKey) {
+    function _crmEnrolmentOp(enrolmentId, op, stepKey, sure) {
         const p = _crmState.person;
         if (!p) return;
+        // Stop is final, so it asks first. Pause and Resume do not: each undoes the other.
+        if (op === 'stop' && !sure) return showConfirm('Stop this automation?', 'It cannot be resumed afterwards. Pause holds it instead.', () => _crmEnrolmentOp(enrolmentId, op, stepKey, true), 'Stop automation');
         const change = { pause: () => ({ paused: true }), resume: () => ({ paused: false }), skip: e => ({ skipped_step_keys: (e.skipped_step_keys || []).concat(stepKey) }), stop: () => ({ status: 'stopped' }) }[op];
         return _crmEnrolDo(p, enrolmentId + ' ' + op, 'enrolment', { enrolment_id: enrolmentId, op, step_key: stepKey || undefined },
             e => e.id === enrolmentId && (op === 'stop' ? e.status !== 'active' : op === 'skip' ? (e.skipped_step_keys || []).includes(stepKey) : !!e.paused === (op === 'pause')),

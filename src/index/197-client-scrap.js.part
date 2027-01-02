@@ -15,6 +15,7 @@ import { _crqIsConnectionFailure } from './185-client-review-queue.js';
 import { svTrialLiveCount, svTrialScrap, svTrialScrapOffer, svTrialScrapOfferNow } from './189-trial-reels-card.js';
 import { _calCurrentAuthor, _calMintCommentId, _calStringifyComments, _calUpdateReviewBadge } from './190-calendar-approval-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { svClientImage } from './188-review-stage-switch.js';
     /* CLIENT SCRAP CLIP (owner, 2026-12-21: a client asked for a way to delete what they do not want). After a confirm box
        the clip is off the client's screen at once, and three writes go out behind it, in this order:
          1. a trial card: card_scrap on the trial-reels function closes the trial and marks the card N/A in one go (189
@@ -115,7 +116,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _cscRow(pid).then(row => { if (row && _cscSeen(row) === _cscSeen(post)) _cscKeepBase(row); }).catch(() => {});
         _cscSure(own ? own.title : _cscNext() ? 'Remove this post?' : 'Scrap this clip?',
             // The new phone interface says it without the board's own words.
-            window.svPhoneNew?.() ? (_cscNext() && n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of it are taken off your calendar' : 'It is taken off your calendar') + ', and your team sees that. This cannot be undone.' : (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, visual and caption')
+            window.svPhoneNew?.() ? (_cscNext() && n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of it are taken off your calendar' : 'It is taken off your calendar') + ', and your team sees that. This cannot be undone.' : (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, ' + svClientImage().toLowerCase() + ' and caption')
                 + ' will be marked N/A and taken off your calendar. Your team will see it. This cannot be undone.',
             () => {
                 // Asked again here: the card may have moved on while the box was open.

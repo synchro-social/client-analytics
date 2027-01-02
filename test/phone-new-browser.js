@@ -1964,7 +1964,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(notes.length === 1 && !await box() && /added/.test(await say()), `after the app was closed the note is found, and its words are let go of (${[notes.length, await box(), await say()]})`);
     runs.push({ id: 'e1', person_id: 'lead1', sequence_id: 'q1', status: 'active', paused: false, sent_step_keys: [], skipped_step_keys: [] }); await open(); await sleep(800);
     const press = (words) => p.locator('.crm-enrol button').filter({ hasText: words }).click(); await press('Pause'); await sleep(200);
-    const off = await p.evaluate(() => [...document.querySelectorAll('.crm-enrol button')].map((b) => b.innerText + (b.disabled ? ' off' : '')).join()); await press('Stop'); await sleep(900);
+    const off = await p.evaluate(() => [...document.querySelectorAll('.crm-enrol button')].map((b) => b.innerText + (b.disabled ? ' off' : '')).join()); await press('Stop'); await p.locator('#confirmOverlay.active #confirmYes').click(); await sleep(900);   // Stop asks first
     ok(off === 'Pause off,Stop' && runs[0].status === 'stopped' && /Stopped/.test(await say()), `Stop on a lead's automation goes out while Pause still waits for its answer (${[off, runs[0].status, await say()]})`);
     await S.ctx.unroute(url, leads); await p.close();
   }
@@ -1984,6 +1984,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new')); await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(700);
     await p.evaluate(async () => { navTo('kasper'); await new Promise((r) => setTimeout(r, 900)); _kasperGotoTab('hiring-process'); }); await sleep(1300);
     await p.getByText('Made Up Applicant').filter({ visible: true }).first().click(); await sleep(900);
+    p.on('dialog', (d) => d.accept());   // the invitation asks before an email goes
     const press = async () => { await p.getByText('Send interview invite', { exact: true }).filter({ visible: true }).click(); await sleep(1300); return p.evaluate(() => [...document.querySelectorAll('#hpDetailBody .hp-action-status, #hpDetailBody .hp-error')].map((e) => e.innerText).join(' ')); };
     const lost = await press(); drop = false; const kept = await press();
     ok(tries === 2 && /Not saved\. This application changed meanwhile/.test(lost) && /queued/.test(kept) && !/ot saved/.test(kept), `an invitation that got lost while the application changed is not called saved, one that arrived is (${[tries, lost, kept]})`);

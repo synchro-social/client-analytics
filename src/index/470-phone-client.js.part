@@ -10,7 +10,7 @@ import { _calAwaitCardSave, _calClientMayEditText, _calClientOwnNew, _calClientP
 import { _calNewPostGone, _calNewPostId, _calNewPostKeep, _calNewPostRefused, _calNewPostTakeHeld, _calNewPostUnmade, _calNewPostWaiting, _calNewPostsResume } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _calWaitingElsewhere, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqCanWithdraw, _calCrqEntry, _calCrqWithdraw, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqHeldNotes, _crqInMemory, _crqMine, _calCrqVersion, _calCrqSetShut } from './185-client-review-queue.js';
-import { svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
+import { svClientImage, svRsFlagsReady, svRsHelpUrl, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialSkipsClient, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, _noteOutboxSet, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
@@ -134,7 +134,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
 
     /* ---- a post, in the client's words ---- */
-    const SVP_C_NAME = { video: 'Video', graphic: 'Visual', caption: 'Caption', title: 'Title' };
+    const SVP_C_NAME = { video: 'Video', get graphic() { return svClientImage(); }, caption: 'Caption', title: 'Title' };
     // The next look has one word for each thing: "cover" beside a video, "picture" without one, never "visual".
     const svpCName = (p, part) => part === 'graphic' && svCarouselFolderOf(p) ? 'Carousel' : part === 'graphic' && svpCNext() ? (svpCParts(p).some(x => x[0] === 'video') ? 'Cover' : 'Picture') : SVP_C_NAME[part];
     // Trial versions that wait for them come one at a time here (194-review-trial-client).

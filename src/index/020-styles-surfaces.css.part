@@ -3073,6 +3073,13 @@
             .cal-mini-scrap:hover { background: var(--dn); color: var(--err-solid-fg); }
         }
         .cal-mini-scrap > svg { width: 14px; height: 14px; flex: 0 0 auto; }
+        /* The simpler pages: the picture is only for playing, and Scrap clip stands beside Notes. */
+        @media (min-width: 861px) {
+            html.sv-plain.boot-client #calStrip .cal-card-thumb > .cal-thumb-zoom { display: none; }
+            html.sv-plain.boot-client #calStrip .cal-card-thumb > :is(img, span, div) img, html.sv-plain.boot-client #calStrip .cal-card-thumb > img { cursor: pointer; }
+            html.sv-plain .cal-card-foot > .cal-card-scrap { position: static; height: 24px; margin-right: auto; padding: 0 7px; border-radius: 6px; background: none; box-shadow: none; font-weight: 500; }
+            html.sv-plain .cal-card-foot > .cal-card-scrap:hover { background: var(--dn); }
+        }
         .cal-card-scrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-del:hover { background: var(--dn); color: var(--err-solid-fg); }
 
@@ -3370,7 +3377,7 @@
             box-shadow: 0 1px 4px var(--sv-shadow-rgba-0-0-0-0_12); pointer-events: none; white-space: nowrap; }
         .cal-link-field.cal-link-locked .cal-link-pill-open,
         html.boot-client .cal-tab-view .cal-card .cal-link-field.cal-link-locked .cal-link-pill-open { font-style: normal; font-weight: 500; color: var(--text-secondary); cursor: default; }
-        .cal-cap-locked { padding: 10px 12px; border-radius: 10px; background: var(--field-bg); color: var(--text-secondary); font-size: 13px; }
+        .cal-cap-locked { padding: 10px 12px; border-radius: 10px; background: var(--field-bg); color: var(--text-secondary); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
         /* Global styled tooltip — same dark pill the Collab mode "i" uses,
            applied site-wide by the script at the end of the file in place
            of native browser title tooltips. See setupGlobalTooltip() for
@@ -3430,6 +3437,57 @@
         .cal-today-btn { padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); font-family: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; color: var(--text-primary); }
         .cal-today-btn:hover { border-color: var(--sv-border-aaa); }
 
+        /* The simpler pages: the team's Notes as a chat. Their own messages stand right in colour, everyone else's left. */
+        @media (min-width: 861px) {
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-comments-head { border-bottom: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-comments-head button { border-color: transparent; background: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-comments-head button:hover { background: var(--sv-bg-f4f4f2); }
+            html.sv-plain:not(.boot-client) .cal-notes-shell :is(.cal-notes-nav-btn, .fv-open-link) { border-color: transparent; background: none; }
+            html.sv-plain:not(.boot-client) .cal-notes-shell .fv-open-link { width: 32px; padding: 0; justify-content: center; }
+            html.sv-plain:not(.boot-client) .cal-notes-shell .fv-open-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row { align-items: flex-end; padding-right: 32px; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row:hover { background: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row > .cal-cm-avatar { width: 26px; height: 26px; border-radius: 8px; font-size: 0.68rem; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-body-col { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row-body { margin-top: 3px; padding: 9px 13px; border-radius: 12px 12px 12px 4px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); font-size: 0.87rem; line-height: 1.42; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine { padding-right: 0; padding-left: 40px; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine > .cal-cm-avatar, html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-author { display: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-body-col { align-items: flex-end; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-head-line { justify-content: flex-end; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-row-body { border-radius: 12px 12px 4px 12px; background: var(--sv-plain-bubble); color: var(--sv-fg-fff); }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-row.is-mine .cal-cm-row-body a { color: inherit; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-comp-label.cal-cm-comp-video { display: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-comp-label { margin-left: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer-wrap { border-top: 0; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer { border-color: transparent; border-radius: 10px; background: color-mix(in srgb, var(--text-primary) 7%, transparent); box-shadow: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer[data-cm-staff-root] :is(.cal-cm-send-more, .cal-cm-send-menu) { display: none; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-composer[data-cm-staff-root] .cal-cm-send:enabled:enabled { border-color: transparent; border-radius: 8px; background: var(--sv-plain-bubble) !important; color: var(--sv-fg-fff) !important; }
+            html.sv-plain:not(.boot-client) #calCommentsModal .cal-cm-quiet { display: none; }
+            .cal-cm-about { display: flex; align-items: center; gap: 2px; padding: 0 4px 6px; font-size: 0.78rem; color: var(--text-secondary); }
+            .cal-cm-about .sv-select { width: auto; min-width: 0; }
+            .cal-cm-about .sv-select-trigger { height: 26px; min-height: 0; padding: 0 6px; gap: 4px; border-color: transparent; border-radius: 6px; background: none; box-shadow: none; font-size: 0.78rem; font-weight: 700; }
+            .cal-cm-about .sv-select-trigger:hover { background: var(--sv-bg-f4f4f2); }
+            .cal-cm-about .sv-select-menu { right: auto; min-width: 150px; border-radius: 9px; }
+            .cal-cm-plain-ask { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; padding: 2px 0 10px; font-size: 0.8rem; color: var(--text-secondary); }
+            .cal-cm-plain-ask > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+            .cal-cm-plain-ask button { height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: none; color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; }
+            .cal-cm-plain-ask button:hover { background: var(--sv-bg-f4f4f2); }
+        }
+        /* THE SIMPLER PAGES (188 svPlainOn, html.sv-plain), on a computer: no frames in the top bar. What the name's line also
+           says (posts in another month, nothing here) comes after Today, so the arrows stay beside the name. */
+        @media (min-width: 861px) {
+            html.sv-plain .cal-month-header { gap: 2px; }
+            html.sv-plain .cal-month-header .cal-nav-btn { width: 30px; border-color: transparent; background: none; font-size: 1.25rem; }
+            html.sv-plain .cal-month-header .cal-today-btn { margin-left: 8px; border-color: transparent; background: none; }
+            html.sv-plain .cal-month-header :is(.cal-nav-btn, .cal-today-btn):hover { background: var(--sv-bg-f4f4f2); }
+            html.sv-plain .cal-month-header .cal-month-label { display: contents; }
+            html.sv-plain .cal-month-header .cal-period { min-width: 142px; font-size: 1.06rem; font-weight: 700; text-align: center; white-space: nowrap; color: var(--text-primary); }
+            html.sv-plain .cal-week-wrap .cal-period { min-width: 184px; }
+            html.sv-plain .cal-month-header :is(.cal-month-none, .cal-elsewhere) { order: 1; }
+            html.sv-plain .cal-month-header :is(.cal-tray-btn, .cal-month-sum) { order: 2; }
+            html.sv-plain .cal-month-header .cal-tray-btn { margin-left: auto; }
+            html.sv-plain .cal-month-header .cal-tray-btn ~ .cal-month-sum { margin-left: 0; }
+        }
         /* Month */
         .cal-month-wrap { padding: 4px 0; }
         .cal-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
@@ -3923,6 +3981,30 @@
             }
             @container month (max-width: 749px) { #calView .cal-tile .cal-fld-substatus-trigger { gap: 1px; padding: 0 2px; font-size: 0.56rem; } }
             #calView :is(.cal-unscheduled-list, .cal-notyet-list) > .cal-tile { width: 176px; }
+        }
+        /* THE SIMPLER CARD (Sidney, 1 Jan 2027). The day is a box already, so the card has no frame of its own. Every picture has
+           one shape, and only what waits on the client has a filled label: the rest is a small square and its word. The window
+           the card opens has the notes and Scrap clip, so the client's card keeps neither as an empty sign. */
+        @media (min-width: 861px) {
+            html.sv-plain #calView .cal-tile { overflow: visible; border: 0; border-radius: 8px; background: none; isolation: isolate; }
+            html.sv-plain #calView .cal-tile::after { content: ''; position: absolute; inset: -5px; z-index: -1; border-radius: 10px; pointer-events: none; }
+            html.sv-plain #calView .cal-tile:hover::after { background: color-mix(in srgb, var(--text-primary) 7%, transparent); }
+            html.sv-plain #calView .cal-tile > .cal-tile-pic { border-radius: 7px; }
+            html.sv-plain .cal-tile-pic > .cal-month-pill-thumb { z-index: 1; }
+            html.sv-plain .cal-tile-glow { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); max-width: none; object-fit: cover; filter: blur(10px) brightness(0.72) saturate(1.1); }
+            html.sv-plain #calView .cal-month-pill > .cal-tile-side { gap: 5px; padding: 2px 0 0 10px; }
+            @container month (max-width: 1001px) { html.sv-plain #calView .cal-month-pill > .cal-tile-side { padding: 4px 0 0; } }
+            html.sv-plain #calView .cal-week-card > .cal-tile-side { padding: 9px 2px 4px; }
+            html.sv-plain #calView .cal-month-pill .cal-tile-name { -webkit-line-clamp: 3; font-size: 0.78rem; }
+            html.sv-plain.boot-client .cal-tile-foot { margin-top: 0; }
+            html.sv-plain.boot-client .cal-tile-notes:not(.is-on) { display: none; }
+            html.sv-plain .cal-tile-notes.is-on { color: var(--text-primary); }
+            html.sv-plain.boot-client #calView .cal-tile.cal-tile .cal-status:is(.cal-status-approved, .cal-status-scheduled, .cal-status-posted, .cal-status-in-progress) { display: flex; align-items: center; gap: 6px; padding: 0; background: none; color: var(--text-secondary); font-size: 0.72rem; font-weight: 600; line-height: 20px; }
+            html.sv-plain.boot-client .cal-tile .cal-status:is(.cal-status-approved, .cal-status-scheduled, .cal-status-posted, .cal-status-in-progress)::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--cal-status-in-progress-bg); }
+            html.sv-plain.boot-client .cal-tile .cal-status.cal-status-approved::before { background: var(--cal-status-approved-bg); }
+            html.sv-plain.boot-client .cal-tile .cal-status.cal-status-scheduled::before { background: var(--cal-status-scheduled-bg); }
+            html.sv-plain.boot-client .cal-tile .cal-status.cal-status-posted::before { background: var(--cal-status-posted-bg); }
+            @container month (min-width: 1142px) { html.sv-plain #calView .cal-month-pill > .cal-tile-pic { flex: 0 0 min(68px, calc(100% - 92px)); } }   /* a narrow card gives its words the room */
         }
         /* Seven days side by side on a tablet leave about 80px for a card in Week: the client's words still fit whole. */
         @media (min-width: 768px) and (max-width: 1119px) {
