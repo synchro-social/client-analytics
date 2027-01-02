@@ -25,3 +25,5 @@ Same switch, same people. Computers only (861 px and wider).
 - The team's Notes are a chat with one box. After the arrow it asks **"Who should read this?"**: the client's first name, "Team, to change it" (a change request, the status moves) or "Team, just a note". Nothing is sent before the answer, and the words stay in the box. A reply goes at once.
 - **Known and left:** Notes on Samples, the phone pages, Alfred's board and the designer's board keep the old look.
 - Guards: `test/simpler-pages-two-browser.js`, `test/review-stage-plain-chat-browser.js`. Undo: the switch row, or revert the merge.
+
+2 Jan, 01:30 UTC, the live check of the second round: the client link kept the first look. The switch names clients, and on the real site it is read before the page knows its client, so the answer was no and nobody asked again. Now it is asked again when the client is known (134). The tests used "everyone", which hid it; `simpler-pages-two-browser.js` now names its client and has a slow client answer.
