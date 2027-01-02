@@ -63,6 +63,41 @@ const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
     same([race.status, w.made()], [409, 2], 'two people pressing Retry together: one post');
   }
 
+  // A slow Post For Me: the page gave up (or Cancel was pressed) and the button is pressed again while the first press is still being sent.
+  {
+    const w = setup(); let open; const gate = new Promise((r) => { open = r; });
+    const slow = async (m, p, b) => { if (m === 'POST' && p === '/social-posts') await gate; return w.pfm(m, p, b); };
+    let clock = now;
+    const press = () => handleTiktokUpload({ body: { action: 'create', clientName: 'Fixture A', socialAccountId: ACCOUNT, title: 'Hi', mediaUrl: 'https://data.postforme.dev/v/1', timezone: 'UTC', idempotencyKey: 'k1', options: {} }, role: 'smm', actor: 'QA', pfm: slow, store: w.store, readSheet: async () => null, now: () => clock, sleep: async () => {} });
+    const first = press(); await new Promise((r) => setTimeout(r, 20));
+    clock += 30000;
+    const second = press(); await new Promise((r) => setTimeout(r, 20)); open();
+    const [a1, a2] = await Promise.all([first, second]);
+    same([a1.body.ok, a2.status, a2.body.code, w.made()], [true, 503, 'still_sending', 1], 'pressed again while the first press is still being sent: one post');
+    same((await press()).body.ok, true, 'and once it is through, the same press answers with that post');
+  }
+  {
+    const w = setup(); w.pfm.mode = 'never_came';
+    await w.create();
+    w.store.table.set('k1', { ...w.store.table.get('k1'), status: 'uploading', error: '', updated_at: ago(0.1) }); w.pfm.mode = '';   // the function stopped half way, minutes ago
+    const [x, y] = await Promise.all([w.create(), w.create()]);
+    same([[x.status, y.status].sort(), w.made()], [[200, 503], 1], 'two presses at once on a press that stopped half way: one post');
+  }
+
+  // Retry on an old row, and the queue is read by somebody else while it is still being sent.
+  {
+    const w = setup(); w.pfm.createError = 'refused'; await w.create(); w.pfm.createError = '';
+    w.store.table.set('k1', { ...w.store.table.get('k1'), created_at: ago(2), updated_at: ago(2) });   // it failed two hours ago
+    let open; const gate = new Promise((r) => { open = r; });
+    const slow = async (m, p, b) => { if (m === 'POST' && p === '/social-posts') await gate; return w.pfm(m, p, b); };
+    const run = (body) => handleTiktokUpload({ body, role: 'smm', actor: 'QA', pfm: slow, store: w.store, readSheet: async () => null, now: () => now, sleep: async () => {} });
+    const first = run({ action: 'retry', id: 'k1' }); await new Promise((r) => setTimeout(r, 20));
+    const seen = await run({ action: 'list' });
+    const second = run({ action: 'retry', id: 'k1' }); await new Promise((r) => setTimeout(r, 20)); open();
+    const [, b] = await Promise.all([first, second]);
+    same([seen.body.rows[0].status, b.status, w.made()], ['uploading', 409, 1], 'a retry still on its way is not called lost by the queue, and cannot be pressed again');
+  }
+
   // --- 2. The same card pressed again.
   {
     const w = setup(), card = { options: { privacy_level: 'PUBLIC_TO_EVERYONE', post_mode: 'DIRECT_POST', card_id: 'c1', card_client: 'fixturea' } };

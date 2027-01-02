@@ -91,6 +91,12 @@ function fakeQueueTable({ rows = [], profiles = [] } = {}) {
       if (!table.has(row.id)) throw new Error('no such row');
       table.set(row.id, { ...table.get(row.id), ...row });
     },
+    async claim(row, next) {
+      const was = table.get(row.id);
+      if (!was || was.updated_at !== row.updated_at) return false;
+      table.set(row.id, { ...was, ...next });
+      return true;
+    },
     async startRetry(row, next) {
       const was = table.get(row.id);
       if (!was || was.status !== 'failed' || was.updated_at !== row.updated_at) return false;

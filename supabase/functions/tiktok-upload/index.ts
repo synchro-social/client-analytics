@@ -92,6 +92,14 @@ function tableStore(db: any) {
       const { error } = await db.from("tiktok_uploads").update(patch).eq("id", row.id);
       fail(error);
     },
+    // Takes a row for sending again, only if nobody has written it since it was read.
+    async claim(row: any, next: any) {
+      const patch: Record<string, unknown> = { options_json: next.options_json };
+      for (const k of SAVE_COLUMNS) if (k in next) patch[k] = next[k] ?? null;
+      const { data, error } = await db.from("tiktok_uploads").update(patch).eq("id", row.id).eq("updated_at", row.updated_at).select("id");
+      fail(error);
+      return !!(data && data.length);
+    },
     async startRetry(row: any, next: any) {
       const patch: Record<string, unknown> = { options_json: next.options_json };
       for (const k of SAVE_COLUMNS) if (k in next) patch[k] = next[k] ?? null;

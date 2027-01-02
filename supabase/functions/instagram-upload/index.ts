@@ -60,7 +60,7 @@ import {
 } from "../_shared/card-upload.mjs";
 import { looseFailed, LOOSE_DAYS, sayNoAnswer, unansweredFilter, worthAsking } from "../_shared/posts-told.mjs";
 import { missedNetworks, skipNetworks, USED_DAYS, withCards } from "../_shared/missed-networks.mjs";
-import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
+import { createPost, findPost, STILL_SENDING, stillSending, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
 import { refreshCandidates as tiktokCandidates } from "../_shared/tiktok-queue.mjs";
 import { accountHealth, DISCONNECTED_MSG } from "../_shared/account-health.mjs";
@@ -297,9 +297,13 @@ Deno.serve(withStaffPass(async (req) => {
           await db.from("instagram_uploads").update({ status: adopted.status, post_id: adopted.post_id, error: "", options: adopted.options, updated_at: adopted.updated_at }).eq("id", row.id);
           return json({ ok: true, id: adopted.id, status: adopted.status, scheduled_for: adopted.scheduled_for, row: publicRow(adopted) });
         }
+        // Not there yet may only mean not there YET. 503, not a 4xx: the page keeps this press's key.
+        if (stillSending(existing, Date.now())) return json(STILL_SENDING, 503);
         if (await cardIsSample(db, row.options)) return json(SAMPLE_BODY, 409);
-        const { error: rErr } = await db.from("instagram_uploads").update({ status: row.status, error: "", options: row.options, updated_at: row.updated_at }).eq("id", row.id);
+        // Two presses arriving together both got this far: only the one that takes the row sends.
+        const { data: taken, error: rErr } = await db.from("instagram_uploads").update({ status: row.status, error: "", options: row.options, updated_at: row.updated_at }).eq("id", row.id).eq("updated_at", existing.updated_at).select("id");
         if (rErr) throw rErr;
+        if (!taken || !taken.length) return json(STILL_SENDING, 503);
       } else {
         if (await cardIsSample(db, row.options)) return json(SAMPLE_BODY, 409);
         // The card may have gone out already, on some or all of these networks ("Facebook didn't go out, Try again" sent the
