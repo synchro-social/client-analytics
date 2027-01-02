@@ -6116,6 +6116,59 @@ async function latepicture(browser, origin) {
 }
 MORE.push(latepicture);
 
+// The same for one picture among several: it did not open, comes back by itself, and Approve changes what it covers.
+async function lateslide(browser, origin) {
+  let lets = false;
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, ids = [1, 2, 3].map(i => 'AAAAAAAAAAAAAAAA' + i);
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { video_status: 'N/A', video_deliverable_id: '', asset_url: '', thumbnail_url: 'https://drive.google.com/drive/folders/FOLDERONE_abcdefgh123' });
+  await t.page.route(/thumbnail-folder-resolve/, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors })
+    : r.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, state: 'ok', count: 3, first_file_id: ids[0], file_ids: ids }) }));
+  await t.page.route(/drive\.google\.com\/thumbnail|googleusercontent\.com/, r => !lets && r.request().url().includes(ids[2]) ? r.abort() : r.fulfill({ headers: cors, contentType: 'image/png', body: picture }));
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  t.page.setDefaultTimeout(10000);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await opened(t, 'rs1');
+  for (const i of [1, 2]) { await t.page.evaluate(([q, n]) => { const b = document.querySelector(q + '.svp-slides'); b.scrollTo({ left: n * b.clientWidth, behavior: 'instant' }); }, [CARD, i]); await sleep(1200); }
+  const button = CARD + '[data-r=yes]';
+  await t.page.waitForFunction(q => /^Approve the caption$/.test(document.querySelector(q)?.textContent.trim() || ''), button, { timeout: 15000 });
+  lets = true;
+  await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await t.page.waitForFunction(q => /carousel|picture/i.test(document.querySelector(q)?.textContent || ''), button, { timeout: 20000, polling: 20 });
+  await t.page.locator(button).tap({ force: true }); await sleep(2500);
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && row(t, 'rs1').caption_status === 'Client Approval' && !t.errors.length, `a press as one of several pictures arrives approves nothing (${signs(t, 'rs1')}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(lateslide);
+
+// A change to the picture asked without internet is kept on the phone: the empty box says they asked, not that there is none.
+async function askedpicture(browser, origin) {
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  Object.assign(t.state.cards[0], { video_status: 'N/A', video_deliverable_id: '', asset_url: '', thumbnail_url: 'https://drive.google.com/file/d/COVERFILE_abcdefgh12345/view' });
+  await t.page.route(/COVERFILE/, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'image/png', body: picture }));
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  t.page.setDefaultTimeout(10000);
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(1500);
+  await opened(t, 'rs1');
+  t.state.writeOffline = true; await t.ctx.setOffline(true); await sleep(900);
+  await press(t, '[data-r=no]'); await sleep(900);
+  await t.page.locator('.svp-askc [data-about=graphic]').tap({ timeout: 2000 }).catch(() => {});
+  await t.page.locator('.svp-askc textarea').fill('A brighter picture.'); await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3000);
+  await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1500);
+  const box = sel => t.page.evaluate(q => document.querySelector(q)?.textContent.trim(), sel);
+  const home = await box('#svp .svp-c-card[data-id="rs1"] .svp-pic');
+  await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
+  await t.page.locator('#svp .svp-c-rows .svp-c-row[data-id="rs1"]').tap(); await sleep(2000);
+  const post = await box(CARD + '.svp-pic');
+  ok(row(t, 'rs1').graphic_status === 'Client Approval' && home === 'You asked for a change' && post === 'You asked for a change' && !t.errors.length, `the picture's place says they asked, not that there is none (${home} | ${post}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(askedpicture);
+
 /* ---- what the page tells them after they press: the month stays, the line says what is left, one Undo at a time ---- */
 // Every message shown from now on, once each.
 const listen = t => t.page.evaluate(() => { window.__said = []; const seen = new WeakSet(); new MutationObserver(() => { for (const e of document.querySelectorAll('body > .sv-toast')) if (!seen.has(e)) { seen.add(e); window.__said.push(e.querySelector('.sv-toast-msg').textContent); } }).observe(document.body, { childList: true }); });

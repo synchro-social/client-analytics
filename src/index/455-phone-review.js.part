@@ -291,7 +291,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
                 if ([...box.children].every(x => seenIt(card.id, picKey(card.id, x)))) saw(card.id, part, allKey(card.id));
                 card.el.classList.toggle('is-unswiped', unswipedPics(card));
             };
-            box.addEventListener('load', e => { e.target.removeAttribute('data-wait'); if (e.target.hasAttribute('data-bad')) marked(e, false); had([...box.children].indexOf(e.target)); }, true);
+            box.addEventListener('load', e => { e.target.removeAttribute('data-wait'); if (e.target.hasAttribute('data-bad')) { if (post && S.cur === card) still(SVP_RV_LOOK); marked(e, false); } had([...box.children].indexOf(e.target)); }, true);      // Approve changes what it covers: it waits a moment, as for one picture
             if (post) box.addEventListener('click', e => again(e.target));
             const see = () => { if (box.clientWidth !== wide) return; const i = Math.round(box.scrollLeft / (wide || 1)), m = box.children[i]; if (i !== at) { had(at); again(m); } at = i; card.past.add(i); if (!post) card.slid.add(i); had(i); n.textContent = post && !i ? `1 of ${ids.length} · swipe` : `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); if (post && m) stalls(m, card); mark(); };
             box.addEventListener('scroll', see, { passive: true });

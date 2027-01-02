@@ -248,7 +248,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
         // Pictures held back from them (sent for changes, or with the team) are held from the calendar too, where `as` changes nothing.
-        const off = { thumbnail_url: '', asset_url: svpCNext() && open.video && !svpHeldPics(p) ? p.asset_url : '' };
+        const off = { thumbnail_url: '', asset_url: svpCNext() && open.video && !svpHeldPics(p) ? p.asset_url : '',
+            _svpAsked: svpCNext() && _calCrqEntry(pid, 'graphic')?.kind === 'request' };      // asked and still kept here: the empty box says so (410)
         return { id: pid, post: p, name: svpName(p), turn: turn?.letter || '', sub: (turn ? `Version ${turn.letter} · ` : '') + (_calIsSample(p) ? 'Sample, not posted' : svpCDay(p)), film: as('video', { asset_url: '' }), pic: svpCNext() && (open.graphic === false || !open.graphic && svpHeldPics(p)) ? { ...p, ...off } : as('graphic', off), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '', news: svpCNext() && _calHasUnreadNotes(p) && !svpCAnswered(p) && !svpCWantsFor(pid).length ? svpCNewest(p) : '', want: svpCWantsFor(pid)[0] ? [svpCWantsFor(pid)[0].part, svpCWantAsk(p, svpCWantsFor(pid)[0].part)] : null, lone: svpCNext() && !svpCRefused(String(pid)) && !svpCMoreRows(p, pid), unsent: svpCNote_(pid), result: svpOut(p) ? svCardStatsHtml(p, 'svp-rownums') + svPhoneLiveHtml(p) : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
