@@ -319,7 +319,8 @@ Deno.serve(withStaffPass(async (req) => {
       }
       if (row.options.card_id && sentAlongside(await cardTries(db, row.options), networksOf(row), row.id, body.again === true, Date.now())) {
         // Nothing was sent: our row goes back to what it was, or says so.
-        const was = existing || { ...row, status: "cancelled", error: SAME_MOMENT_NOTE };
+        // Every network of the row, not only the first: a part left "uploading" would read as still on its way.
+        const was = existing || { ...markCancelled(row, row.updated_at), error: SAME_MOMENT_NOTE };
         const { error: backErr } = await db.from("instagram_uploads").update({ status: was.status, error: was.error, options: was.options, updated_at: was.updated_at }).eq("id", row.id);
         if (backErr) throw backErr;
         return json(SAME_MOMENT, 503);

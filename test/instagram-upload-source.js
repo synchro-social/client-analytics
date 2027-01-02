@@ -238,5 +238,13 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(/\.eq\("updated_at", existing\.updated_at\)\.select\("id"\)/.test(again) && /!taken\.length\) return json\(STILL_SENDING, 503\)/.test(again), 'only one of two presses takes the row');
   ok(/if \(mayStillArrive\(existing, Date\.now\(\)\)\) return json\(MAY_STILL_ARRIVE, 503\);/.test(again), 'an unconfirmed send is not sent again for a few minutes');
   ok(/sentAlongside\(await cardTries\(db, row\.options\), networksOf\(row\), row\.id,/.test(again), 'the card is asked again once the row is written, before anything is sent');
+  // A held-back press to several networks leaves none of them looking like it is on its way.
+  ok(/const was = existing \|\| \{ \.\.\.markCancelled\(row, row\.updated_at\), error: SAME_MOMENT_NOTE \};/.test(again), 'every network of the held-back row is cancelled');
+  {
+    const L = await import(require('path').join(__dirname, '..', 'supabase', 'functions', 'instagram-upload', 'logic.mjs'));
+    const U = await import(require('path').join(__dirname, '..', 'supabase', 'functions', '_shared', 'card-upload.mjs'));
+    const row = { id: 'k1', status: 'uploading', options: { facebook: { account_id: 'spc_a', status: 'uploading' }, networks: { youtube: { account_id: 'spc_b', status: 'uploading' }, linkedin: { account_id: 'spc_c', status: 'uploading' } } } };
+    ok(U.alreadyOut([L.markCancelled(row, new Date().toISOString())], [], ['instagram', 'facebook', 'youtube', 'linkedin']).length === 0, 'and does not block the next press');
+  }
   console.log(`instagram-upload-source: ${checks} checks passed ✅`);
 })().catch((e) => { console.error(e); process.exit(1); });
