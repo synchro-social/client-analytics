@@ -3988,12 +3988,16 @@ ${RS_CORNERS}
             const now = {};
             m.parts.forEach(x => { if (KASPER_PART_SHOWS_KEYS.has(x.key)) now[x.key] = _kasperPartSeen(m.post, x.key).shows + (x.key === 'graphic' ? '\n' + (svCarouselFolderOf(m.post) || '') : ''); });
             const drawn = (S.drawn || (S.drawn = new Map())).get(m.id), swapped = (S.swapped || (S.swapped = new Map()));
+            const seen = S.readWords || (S.readWords = new Set()), words = k => k === 'caption' || k === 'title', was = (k, v) => m.id + '|' + k + '|' + v;
             if (drawn) Object.keys(now).forEach(k => {
                 // A part that was empty and now has something is new, not swapped.
                 if (!drawn[k] || drawn[k] === now[k] || !drawn[k].replace(/\s/g, '')) return;
+                // Words going back to what this person already read (their own edit, refused) are nothing to look at again.
+                if (words(k) && seen.has(was(k, now[k]))) { swapped.delete(m.id + '|' + k); return; }
                 swapped.set(m.id + '|' + k, false);
             });
             S.drawn.set(m.id, now);
+            Object.keys(now).forEach(k => { if (words(k)) seen.add(was(k, now[k])); });
             m.parts.forEach(x => { if (x.st === 'wait' && swapped.has(m.id + '|' + x.key)) parts.push(x.key); });
         }
         if (!parts.length) { if (bar) bar.remove(); return; }

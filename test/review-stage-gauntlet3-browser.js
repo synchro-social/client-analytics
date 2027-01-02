@@ -329,8 +329,17 @@ async function exercise(t, role, action, condition) {
     if (kind === 'change' || kind === 'after-tweaks') {
       const change = inS(t.page, '[data-chg="' + part + '"]');
       if (kind === 'after-tweaks') {
+        const alt = inS(t.page, '[data-alt="aat"][data-for="' + part + '"]');
         await inS(t.page, '[data-menu="' + part + '"]').click();
-        await inS(t.page, '[data-alt="aat"][data-for="' + part + '"]').click();
+        await alt.click();
+        // The video was swapped under the reviewer: the first answer only asks for a look (1 January 2027).
+        if (condition === 'new-version' && part === 'video') {
+          await sleep(700);
+          assert.equal(t.state.upserts.length, 0, 'the first press after a swap sent something');
+          await inS(t.page, '#rsSwapped').waitFor();
+          if (!await alt.isVisible()) await inS(t.page, '[data-menu="' + part + '"]').click();
+          await alt.click();
+        }
       } else if (await change.count()) await change.click();
       else if (condition === 'status-moved' && await inS(t.page, '[data-again="' + part + '"]').count()) await inS(t.page, '[data-again="' + part + '"]').click();
       else if (condition !== 'status-moved') throw Error('missing change control');
@@ -341,6 +350,12 @@ async function exercise(t, role, action, condition) {
   }
   if (!await button.count() && condition === 'status-moved') { assert.equal(t.state.upserts.length, 0); return; }
   const n = t.state.attempts.length;
+  // The video was swapped under the reviewer: the first Approve only asks for a look (1 January 2027).
+  if (condition === 'new-version' && part === 'video' && kind === 'approve') {
+    await button.click(); await sleep(700);
+    assert.equal(t.state.attempts.length, n, 'the first Approve after a swap sent something');
+    await inS(t.page, '#rsSwapped').waitFor();
+  }
   let peer;
   if (condition === 'two-tabs') {
     peer = await setup(t.browser, t.origin, role, 1440, t.state);
