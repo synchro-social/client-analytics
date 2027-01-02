@@ -5498,6 +5498,8 @@ async function sidesend(browser, origin) {
   await t.page.locator('.svp-askc textarea').fill('Use the other opening.');
   await t.page.evaluate(() => { window.__left = 0; document.querySelector('.svp-askc textarea').addEventListener('focusout', () => { if (!document.querySelector('.svp-askc')?.hasAttribute('data-gone')) window.__left++; }, { once: true }); });
   const held = await t.page.evaluate(() => { const go = document.querySelector('.svp-askc .svp-main1'), e = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); go.dispatchEvent(e); return e.defaultPrevented; });
+  // The sheet lays itself out again a moment after the box takes focus (the button moves): tapped after that.
+  await t.page.waitForFunction(() => document.documentElement.classList.contains('svp-typing'), null, { timeout: 5000 }); await sleep(300);
   await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(3500);
   const open = await t.page.locator('.svp-askc:not([data-gone])').count();
   ok(held && !open && row(t, 'rs1').video_status === 'Tweaks Needed' && !t.errors.length, `sideways, one touch on Send sends the change (kept ${held}, box open ${open}, ${row(t, 'rs1').video_status})`);
