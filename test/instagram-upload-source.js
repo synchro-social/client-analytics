@@ -236,5 +236,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   const again = HANDLER.slice(HANDLER.indexOf('const found = await findPost(ask, row.id)'), HANDLER.indexOf('createPost(ask, postBody)'));
   ok(/if \(stillSending\(existing, Date\.now\(\)\)\) return json\(STILL_SENDING, 503\);/.test(again), 'a row written moments ago is not sent again');
   ok(/\.eq\("updated_at", existing\.updated_at\)\.select\("id"\)/.test(again) && /!taken\.length\) return json\(STILL_SENDING, 503\)/.test(again), 'only one of two presses takes the row');
+  ok(/if \(mayStillArrive\(existing, Date\.now\(\)\)\) return json\(MAY_STILL_ARRIVE, 503\);/.test(again), 'an unconfirmed send is not sent again for a few minutes');
+  ok(/sentAlongside\(await cardTries\(db, row\.options\), networksOf\(row\), row\.id,/.test(again), 'the card is asked again once the row is written, before anything is sent');
   console.log(`instagram-upload-source: ${checks} checks passed ✅`);
 })().catch((e) => { console.error(e); process.exit(1); });

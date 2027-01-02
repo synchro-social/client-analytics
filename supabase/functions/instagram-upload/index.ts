@@ -56,11 +56,11 @@ import {
 } from "./logic.mjs";
 import { checkPeople } from "./people.mjs";
 import {
-  alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, noteSeen, rowNets, SAMPLE_BODY,
+  alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, sentAlongside, SAME_MOMENT, SAME_MOMENT_NOTE, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, noteSeen, rowNets, SAMPLE_BODY,
 } from "../_shared/card-upload.mjs";
 import { looseFailed, LOOSE_DAYS, sayNoAnswer, unansweredFilter, worthAsking } from "../_shared/posts-told.mjs";
 import { missedNetworks, skipNetworks, USED_DAYS, withCards } from "../_shared/missed-networks.mjs";
-import { createPost, findPost, STILL_SENDING, stillSending, wantsFind } from "../_shared/pfm-once.mjs";
+import { createPost, findPost, STILL_SENDING, stillSending, mayStillArrive, MAY_STILL_ARRIVE, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
 import { refreshCandidates as tiktokCandidates } from "../_shared/tiktok-queue.mjs";
 import { accountHealth, DISCONNECTED_MSG } from "../_shared/account-health.mjs";
@@ -299,6 +299,7 @@ Deno.serve(withStaffPass(async (req) => {
         }
         // Not there yet may only mean not there YET. 503, not a 4xx: the page keeps this press's key.
         if (stillSending(existing, Date.now())) return json(STILL_SENDING, 503);
+        if (mayStillArrive(existing, Date.now())) return json(MAY_STILL_ARRIVE, 503);
         if (await cardIsSample(db, row.options)) return json(SAMPLE_BODY, 409);
         // Two presses arriving together both got this far: only the one that takes the row sends.
         const { data: taken, error: rErr } = await db.from("instagram_uploads").update({ status: row.status, error: "", options: row.options, updated_at: row.updated_at }).eq("id", row.id).eq("updated_at", existing.updated_at).select("id");
@@ -315,6 +316,13 @@ Deno.serve(withStaffPass(async (req) => {
         }
         const { error: insErr } = await db.from("instagram_uploads").insert(row);
         if (insErr) throw insErr;
+      }
+      if (row.options.card_id && sentAlongside(await cardTries(db, row.options), networksOf(row), row.id, body.again === true, Date.now())) {
+        // Nothing was sent: our row goes back to what it was, or says so.
+        const was = existing || { ...row, status: "cancelled", error: SAME_MOMENT_NOTE };
+        const { error: backErr } = await db.from("instagram_uploads").update({ status: was.status, error: was.error, options: was.options, updated_at: was.updated_at }).eq("id", row.id);
+        if (backErr) throw backErr;
+        return json(SAME_MOMENT, 503);
       }
       const next = applyCreateResponse(row, await createPost(ask, postBody), new Date().toISOString());
       const { error: upErr } = await db.from("instagram_uploads").update({

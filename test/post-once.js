@@ -20,11 +20,11 @@ const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
   const setup = () => {
     const pfm = fakePostForMe({ accounts: { [ACCOUNT]: 'tiktok' } });
     const store = fakeQueueTable({ profiles: [{ slug: 'fixturea', display_name: 'Fixture A', postforme_account_id: ACCOUNT }] });
-    const waits = [];
-    const call = (body) => handleTiktokUpload({ body, role: 'smm', actor: 'QA', pfm, store, readSheet: async () => null, now: () => now, sleep: async (ms) => { waits.push(ms); } });
+    const waits = [], clock = { at: now };
+    const call = (body) => handleTiktokUpload({ body, role: 'smm', actor: 'QA', pfm, store, readSheet: async () => null, now: () => clock.at, sleep: async (ms) => { waits.push(ms); } });
     const create = (over) => call({ action: 'create', clientName: 'Fixture A', socialAccountId: ACCOUNT, title: 'Hi', mediaUrl: 'https://data.postforme.dev/v/1', timezone: 'UTC', idempotencyKey: 'k1', options: { privacy_level: 'PUBLIC_TO_EVERYONE', post_mode: 'DIRECT_POST' }, ...over });
     const tries = () => pfm.calls.filter((c) => c.method === 'POST' && c.path === '/social-posts').length;
-    return { pfm, store, call, create, tries, waits, made: () => Object.keys(pfm.posts).length };
+    return { pfm, store, call, create, tries, waits, clock, made: () => Object.keys(pfm.posts).length };
   };
   {
     const w = setup(); w.pfm.mode = 'answer_lost';
@@ -50,6 +50,7 @@ const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
   }
   {
     const w = setup(); w.pfm.mode = 'never_came'; await w.create(); w.pfm.mode = '';
+    w.clock.at += 6 * 60000;   // an unconfirmed send is left alone for five minutes: it may still be on its way
     const again = await w.call({ action: 'retry', id: 'k1' });
     same([again.body.ok, w.made(), w.tries()], [true, 1, 2], 'one that never reached Post For Me is sent by Retry');
     w.store.table.set('k1', { ...w.store.table.get('k1'), status: 'failed', error: 'spam' });   // TikTok turned it down
@@ -96,6 +97,51 @@ const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
     const second = run({ action: 'retry', id: 'k1' }); await new Promise((r) => setTimeout(r, 20)); open();
     const [, b] = await Promise.all([first, second]);
     same([seen.body.rows[0].status, b.status, w.made()], ['uploading', 409, 1], 'a retry still on its way is not called lost by the queue, and cannot be pressed again');
+  }
+
+  // Two people pressing Post on one card at the same instant: both read "nothing posted yet" before either has written.
+  {
+    const w = setup(); const real = w.store.cardTries.bind(w.store);
+    let reads = 0, open; const gate = new Promise((r) => { open = r; });
+    w.store.cardTries = async (ref) => { const n = ++reads; const out = await real(ref); if (n <= 2) { if (n === 2) open(); await gate; } return out; };
+    const card = { options: { privacy_level: 'PUBLIC_TO_EVERYONE', post_mode: 'DIRECT_POST', card_id: 'c1', card_client: 'fixturea' } };
+    const both = await Promise.all([w.create({ ...card, idempotencyKey: 'k1' }), w.create({ ...card, idempotencyKey: 'k2' })]);
+    same([w.made() <= 1, both.some((r) => r.body.code === 'still_sending')], [true, true], 'two people posting one card in the same instant: never two posts');
+    const sent = w.made();
+    if (!sent) await w.create({ ...card, idempotencyKey: 'k1' });   // both were told nothing was sent: the next press sends
+    same(w.made(), 1, 'and it is still one press away from going out');
+  }
+  // One presses a moment after the other has written: exactly one post, and the first is the one that goes.
+  {
+    const w = setup(); const card = { options: { card_id: 'c1', card_client: 'fixturea' } };
+    let open; const gate = new Promise((r) => { open = r; });
+    const realTries = w.store.cardTries.bind(w.store); let reads = 0;
+    w.store.cardTries = async (ref) => { const n = ++reads; const out = await realTries(ref); if (n === 2) await gate; return out; };
+    const a = w.create({ ...card, idempotencyKey: 'k1' }); await new Promise((r) => setTimeout(r, 10));
+    const b = w.create({ ...card, idempotencyKey: 'k2' }); await new Promise((r) => setTimeout(r, 10)); open();
+    await Promise.all([a, b]);
+    same(w.made(), 1, 'two presses a moment apart on one card: one post');
+  }
+  // A failed press is pressed again after somebody else has posted the card: it asks first.
+  {
+    const w = setup(); const card = { options: { card_id: 'c1', card_client: 'fixturea' } };
+    w.pfm.createError = 'refused'; await w.create({ ...card, idempotencyKey: 'k1' }); w.pfm.createError = '';
+    await w.create({ ...card, idempotencyKey: 'k2' });
+    const old = await w.create({ ...card, idempotencyKey: 'k1' });
+    same([old.body.ok, w.made()], [false, 1], 'an old failed press does not post a card that has gone out since');
+  }
+  // "Could not be confirmed", and Retry right away while Post For Me is still working on the first send.
+  {
+    const w = setup(); let clock = now; const late = [];
+    const slow = async (m, p, b) => { if (m === 'POST' && p === '/social-posts' && !late.length) { late.push(b); return { ok: false, status: 0, data: {} }; } return w.pfm(m, p, b); };
+    const run = (body) => handleTiktokUpload({ body, role: 'smm', actor: 'QA', pfm: slow, store: w.store, readSheet: async () => null, now: () => clock, sleep: async () => {} });
+    const press = { action: 'create', clientName: 'Fixture A', socialAccountId: ACCOUNT, title: 'Hi', mediaUrl: 'https://data.postforme.dev/v/1', timezone: 'UTC', idempotencyKey: 'k1', options: {} };
+    await run(press); clock += 20000;
+    const retry = await run({ action: 'retry', id: 'k1' }), again = await run(press);
+    await w.pfm('POST', '/social-posts', late[0]);   // the first send arrives at last
+    same([retry.body.ok, retry.status, again.status, w.made()], [false, 503, 503, 1], 'Retry or Post again seconds after "could not be confirmed": nothing is sent');
+    clock += 6 * 60000;
+    same([(await run({ action: 'retry', id: 'k1' })).body.ok, w.made()], [true, 1], 'later, Retry finds the post that arrived');
   }
 
   // --- 2. The same card pressed again.

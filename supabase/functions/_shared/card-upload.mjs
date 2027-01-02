@@ -11,7 +11,7 @@
 // stays, and so does a card somebody changes meanwhile. Posted is not set here: calendar-auto-posted does that once the
 // scheduled day has ended, exactly as for a card scheduled by hand, and not while a post from the card failed or has not gone out yet.
 
-import { isUnconfirmed } from "./pfm-once.mjs";
+import { isUnconfirmed, stillSending } from "./pfm-once.mjs";
 import { COMPONENTS, normStatus, overallStatus } from "../calendar-auto-posted/logic.mjs";
 
 const CARD_ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
@@ -127,6 +127,15 @@ export function alreadyOut(instagramRows, tiktokRows, names) {
   return out;
 }
 export const alreadyOutBody = (nets) => ({ ok: false, code: "card_already_out", error: "This card already has a post on " + nets.map((n) => n.name).join(" and ") + ".", nets });
+/** The same question asked again once our own row is written, so that of two presses on one card in the same instant at
+ *  most one sends: whichever looks second sees the other. `rowId` is ours. After "post it again" (`again`) an older post is
+ *  expected, so only another press that is being sent right now counts. */
+export function sentAlongside(tries, names, rowId, again, nowMs) {
+  const others = (rows) => (rows || []).filter((r) => r.id !== rowId && (!again || stillSending(r, nowMs)));
+  return alreadyOut(others(tries.instagram), others(tries.tiktok), names).length > 0;
+}
+export const SAME_MOMENT = { ok: false, code: "still_sending", error: "Somebody else pressed Post on this card at the same moment, so nothing was sent from this press. Check the queue, then press again." };
+export const SAME_MOMENT_NOTE = "Nothing was sent: this card was pressed twice at the same moment.";
 /** Every queue row made from one card, newest first. db: supabase-js, or anything with its query calls. */
 export async function cardTries(db, ref) {
   const read = async (table, options) => {
