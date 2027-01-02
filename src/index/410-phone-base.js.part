@@ -3,7 +3,7 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
 import { CAL_COMPONENTS, _calComponentsFor, _calIsSample, _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
+import { _calCommentsFor, _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
@@ -201,12 +201,18 @@ import { svpRimSet } from './450-phone-menu.js';
     const _svpWide = css => window.svpPics.fine(css), svpRatio = box => window.svpPics.ratio(box), svpPicFit = (...boxes) => window.svpPics.fit(...boxes);
     /* The client's next page: a post's picture is whatever of it they may see. Its cover not theirs (sent for changes, or not
        made yet) and its video theirs: the video's own picture, never the old cover. Several pictures kept in the video's field
-       are the picture part's own (185 _crqSeen), so an empty video part does not hide them. */
+       are the picture part's own (185 _crqSeen), so an empty video part does not hide them. And a video part that waits does
+       not show them where that part holds them back (svpHeldPics): sent for changes, or with the team. With no picture part,
+       or one nothing was ever asked of, they are what waits. */
+    function svpHeldPics(p) {
+        const s = _calNormStatus(p.graphic_status);
+        return !!svCarouselFolderOf({ asset_url: p.asset_url }) && s !== 'N/A' && (s !== 'In Progress' || _calCommentsFor(p, 'graphic').some(n => n.role === 'client' && n.is_tweak && !n.deleted));
+    }
     function svpPicPost(p) {
         if (!svpHears() || !_calClientThumbLocked(p)) return p;
         const theirs = part => /^(Client Approval|Approved|Scheduled|Posted)$/.test(_calNormStatus(p[part + '_status']));
         if (theirs('graphic')) return svCarouselFolderOf(p) ? { ...p, video_status: 'Client Approval' } : p;
-        return theirs('video') && String(p.asset_url || '').trim() ? { ...p, thumbnail_url: '', graphic_status: 'Client Approval' } : p;
+        return theirs('video') && !svpHeldPics(p) && String(p.asset_url || '').trim() ? { ...p, thumbnail_url: '', graphic_status: 'Client Approval' } : p;
     }
     const svpPicUrl = p => (p = svpPicPost(p), _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url);
     /* Draws a post's picture in box (.svp-pic): the soft ground first, then the real one. An unchanged picture is left
@@ -689,4 +695,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpIphone, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpTake, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen, svpWides, svpWord };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpIphone, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHeldPics, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpTake, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen, svpWides, svpWord };

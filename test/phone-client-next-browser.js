@@ -6023,7 +6023,11 @@ async function waitingpicture(browser, origin) {
     // The picture's place: the file it shows (its name only), and the words in it.
     const at = sel => t.page.evaluate(q => { const b = document.querySelector(q); return b ? (/AAAAAAAAAAAAAAAA1|VIDEOFILE|poster-[lp]/.exec(b.querySelector('img')?.src || '')?.[0] || '') + '|' + b.textContent.trim() : 'no place'; }, sel);
     const got = { home: await at('#svp .svp-c-card[data-id="rs1"] .svp-pic') };
-    if (post) { await opened(t, 'rs1'); await sleep(900); got.post = await at(CARD + '.svp-pic'); await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200); }
+    if (post) {
+      await opened(t, 'rs1'); await sleep(900); got.post = await at(CARD + '.svp-pic');
+      if (post.offered) post.offered.push({ slides: await t.page.locator(CARD + '.svp-slides img').count(), ...await seen(t) });
+      await t.page.locator('#svp .svp-rv.is-post > .svp-rb').tap(); await sleep(1200);
+    }
     await t.page.locator('#svp .svp-c-bar [data-c-go=calendar]').tap(); await sleep(1500);
     got.day = await at('#svp .svp-c-days button[data-day="2026-10-23"] .svp-pic');
     got.row = await at('#svp .svp-c-rows .svp-c-row[data-id="rs1"] .svp-pic');
@@ -6047,6 +6051,20 @@ async function waitingpicture(browser, origin) {
   ok(all(both, x => !/VIDEOFILE|poster/.test(x)), `a video still with the team shows nothing of itself (${JSON.stringify(both)})`);
   const back = await look(true, { ...sent, ...posts, video_status: 'N/A' });
   ok(all(back, x => !/AAAA|poster/.test(x)), `pictures sent for changes are not shown (${JSON.stringify(back)})`);
+  // The same with the video part still waiting: the pictures in the video's field are the ones they sent back, not a video
+  // to approve. In Progress is the team making the change.
+  for (const [collab, graphic] of [[true, 'Tweaks Needed'], [false, 'Tweaks Needed'], [true, 'In Progress']]) {
+    const post = { offered: [] };
+    const g = await look(collab, { ...sent, ...posts, graphic_status: graphic, video_status: 'Client Approval' }, post), m = post.offered[0];
+    ok(all(g, x => !/AAAA|poster/.test(x)) && !m.slides, `pictures sent back (${graphic}, collab ${collab}) are not shown while the video part waits (${JSON.stringify(g)}, ${m.slides} slides)`);
+    ok(m.buttons === 'Ask for a change/Approve the caption', `and they are not offered to approve as the video (${m.buttons} | ${m.say})`);
+  }
+  // With no picture part, or one nothing was ever asked of, the pictures in the video's field are what waits.
+  for (const graphic of ['N/A', 'In Progress']) {
+    const post = { offered: [] };
+    const g = await look(true, { ...posts, graphic_status: graphic, video_status: 'Client Approval' }, post), m = post.offered[0];
+    ok(g.home === 'AAAAAAAAAAAAAAAA1|' && g.row === 'AAAAAAAAAAAAAAAA1|' && m.slides === 3 && /Approve the video and caption/.test(m.buttons), `pictures waiting as the video are shown (picture part ${graphic}: ${JSON.stringify(g)}, ${m.slides} slides, ${m.buttons})`);
+  }
 }
 MORE.push(waitingpicture);
 
