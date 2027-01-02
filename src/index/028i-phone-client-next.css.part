@@ -219,6 +219,9 @@
         #svp .svp-sh .svp-cancel { flex: none; margin: -10px 0 -8px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
         html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-cancel { margin-bottom: -4px; }      /* never over the row under it */
 
+        /* The link did not open: trying again is the one thing to do, so its button is the solid one. */
+        html.sv-phone-new.sv-client-next.boot-client [data-client-entry-state=retry] button { background: var(--text-primary); border-color: var(--text-primary); color: var(--white); min-width: 160px; justify-content: center; font-weight: 700; }
+
         /* Writing the caption themselves: a plain page and a field, as the box for a change is. */
         html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::before { display: none; }
         html.sv-phone-new.sv-client-next #svp .svp-write > .svp-fog::after { background: var(--svp-lift); }
