@@ -898,6 +898,7 @@ async function runDesktopLifecycle(harness, sessions, coverage) {
       assert(await card.locator('[data-pto-decision-note]').inputValue() === 'TEST denial note',
         'denial uses the exact visible decision note');
       await card.locator('button.deny').click();
+      await page.locator('#confirmOverlay.active #confirmYes').click();   // denying asks first
       await card.waitFor({ state: 'detached' });
       await waitAdminReady(page);
       await openRecentHistory(page);

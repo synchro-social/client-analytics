@@ -437,7 +437,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     // Asked before anything is saved for sending, so Cancel leaves nothing that could go out later.
     // On the upload link, some boxes filled and others left blank: every box becomes a video on the team's lists, so ask.
     function _linearBlankAsk() {
-        if (!_isIntake || linearSubmitInFlight || _linearIntakeRead()) return null;
+        if (!_isIntake || linearSubmitInFlight || _linearIntakeRead() || _linearMemoryIntakeJob) return null;   // a second try is never asked again
         const input = document.getElementById('linearClientSearch');
         if (!input || !_linearResolveClientRow(input.value, input.dataset.clientSlug)) return null;
         const videos = saveLinearForm().videos || [];
