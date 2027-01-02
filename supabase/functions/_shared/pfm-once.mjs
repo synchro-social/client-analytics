@@ -59,6 +59,7 @@ export function wantsFind(row, nowMs) {
   if (!(age < FIND_DAYS * 86400000)) return false;
   return isUnconfirmed(row) || (['queued', 'uploading', 'processing', 'scheduled'].includes(row.status) && age > 2 * 60000);
 }
-/** After this long, "not there" from Post For Me means it never got the post. */
-export const neverCame = (row, nowMs) => nowMs - Date.parse(row.created_at) > NEVER_CAME_MS;
+/** After this long, "not there" from Post For Me means it never got the post. Counted from the last send (updated_at),
+    not from the row's birth: a Retry of an old row is still on its way. */
+export const neverCame = (row, nowMs) => nowMs - Date.parse(row.updated_at || row.created_at) > NEVER_CAME_MS;
 export const NEVER_CAME_MSG = 'Post For Me never got this post. Send it again.';
