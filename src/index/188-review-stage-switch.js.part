@@ -65,7 +65,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
          review_plain_chat          { "clients": [...], "staff": [...] } and/or { "all": true }: the review page with less on it and
                                     the conversation as message bubbles (1 Jan 2027), on a computer. "clients" lists client links;
                                     "staff" lists who gets it in Kasper's Review Session. A message asks "Should we change the
-                                    video?", and no answer counts as yes (195, _rsAsk*). Missing, unreadable or the wrong shape: the
+                                    video?", and no answer counts as yes (195, _rsAsk*). Since 2 Jan also the Calendar's top bar and small
+                                    cards and the Notes player (svPlainOn below), and a client reads Image, not Visual. Missing, unreadable or the wrong shape: the
                                     pages exactly as they were.
          trial_reels_pages          { "clients": [...] } or { "all": true }: trial reels (session Trials, 2026-10-27;
                                     docs/features/TRIAL_REELS_PLAN.md, 189): the card's Trial reels switch and its
@@ -265,6 +266,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             _rsFlagFailed = false;
             _rsAnalyticsSync();
             svPhonePolishSync();
+            svPlainSync();
             svSheetFitSync();
             _svOldSamplesSync();
             try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {}
@@ -274,6 +276,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             _rsFlagFailed = true;
             _rsAnalyticsSync();
             svPhonePolishSync();
+            svPlainSync();
             svSheetFitSync();
             _rsFlagPromise = null;
             console.warn('[Review page] switch unreadable; ' + (last ? 'the last answer is used' : 'the old page stays'), e && e.message);
@@ -378,6 +381,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         // On the Sheet only that button opens it: Notes there is the notes window, as before.
         return !!id && (['month', 'week', 'trials'].includes(calState.view) || (calState.view === 'organizer' && calState.previewId === id)) && !_calClientOwnNew.has(id) && svRsClientFull();
     }
+    // The Sheet's picture and Notes open that window as a player with its conversation, without the steps (190 openCalViewer).
+    function svClientViewerOn(id) { return _isClientLink && calState.view === 'organizer' && svPlainOn() && svRsClientFull() && !_calClientOwnNew.has(id); }
     // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
     // With a post's id: is that post's answer said there? The window shows one post, so another post's refusal is not.
     // The new phone interface (470) shows every answer of a client on the part itself, on every screen.
@@ -789,6 +794,26 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             setTimeout(svPhonePolishSync, 1000);
         }
     }
+    /* THE SIMPLER PAGES (1 Jan 2027, second round): the switch review_plain_chat also draws the Calendar's top bar, its
+       small cards and the Notes player with less on them. html.sv-plain carries it for the stylesheet; `svPlainOn` is the
+       answer for what is drawn, on a computer only (a phone keeps its own pages). A page that was up first is drawn again. */
+    const SV_PLAIN_KEY = 'sv-plain';
+    let _plRetry = 0;
+    function svPlainOn(anyWidth) {
+        return document.documentElement.classList.contains('sv-plain') && (anyWidth === true || window.matchMedia('(min-width: 861px)').matches);
+    }
+    // What a client reads for the picture of a post. The team reads Thumbnail.
+    function svClientImage() { return svPlainOn(true) ? 'Image' : 'Visual'; }
+    // `drawing`: asked by the Calendar as it draws, so nothing has to be drawn again.
+    function svPlainSync(drawing) {
+        let on = false;
+        try { on = !window.__svPartBoard && !window.__svAlfredBoard && svRsPlainOn(_isClientLink ? 'client' : 'kasper', calState.client); } catch (e) { on = false; }
+        if (_isClientLink && _rsFlags.loaded && calState.client) try { if (on) localStorage.setItem(SV_PLAIN_KEY, '1'); else localStorage.removeItem(SV_PLAIN_KEY); } catch (e) {}
+        const root = document.documentElement, was = root.classList.contains('sv-plain');
+        root.classList.toggle('sv-plain', on);
+        if (drawing !== true && on !== was && document.querySelector('#calBody .cal-month-header, #calBody .cal-card')) _calRenderBody({ preserveScroll: true });
+        if (!on && !_isClientLink && _rsFlags.loaded && _rsStaffAny(_rsFlags.plStaff) && _plRetry < 30) { _plRetry++; setTimeout(svPlainSync, 1000); }
+    }
     function svWorkloadCalmOn() {
         return _rsStaffOn(_rsFlags.calm);
     }
@@ -880,6 +905,12 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                 + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap{display:flex;flex-direction:column;justify-content:safe center;box-sizing:border-box;min-height:calc(100vh - var(--sv-rs-head,54px) - 8px);min-height:calc(100dvh - var(--sv-rs-head,54px) - 8px)}'
                 + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap>.cal-organizer-strip:not(.is-empty){justify-content:safe center;padding:8px 4px;min-height:0;scroll-padding-right:0}'
                 + 'html.sv-rs-full #calView>#calBody>.cal-organizer-wrap>.cal-organizer-strip::after{content:none}'
+                // The client link's loading placeholder sits where the cards will: without this the cards dropped by up to
+                // 390px on a tall window the moment they arrived.
+                + 'html.sv-rs-full #calView>#calBody>.cal-sheet-skeleton.is-client>.cal-organizer-wrap{display:flex;flex-direction:column;justify-content:safe center;box-sizing:border-box;min-height:calc(100vh - var(--sv-rs-head,54px) - 8px);min-height:calc(100dvh - var(--sv-rs-head,54px) - 8px)}'
+                + 'html.sv-rs-full #calView>#calBody>.cal-sheet-skeleton.is-client .cal-sk-strip{justify-content:safe center;padding:8px 4px}'
+                // The loaded card is 38px taller than its placeholder here (status chips on two lines), so the row is too.
+                + 'html.sv-rs-full #calView>#calBody>.cal-sheet-skeleton.is-client .cal-sk-card::after{content:"";flex:none;height:38px}'
                 + '}'
                 // The "new version of SyncView" bar (350) keeps its place at the bottom centre; while it shows, the review
                 // stage makes room for it (195 reads --rs-bar), so it covers neither the stage's buttons nor the client
@@ -1049,6 +1080,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     function _rsHasRouted() { return _syncviewNavEpoch !== 0; }
     window.addEventListener('sv-review-stage-switch', () => {
         svPhonePolishSync();
+        svPlainSync();
         if (_rsFlags.loaded) _rsAnalyticsRestore();
         // A staff browser that last saw Analytics shown kept it until this read came in; the read says hidden, so the
         // person on Analytics (the overview or a client's page) moves to the Content Calendar, nobody is left there.
@@ -1087,4 +1119,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svRsHeadSize, svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svCalSamplesOn, svOldSamplesClosed, svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsPlainOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svPostPeopleOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };
+export { svClientViewerOn, svPlainSync, svPlainOn, svClientImage, svCalSamplesOn, svOldSamplesClosed, svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsPlainOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svPostPeopleOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };

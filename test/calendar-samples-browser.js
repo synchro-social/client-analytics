@@ -101,6 +101,8 @@ const words = t => t.page.locator('#calNativePostOverlay').innerText();
       expect(names.join('|') === 'Sample: Soft light|Sample', 'C3: the tasks are called samples (' + names.join('|') + ')');
       expect(/Samples/.test(JSON.stringify(t.creates[0].batch_title || t.creates[0].batch || t.creates[0])), 'C3: and so is the batch');
       expect(t.cards.every(c => c.fn === 'calendar-card-write' && c.sample === '1' && c.caption_status === 'N/A' && !c.scheduled_date), 'C3: the cards are marked from their first save, with no caption step (' + JSON.stringify(t.cards.map(c => [c.fn, c.name, c.sample, c.caption_status])) + ')');
+      // The cards are counted when they arrive; the window closes a moment later, and a busy one ignores another open.
+      await t.page.waitForSelector('#calNativePostOverlay', { state: 'detached', timeout: 15000 });
       await t.open();
       expect(!await t.page.locator('#calNativeSample').isChecked(), 'C4: the next post is a post again');
       expect(!t.errors.length, 'C: no page errors ' + t.errors.join(' | '));

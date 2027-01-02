@@ -3,6 +3,7 @@ import { calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calIsoFirstOfMonth, _calMonthDays } from './132-calendar-dates-ids.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { svPlainOn } from './188-review-stage-switch.js';
     /* Modern animated loader — a single rotating ring with a subtle label.
        The visible arc is drawn as a short stroke-dasharray segment so the
        spinning motion stays smooth across browsers. */
@@ -197,7 +198,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const button = width => _svSkel('', `--sv-skel-base:var(--white);box-sizing:border-box;width:${width}px;height:32px;border:1px solid var(--border);border-radius:7px;`);
         return `<div class="cal-grid-skeleton" role="status" aria-label="${_calEscAttr(label || 'Loading your calendar')}">
             <div class="${wrap}" aria-hidden="true">
-                <div class="cal-month-header">${button(66)}${button(32)}${button(32)}${_svSkel('sv-skeleton-line', `--sv-skel-base:var(--border);width:${nameWidth}px;height:20px;margin-left:6px;`)}</div>
+                <div class="cal-month-header">${svPlainOn() ? '' : button(66) + button(32) + button(32)}${_svSkel('sv-skeleton-line', `--sv-skel-base:var(--border);width:${nameWidth}px;height:20px;margin:${svPlainOn() ? '6px 0 6px 40px' : '0 0 0 6px'};`)}</div>
                 ${days}
             </div>
         </div>`;
