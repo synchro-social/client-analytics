@@ -433,8 +433,10 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     function svpCSayUndo(pid, words, undo, warns) {
         svpSay(words, 'Undo', undo, warns ? 9000 : 7000);
         if (!svpCNext()) return;
+        const box = [...document.querySelectorAll('body > .sv-toast')].at(-1);
+        box?.classList.add(warns ? 'svp-c-warn' : 'svp-c-said');
+        if (box) box.dataset.post = pid;        // a card drawn later asks the message which post it is about (455)
         svpAll('.svp-rvc', svpRoot()).forEach(c => c.classList.toggle('svp-said', c.dataset.id === String(pid)));
-        [...document.querySelectorAll('body > .sv-toast')].at(-1)?.classList.add(warns ? 'svp-c-warn' : 'svp-c-said');
     }
     // After an Undo that went through, the server is asked once for the times it left (455). Not answered: 455 goes by the clock.
     async function svpCPin(pid, parts) {

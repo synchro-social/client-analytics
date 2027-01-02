@@ -532,6 +532,7 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const n = S.ids.length, i = S.ids.indexOf(id), no1 = svpOne('.svp-rvo', c), to = !o.stay && nextId(id);
             put(no1, n > 1 ? `${i + 1} of ${n}` : ''); no1.hidden = n < 2;
             if (on && S.part) frame(card);
+            c.classList.toggle('svp-said', [...document.querySelectorAll('body > .sv-toast')].at(-1)?.dataset.post === id);       // the message with Undo is about this post (470, 028i)
             if (no1.type) { no1.disabled = !to; no1.setAttribute('aria-label', to ? `${i + 1} of ${n}. The next post, without an answer` : `${i + 1} of ${n}`); }
             const more = svpOne('[data-r=more]', c);
             svpOne('.svp-rvi', c).hidden = !here && o.has?.(id) === false;

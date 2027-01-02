@@ -6232,6 +6232,27 @@ async function oneundo(browser, origin) {
   ok(!c.two && !c.none, `with one Undo (${JSON.stringify(c)})`);
   ok(!u.errors.length, `no page errors (${u.errors})`);
   await u.ctx.close();
+  // Back to the post they approved while its message is still up: the post shows its own Undo, and the message waits.
+  for (const [what, warn] of [['approved', false], ['approved with a warning', true]]) {
+    const v = await client(browser, origin);
+    await watch(v, 'rs1');
+    if (warn) Object.assign(row(v, 'rs1'), { graphic_status: 'Tweaks Needed', updated_at: new Date(Date.now() + 1000).toISOString() });
+    await press(v, '[data-r=yes]'); await until(v, x => x.id === 'rs2'); await sleep(900);
+    // A finger pushes the post to the right (only Chromium can send one); elsewhere it is opened from the calendar.
+    if (browser.browserType().name() === 'chromium') {
+      const cdp = await v.ctx.newCDPSession(v.page);
+      for (let i = 0; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: 40 + i * 38, y: 250, id: 1 }] }); await sleep(20); }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else { await home(v); await v.page.evaluate(() => svpCOpen('rs1', 'video')); }
+    await until(v, x => x.id === 'rs1'); await sleep(900);
+    const at = await v.page.evaluate(q => {
+      const toast = [...document.querySelectorAll('body > .sv-toast')].at(-1), act = document.querySelector(q + '.svp-rvw:not([hidden]) [data-r=act]');
+      return { id: document.querySelector(q.trim()).dataset.id, message: !!toast && getComputedStyle(toast).opacity === '1' && /Undo/.test(toast.innerText), post: !!act && getComputedStyle(act).visibility !== 'hidden' };
+    }, CARD);
+    ok(at.id === 'rs1' && at.message === warn && at.post === !warn, `back on the post they ${what}: one Undo, ${warn ? 'the one with the warning' : 'the post\'s own'} (${JSON.stringify(at)})`);
+    ok(!v.errors.length, `no page errors (${v.errors})`);
+    await v.ctx.close();
+  }
 }
 MORE.push(oneundo);
 
