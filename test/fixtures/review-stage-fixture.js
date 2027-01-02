@@ -190,6 +190,7 @@ async function open(browser, origin, opt) {
     if (p === '/functions/v1/key-verify' && opt.keyVerifyDelay) await sleep(opt.keyVerifyDelay);
     if (p === '/functions/v1/key-verify') return json({ ok: true, role: opt.staff ? opt.staff.role : 'admin', member: opt.staff || STAFF });
     if (p === '/functions/v1/client-token-verify') {
+      if (opt.tokenDelay) await sleep(opt.tokenDelay);   // a slow answer: the switches are read before the page knows its client
       const b = JSON.parse(r.postData() || '{}');
       return json(b.slug === SLUG && b.token === TOKEN ? { ok: true, valid: true, allowed: true, slug: SLUG, display_name: CLIENT, view: b.view, strict: true, active: true, protocol: 'syncview-client-entry-v1' } : { ok: true, valid: false, allowed: false, error: 'invalid_client_link' });
     }
