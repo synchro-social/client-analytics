@@ -6343,6 +6343,17 @@ async function shortphone(browser, origin) {
 MORE.push(shortphone);
 
 
+// The line about what to look at first does not sit against the team's message.
+async function teamline(browser, origin) {
+  const t = await client(browser, origin);
+  await opened(t, 'rs1');
+  await press(t, '[data-r=yes]'); await sleep(1500);
+  const gap = await t.page.evaluate(q => { const w = document.querySelector(q + '.svp-rvw'), m = w.querySelector('.svp-rvnew'), r = document.createRange(); r.selectNode(w.firstChild); return m && w.classList.contains('is-hint') ? Math.round(m.getBoundingClientRect().top - r.getBoundingClientRect().bottom) : -1; }, CARD);
+  ok(gap >= 10, `the line stands clear of the message from the team (${gap}px)`);
+  await t.ctx.close();
+}
+MORE.push(teamline);
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';
