@@ -711,7 +711,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // With nothing to go by, start tall: almost every video here is a 9:16 reel, so a wide box that then jumps to
         // tall was the common case (Sidney, 2026-12-17: "it loads black and landscape and then it becomes portrait").
         // A wide video still takes its own shape the moment its poster or first frame says so.
-        const known = seen || _fvPosterSize(posterSafe) || [9, 16];
+        const known = seen || _fvLikeVideo(_fvPosterSize(posterSafe)) || [9, 16];
         FV_STAGE.host = host; _fvOrient(known[0], known[1]);
         host.innerHTML = `<div class="fv-player" data-state="loading">
                 ${posterSafe ? `<img class="fv-poster" src="${_calEscAttr(posterSafe)}" alt="" onerror="this.remove()">` : ''}
@@ -741,7 +741,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             <div class="fv-stage-foot"><span class="fv-small-note" hidden>Smaller version for your connection</span><a class="fv-open-link" href="${_calEscAttr(link)}" target="_blank" rel="noopener noreferrer"><span>Open in Frame.io</span>${FV_EXT_ICO}</a></div>`;
         const img = _fvSp('.fv-poster');
         if (img) {
-            const fit = () => { if (img.naturalWidth) _fvPosterSizes.set(posterSafe, [img.naturalWidth, img.naturalHeight]); if (img.naturalWidth && !seen && FV_STAGE.host === host && !(FV_STAGE.video && FV_STAGE.video.videoWidth)) _fvOrient(img.naturalWidth, img.naturalHeight); };
+            const fit = () => { if (img.naturalWidth) _fvPosterSizes.set(posterSafe, [img.naturalWidth, img.naturalHeight]); if (!seen && FV_STAGE.host === host && !(FV_STAGE.video && FV_STAGE.video.videoWidth) && _fvLikeVideo([img.naturalWidth, img.naturalHeight])) _fvOrient(img.naturalWidth, img.naturalHeight); };
             if (img.complete) fit(); else img.addEventListener('load', fit, { once: true });
         }
         _fvSp('.fv-play').addEventListener('click', svFrameTogglePlay);
@@ -773,10 +773,27 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return true;
     }
     const _fvPosterSizes = new Map();
-    const _fvCardShapes = new Map();   // card id -> the [width, height] its video last played at
+    // Card id -> the [width, height] its video last played at. Kept in this browser too (the newest 300), so a page
+    // opened again draws each video in its own shape from the first frame.
+    const FV_SHAPES_KEY = 'sv-video-shapes-v1';
+    const _fvCardShapes = new Map(_fvShapesKept());
+    function _fvShapesKept() {
+        try { const kept = JSON.parse(localStorage.getItem(FV_SHAPES_KEY) || '[]'); return kept.filter(x => Array.isArray(x) && Array.isArray(x[1]) && x[1][0] > 0 && x[1][1] > 0); } catch (e) { return []; }
+    }
     function _fvVideoShape(w, h) {
-        if (FV_STAGE.pid && w > 0 && h > 0) _fvCardShapes.set(FV_STAGE.pid, [w, h]);
+        const pid = FV_STAGE.pid;
+        if (pid && w > 0 && h > 0) {
+            const was = _fvCardShapes.get(pid);
+            _fvCardShapes.set(pid, [w, h]);
+            if (!was || was[0] !== w || was[1] !== h) try { localStorage.setItem(FV_SHAPES_KEY, JSON.stringify(_fvShapesKept().filter(x => x[0] !== pid).concat([[pid, [w, h]]]).slice(-300))); } catch (e) {}
+        }
         _fvOrient(w, h);
+    }
+    // A picture tells the video's shape only when it has one a video has: tall (9:16) or wide (16:9). A square or 4:3
+    // thumbnail says nothing about it, and the page drew a square that then jumped to tall (Sidney, 1 Jan 2027).
+    function _fvLikeVideo(size) {
+        const r = size && size[0] > 0 && size[1] > 0 ? size[0] / size[1] : 0;
+        return r >= .5 && r <= .63 || r >= 1.6 ? size : null;
     }
     function _fvPosterSize(src) {
         if (!src) return null;

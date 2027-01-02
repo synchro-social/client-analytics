@@ -1282,7 +1282,7 @@ window.svpFrame = function () {
     if (/[?&]c=/.test(location.search)) {
         // The Calendar after a reload there, as 134 decides it (_calResolveInitialView); else their review.
         var at = 'review', now1 = ' aria-current="page"';
-        try { if (performance.getEntriesByType('navigation')[0].type === 'reload' && !/[?&](tab=review|post=)/.test(location.search)) at = JSON.parse(localStorage.getItem('syncview_calendar_prefs')).view || at; } catch (e) {}
+        try { if (performance.getEntriesByType('navigation')[0].type === 'reload' && !/[?&](tab=review|post=)/.test(location.search)) at = sessionStorage.getItem('sv-client-tab') || at; } catch (e) {}
         if (!/^(organizer|month|week|trials)$/.test(at)) at = 'review';
         window.svpEarly.view = at;
         root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">' + (at === 'review' ? '<div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div>'

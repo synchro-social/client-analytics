@@ -254,8 +254,10 @@ svg{display:block;flex-shrink:0}
 .stepper .ln.ok{background:var(--tl-ok);opacity:.55}
 .stp{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 9px;border-radius:99px;font-size:.8rem;font-weight:700;color:var(--text-secondary);transition:background .16s,color .16s,box-shadow .16s;white-space:nowrap}
 .stp:hover{background:var(--fill);color:var(--text-primary)}
-.stp .sd{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--fill);color:var(--text-secondary);font-size:.64rem;font-weight:800;transition:background .2s,box-shadow .2s}
+.stp .sd{position:relative;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--fill);color:var(--text-secondary);font-size:.64rem;font-weight:800;transition:background .2s,box-shadow .2s}
 .stp .sd svg{width:10px;height:10px}
+.stp .sd .dg{width:18px;height:18px}
+.stp .dn{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .stp.ok .sd{background:var(--tl-ok);color:var(--tl-ok-fg);box-shadow:none}
 .stp.chg .sd{background:var(--tl-chg);color:var(--tl-chg-fg);box-shadow:none}
 .stp.wr .sd{background:transparent;box-shadow:inset 0 0 0 2px var(--tl-chg)}
@@ -3725,11 +3727,17 @@ ${RS_CORNERS}
     }
     function _rsWriting(x) { return R.S.note.part === x.key; }
     function _rsStCls(x) { if (_rsWriting(x)) return ' wr'; if (x.st === 'ok') return ' ok'; if (x.st === 'chg' || x.st === 'tweak') return ' chg'; return ''; }
+    // The step numbers, drawn: as letters they sat a pixel low and to the right in their square on Windows (Sidney, 1 Jan 2027).
+    const RS_DIGITS = ['M8.95 12.81V6.53H7.46V5.19H10.54V12.81Z',
+        'M6.44 12.88V11.65L8.49 9.54Q9.09 8.91 9.4 8.55Q9.72 8.19 9.83 7.94Q9.95 7.69 9.95 7.46Q9.95 7.04 9.68 6.8Q9.41 6.56 9 6.56Q8.58 6.56 8.25 6.8Q7.92 7.04 7.77 7.53L6.39 7.08Q6.51 6.49 6.9 6.05Q7.29 5.61 7.84 5.36Q8.4 5.12 9 5.12Q9.76 5.12 10.33 5.39Q10.9 5.66 11.22 6.14Q11.54 6.62 11.54 7.26Q11.54 7.67 11.4 8.07Q11.25 8.46 10.96 8.87Q10.67 9.27 10.21 9.74L8.46 11.54H11.61V12.88Z',
+        'M8.95 12.88Q8.31 12.88 7.74 12.64Q7.17 12.39 6.77 11.95Q6.37 11.51 6.24 10.92L7.64 10.45Q7.81 10.94 8.15 11.19Q8.49 11.44 8.95 11.44Q9.33 11.44 9.6 11.3Q9.87 11.16 10.02 10.89Q10.18 10.63 10.18 10.29Q10.18 9.94 10.03 9.69Q9.88 9.44 9.61 9.3Q9.34 9.16 8.95 9.16Q8.72 9.16 8.5 9.21Q8.27 9.26 8.09 9.35L7.72 8.59L9.68 6.46H6.7V5.12H11.46V6.35L9.45 8.64L9.5 7.99Q10.19 7.99 10.69 8.27Q11.2 8.55 11.48 9.06Q11.76 9.56 11.76 10.22Q11.76 10.98 11.4 11.59Q11.03 12.19 10.39 12.53Q9.76 12.88 8.95 12.88Z',
+        'M9.31 12.81V11.18H5.93V9.84L9.2 5.19H10.89V9.84H12.07V11.18H10.89V12.81ZM7.09 10.42 6.79 9.84H9.31V6.41L9.71 6.54Z'];
+    const _rsDigit = n => RS_DIGITS[n - 1] ? '<b class="dn">' + n + '</b><svg class="dg" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="' + RS_DIGITS[n - 1] + '"/></svg>' : String(n);
     function _rsStepper(m) {
         const S = R.S, shown = _rsShownParts(m);
         const stepHtml = shown.map((x, i) => {
             const on = x.key === S.step;
-            const mark = x.st === 'ok' && !_rsWriting(x) ? RI.check : (x.st === 'chg' || x.st === 'tweak') && !_rsWriting(x) ? RI.back : _rsWriting(x) ? '' : x.st === 'team' && R.mode === 'client' ? RI.clock : (i + 1);
+            const mark = x.st === 'ok' && !_rsWriting(x) ? RI.check : (x.st === 'chg' || x.st === 'tweak') && !_rsWriting(x) ? RI.back : _rsWriting(x) ? '' : x.st === 'team' && R.mode === 'client' ? RI.clock : _rsDigit(i + 1);
             const prev = i ? shown[i - 1] : null;
             const sv = S.saved && S.saved.key === x.key && S.saved.pid === m.id && Date.now() - S.saved.t < 2600
                 ? '<span class="svd' + (x.st === 'chg' ? ' chg' : '') + '" style="animation-delay:-' + (Date.now() - S.saved.t) + 'ms">' + (x.st === 'chg' ? 'Sent' : 'Saved') + '</span>' : '';
@@ -5556,7 +5564,7 @@ ${RS_CORNERS}
     function _rsPlainComposer(paused, typed) {
         const nt = R.S.note, re = nt.re, ph = paused ? 'Finish the edit first' : re ? 'Reply to ' + _re(re.who) : 'Message';
         return '<div class="compose cl pm-c' + (typed ? ' typed' : '') + '" id="compose">' + (re ? '<div class="cl-re" id="reLine">Replying to <b>' + _re(re.who) + '</b><button class="x" type="button" id="reX" aria-label="Not a reply" data-tip="Not a reply">' + RI.x + '</button></div>' : '')
-            + '<div class="cbox"><div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + ph + '" aria-label="' + (re ? ph : 'Message the team') + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea></div><button class="pm-send" type="button" id="cmtBtn" aria-label="Send message" data-tip="Send"' + (typed ? '' : ' disabled') + '>' + RI.up + '</button></div></div>';
+            + '<div class="cbox"><div class="ta-wrap"><textarea class="cta" id="ta" rows="1" placeholder="' + ph + '" aria-label="' + (re ? ph : 'Message the team') + '"' + (paused ? ' disabled' : '') + '>' + _re(nt.text) + '</textarea></div><button class="pm-send" type="button" id="cmtBtn" aria-label="Send message"' + (typed ? '' : ' disabled') + '>' + RI.up + '</button></div></div>';
     }
     /* POLISH, ROUND 3: THE CLIENT'S NOTES BADGES (review_client_polish; the staff side's round 8, session Beacon). What the
        client has read is this browser's own mark (syncview_notes_seen_v1, 180: a last-seen time per post, the one the

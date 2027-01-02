@@ -266,7 +266,7 @@
                         var rsTab = 'review';
                         try {
                             var rsNav = performance.getEntriesByType('navigation')[0];
-                            var rsSaved = JSON.parse(localStorage.getItem('syncview_calendar_prefs') || '{}').view;
+                            var rsSaved = sessionStorage.getItem('sv-client-tab');
                             if (rsNav && rsNav.type === 'reload' && q.get('tab') !== 'review' && ['organizer', 'month', 'week', 'trials'].indexOf(rsSaved) >= 0) rsTab = rsSaved;
                         } catch (e) {}
                         if (rsTab !== 'review') de.setAttribute('data-rs-tab', rsTab);
