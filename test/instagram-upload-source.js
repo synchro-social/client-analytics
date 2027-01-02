@@ -238,6 +238,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(/\.eq\("updated_at", existing\.updated_at\)\.select\("id"\)/.test(again) && /!taken\.length\) return json\(STILL_SENDING, 503\)/.test(again), 'only one of two presses takes the row');
   ok(/if \(mayStillArrive\(existing, Date\.now\(\)\)\) return json\(MAY_STILL_ARRIVE, 503\);/.test(again), 'an unconfirmed send is not sent again for a few minutes');
   ok(/sentAlongside\(await cardTries\(db, row\.options\), networksOf\(row\), row\.id,/.test(again), 'the card is asked again once the row is written, before anything is sent');
+  ok(again.indexOf('return json(alreadyOutBody(nets), 409)') > 0 && again.indexOf('return json(alreadyOutBody(nets), 409)') < again.indexOf('.eq("updated_at", existing.updated_at)'), 'an old failed press asks about a card that went out since, before taking the row');
   // A held-back press to several networks leaves none of them looking like it is on its way.
   ok(/const was = existing \|\| \{ \.\.\.markCancelled\(row, row\.updated_at\), error: SAME_MOMENT_NOTE \};/.test(again), 'every network of the held-back row is cancelled');
   {

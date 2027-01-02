@@ -128,7 +128,10 @@ const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
     w.pfm.createError = 'refused'; await w.create({ ...card, idempotencyKey: 'k1' }); w.pfm.createError = '';
     await w.create({ ...card, idempotencyKey: 'k2' });
     const old = await w.create({ ...card, idempotencyKey: 'k1' });
-    same([old.body.ok, w.made()], [false, 1], 'an old failed press does not post a card that has gone out since');
+    same([old.status, old.body.code, w.made()], [409, 'card_already_out', 1], 'an old failed press, card out since: it asks, as a first press does');
+    const yes = await w.create({ ...card, idempotencyKey: 'k1', again: true });
+    const twice = await w.create({ ...card, idempotencyKey: 'k1', again: true });
+    same([yes.body.ok, twice.body.ok, w.made()], [true, true, 2], 'and "post it again" sends it, once');
   }
   // "Could not be confirmed", and Retry right away while Post For Me is still working on the first send.
   {

@@ -125,6 +125,13 @@ export async function handleTiktokUpload(args) {
       if (stillSending(existing, nowMs())) return reply(503, STILL_SENDING);
       if (mayStillArrive(existing, nowMs())) return reply(503, MAY_STILL_ARRIVE);
       if (await isSample(row)) return reply(409, SAMPLE_BODY);
+      // Its card may have gone out by another press since this one failed: ask, as a first press does.
+      const card = cardRef({ cardId: row.options_json.card_id, cardClient: row.options_json.card_client });
+      if (card.card_id && input.again !== true && store.cardTries) {
+        const tries = await store.cardTries(card);
+        const nets = alreadyOut(tries.instagram.filter((r) => r.id !== row.id), tries.tiktok.filter((r) => r.id !== row.id), ['tiktok']);
+        if (nets.length) return reply(409, alreadyOutBody(nets));
+      }
       // Two presses arriving together both got this far: only the one that takes the row sends.
       if (!await store.claim(existing, { ...existing, ...row, created_at: existing.created_at })) return reply(503, STILL_SENDING);
     } else {

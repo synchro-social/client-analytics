@@ -301,6 +301,12 @@ Deno.serve(withStaffPass(async (req) => {
         if (stillSending(existing, Date.now())) return json(STILL_SENDING, 503);
         if (mayStillArrive(existing, Date.now())) return json(MAY_STILL_ARRIVE, 503);
         if (await cardIsSample(db, row.options)) return json(SAMPLE_BODY, 409);
+        // Its card may have gone out by another press since this one failed: ask, as a first press does.
+        if (row.options.card_id && body.again !== true) {
+          const tries = await cardTries(db, row.options);
+          const nets = alreadyOut(tries.instagram.filter((r: any) => r.id !== row.id), tries.tiktok.filter((r: any) => r.id !== row.id), networksOf(row));
+          if (nets.length) return json(alreadyOutBody(nets), 409);
+        }
         // Two presses arriving together both got this far: only the one that takes the row sends.
         const { data: taken, error: rErr } = await db.from("instagram_uploads").update({ status: row.status, error: "", options: row.options, updated_at: row.updated_at }).eq("id", row.id).eq("updated_at", existing.updated_at).select("id");
         if (rErr) throw rErr;
