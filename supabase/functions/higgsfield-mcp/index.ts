@@ -1937,7 +1937,9 @@ function trialDeps(author: string, member = "", teamLink = false) {
       return {};
     },
     list: async (q: { client: string; batch: string | null; video: string | null }) => {
-      let s = db().from("studio_trial_versions").select("*").ilike("client", q.client);
+      let s = db().from("studio_trial_versions").select("*");
+      // No client: all of them that are not finished, the test client left out.
+      s = q.client ? s.ilike("client", q.client) : s.in("status", ["waiting", "approved", "change asked", "on trial"]).not("client", "ilike", "sidney%laruel");
       if (q.batch) s = s.eq("batch", q.batch);
       if (q.video) s = s.eq("video", q.video);
       const { data, error } = await s.order("created_at", { ascending: false }).order("letter").limit(100);
@@ -2660,13 +2662,14 @@ function cardEditDeps(member: string, who: unknown, allowedFor: () => Promise<bo
     allowed: async () => !!roleKey && (await cardEditOn()) && (await allowedFor()),
     findClient: (q: string) => findClient(db(), q),
     // Every page (lessons rule 12). slug "" reads every client, for one person or one status only; the test client is left out.
-    items: async (slug: string, only: { assignee_id?: string; unassigned?: boolean; status?: string } = {}) => {
+    items: async (slug: string, only: { assignee_id?: string; unassigned?: boolean; status?: string; search?: string } = {}) => {
       const { data, error } = await readAllPages((from: number, to: number) => {
         let q = db().from("deliverables").select("id,client_slug,team,kind,title,status,assignee_id,due_date,file_url,batch_id,card_id,created_at");
         q = slug ? q.eq("client_slug", slug) : q.neq("client_slug", "sidneylaruel");
         if (only.assignee_id) q = q.eq("assignee_id", only.assignee_id);
         if (only.unassigned) q = q.is("assignee_id", null);
         if (only.status) q = q.eq("status", only.status);
+        if (only.search) q = q.ilike("title", `%${only.search.replace(/[\\%_]/g, "\\$&")}%`);
         return q.order("created_at", { ascending: false }).order("id").range(from, to);
       });
       if (error) throw new Error(`Could not read the work items: ${error.message || "no answer"}`);

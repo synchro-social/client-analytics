@@ -192,9 +192,14 @@ export async function trialReels(deps, args) {
   }
   if (step === "list") {
     const client = text(args.client, 81);
-    if (!client) return "Give client: whose trial reels? This step lists one client at a time (review_queue shows everything waiting for review).";
+    // No client: every client's unfinished versions, so "is anything waiting" has an answer in one call.
     const res = await deps.list({ client, batch: args.batch == null ? null : text(args.batch, 81), video: args.video == null ? null : text(args.video, 41) });
     if (res && res.missing) return "The trial reels log is not switched on yet.";
+    if (!client) {
+      if (!res.length) return "No unfinished trial versions for any client.";
+      const more = res.length >= 100 ? "\n(Newest 100 only; give client to see one client's.)" : "";
+      return "Every client's unfinished versions (finished ones are left out; give client to see them):\n" + res.map((r) => `${r.client}: ${show(r)}`).join("\n") + more;
+    }
     return res.length ? res.map(show).join("\n") : `No trial versions logged for ${client}${args.video ? " video " + args.video : ""}.`;
   }
   if (step === "update") {

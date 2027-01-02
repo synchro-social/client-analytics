@@ -24,7 +24,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
       rows.forEach((r) => table.push({ ...r, id: `00000000-0000-0000-0000-${String(++n).padStart(12, '0')}`, created_at: 'now' }));
       return {};
     },
-    list: async (q) => (missing ? { missing: true } : table.filter((r) => r.client.toLowerCase() === q.client.toLowerCase() && (!q.video || r.video === q.video))),
+    list: async (q) => (missing ? { missing: true } : table.filter((r) => (!q.client || r.client.toLowerCase() === q.client.toLowerCase()) && (!q.video || r.video === q.video))),
     get: async (id) => (missing ? { missing: true } : table.find((t) => t.id === id) || null),
     find: async (q) => (missing ? { missing: true } : table.find((t) => key(t) === key(q)) || null),
     findByPost: async (q) => (missing ? { missing: true } : table.find((t) => t.post_id === q.post_id && t.letter === q.letter) || null),
@@ -46,6 +46,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   // Open to every client (Sidney, 2026-12-03): a made-up other client logs and lists like the test client.
   assert.ok(/^Logged 1 version/.test(await run({ step: 'log', rows: [{ client: 'Other Co', batch: 'B9', video: '1', letter: 'A' }] })), 'another client logs');
   assert.ok(/Other Co|B9/.test(await run({ step: 'list', client: 'Other Co' })), 'another client lists');
+  assert.ok(/^Every client's unfinished versions[\s\S]*Other Co: B9 1A/.test(await run({ step: 'list' })), 'no client lists every client');
   table = table.filter((r) => r.client !== 'Other Co');
   n = 0;
   assert.ok(/^Logged 2 versions/.test(await run({ step: 'log', rows })));
