@@ -72,6 +72,7 @@
         // ?wltest=1 (wlTestClientsMode).
         testClientKeys: new Set(),
         testClientKeysLoaded: false,
+        activeMemberIds: null,                     // who is still on the team (067 wlLoadActiveMembers); null until read
         // The last validated v2 snapshot this page holds, keyed by staff
         // identity, so a refresh sends its version and reuses it on "unchanged".
         snapshotMemo: null,

@@ -187,6 +187,8 @@ const SERVER_ROWS = [
     await page.waitForSelector('#confirmOverlay.active #confirmYes', { timeout: 5000 });
     await page.click('#confirmYes');
     await page.waitForFunction(() => !document.querySelector('[data-ig-cancel="ig_a"]'), null, { timeout: 5000 });
+    // The button goes as soon as the row reads as cancelling; the call follows one card read later.
+    for (let i = 0; i < 100 && !calls.cancel.length; i++) await page.waitForTimeout(100);
     assert.deepEqual(calls.cancel, ['ig_a'], 'Cancel goes to the function'); checks++;
 
     // --- back to TikTok: the draft is still there, and the choice is remembered across a reload

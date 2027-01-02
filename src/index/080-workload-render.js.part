@@ -20,7 +20,7 @@ import {
   wlFetchPlanRows, wlFollowDay, wlIssueClientAllowed, wlIssueEditorAllowed, wlLinearEditingEnabled,
   wlLoadSnapshot, wlMarkLinearMetadataFailure, wlMetadataTeamBucket, wlNativeDueDate,
   wlPlanEditingEnabled, wlPurgePlanSensitiveState, wlReadCache,
-  wlIsTestClientIssue, wlLoadTestClients, wlPurgeBoardData, wlStaffMayView, wlStaffSignedOut,
+  wlIsTestClientIssue, wlLoadActiveMembers, wlLoadTestClients, wlPurgeBoardData, wlStaffMayView, wlStaffSignedOut,
   wlTestClientsMode,
 } from './067-workload-board-source.js';
 import {
@@ -157,6 +157,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         catch (e) { console.warn('[workload native] diff failed to start', e); }
 
         wlLoadTestClients();
+        wlLoadActiveMembers();
         const hasWarmSnapshot = wlState.fetchedAt != null && Array.isArray(wlState.issueSnapshot);
         if (hasWarmSnapshot) {
             wlState.loading = false;
@@ -660,6 +661,13 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             if (!s.assigneeId) {
                 /* No assignee AND no date of any kind: the strip that would
                    hold it is keyed on having somewhere to put it. */
+                if (inProg || workDate) unassigned.push(s);
+                else excluded.noAssigneeNoDate.push(s);
+                continue;
+            }
+            /* Left with someone who is switched off: nobody will do it, so it stands with the work that needs a person
+               (Sidney, 1 Jan 2027). Only SyncView's own rows, whose ids are the team list's. */
+            if (s.workloadSource === 'native' && wlState.activeMemberIds && !wlState.activeMemberIds.has(s.assigneeId)) {
                 if (inProg || workDate) unassigned.push(s);
                 else excluded.noAssigneeNoDate.push(s);
                 continue;

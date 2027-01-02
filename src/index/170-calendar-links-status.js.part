@@ -63,7 +63,7 @@ import { svClientViewerOn, svPlainOn, SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfr
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialRouted, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
-import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState, svCardStatsHtml, svCardResultHtml } from './198-card-posts.js';
+import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState, svCardStillGoing, svCardStatsHtml, svCardResultHtml } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
 import { svTweakBox } from './199-ask-tweak.js';
@@ -1285,7 +1285,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     function _calOnCaptionInput(ta) { _calRefreshCaption(ta, document.activeElement === ta); _calOnFieldInput(ta); }
     function _calOnCaptionFocus(ta) { _calCaptionDragLock(ta, true); _calRefreshCaption(ta, true); }
-    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); _calCaptionStillGoing(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    // A caption changed here does not reach a post already scheduled. Said once per new wording.
+    function _calCaptionStillGoing(ta) {
+        const post = ta.dataset.fld === 'caption' && !window.svPhoneNew?.() && calState.posts.find(p => p.id === ta.dataset.pid);
+        const was = ta.dataset.was ?? ta.defaultValue;
+        ta.dataset.was = ta.value;
+        const going = post && ta.value.trim() !== was.trim() ? svCardStillGoing(post) : '';
+        if (going) showToast('The post still goes out ' + going + ' with the old caption.', { duration: 8000 });
+    }
     /* An open caption folds once the press that left it is over (_calAfterPress), so the button under the pointer stays
        there. A status menu opened by that press hangs on its button, and closes when the button moves: the caption then
        waits for the menu too. */
@@ -1602,7 +1610,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }
         const post = calState.posts.find(p => p.id === pid), from = String(post && post.scheduled_date || '').slice(0, 10), to = el.value;
         const saved = _calOnFieldBlur(el);
-        if (post && to) svDatesFollow([{ id: pid, from, to }], saved, (String(post.name || '').trim() || 'The post') + (from ? ' moved to ' : ' goes out on ') + _calDayWords(to));
+        const going = window.svPhoneNew?.() || !post ? '' : svCardStillGoing(post);   // a new date here does not move a scheduled post
+        const said = post && to ? (String(post.name || '').trim() || 'The post') + (going ? ' is now on ' + _calDayWords(to) + '. The post still goes out ' + going : (from ? ' moved to ' : ' goes out on ') + _calDayWords(to)) : '';
+        if (said && going) showToast(said, { duration: 8000 });
+        if (post && to) svDatesFollow([{ id: pid, from, to }], saved, said);
         // The Sheet strip is filtered by scheduled month (default: the current
         // month). Scheduling a card for a different month would drop it out of
         // that filter on the next re-render — so it looks like the card you just
@@ -1775,6 +1786,21 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const s = _calNormStatus(p[comp + '_status'] || 'In Progress');
         if (_CAL_CLIENT_SEE_STATES.has(s)) return false;
         return _calIsCollabOn() || (s !== 'N/A' && calState.view !== 'review');
+    }
+    /* A post the client suggested keeps showing their own words, read only, after a refresh and for as long as the
+       caption is still what they wrote (Sidney, 1 Jan 2027). Kept in their browser; once the team changes the words they
+       read CAL_CLIENT_LOCKED_WORD like any other. */
+    const CAL_OWN_WORDS_KEY = 'sv-client-own-words-v1';
+    function _calOwnWordsRead() {
+        try { return JSON.parse(localStorage.getItem(CAL_OWN_WORDS_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function _calOwnWordsKeep(id, words) {
+        const all = Object.entries(_calOwnWordsRead()).filter(([k]) => k !== id).slice(-49);
+        try { localStorage.setItem(CAL_OWN_WORDS_KEY, JSON.stringify(Object.fromEntries(all.concat([[id, String(words || '')]])))); } catch (e) {}
+    }
+    function _calOwnWords(p) {
+        const kept = p ? String(_calOwnWordsRead()[p.id] || '').trim() : '';
+        return kept && kept === String(p.caption || '').trim() ? kept : '';
     }
     // The card's picture: the thumbnail part's, or, on a card with no thumbnail of its own, a picture taken from the video.
     function _calClientThumbLocked(p) {
@@ -5576,7 +5602,7 @@ export {
   _calCapCollapsedH, _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_SELF, _calNativeWhoOf, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
-  _calClientOwnNew, _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
+  _calClientOwnNew, _calClientPartLocked, _calOwnWords, _calOwnWordsKeep, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,
   _calAlfredSkipAllowed, _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh, _calMarkPosted, _calOfferKasperAnyway,
   _calInsertLocalBlankCard, _calLivePreviewThumb, _calNativeBatchCompatible,
   _calNativeBatchDisplayName, _calNativeBatchLists, _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor,
