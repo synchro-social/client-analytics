@@ -264,9 +264,12 @@
             /* What they asked for before waits while they answer; its Undo stays, and so does any other line (455: is-again). */
             #svp .is-post .svp-rvc:has(.svp-rvwant) :is(.svp-rvsaid, .svp-rvone > b.is-again) { display: none; }
             #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvone { margin: 0; padding: 0; background: none; }
-            #svp .is-post .svp-rvwant { padding: 8px; }
+            /* Tight, so that an Undo under the answers is whole too: a finger high, on the smallest phone with large letters. */
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvw { padding-top: 0; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvwant { margin-top: 0; padding: 6px; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvwant > b { margin-bottom: 4px; }
             #svp .is-post .svp-rvwant > div { display: grid; grid-template-columns: 1fr 1fr; }
-            #svp .is-post .svp-rvwant button { padding: 4px 8px; line-height: 1.2; white-space: normal; text-wrap: balance; }
+            #svp .is-post .svp-rvwant button { padding: 2px 8px; line-height: 1.2; white-space: normal; text-wrap: balance; }
         }
         #svp .is-post .svp-rvwant:first-child { margin-top: 2px; }
         /* The team's caption, changed since theirs was written: read above their own. Room is short with the keyboard up. */

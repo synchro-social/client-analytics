@@ -6408,6 +6408,24 @@ async function heldline(browser, origin) {
 }
 MORE.push(heldline);
 
+// The smallest phone with large letters, one part approved and the question up: Undo is whole, also under a hint.
+async function undowhole(browser, origin) {
+  const t = await client(browser, origin, cards => Object.assign(cards[0], { caption: LONG, name: 'Why the very first second of every single video matters far more than you would think' }));
+  await t.page.setViewportSize({ width: 320, height: 568 });
+  await opened(t, 'rs1'); await playOnly(t); await onlyPart(t, 'video');
+  await large(t); await sleep(500);
+  await asksAbout(t, 'The cover could be brighter, maybe');
+  const undo = () => t.page.evaluate(q => { const w = document.querySelector(q + '.svp-rvw'), b = w.querySelector('[data-r=act]'); return { tall: Math.round(b.getBoundingClientRect().height), under: Math.round(b.getBoundingClientRect().bottom - w.getBoundingClientRect().bottom) }; }, CARD);
+  for (const when of ['with the question up', 'under a line saying what is left to read']) {
+    if (when.startsWith('under')) await onlyPart(t, 'caption');
+    const u = await undo(), off = await offScreen(t);
+    ok(await t.page.locator(CARD + '.svp-rvwant button').count() === 2 && u.tall >= 44 && u.under <= 0 && !off.length, `${when}: Undo is a finger high and whole (${JSON.stringify(u)}; off: ${off.join(', ')})`);
+  }
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(undowhole);
+
 // The line about what to look at first does not sit against the team's message.
 async function teamline(browser, origin) {
   const t = await client(browser, origin);
