@@ -3189,6 +3189,14 @@
       "ci": "representative"
     },
     {
+      "file": "simpler-pages-two-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards and staff member), no hosted credentials and no live data. Checks the second round of the simpler pages behind review_plain_chat: a client reads Image, Approve is last on the right, the pencil edits the caption, Month's bar and cards have no frames, the Sheet's picture plays in the Viewer and a message there asks what should change, and the team's Notes ask who should read a message before anything is sent; all as before with the switch off.",
+      "reproduce": "node test/simpler-pages-two-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "trial-change-retry-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

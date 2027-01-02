@@ -3,7 +3,7 @@ import { _calNormStatus, _writeRefusalNewId } from './120-calendar-flags-write-r
 import { calState } from './130-calendar-model-cache.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqDone, _calCrqEntry, _calCrqFailed, _calCrqResolve, _crqTellChanged, calCrqSetTrial } from './185-client-review-queue.js';
-import { svRsFlagsReady, svTrialReelsOn } from './188-review-stage-switch.js';
+import { svClientImage, svRsFlagsReady, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialCall, svTrialErrorText, svTrialNoteName, svTrialRead, svTrialSkipsClient } from './189-trial-reels-card.js';
 import { calSetTrialApprove } from './190-calendar-approval-comments.js';
 import { _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook, svTrialV2PartWaits } from './194-review-trial-versions.js';
@@ -21,7 +21,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        client's queue (185) and a change by the review page's (194-review-trial-versions), so a lost line loses neither.
        A trial card that is over (a winner, or ended) or has the older rules does not come here. */
     const CTC_PART = { video: 'video', graphic: 'thumbnail', caption: 'caption' };
-    const CTC_NAME = { video: 'video', graphic: 'visual', caption: 'caption' };
+    const CTC_NAME = { video: 'video', get graphic() { return svClientImage().toLowerCase(); }, caption: 'caption' };
     const CTC_TEAM = ['In Progress', 'For SMM Approval', 'Alfred Review', 'Kasper Approval'];
     // Refusals that say the card is not as this page had it: it is read again, then decided (_ctcLook).
     const CTC_MOVED = ['conflict', 'version_moved', 'value_changed', 'nothing_waiting', 'stage_order', 'change_open', 'part_inherited',
