@@ -6236,6 +6236,48 @@ async function tryagain(browser, origin) {
 }
 MORE.push(tryagain);
 
+// The old list lies unseen under this page: it does not fetch the waiting pictures a second time.
+async function oncepics(browser, origin) {
+  const picture = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'frameio-viewer-poster-vertical.png'));
+  const cors = { 'access-control-allow-origin': '*' }, asked = [];
+  const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  t.state.cards.forEach((c, i) => { c.thumbnail_url = 'https://drive.google.com/file/d/COVERFILE' + i + '_abcdefgh12345/view'; });
+  await t.page.route(/drive\.google\.com\/thumbnail|googleusercontent\.com/, r => { asked.push(r.request().url()); return r.fulfill({ headers: cors, contentType: 'image/png', body: picture }); });
+  await t.page.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); localStorage.setItem('sv-client-next', '1'); });
+  await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForSelector('#svp .svp-c-card', { timeout: 30000 }); await sleep(8000);
+  ok(asked.length > 0 && !asked.some(u => /=w640\b|sz=w640\b/.test(u)) && !t.errors.length, `no picture is fetched for the list nobody sees (${asked.length} asked, ${asked.filter(u => /w640/.test(u)).length} for the old list; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(oncepics);
+
+// "How this page works" tells how this page works, here, not on a guide to another one.
+async function howitworks(browser, origin) {
+  const t = await client(browser, origin);
+  await clientCalendar(t);
+  let opened_ = 0; t.ctx.on('page', () => opened_++);
+  await t.page.locator('#svp .svp-c-cal [data-c=menu], #svp .svp-c-cal button[aria-label=More]').first().tap(); await sleep(900);
+  await t.page.locator('.svp-sheet [data-a=help]').tap(); await sleep(1200);
+  const words = await t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet:not([data-gone])')].map(n => n.innerText).join(' ').replace(/\s+/g, ' '));
+  ok(!opened_ && /Approve/.test(words) && /Ask for a change/.test(words) && /Undo stays for ten minutes/.test(words) && /Calendar/.test(words) && !t.errors.length, `it opens as a few lines on the page (${opened_} new tabs; ${words.slice(0, 120)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(howitworks);
+
+// The one question after a message is said aloud: no answer is a yes, and someone who hears the page must know of it.
+async function wantheard(browser, origin) {
+  const t = await client(browser, origin);
+  await wqOpen(t); await wqSay(t, 'Love it, thank you!');
+  const heard = () => t.page.evaluate(() => [...document.querySelectorAll('[role=status]')].map(n => n.textContent).join(' | '));
+  const first = await heard();
+  ok(/Should we change the video\?/.test(first) && /or it goes as a change/.test(first), `in the messages the question is said (${first.slice(0, 160)})`);
+  await t.page.evaluate(() => history.back()); await sleep(1500);
+  const onpost = await t.page.evaluate(q => document.querySelector(q + '.sr-only[role=status]')?.textContent || '', CARD);
+  ok(/Should we change the video\?/.test(onpost) && !t.errors.length, `and on the post too (${onpost.slice(0, 160)}; ${t.errors})`);
+  await t.ctx.close();
+}
+MORE.push(wantheard);
+
 // A new caption left unsaved on a post that no longer waits is still said on the post.
 async function keptcaption(browser, origin) {
   const t = await making(browser, origin);

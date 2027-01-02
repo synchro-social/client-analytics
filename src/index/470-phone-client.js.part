@@ -1099,6 +1099,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             T.last = newest?.id;
             if (T.ready) _notesMarkSeen(T.pid);
         }
+        // The one question, heard when it first appears: no answer is a yes, and they must know there is one.
+        const ask_ = asked.map(q => svpCWantAsk(p, q.part)).join(' ');
+        if (T.heard && T.ready && ask_ !== (T.asked || '')) { T.asked = ask_; if (ask_) T.heard.textContent = ask_ + ' Answer, or it goes as a change.'; }
         if (T.low) scroll.scrollTop = scroll.scrollHeight;
     }
 
@@ -1491,10 +1494,15 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
                 const b = svpOne('.svp-main2', el); if (b) b.onclick = () => { sheet.close(); no?.run?.(); };
             } });
     }
+    // The guide on the web shows the other client page. This one says how it works in its own words.
+    function svpCHow() {
+        const line = (icon, words) => `<p class="svp-c-how">${svpIcon(icon)}<span>${words}</span></p>`;
+        svpSheet({ label: 'How this page works', html: `<div class="svp-sh"><span>How this page works</span></div><div class="svp-box">${line('check', 'Watch or read a post, then tap <b>Approve</b>. Your team takes it from there.')}${line('pen', 'Want it different? Tap <b>Ask for a change</b> and say how.')}${line('undo', 'Approved by mistake? <b>Undo</b> stays for ten minutes.')}${line('cal', '<b>Calendar</b> shows the day each post is planned for.')}</div>` });
+    }
     function svpCSettings() {
-        const dark = document.documentElement.getAttribute('data-theme') === 'dark', help = svRsHelpUrl() || '/start#review', row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark', help = svRsHelpUrl() || (svpCNext() ? '' : '/start#review'), row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
         svpSheet({ label: 'More', html: `<div class="svp-sh"><span>More</span></div><div class="svp-box">${_calIsCollabOn() ? row('new', 'plus', 'Suggest a post') : ''}${row('look', 'moon', dark ? 'Light colours' : 'Dark colours')}${row('help', 'out', 'How this page works')}</div>`,
-            wire(el, sheet) { el.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; sheet.close(); if (a === 'new') svpCSuggest(); else if (a === 'look') toggleSyncViewTheme(); else window.open(help, '_blank', 'noopener'); }; } });
+            wire(el, sheet) { el.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; sheet.close(); if (a === 'new') svpCSuggest(); else if (a === 'look') toggleSyncViewTheme(); else if (help) window.open(help, '_blank', 'noopener'); else svpCHow(); }; } });
     }
 
     /* ---- the next look (?phone=next) ---- */

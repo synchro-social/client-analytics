@@ -580,7 +580,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const retry_ = none_ && (noList || svpOne('.svp-pic .svp-none', c) && svpPicUrl(it.pic || it.post)) ? '<button type="button" data-r="retry">Try again</button>' : '';
             w.hidden = !news_ && !none_ && (!(line || once && (quotes || back)) || !why && !going && !(post && o.stay) && String(S.done).startsWith(id + '|')); w.classList.toggle('is-bad', !!why || it.parts.some(p => p.bad)); w.classList.toggle('is-words', !!(line || none_ || back && !why)); w.classList.toggle('is-hint', !why && !!card.hint && say === card.hint);      // why the press did not approve: not to be missed
             // A screen reader hears the sentence alone, once: not the buttons and the message that share its box.
-            const heard = once ? say : w.hidden || /^(Approved|The .+ (is|are) approved\.)$/.test(say) ? none_ : none_ + (none_ && say ? ' ' : '') + say, sr = svpOne('.sr-only[role=status]', c);
+            const ask_ = post && it.want && !why ? `${it.want[1]} Answer, or it goes as a change. ` : '';       // the question on the post is heard too (no answer is a yes)
+            const heard = ask_ + (once ? say : w.hidden || /^(Approved|The .+ (is|are) approved\.)$/.test(say) ? none_ : none_ + (none_ && say ? ' ' : '') + say), sr = svpOne('.sr-only[role=status]', c);
             if (on && sr.textContent !== heard) sr.textContent = heard;
             // A button that had the keyboard and is drawn anew keeps it. One that is gone leaves it on the post's name, never on
             // another button: the next Enter would approve, or approve again what was just taken back.

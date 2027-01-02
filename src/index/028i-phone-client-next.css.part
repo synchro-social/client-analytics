@@ -219,6 +219,11 @@
         #svp .svp-sh .svp-cancel { flex: none; margin: -10px 0 -8px auto; min-width: 56px; height: 44px; text-align: right; font-size: var(--svp-t4); font-weight: 600; color: var(--svp-soft); letter-spacing: 0; }
         html.sv-phone-new.sv-client-next.svp-typing #svp .svp-askc .svp-cancel { margin-bottom: -4px; }      /* never over the row under it */
 
+        /* How this page works: four plain lines, each with its sign. */
+        html.sv-phone-new.sv-client-next #svp .svp-c-how { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 10px var(--svp-side); font-size: var(--svp-t3); line-height: 1.4; }
+        html.sv-phone-new.sv-client-next #svp .svp-c-how svg { flex: none; width: 22px; height: 22px; color: var(--svp-soft); }
+        /* The old list lies unseen under this page: its pictures are not fetched a second time. */
+        html.sv-phone-new.sv-client-next.svp-own #calBody img { display: none !important; }
         /* The link did not open: trying again is the one thing to do, so its button is the solid one. */
         html.sv-phone-new.sv-client-next.boot-client [data-client-entry-state=retry] button { background: var(--text-primary); border-color: var(--text-primary); color: var(--white); min-width: 160px; justify-content: center; font-weight: 700; }
 
