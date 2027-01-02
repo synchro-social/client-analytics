@@ -569,7 +569,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     // and whether it was taken off the calendar meanwhile, here or by someone else with the link.
     const svpCThere = pid => navigator.onLine === false ? null : Promise.race([_calReadFreshCardStamp(calClientSlug(calState.client), pid, ['status', 'video_status', 'graphic_status', 'caption_status', 'title_status']).catch(() => null), svpCWait(3000).then(() => null)]);
     const svpCOffRow = row => !!row && (_calNormStatus(row.status) === 'Archived' || ['video', 'graphic', 'caption'].every(k => _calNormStatus(row[k + '_status']) === 'N/A'));
-    async function svpCChange(pid, part, text) {
+    async function svpCChange(pid, part, text, how = {}) {       // how.message is set when the words went as a message only
         if (svpCNext()) _calCrqWithdraw(pid, part);
         const was = svpPost(pid), after = !!was && svpCAfter(was, part), key = svpCKey(pid, part);      // the version they wrote about
         // What they said about this part while the question was open belongs to this change, and goes in front of it.
@@ -598,6 +598,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             const row = await read;
             if (svpCNext() && (svpCOffRow(row) || _calClientScrapped(svpPost(pid)))) return svpCShutSaid('removed');
             const id = svpCNote(pid, part, text, true); svpCWords(key + '|noted', JSON.stringify({ words: text, at: Date.now(), id }));
+            how.message = true;
             svpSay(after ? 'Your words go to your team as a message' : 'This post had just changed. Your words go to your team as a message.', '', null, 6000);
             return '';
         }, text);
@@ -931,7 +932,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
         svpCWantsKeep(all); svpCWantTick();
         return true;
     }
-    // Their answer, or none (yes). The words leave the hold and join the queue in the same breath.
+    /* Their answer, or none (yes). The words leave the hold and join the queue in the same breath. Resolves to the part when
+       it went as a change, to false when something else was said about it. */
     async function svpCWantEnd(pid, part, yes) {
         pid = String(pid);
         const q = svpCWantOf(pid, part), p = q && svpPost(pid);
@@ -945,16 +947,37 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             q.items.slice(0, change ? -1 : undefined).forEach(n => svpCNote(pid, q.part, n.body, false, svpCWantNamed(p, n.body) === q.part));
             text = change ? q.items.at(-1).body : '';
         }
-        const running = text && svpCChange(pid, q.part, text);
+        const how = {}, running = text && svpCChange(pid, q.part, text, how);
         svpCThreadPaint(); svpCPaint();
-        if (yes && !change) return svpSay(`Sent to your team as a message. The ${svpCNoun(p, q.part)} had changed.`, '', null, 6000);
+        if (yes && !change) { svpSay(navigator.onLine === false ? `No internet. Your comment is kept and goes later. The ${svpCNoun(p, q.part)} had changed.` : `Sent to your team as a message. The ${svpCNoun(p, q.part)} had changed.`, '', null, 6000); return false; }
         if (!running) return;
         const why = await running;
         svpCThreadPaint();
-        if (!why) return;
-        if (why.tell) return why.tell();
-        if (why.calm) return svpSay(why.calm, '', null, 6000);
-        svpSay(`Your change was not sent: ${svpName(p)}`, 'Show', () => { _svpC.thread?.layer.close(); svpCOpen(pid, q.part); _svpC.one?.ask(q.part); }, 12000);
+        if (!why) {
+            if (how.message) return false;
+            // The words can be on the card a moment before the queue lets go of them: not called sent, or kept, until it has.
+            for (let n = 0; n < 750 && _calCrqEntry(pid, q.part) && !_calCrqHeld(pid, q.part); n++) await svpCWait(40);
+            return { pid, part: q.part, held: !!_calCrqEntry(pid, q.part) };
+        }
+        if (why.tell) why.tell();
+        else if (why.calm) svpSay(why.calm, '', null, 6000);
+        else svpSay(`Your change was not sent: ${svpName(p)}`, 'Show', () => { _svpC.thread?.layer.close(); svpCOpen(pid, q.part); _svpC.one?.ask(q.part); }, 12000);
+        return false;
+    }
+    /* No answer sent their words as a change, and the page is still here: said once for all of them, on the page as it is
+       then. "Sent" only for what the server has; what waits on the phone is said to wait, and only while it still does. */
+    async function svpCWantTell(ends) {
+        const all = await Promise.all(ends);
+        if (all.includes(false) || !all.some(Boolean)) return;        // what went wrong, or went another way, is on screen
+        const say = () => {
+            const went = all.filter(Boolean), kept = went.filter(x => x.held), list = kept.length ? kept.filter(x => _calCrqEntry(x.pid, x.part)) : went;
+            if (!list.length) return;
+            const many = new Set(list.map(x => x.pid)).size > 1, what = many ? 'changes to your posts' : 'change to the ' + svpCListed(list.map(x => svpCNoun(svpPost(x.pid) || {}, x.part)));
+            if (!kept.length) return svpSay(`Sent to your team as ${many ? '' : 'a '}${what}${many ? '' : svpCWhich(list[0].pid)}`, '', null, 5000);
+            svpSay(`${navigator.onLine === false ? 'No internet' : 'Not sent yet'}. Your ${what} ${many ? 'are' : 'is'} kept and ${many ? 'go' : 'goes'} later.${_crqInMemory() ? ' Keep this page open.' : ''}`, '', null, 6000);
+        };
+        // Out of sight (they swapped to another app): said when they are back.
+        if (!document.hidden) say(); else document.addEventListener('visibilitychange', say, { once: true });
     }
     // The post on the screen: the conversation's, else the card's. '' on the list and on the last screen.
     function svpCWantOn() {
@@ -964,8 +987,8 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     }
     function svpCWantTick() { _svpCWantT ||= setTimeout(() => { _svpCWantT = 0; svpCWantSweep(); }, 1000); }
     // Once a second while a question is open. `leaving`: the page is going away. Another tab's is its own, until it is old.
-    function svpCWantSweep(leaving) {
-        const now = Date.now(), on = leaving ? '' : svpCWantOn();
+    function svpCWantSweep(leaving, closing) {
+        const now = Date.now(), on = leaving ? '' : svpCWantOn(), ends = [];
         for (const q of Object.values(svpCWants())) {
             const pid = q.pid;
             if (q.tab !== SVP_C_TAB && now < q.until + SVP_C_WANT_TYPING_MS + 20000) continue;
@@ -973,8 +996,9 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
             if (q.part === 'caption' && _svpC.pen?.pid === pid) continue;
             // Still at it: words in the box, the caption page, or a sheet over the post.
             const typing = !leaving && (_svpC.thread?.pid === pid && !!svpOne('textarea', _svpC.thread.el)?.value.trim() || _svpC.pen?.pid === pid || !!document.querySelector('.svp-sheet:not([data-gone])'));
-            if (leaving || pid !== on || now > q.until + (typing ? SVP_C_WANT_TYPING_MS : 0)) svpCWantEnd(pid, q.part, true);
+            if (leaving || pid !== on || now > q.until + (typing ? SVP_C_WANT_TYPING_MS : 0)) ends.push(svpCWantEnd(pid, q.part, true));
         }
+        if (ends.length && !closing) svpCWantTell(ends);
         if (!leaving && Object.keys(svpCWants()).length) svpCWantTick();
     }
     /* Answered on the post itself, where no bubble shows what happens to their words: "No" says so. "Yes" shows as the
@@ -986,7 +1010,7 @@ import { svpUndo, svpUndoAsk, svpUndoLeft, svpUndoMark, svpUndoNote, svpUndoOn }
     // Approve was pressed, even if they are first asked to look at something: what they said was a comment.
     const svpCWantPressed = (pid, parts) => queueMicrotask(() => parts.forEach(part => svpCWantEnd(pid, part, false)));
     // Swapped for another app: on a phone that may be the last this page hears, so what is held goes now (185).
-    window.addEventListener('sv-client-leaving', () => { if (svpCNext() && calState.client && matchMedia('(pointer: coarse)').matches) svpCWantSweep(true); });
+    window.addEventListener('sv-client-leaving', e => { if (svpCNext() && calState.client && matchMedia('(pointer: coarse)').matches) svpCWantSweep(true, e.detail?.closing); });
     // Closed or left: the client is taken off the page as it goes (260), so nothing can be sent from here. What is held is
     // marked as nobody's, whichever client's it is, and goes first thing on the next visit (or when this page is back).
     window.addEventListener('pagehide', () => {

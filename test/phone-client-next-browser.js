@@ -6069,6 +6069,11 @@ async function waitingpicture(browser, origin) {
 MORE.push(waitingpicture);
 
 /* ---- what the page tells them after they press: the month stays, the line says what is left, one Undo at a time ---- */
+// Every message shown from now on, once each.
+const listen = t => t.page.evaluate(() => { window.__said = []; const seen = new WeakSet(); new MutationObserver(() => { for (const e of document.querySelectorAll('body > .sv-toast')) if (!seen.has(e)) { seen.add(e); window.__said.push(e.querySelector('.sv-toast-msg').textContent); } }).observe(document.body, { childList: true }); });
+const saidThat = (t, re) => t.page.evaluate(([src, flags]) => window.__said.filter(x => new RegExp(src, flags).test(x)), [re.source, re.flags]);
+const hidden = (t, on) => t.page.evaluate(is => { Object.defineProperty(document, 'hidden', { get: () => is, configurable: true }); Object.defineProperty(document, 'visibilityState', { get: () => is ? 'hidden' : 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+
 // A suggestion with no day leaves them on the month they were looking at, at its top. With a day, the calendar goes there.
 async function suggeststays(browser, origin) {
   const t = await client(browser, origin, collab);
@@ -6114,6 +6119,62 @@ async function hintnames(browser, origin) {
   await t.ctx.close();
 }
 MORE.push(hintnames);
+
+// A question left unanswered that sends a change says so, once, and never says more than is true.
+async function unanswered(browser, origin) {
+  const run = async (name, fn) => {
+    const t = await client(browser, origin);
+    try { await listen(t); await fn(t); ok(!t.errors.length, `${name}: no page errors (${t.errors})`); } finally { await t.ctx.close(); }
+  };
+  const leave = async t => { await t.page.evaluate(() => history.back()); await sleep(900); await home(t); };
+  const change = /as (a )?change|Your changes? /;
+  await run('left', async t => {
+    await wqOpen(t); await wqSay(t, 'Love the music in this one');
+    await leave(t); await wqChange(t, 'video', 'Love the music in this one'); await sleep(3000);
+    const said = await saidThat(t, change);
+    ok(said.length === 1 && said[0] === 'Sent to your team as a change to the video', `left unanswered: said once that it went as a change (${said.join(' | ')})`);
+  });
+  await run('two left', async t => {
+    await wqOpen(t); await wqSay(t, 'Make the intro shorter'); await wqSay(t, 'The caption has a typo');
+    await leave(t); await sleep(5000);
+    const said = await saidThat(t, change);
+    ok(said.length === 1 && /as a change to the video and caption/.test(said[0]), `two questions left: one message names both (${said.join(' | ')})`);
+  });
+  await run('yes', async t => {
+    await wqOpen(t); await wqSay(t, 'Make it shorter');
+    await t.page.locator('#svp .svp-c-want [data-want=yes]').tap();
+    await wqChange(t, 'video', 'Make it shorter'); await sleep(2500);
+    ok(!(await saidThat(t, change)).length, `"Yes, change it" needs no message: the post shows it (${(await saidThat(t, change)).join(' | ')})`);
+  });
+  await run('no', async t => {
+    await wqOpen(t); await wqSay(t, 'Love it');
+    await t.page.locator('#svp .svp-c-want [data-want=no]').tap(); await wqComment(t, 'video', 'Love it'); await sleep(2000);
+    ok(!(await saidThat(t, change)).length, `a comment is never called a change (${(await saidThat(t, change)).join(' | ')})`);
+  });
+  await run('offline', async t => {
+    await wqOpen(t); await wqSay(t, 'Too long');
+    t.state.writeOffline = true; await t.page.context().setOffline(true);
+    await leave(t); await sleep(5000);
+    const said = await saidThat(t, /change/);
+    ok(said.length === 1 && /^No internet\. Your change to the video is kept and goes later/.test(said[0]) && !(await saidThat(t, /^Sent to your team/)).length, `offline: kept and goes later, never "sent" (${said.join(' | ')})`);
+  });
+  await run('refused', async t => {
+    await wqOpen(t); await wqSay(t, 'Brighter please');
+    t.state.writeRefuse = 5;
+    await leave(t); await sleep(6000);
+    const said = await saidThat(t, /change/);
+    ok(row(t, 'rs1').video_status === 'Client Approval' && !said.some(x => /^Sent to your team|kept and goes/.test(x)) && said.some(x => /not sent/.test(x)), `refused: not called sent or kept (${signs(t, 'rs1')} | ${said.join(' | ')})`);
+  });
+  await run('another app', async t => {
+    await wqOpen(t); await wqSay(t, 'Cut the end');
+    await hidden(t, true); await wqChange(t, 'video', 'Cut the end'); await sleep(2500);
+    ok(!(await saidThat(t, change)).length, 'swapped for another app: nothing is said to a page out of sight');
+    await hidden(t, false); await sleep(600);
+    const said = await saidThat(t, change);
+    ok(said.length === 1 && /^Sent to your team as a change to the video/.test(said[0]), `it is said when they are back (${said.join(' | ')})`);
+  });
+}
+MORE.push(unanswered);
 
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
