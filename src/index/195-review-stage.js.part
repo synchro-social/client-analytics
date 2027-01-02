@@ -4070,14 +4070,18 @@ ${RS_CORNERS}
     function _rsSwapForget(id, k) { const d = R.S.drawn && R.S.drawn.get(id); if (d) delete d[k]; }
     // The first Approve after a swap is not an answer: it asks for the look the line asks for.
     function _rsSwapAsks(e) {
-        const b = e.target.closest && e.target.closest('.b-ok,[data-alt]'), m = b && !b.disabled && b.id !== 'moveOn' && R.S && R.S.swapped && _rsCur();
+        const b = e.target.closest && e.target.closest('.b-ok,[data-alt]'), m = b && !b.disabled && b.id !== 'moveOn' && R.S && _rsCur();
         if (!m) return;
+        // With the cursor in a box the page is not drawn again, so a swap may not have been seen yet: looked at now.
+        if (m.id === R.S.shown) _rsSwapNote(m);
+        if (!R.S.swapped) return;
         const k = b.dataset.ok || b.dataset.for, fresh = m.parts.map(x => x.key).filter(x => (!k || x === k) && R.S.swapped.get(m.id + '|' + x) === false);
         if (!fresh.length) return;
         e.preventDefault(); e.stopImmediatePropagation();
         fresh.forEach(x => R.S.swapped.set(m.id + '|' + x, true));
         const bar = R.root.getElementById('rsSwapped');
         if (bar) { bar.classList.remove('again'); void bar.offsetWidth; bar.classList.add('again'); }
+        setTimeout(() => { if (R.pending) _rsRender({ force: true }); }, 0);   // and the new one is put on screen
     }
     function _rsCarOf(m) { return m && m.car && m.thumb && m.car.thumb === m.thumb ? m.car.look : null; }
     // A carousel on stage: the label reads "Carousel" and the count + "Open in Drive" row sits on the picture (Kasper, 11 Nov).

@@ -29,6 +29,28 @@ async function own(who, page, state, first) {
   const said = await line(page);
   ok(/The (thumbnail|visual) just changed\s+Check it before you approve\./.test(said), who + ': a new thumbnail is said: ' + said);
 }
+// With the cursor still in a box the page is not drawn again (nothing moves under a hand that types), so the swap has
+// not been said yet when Approve is pressed: that press must still only ask for a look. `sent`: the plain page puts the
+// cursor back in the box after every message, with nothing in it.
+async function typed(label, browser, origin, opt, sentFirst) {
+  const t = await openClient(browser, origin, Object.assign({ flags: 'on', width: 1440, polish: true, mergeComments: true }, opt));
+  const page = t.page, box = page.locator('#svReviewStage #ta'), video = page.locator('#svReviewStage button[data-ok="video"]:visible').first();
+  await video.waitFor({ timeout: 30000 });
+  await sleep(1500);
+  await box.fill('Half a note');
+  if (sentFirst) { await page.locator('#svReviewStage #cmtBtn').click(); await sleep(900); }
+  else await box.focus();
+  Object.assign(t.state.cards[0], { asset_url: 'https://f.io/FixtureClip2', updated_at: new Date().toISOString() });
+  await readAgain(page, 'client'); await sleep(1500);
+  const status = () => t.state.cards[0].video_status;
+  await video.click(); await sleep(2500);
+  ok(status() === 'Client Approval', label + ': the first Approve after a swap nobody was shown approves nothing (' + status() + ')');
+  ok(/The video just changed/.test(await line(page)), label + ': and the swap is said: ' + await line(page));
+  if (!sentFirst) ok(await box.inputValue() === 'Half a note', label + ': the words in the box are still there');
+  await video.click(); await sleep(2500);
+  ok(status() === 'Approved', label + ': the next one approves (' + status() + ')');
+  await t.ctx.close();
+}
 async function run(who, page, state, first) {
   const card = state.cards.find(c => c.id === first), btn = part => page.locator('#svReviewStage button[data-ok="' + part + '"]:visible').first();
   const asked = [];
@@ -86,6 +108,9 @@ async function run(who, page, state, first) {
     const c = await openClient(browser, origin, { flags: 'on', width: 1440 });
     await c.page.waitForFunction(() => document.getElementById('svReviewStage')?.shadowRoot, null, { timeout: 30000 });
     await run('client', c.page, c.state, c.state.cards[0].id);
+    await c.ctx.close();
+    await typed('words typed in the box', browser, origin, {}, false);
+    await typed('simpler page, just sent a message', browser, origin, { plain: { clients: [F.SLUG], staff: [] }, tab: 'review' }, true);
   } finally { await browser.close(); server.close(); }
   console.log(failed ? failed + ' FAILED' : 'all passed');
   process.exit(failed ? 1 : 0);
