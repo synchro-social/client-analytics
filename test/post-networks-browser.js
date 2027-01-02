@@ -290,6 +290,20 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
       ok(!errors.length, 'Post again: no page errors');
       await context.close();
     }
+    // ---- people already typed count as a form started: Post again must not send them with another post
+    {
+      const due = new Date(Date.now() + 3 * 86400000).toISOString();
+      const { context, page, errors } = await newPage(browser, { queue: [{ id: 'row_plain', client: TEST_CLIENT, title: 'Made again', status: 'cancelled', scheduled_for: due, timezone: 'America/New_York', instagram_url: '', error: '', kind: 'reel', items: 1, trial: false, network: 'instagram', collabs: [], tags: [], facebook: null }] });
+      await openSide(page, base, 'instagram');
+      await page.evaluate(() => { igState.collabs = 'someone.typed'; });
+      await page.click('#igQueueCol [data-ig-tab="done"]');
+      await page.click('#igQueueCol [data-ig-again]', { force: true });
+      await page.waitForTimeout(800);
+      const after = await page.evaluate(() => ({ collabs: igState.collabs, title: igState.title }));
+      ok(after.collabs === 'someone.typed' && !after.title, 'Post again leaves a form with typed people as it is (' + JSON.stringify(after) + ')');
+      ok(!errors.length, 'typed people: no page errors');
+      await context.close();
+    }
     // ---- 6. each side's queue
     {
       const { context, page, errors } = await newPage(browser, { queue: QUEUE });
