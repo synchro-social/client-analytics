@@ -585,8 +585,10 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             // another button: the next Enter would approve, or approve again what was just taken back.
             const pair = svpOne('.svp-pair', c), at = [pair, w].find(x => x.contains(document.activeElement)), had = at && document.activeElement.dataset.r;
             const undo_ = back && !why ? `${post ? ' ' : ''}<button type="button" data-r="act">${done ? 'Undo' : 'Undo approval'}</button>` : '';
-            // What they asked for, in one place: who has it now, and their own words.
-            const told = post && quotes && line && !none_ ? `<div class="svp-rvone"><b>${svpEsc(line)}</b>${undo_}${quotes}</div>` : svpEsc(line) + undo_ + quotes;
+            // What they asked for, in one place: who has it now, and their own words. A line that only says again what they asked
+            // for may wait while a question is up (028i); a hint, a change of the team's or a send on its way never does.
+            const again = line === said(id) && it.parts.every(p => PLAIN.includes(p.say || '') && !p.draft) && it.parts.some(p => st(id, p) === 'chg');
+            const told = post && quotes && line && !none_ ? `<div class="svp-rvone"><b${again ? ' class="is-again"' : ''}>${svpEsc(line)}</b>${undo_}${quotes}</div>` : svpEsc(line) + undo_ + quotes;
             // A message of theirs still waits for its one question (470).
             const want_ = post && it.want && !why ? `<div class="svp-rvwant" role="group" aria-label="${svpEsc(it.want[1])}"><b>${svpEsc(it.want[1])}</b><div><button type="button" data-r="wantno" data-part="${it.want[0]}">No, just a comment</button><button type="button" data-r="wantyes" data-part="${it.want[0]}">Yes, change it</button></div></div>` : '';
             // The question stands first: what does not fit a short phone is under it (028i), never the question.

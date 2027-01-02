@@ -6372,6 +6372,42 @@ async function sideundo(browser, origin) {
 }
 MORE.push(sideundo);
 
+// A line of the status box, on the screen to be read (not only there for a screen reader).
+const lineShown = (t, words) => t.page.evaluate(([q, words]) => {
+  const w = document.querySelector(q + '.svp-rvw'), walk = document.createTreeWalker(w, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    if (!n.textContent.includes(words)) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    const lines = [...r.getClientRects()];
+    return lines.length > 0 && lines.every(x => x.bottom <= innerHeight && n.parentElement.contains(document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2)));
+  }
+  return false;
+}, [CARD, words]);
+// Short phone, the question up and a change asked earlier: what they asked for waits, and nothing else does.
+async function heldline(browser, origin) {
+  for (const [width, height, big] of [[390, 664, false], [320, 568, true]]) {
+    const t = await client(browser, origin, cards => Object.assign(cards[0], { caption: LONG })), at = `${width}x${height}`;
+    await t.page.setViewportSize({ width, height });
+    await opened(t, 'rs1'); await playOnly(t);
+    await press(t, '[data-r=no]'); await sleep(700);
+    await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+    await t.page.locator('.svp-askc textarea').fill('Please make the start a bit faster.');
+    await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2000);
+    if (big) { await large(t); await sleep(500); }
+    await asksAbout(t, 'The cover could be brighter, maybe');
+    ok(await t.page.locator(CARD + '.svp-rvwant').count() === 1 && !await lineShown(t, 'You asked for a change'), `${at}: while the question is up the earlier change waits`);
+    await onlyPart(t, 'caption');
+    ok(row(t, 'rs1').caption_status === 'Client Approval' && await lineShown(t, 'read the caption to the end'), `${at}: why the caption was not approved is on the screen (${signs(t, 'rs1')} | ${(await seen(t)).say})`);
+    const later = new Date(Date.now() + 1000).toISOString();
+    Object.assign(row(t, 'rs1'), { thumbnail_url: row(t, 'rs1').thumbnail_url + '?v=2', graphic_status_at: later, updated_at: later });
+    await readAgain(t.page, 'client'); await sleep(2500);
+    ok(await t.page.locator(CARD + '.svp-rvwant').count() === 1 && await lineShown(t, 'The cover was just changed'), `${at}: and so is a cover the team just changed (${(await seen(t)).say})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(heldline);
+
 // The line about what to look at first does not sit against the team's message.
 async function teamline(browser, origin) {
   const t = await client(browser, origin);

@@ -231,7 +231,7 @@
         #svp .svp-c-want > b { display: block; margin: 0 0 10px; text-align: center; }
         #svp .svp-c-want > div { display: flex; flex-wrap: wrap; gap: 8px; }
         #svp .svp-c-want > div > button { flex: 1 1 auto; width: auto; margin: 0; white-space: nowrap; }
-        #svp .is-post .svp-rvwant { margin-top: 10px; padding: 10px; border-radius: var(--svp-r); background: var(--svp-second); }
+        #svp .is-post .svp-rvwant { margin: 10px 0 4px; padding: 10px; border-radius: var(--svp-r); background: var(--svp-second); }
         #svp .is-post .svp-rvwant > b { display: block; margin: 0 2px 8px; color: var(--svp-ink); font-weight: 700; }
         #svp .is-post .svp-rvwant > div { display: flex; flex-wrap: wrap; gap: 8px; }
         /* Neither is the screen's main button: that is Play, or Approve. No answer is "yes" anyway. */
@@ -261,8 +261,8 @@
         }
         @media (orientation: portrait) and (max-height: 700px) {
             #svp .is-post .svp-rvc:has(.svp-rvwant) h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
-            /* What they asked for before waits while they answer; its Undo stays. */
-            #svp .is-post .svp-rvc:has(.svp-rvwant) :is(.svp-rvsaid, .svp-rvone > b) { display: none; }
+            /* What they asked for before waits while they answer; its Undo stays, and so does any other line (455: is-again). */
+            #svp .is-post .svp-rvc:has(.svp-rvwant) :is(.svp-rvsaid, .svp-rvone > b.is-again) { display: none; }
             #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvone { margin: 0; padding: 0; background: none; }
             #svp .is-post .svp-rvwant { padding: 8px; }
             #svp .is-post .svp-rvwant > div { display: grid; grid-template-columns: 1fr 1fr; }
