@@ -238,6 +238,21 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await context.close();
     }
 
+    // ---- scheduling: a date alone is not a time (it used to mean midnight on the TikTok side)
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await page.click('label.tk-toggle:has(#tkPostNow)');
+      await page.fill('#tkScheduleDate', new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+      assert.equal(await page.$eval('#tkScheduleHour', el => el.selectedOptions[0].textContent), 'Hour', 'no hour is filled in for you'); checks++;
+      assert.equal(await page.evaluate(() => tkState.schedule.at), '', 'so nothing is scheduled yet'); checks++;
+      await page.selectOption('#tkScheduleHour', '9');
+      assert.match(await page.evaluate(() => tkState.schedule.at), /T09:00$/, 'choosing the hour completes the time'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
     // ---- a file let go beside the drop box stays on the page
     {
       const { context, page, errors } = await newPage(browser);
@@ -266,6 +281,23 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       await page.waitForSelector('#igFormCol:not([hidden]) #igSubmit');
       await page.click('label.tk-toggle:has(#igPostNow)');
       assert.equal(await page.getAttribute('#igDate', 'min'), '2026-12-31', 'Instagram: the same'); checks++;
+      assert.deepEqual(errors, [], 'no page errors'); checks++;
+      await context.close();
+    }
+
+    // ---- a video attached under one client says so when another is picked
+    {
+      const { context, page, errors } = await newPage(browser);
+      await page.goto(base + '/post', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.tk-page #tkPlatTiktok', { timeout: 20000 });
+      await pickTiktokClient(page);
+      await page.click('#tkFormCol >> text=From files').catch(() => {});
+      await page.setInputFiles('#tkFile', video('clip.mp4'));
+      assert.equal(await page.locator('#tkFormCol .tk-file-for').count(), 0, 'nothing is said for its own client'); checks++;
+      await page.evaluate(() => { const other = WL_CLIENT_NAMES.find(n => n !== tkState.client); _tkPickClient(other); });
+      assert.match(await lineText(page, '#tkFormCol .tk-file-for'), new RegExp('attached while ' + TEST_CLIENT), 'TikTok: the video says whose it was'); checks++;
+      await page.evaluate((name) => _tkPickClient(name), TEST_CLIENT);
+      assert.equal(await page.locator('#tkFormCol .tk-file-for').count(), 0, 'and stops when that client is picked again'); checks++;
       assert.deepEqual(errors, [], 'no page errors'); checks++;
       await context.close();
     }

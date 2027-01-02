@@ -1917,7 +1917,9 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
     }
     // The note under a request, kept on the phone until the answer is in: it was lost by going to Today and back.
     const _ptoAnswerNote = id => { const words = window.svpKept?.('time-off', id); return _ptoPhone() ? ' oninput="svpKeep(\'time-off\',' + _jsAttrArg(id) + ',this.value)"' + (words ? ' value="' + _ptoAttr(words) + '"' : '') : ''; };
-    async function _ptoAdminDecide(requestId, decision, button, mine) {
+    async function _ptoAdminDecide(requestId, decision, button, mine, sure) {
+        // A denial cannot be taken back, so it asks first.
+        if (decision === 'denied' && !mine && !sure) return showConfirm('Deny this request?', 'It cannot be undone. They would have to ask again.', () => _ptoAdminDecide(requestId, decision, button, false, true), 'Deny request');
         if (_ptoPhone() && !mine) return _ptoOnce(String(requestId), () => _ptoAdminDecide(requestId, decision, button, true));
         if (!_ptoPhone() && _ptoBlockWrites('admin')) return;
         let card = button && button.closest('.pto-request-card');

@@ -49,6 +49,7 @@ import {
   _sxrCommentsFor, _sxrSetCommentsFor, _sxrFlushCardSave, _sxrIsBusy, _sxrIsClientReady, _sxrMarkKasperSeen, _sxrMarkLocalStatus,
   _sxrMergeServerRows, _sxrOnFieldBlur, _sxrOnFieldInput, _sxrPostsEqualForRender,
   _sxrRefreshCommentsBtn, _sxrRenderBody, _sxrResolveTweaksDone, _sxrSchedulePendingRender, _sxrSetLastLocalWriteAt,
+  _sxrStringifyComments,
   _sxrSetPendingBackgroundRender, _sxrUpdateReviewBadge, _sxrAskChange
 } from './280-samples-cards-notes.js';
 import {
@@ -1875,8 +1876,14 @@ import { svWhoName } from './199-who-has-it.js';
             repairing: pid => _writeUiJournalFinishing('sxr', slug, pid, _writeUiPrincipalKey()),
             words: (value, field) => field === 'hide_creative_direction' ? (value ? 'hidden from the client' : 'shown to the client') : value,
             done: (pid, field, ids) => {
-                const post = sxrState.posts.find(p => p && p.id === pid);
-                if (!_sxrResolveTweaksDone(post, field.slice(0, -7), ids)) return;
+                const post = sxrState.posts.find(p => p && p.id === pid), comp = field.slice(0, -7);
+                if (!_sxrResolveTweaksDone(post, comp, ids)) {
+                    /* After a refresh the repair journal can have marked them done on this screen only, while the server
+                       has the status alone. Then there is nothing to mark, and the list still has to be sent. */
+                    const list = post ? _sxrCommentsFor(post, comp) : [];
+                    if (!list.some(c => c && c.done && !c.deleted && ids.includes(c.id))) return;
+                    _sxrPendingEdits[pid] = Object.assign(_sxrPendingEdits[pid] || {}, { [comp + '_tweaks']: _sxrStringifyComments(list) });
+                }
                 _sxrFlushCardSave(pid);
                 try { _svPreserveFocus(() => _sxrRenderBody({ preserveScroll: true }), document.getElementById('sxrBody')); } catch (e) {}
             },

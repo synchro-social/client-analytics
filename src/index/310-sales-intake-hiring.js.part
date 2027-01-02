@@ -897,6 +897,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return _hpAct({ action: 'set_status', status }, { going: 'Saving...', done: 'Status updated.', not: 'Could not update this application.' });
     }
     function _hpQueueInvite() {
+        if (!window.confirm('Send this applicant the interview invitation? An email goes to them.')) return;   // an email cannot be taken back
         return _hpAct({ action: 'queue_invite' }, { going: 'Queueing interview invitation...', done: 'Interview invitation queued for delivery.', not: 'Could not queue the interview invitation.' });
     }
     function _hpRetryInvite() {
@@ -906,6 +907,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return _hpAct({ action: 'retry_invite' }, { going: 'Requeueing interview invitation...', done: 'Interview invitation requeued for delivery.', not: 'Could not retry the interview invitation.', again: true });
     }
     function _hpQueuePracticalTest() {
+        if (!window.confirm('Send this applicant the practical test? An email goes to them.')) return;   // an email cannot be taken back
         return _hpAct({ action: 'queue_practical_test' }, { going: 'Queueing practical test...', done: 'Practical test queued for delivery.', not: 'Could not queue the practical test.', off: 'Practical test emails are not enabled yet.' });
     }
     function _hpRetryPracticalTest() {

@@ -93,6 +93,18 @@ async function open(browser, origin, o) {
       expect(new Set(Object.values(L).map(x => x.height)).size === 1 && new Set(Object.values(L).map(x => x.card)).size === 1, 'no line and no card got taller (' + [...new Set(Object.values(L).map(x => x.height + '/' + x.card))] + ')');
       expect(!Object.values(L).some(x => x.cut), 'no line is cut off (' + Object.entries(L).filter(([, x]) => x.cut).map(([k]) => k) + ')');
 
+      // Archiving a card whose post is still to go out says so; a posted one does not.
+      for (const [id, said] of [['c2', true], ['c1', false]]) {
+        await page.evaluate(i => archiveCalPost(i), id);
+        await page.locator('#confirmOverlay.active').waitFor();
+        const msg = await page.locator('#confirmMsg').innerText();
+        expect(/archiving does not cancel that/.test(msg) === said, 'the archive question ' + (said ? 'says the post still goes out' : 'says nothing of a post') + ' (' + msg + ')');
+        if (said) await page.screenshot({ path: '/tmp/shots/archive-scheduled.png' });
+        await page.keyboard.press('Escape');
+        await page.locator('#confirmOverlay.active').waitFor({ state: 'detached' }).catch(() => {});
+        await page.waitForTimeout(400);
+      }
+
       // The line still opens the day picker, by mouse, and Try again does not.
       await page.click('#calStrip .cal-card[data-pid="c2"] .cal-date-chip');
       expect(await page.locator('.dp-popup').isVisible(), 'the line still opens the day picker');
@@ -109,6 +121,22 @@ async function open(browser, origin, o) {
       await page.evaluate(() => loadCalendarPosts({ background: true, quiet: true }));
       await page.waitForFunction(() => !document.querySelector('#calStrip .cal-card[data-pid="c3"].cal-card-notout'), null, { timeout: 5000 });
       expect((await line(page, 'c3')).text === 'Posted today, 11:30 AM', 'after a retry the red is gone by itself');
+
+      // A new date on a card whose post is scheduled does not move the post, and the page says so.
+      await page.evaluate(() => { const el = document.querySelector('#calStrip .cal-card[data-pid="c2"] .cal-fld-date-input'); el.value = '2027-01-20'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page.waitForFunction(() => /still goes out/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
+      expect(await page.evaluate(() => /The post still goes out/.test(document.body.innerText)), 'a moved card says its post still goes out');
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: '/tmp/shots/moved-still-goes.png' });
+
+      // Nor does a new caption: the post keeps the words it was scheduled with.
+      const cap = page.locator('#calStrip .cal-card[data-pid="c2"] textarea[data-fld="caption"]').first();
+      await cap.click(); await cap.fill('New words for this one'); await cap.blur();
+      await page.waitForFunction(() => /with the old caption/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
+      expect(await page.evaluate(() => /still goes out[\s\S]*with the old caption/.test(document.body.innerText)), 'a changed caption says the post keeps the old one');
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: '/tmp/shots/caption-still-old.png' });
+
 
       expect(!errors.length, 'no page errors (' + errors.join(' | ') + ')');
       await ctx.close();

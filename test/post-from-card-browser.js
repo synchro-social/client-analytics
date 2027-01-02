@@ -215,6 +215,31 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await context.close();
     }
 
+    // ---- a card already scheduled says so in the list
+    {
+      const { context, page, errors } = await newPage(browser);
+      await openTikTok(page, base, { posts: POSTS.map(p => p.id === 'p_card_a' ? Object.assign({}, p, { video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled' }) : p) });
+      await page.waitForSelector('#tkSrcCardBtn');
+      await page.click('#tkSrcCardBtn');
+      ok((await textOf(page, '#tkSrcCardMenu [data-sv-select-option][data-value="p_card_a"]')).includes('Scheduled'), 'a scheduled card says Scheduled');
+      await page.screenshot({ path: '/tmp/shots/picker-scheduled.png' });
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+    // Two cards that would read the same, and a card with a change nobody has done yet.
+    {
+      const card = POSTS[0];
+      const { context, page } = await newPage(browser);
+      await openTikTok(page, base, { posts: [Object.assign({}, card, { id: 'twin_a', name: 'Twin', caption: 'First of the two' }), Object.assign({}, card, { id: 'twin_b', name: 'Twin', caption: 'Second of the two' }),
+        Object.assign({}, card, { id: 'asked', name: 'Asked', caption_tweaks: JSON.stringify([{ id: 'n', body: 'change the end', is_tweak: true, done: false, created_at: '2026-01-01T00:00:00Z' }]) })] });
+      await page.waitForSelector('#tkSrcCardBtn');
+      await page.click('#tkSrcCardBtn');
+      const said = await textOf(page, '#tkSrcCardMenu');
+      ok(said.includes('Twin ("First of the two…")') && said.includes('Twin ("Second of the two…")'), 'two cards with one name and day are told apart');
+      ok(/Asked[^|]*a change is still open/.test(said), 'a card with a change still open says so (' + said + ')');
+      await context.close();
+    }
+
     // ---- a refresh with a video from files: back on "From files", which asks for it again
     {
       const { context, page, errors } = await newPage(browser);
@@ -786,6 +811,25 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       await page.click('#confirmYes');
       await page.waitForTimeout(400);
       assert.deepEqual(log.sent, ['back:tiktok:row_x', 'back:instagram:row_x']); checks++;
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- A failed Instagram post has a Try again that fills the form; one that reached a network does not
+    {
+      const base_ = { client: TEST_CLIENT, scheduled_for: new Date(Date.now() - 3600000).toISOString(), created_at: new Date().toISOString(), upload_post_id: 'sp_f' };
+      const rows = [Object.assign({ id: 'row_f', title: 'Failed one', status: 'failed', error: 'x' }, base_),
+        Object.assign({ id: 'row_p', title: 'Half one', status: 'posted', facebook: { status: 'failed', error: 'y' } }, base_)];
+      const { context, page, log, errors } = await newPage(browser, { rows });
+      await openTikTok(page, base);
+      await page.click('#tkPlatInstagram');
+      await page.click('[data-ig-tab="failed"]');
+      await page.waitForSelector('[data-ig-retry="row_f"]');
+      ok(await page.locator('[data-ig-retry="row_p"]').count() === 0, 'a post one network took is not offered again whole');
+      await page.click('[data-ig-retry="row_f"]');
+      await page.waitForSelector('#confirmOverlay.active, .cal-import-overlay.open, #notifyOverlay.active', { timeout: 10000 }).catch(() => {});
+      await page.waitForTimeout(600);
+      ok(/Failed one/.test(await page.evaluate(() => document.body.innerText)) && log.creates.length === 0, 'Try again says what to do and sends nothing by itself');
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }

@@ -113,6 +113,16 @@ async function checkToolbar(page) {
   await press('Escape');
   await on('#calOrganizeBtn');
 
+  // Custom month pressed in the same instant as Organize (a busy computer): the search box must not take the cursor back.
+  await page.evaluate(() => {
+    document.getElementById('calOrganizeBtn').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    document.getElementById('calOrgCustom').click();
+  });
+  await page.waitForTimeout(100);
+  assert(await popup.evaluate(el => el.contains(document.activeElement)), 'the month box keeps the cursor');
+  await press('Escape');
+  await press('Escape');
+
   const filters = page.locator('#calCardStatusMenu');
   const choiceRow = filters.locator('[data-status="For SMM Approval"]');
   for (const width of [1280, 910, 768]) {

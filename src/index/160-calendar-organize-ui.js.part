@@ -63,6 +63,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
 import { _pickButtonsHtml } from './198-pick-several.js';
 import { svCalAddress } from './199-card-links.js';
 import { svDatesFollow } from './199-dates-follow.js';
+import { svCardStillGoing } from './198-card-posts.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -555,7 +556,7 @@ import { svDatesFollow } from './199-dates-follow.js';
        the current view couldn't show anyway. Returns plain-text messages
        (they land in a data-tip attribute). */
     function _calHiddenMonthWarnings() {
-        if (!calState.client || calState.view !== 'organizer') return [];
+        if (!calState.client || calState.view !== 'organizer' || _isClientLink) return [];   // a note for the team, not the client
         const monthFilter = _calNormMonthFilter(calState.monthFilter);
         if (monthFilter === 'all') return [];
         const statusFilter = _calNormStatusFilter(calState.statusFilter);
@@ -3259,7 +3260,8 @@ import { svDatesFollow } from './199-dates-follow.js';
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
         const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post', out = window.svPhoneNew?.() && globalThis.svpStillOut?.(post);
-        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) + (undo || iso >= _calIsoOf(new Date()) ? '' : ', which has passed') + (out ? '. It still goes out ' + out : '') : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), slug = calClientSlug(calState.client), move = () => _calMovePostToDate(id, from, true);
+        const going = window.svPhoneNew?.() ? '' : svCardStillGoing(post);   // moving the card does not move its scheduled post
+        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) + (undo || iso >= _calIsoOf(new Date()) ? '' : ', which has passed') + (out ? '. It still goes out ' + out : '') : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again') + (going ? '. The post still goes out ' + going : ''), slug = calClientSlug(calState.client), move = () => _calMovePostToDate(id, from, true);
         // In the new phone interface also when it is not saved yet, or another client is open (413).
         const back = () => globalThis.svpTell?.('undo', { slug, ids: [id], sets: [{ set: { scheduled_date: iso }, was: { scheduled_date: from } }], stage: p => String(p.scheduled_date || '').slice(0, 10) === iso && (move(), true) }) || move();
         showToast(words, undo ? {} : { actionLabel: 'Undo', onAction: back });

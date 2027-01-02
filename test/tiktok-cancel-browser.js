@@ -90,7 +90,7 @@ const sheet = {
       await page.waitForSelector('#confirmOverlay.active');
       const msg = await page.locator('#confirmMsg').innerText();
       assert.doesNotMatch(msg, /may also need to cancel it there/, 'the old "cancel it there too" wording is gone'); checks++;
-      assert.match(msg, /stops the post in Post For Me/, 'the confirm says it stops the post'); checks++;
+      assert.match(msg, /It will not go out/, 'the confirm says it stops the post'); checks++;
       await page.click('#confirmYes');
     };
     const notice = async () => {

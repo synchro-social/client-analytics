@@ -100,6 +100,9 @@ async function send(t) {
     expect(await page.$eval(BOX, e => e.value + '|' + e.dataset.clientSlug) === 'Fixture Harbor|fixtureharbor', 'a click picks it');
     await page.reload(); await page.waitForSelector(BOX); await sleep(600);
     expect(await page.inputValue(BOX) === 'Fixture Harbor', 'after a refresh the picked name is still there');
+    await page.click('#linearSubmitBtn'); await sleep(700);
+    expect(!t.net.sent.length && /nothing to send yet/i.test(await page.innerText('#linearStatus')), 'an untouched form sends nothing and says why (' + await page.innerText('#linearStatus') + ')');
+    await page.fill('#vid_main_1', 'x'); await page.evaluate(() => { document.getElementById('linearStatus').textContent = ''; });
     let sent = await send(t);
     expect(sent.client_slug === 'fixtureharbor' && sent.surface === 'submission', 'and the upload goes to that client (' + sent.client_slug + ')');
     expect(!t.errors.length, 'no page errors ' + t.errors.join(' | '));

@@ -357,6 +357,7 @@ function backgroundHarness(options = {}) {
     wlTestClientsMode: () => false,
     wlIsTestClientIssue: () => false,
     wlLoadTestClients: () => null,
+    wlLoadActiveMembers: () => null,
     wlStaffSignedOut: () => !context._syncviewStaffIdentityForHeaders() && !context._syncviewStaffIdentityMem,
     // The board wipe itself is covered by workload-plan-failclosed.js; this
     // harness measures refresh ordering across sessions.
@@ -1908,6 +1909,7 @@ async function run() {
 wlTestClientsMode: () => false,
 wlIsTestClientIssue: () => false,
 wlLoadTestClients: () => null,
+wlLoadActiveMembers: () => null,
       wlStaffSignedOut: () => false,
       wlScheduleNativeDueReceiptRetry: () => false,
       _wlV2CheckWatermark: () => { watermarkChecks++; },

@@ -903,6 +903,7 @@
     "workload-plan-source.js",
     "workload-snapshot-warm.js",
     "workload-source-freshness.js",
+    "workload-switched-off-person.js",
     "workload-syncview-links.js",
     "workload-today-formatter-hoisted.js",
     "workload-tweak-comment-transport.js",
@@ -2922,6 +2923,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared review stage fixture, fictional names), no hosted credentials and no live data.",
       "reproduce": "node test/synclinear-load-fail-plain-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "review-swap-warning-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared review stage fixture, fictional names), no hosted credentials and no live data.",
+      "reproduce": "node test/review-swap-warning-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "sign-in-reason-tab-title-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared review stage fixture, fictional names), no hosted credentials and no live data.",
+      "reproduce": "node test/sign-in-reason-tab-title-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

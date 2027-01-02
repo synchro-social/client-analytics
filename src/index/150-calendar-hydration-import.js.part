@@ -2516,7 +2516,8 @@ import { svArxMissing } from './186-archived-restore.js';
         // Opened with the mouse, the cursor waits in "Find a card by name", so typing looks for one at once. Opened from
         // the keyboard it stays on the first choice, as every menu here does.
         if (open && e?.detail > 0 && !_isClientLink && matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => {
-            if (menu.classList.contains('open')) menu.querySelector('#calNameFind')?.focus({ preventScroll: true });
+            // Late on a busy computer: never take the cursor from something pressed since, such as the month box.
+            if (menu.classList.contains('open') && !menu.contains(document.activeElement) && !menu.querySelector('#calOrgCustom[aria-expanded="true"]')) menu.querySelector('#calNameFind')?.focus({ preventScroll: true });
         }, 30);
     }
     function _calNameFindClearXHtml() {
