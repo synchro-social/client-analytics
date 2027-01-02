@@ -5047,7 +5047,8 @@ import { svCardPostState, svTileStatsHtml } from './198-card-posts.js';
         const dayMonth = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
         const from = _calParseIso(start), year = d => `<span class="cal-week-year"> ${d.getFullYear()}</span>`;
         // A week across New Year says both years, or its first day reads as a year later than it is.
-        return `${_calEsc(dayMonth(from))}${from.getFullYear() === end.getFullYear() ? '' : year(from)} – ${_calEsc(dayMonth(end))}${year(end)}`;
+        // The first year carries its own space before the dash: as a flex item beside it, the dash loses its ("2026– 3 Jan").
+        return `${_calEsc(dayMonth(from))}${from.getFullYear() === end.getFullYear() ? '' : year(from).replace('</', ' </')} – ${_calEsc(dayMonth(end))}${year(end)}`;
     }
     function renderCalWeek() {
         const start = calState.weekCursor;
