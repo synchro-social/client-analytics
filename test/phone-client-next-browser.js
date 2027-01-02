@@ -6302,6 +6302,47 @@ async function playwhole(browser, origin) {
 }
 MORE.push(playwhole);
 
+
+// Short phones: with "Should we change the ...?" up every button stays on the screen and what no longer fits is not taken
+// as read.
+// Every button on show: all of it on the screen, and a finger on its middle or towards an edge reaches it.
+const offScreen = t => t.page.evaluate(q => {
+  const c = document.querySelector(q.trim());
+  return [...c.querySelectorAll('.svp-pair button, .svp-rvwant button, .svp-rvh button, .svp-rvcap button, .svp-rvw [data-r=act], .svp-rvp')].filter(b => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').filter(b => {
+    const r = b.getBoundingClientRect();
+    return r.top < 0 || r.bottom > innerHeight + .5 || [[.5, .5], [.5, .2], [.5, .8], [.25, .5], [.75, .5]].some(([x, y]) => !b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)));
+  }).map(b => (b.innerText.trim() || b.dataset.r) + ' at ' + Math.round(b.getBoundingClientRect().top));
+}, CARD);
+async function shortphone(browser, origin) {
+  const words = ('Most people decide in the first second whether to keep watching. Here is how to earn the second one: start with the change, not the context. ').repeat(3);
+  for (const [width, height, big, asked] of [[320, 568, false, true], [320, 568, true, true], [375, 667, true, true], [320, 568, true, false]]) {
+    const t = await client(browser, origin, cards => Object.assign(cards[0], { caption: words, name: 'Why the very first second of every single video matters far more than you would think' }));
+    const at = `${width}x${height}${big ? ', large letters' : ''}${asked ? ', a change asked before' : ''}`;
+    await t.page.setViewportSize({ width, height });
+    // The video is played; the caption is left as it is, never opened.
+    await opened(t, 'rs1'); await t.page.locator(CARD + '.svp-rvp').tap(); await past(t.page);
+    await t.page.evaluate(q => document.querySelector(q + 'video')?.pause(), CARD); await sleep(500);
+    if (asked) {
+      await press(t, '[data-r=no]'); await sleep(700);
+      await t.page.locator('.svp-askc [data-about=video]').tap().catch(() => {});
+      await t.page.locator('.svp-askc textarea').fill('Please make the start a bit faster and brighter, with louder music.');
+      await t.page.locator('.svp-askc .svp-main1').tap(); await sleep(2000);
+    }
+    if (big) { await large(t); await sleep(500); }
+    await press(t, '[data-r=more]'); await sleep(700); await t.page.locator('#svp .svp-sheet [data-a=msg]').tap(); await sleep(1200);
+    await wqSay(t, 'The cover could be brighter, maybe');
+    await t.page.evaluate(() => history.back()); await sleep(1500);
+    const answers = await t.page.locator(CARD + '.svp-rvwant button').count(), off = await offScreen(t);
+    ok(answers === 2 && !off.length, `${at}: the question is up and every button is on the screen (${answers} answers; off: ${off.join(', ')})`);
+    await press(t, '[data-r=yes]').catch(() => {}); await sleep(1500);
+    ok(row(t, 'rs1').caption_status === 'Client Approval', `${at}: a caption that did not fit is not approved unread (${signs(t, 'rs1')})`);
+    ok(!t.errors.length, `no page errors (${t.errors})`);
+    await t.ctx.close();
+  }
+}
+MORE.push(shortphone);
+
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const engine = process.env.PHONE_NEW_ENGINE === 'webkit' ? 'webkit' : 'chromium';

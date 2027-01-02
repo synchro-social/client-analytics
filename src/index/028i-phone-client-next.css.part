@@ -234,6 +234,34 @@
         #svp .is-post .svp-rvwant > div { display: flex; flex-wrap: wrap; gap: 8px; }
         /* Neither is the screen's main button: that is Play, or Approve. No answer is "yes" anyway. */
         #svp .is-post .svp-rvwant button { display: grid; flex: 1 1 auto; place-items: center; min-height: 44px; margin: 0; padding: 0 12px; border-radius: var(--svp-r); background: var(--svp-card); color: var(--svp-ink); font-weight: 600; text-align: center; text-decoration: none; white-space: nowrap; }
+        #svp .is-post .svp-rvwant button::after { display: none; }      /* each is a finger high as it is: nothing of one lies over the other */
+        /* "Should we change the video?" is the one next step: its answers and the two buttons under the post stay on the
+           screen, also on a short phone with large letters. The caption gives way first, inside its own box, so what no longer
+           fits does not count as read (455); anything else there is no room for is scrolled to, under the question. */
+        @media (orientation: portrait), (min-height: 501px) {
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvl { flex: 0 1 auto; min-height: 0; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant).is-over:not(.is-cap) .svp-rvl { max-height: calc(100% - 140px); }      /* Back and Play stay above it */
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvx { flex-shrink: 0; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvi { position: relative; z-index: 1; }      /* a shrunk caption never lies over the three dots */
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvcap { flex: 0 1000 auto; min-height: 54px; min-height: calc(1lh + 34px); display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvct { grid-column: 1 / -1; align-self: stretch; min-height: 0; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant):not(.is-cap) .svp-rvct { align-self: start; height: 100%; height: round(down, calc(100% + 1px), 1lh); }      /* whole lines, never half of one */
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvcap .svp-c-pen { grid-column: 2; justify-self: end; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvw { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
+            /* Undo is under the answers here: its finger room is its own, never up over them. */
+            #svp .is-post .svp-rvwant ~ [data-r=act], #svp .is-post .svp-rvwant ~ .svp-rvone > [data-r=act] { display: inline-block; min-height: 44px; }
+            #svp .is-post .svp-rvwant ~ [data-r=act]::after, #svp .is-post .svp-rvwant ~ .svp-rvone > [data-r=act]::after { display: none; }
+        }
+        @media (orientation: portrait) and (max-height: 700px) {
+            #svp .is-post .svp-rvc:has(.svp-rvwant) h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+            /* What they asked for before waits while they answer; its Undo stays. */
+            #svp .is-post .svp-rvc:has(.svp-rvwant) :is(.svp-rvsaid, .svp-rvone > b) { display: none; }
+            #svp .is-post .svp-rvc:has(.svp-rvwant) .svp-rvone { margin: 0; padding: 0; background: none; }
+            #svp .is-post .svp-rvwant { padding: 8px; }
+            #svp .is-post .svp-rvwant > div { display: grid; grid-template-columns: 1fr 1fr; }
+            #svp .is-post .svp-rvwant button { padding: 4px 8px; line-height: 1.2; white-space: normal; text-wrap: balance; }
+        }
+        #svp .is-post .svp-rvwant:first-child { margin-top: 2px; }
         /* The team's caption, changed since theirs was written: read above their own. Room is short with the keyboard up. */
         #svp .svp-c-theirs { flex: none; margin: 4px 16px 8px; padding: 12px 16px; max-height: 30vh; overflow-y: auto; border: 1.5px solid var(--svp-line); border-radius: var(--svp-r); font-size: var(--svp-t5); }
         #svp .svp-c-theirs b { display: block; margin-bottom: 4px; font-weight: 700; }
@@ -318,6 +346,12 @@
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc h2 { grid-column: 1; grid-row: 1; }
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvh p { grid-column: 1; grid-row: 2; }
         html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvi { grid-column: 2; grid-row: 1 / span 2; }
+        /* Large letters: "See the cover" stands beside Back, and Play clear under them, so neither lies on the other where the
+           video's room is small. */
+        @media (orientation: portrait) {
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvs:has(> .svp-rvp:not([hidden])) > .svp-rvsw { top: 10px; left: 64px; }
+            html.sv-phone-new.sv-client-next.svp-big #svp .is-post .svp-rvc:is(.is-cap, :not(.is-over)) .svp-rvs > .svp-rvp { top: max(88px, calc(50% - 12px)); }
+        }
         /* Large letters on a short phone, with a line saying what is left to look at: the buttons stay on the screen and the
            pictures keep room for a finger. The message preview waits (its dot is on the three dots) and the caption scrolls. */
         /* On the shortest phones with large letters the cover and the two buttons come first: the message preview waits

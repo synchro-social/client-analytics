@@ -589,7 +589,8 @@ const svpHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = h * 31 
             const told = post && quotes && line && !none_ ? `<div class="svp-rvone"><b>${svpEsc(line)}</b>${undo_}${quotes}</div>` : svpEsc(line) + undo_ + quotes;
             // A message of theirs still waits for its one question (470).
             const want_ = post && it.want && !why ? `<div class="svp-rvwant" role="group" aria-label="${svpEsc(it.want[1])}"><b>${svpEsc(it.want[1])}</b><div><button type="button" data-r="wantno" data-part="${it.want[0]}">No, just a comment</button><button type="button" data-r="wantyes" data-part="${it.want[0]}">Yes, change it</button></div></div>` : '';
-            put(w, svpEsc(none_) + retry_ + (none_ && line ? '<br>' : '') + told + (done && !why && it.result || '') + (want_ || news_));
+            // The question stands first: what does not fit a short phone is under it (028i), never the question.
+            put(w, want_ + svpEsc(none_) + retry_ + (none_ && line ? '<br>' : '') + told + (done && !why && it.result || '') + (want_ ? '' : news_));
             if (want_) w.hidden = false;
             // On a post of its own the button says what it covers, whenever the post holds more than that one thing.
             const yes_ = !signs.length ? '' : post ? signs.length > 3 ? 'Approve the whole post' : signs.length > 1 || it.parts.length > 1 ? `Approve the ${listed(id, signs)}` : 'Approve'
