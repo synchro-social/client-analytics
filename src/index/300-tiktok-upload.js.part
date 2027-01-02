@@ -2401,6 +2401,13 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             });
             return;
         }
+        if (out.json && out.json.code === 'still_sending') {
+            // The first press is not finished: nothing failed, and the key is kept.
+            tkState.progress = 0;
+            tkState.error = out.json.error;
+            _tkRenderForm();
+            return;
+        }
         if (!out.ok) {
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', out.json && out.json.ok === false && out.status < 300 ? 0 : out.status);

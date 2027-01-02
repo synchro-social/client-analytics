@@ -42,6 +42,14 @@ export async function createPost(pfm, postBody, { tried = [], sleep = (ms) => ne
   return { message: 'Post For Me did not answer (' + (r.status || 'timeout') + '), so this post could not be confirmed.' };
 }
 
+// A row still being sent: no post id, not failed, and written moments ago. The function that wrote it may still be waiting
+// on Post For Me (one send and its look-ups can take about 80 seconds), so the same press arriving again must not send it
+// as well: a look-up would not find a post that is still on its way.
+const IN_FLIGHT_MS = 100000;
+export const stillSending = (row, nowMs) => !!row && !idOf(row) && ['queued', 'uploading', 'processing', 'scheduled'].includes(row.status)
+  && nowMs - Date.parse(row.updated_at || row.created_at) < IN_FLIGHT_MS;
+export const STILL_SENDING = { ok: false, code: 'still_sending', error: 'The last press is still being sent, so nothing was sent again. Wait two minutes and check the queue.' };
+
 export const isUnconfirmed = (row) => !!row && row.status === 'failed' && !idOf(row) && UNCONFIRMED_RE.test(clean(row.error));
 
 /** A row whose post may exist although we hold no id for it: worth looking up. */

@@ -18,7 +18,7 @@ import {
   platformMismatch, publicRow, refreshCandidates, retryPlan, sameSecret, sweepCandidates, WEBHOOK_EVENT, webhookFor,
 } from '../_shared/tiktok-queue.mjs';
 import { alreadyOut, alreadyOutBody, cardRef, SAMPLE_BODY } from '../_shared/card-upload.mjs';
-import { createPost, findPost, isUnconfirmed, triedIds, wantsFind } from '../_shared/pfm-once.mjs';
+import { createPost, findPost, isUnconfirmed, triedIds, wantsFind, stillSending, STILL_SENDING } from '../_shared/pfm-once.mjs';
 import { settleTiktokRow } from '../_shared/tiktok-settle.mjs';
 
 export const LIST_LIMIT = 100;
@@ -121,8 +121,11 @@ export async function handleTiktokUpload(args) {
         await store.save(adopted);
         return created(adopted);
       }
+      // Not there yet may only mean not there YET. 503, not a 4xx: the page keeps this press's key.
+      if (stillSending(existing, nowMs())) return reply(503, STILL_SENDING);
       if (await isSample(row)) return reply(409, SAMPLE_BODY);
-      await store.save({ ...existing, ...row, created_at: existing.created_at });
+      // Two presses arriving together both got this far: only the one that takes the row sends.
+      if (!await store.claim(existing, { ...existing, ...row, created_at: existing.created_at })) return reply(503, STILL_SENDING);
     } else {
       if (await isSample(row)) return reply(409, SAMPLE_BODY);
       const ref = cardRef({ cardId: row.options_json.card_id, cardClient: row.options_json.card_client });

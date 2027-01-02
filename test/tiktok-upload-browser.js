@@ -31,6 +31,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
 (async () => {
   const { handleTiktokUpload } = await import(pathToFileURL(path.join(__dirname, '../supabase/functions/tiktok-upload/handler.mjs')).href);
   const C = await import(pathToFileURL(path.join(__dirname, '../supabase/functions/tiktok-upload-cancel/logic.mjs')).href);
+  const { STILL_SENDING } = await import(pathToFileURL(path.join(__dirname, '../supabase/functions/_shared/pfm-once.mjs')).href);
   const pfm = fakePostForMe({
     accounts: { [ACCOUNT]: 'tiktok' },
     posts: {
@@ -56,7 +57,7 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
   const browser = await chromium.launch();
   let checks = 0;
   const fnCalls = [], n8nCalls = [], puts = [];
-  let loseNextCreateAnswer = false;
+  let loseNextCreateAnswer = false, stillSendingNext = false;
   let refuseSignIn = false;
   let slowCancel = 0;
   try {
@@ -72,6 +73,10 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
         const body = JSON.parse(req.postData() || '{}');
         fnCalls.push({ action: body.action, key: req.headers()['x-syncview-key'] || '', idem: body.idempotencyKey || '' });
         if (refuseSignIn && body.action === 'mint') return reply(401, { ok: false, error: 'unauthorized' });
+        if (body.action === 'create' && stillSendingNext) {
+          stillSendingNext = false;
+          return reply(503, STILL_SENDING);
+        }
         const out = await handleTiktokUpload({ body, role: 'admin', actor: 'QA Admin', pfm, store, readSheet: async () => null });
         if (body.action === 'create' && loseNextCreateAnswer) {
           // The post was made, but the answer never reaches the page.
@@ -247,6 +252,17 @@ const csv = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     assert.equal(puts.length - putsBefore, 1, 'and does not upload the video again'); checks++;
     assert.equal(pfm.calls.filter((c) => c.method === 'POST' && c.path === '/social-posts').length - postsBefore, 1, 'Post For Me has one post, not two'); checks++;
     assert.equal([...store.table.values()].filter((r) => r.title === 'Answer lost on the way back').length, 1, 'and the queue one row'); checks++;
+
+    // Pressed while the first press is still being sent: said as it is, not as a failed upload, and the key is kept.
+    stillSendingNext = true;
+    await submitVideo('Still going through');
+    await page.waitForSelector('.tk-error', { timeout: 15000 });
+    assert.equal(await page.locator('.tk-error').innerText(), STILL_SENDING.error, 'says the last press is still being sent'); checks++;
+    await page.waitForFunction(() => !document.getElementById('tkSubmit').disabled, null, { timeout: 10000 });
+    await page.click('#tkSubmit');
+    await page.waitForFunction(() => document.getElementById('tkTitle').value === '', null, { timeout: 15000 });
+    const held = fnCalls.filter((c) => c.action === 'create').slice(-2);
+    assert.equal(held[0].idem, held[1].idem, 'the next press is still the same post'); checks++;
 
     // A staff sign-in the server no longer takes is said in words, not as "unauthorized".
     refuseSignIn = true;

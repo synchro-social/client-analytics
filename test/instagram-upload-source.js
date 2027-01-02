@@ -232,5 +232,9 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(/^-- APPLIED 2026-09-30 by Lighthouse/m.test(MIGRATION) && !/NOT APPLIED/.test(MIGRATION), 'the migration header says it is applied (2026-09-30, Lighthouse)');
   ok(/last_checked_at\s+timestamptz/.test(MIGRATION), 'the applied table shape includes last_checked_at');
   ok(DEPLOY.includes('instagram-upload'), 'the single-function deploy lane names the function');
+  // Pressed again while the first press is still being sent: never sent twice (test/post-once.js runs the rule itself).
+  const again = HANDLER.slice(HANDLER.indexOf('const found = await findPost(ask, row.id)'), HANDLER.indexOf('createPost(ask, postBody)'));
+  ok(/if \(stillSending\(existing, Date\.now\(\)\)\) return json\(STILL_SENDING, 503\);/.test(again), 'a row written moments ago is not sent again');
+  ok(/\.eq\("updated_at", existing\.updated_at\)\.select\("id"\)/.test(again) && /!taken\.length\) return json\(STILL_SENDING, 503\)/.test(again), 'only one of two presses takes the row');
   console.log(`instagram-upload-source: ${checks} checks passed ✅`);
 })().catch((e) => { console.error(e); process.exit(1); });
