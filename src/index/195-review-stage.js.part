@@ -4073,6 +4073,8 @@ ${RS_CORNERS}
     function _rsSwapAsks(e) {
         const b = e.target.closest && e.target.closest('.b-ok,[data-alt]'), m = b && !b.disabled && b.id !== 'moveOn' && R.S && _rsCur();
         if (!m) return;
+        // Kasper's fresh list is in but not drawn: the press is the old-list hold's to answer, and it says so itself.
+        if (R.mode === 'kasper' && !m.sample && _kasperState.freshUnpainted) return;
         // With the cursor in a box the page is not drawn again, so a swap may not have been seen yet: looked at now.
         if (m.id === R.S.shown) _rsSwapNote(m);
         if (!R.S.swapped) return;
