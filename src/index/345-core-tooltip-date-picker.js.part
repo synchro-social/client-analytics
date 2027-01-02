@@ -25,7 +25,8 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         // Keep a pressed control quiet until the pointer leaves, including
         // when closing a menu returns focus to the trigger.
         let pressedTarget = null;
-        // Escape closed a window and the page gave focus back: the browser calls that keyboard focus, and the tip stayed up.
+        // True while an Escape press is being handled: it closes a window, the page gives focus back, the browser calls that
+        // keyboard focus, and the tip stayed up. Any focus after that press shows its tip as before.
         let afterEscape = false;
         function releasePressed() { pressedTarget = null; }
         // A trigger whose own menu or popup is open shows no tip over it (the status pills mark it aria-expanded).
@@ -329,7 +330,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                 && activeTarget.contains(e.composedPath()[0]) && lastPointerType === 'touch') return;
             hide(true);
         }, true);
-        document.addEventListener('keydown', function (e) { afterEscape = e.key === 'Escape'; if (afterEscape) hide(); }, true);
+        document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; hide(); afterEscape = true; setTimeout(function () { afterEscape = false; }, 0); }, true);
         window.addEventListener('scroll', viewportChange, true);
         window.addEventListener('resize', viewportChange);
         // When the page is hidden (tab switch) drop the tip so it

@@ -30,4 +30,4 @@ Same switch, same people. Computers only (861 px and wider).
 
 2 Jan 2027: on a window about 1180 to 1240 wide (a tablet on its side) the Month card cut "Needs your OK". The picture now gives way to the words there.
 
-2 Jan 2027, three finds on the live pages: a tablet held upright still had Approve first (the order now follows the switch on every width); a long post name beside the steps was cut (it takes two smaller lines); closing a window with Escape left the name's tip floating (focus given back after Escape shows no tip, everywhere).
+2 Jan 2027, three finds on the live pages: a tablet held upright still had Approve first (the order now follows the switch on every width); a long post name beside the steps was cut (it takes two smaller lines); closing a window with Escape left the name's tip floating (focus given back by that same press shows no tip, everywhere).
